@@ -13,9 +13,9 @@ import { assertStudioNlSelfServiceCheckout } from "@/lib/billing/studio-nl-eligi
 import {
   isCentralStudioPaidCheckoutEnabled,
   isCentralStudioTechnicalReady,
-  useLegacyMotionStripeCheckout,
+  useLegacyMotionStripeCheckout as legacyMotionStripeCheckout,
 } from "@/lib/studio-central-billing-flags";
-import { createCentralStudioCheckout } from "@/lib/studio-homecheff-hc-fetch";
+import { createCentralPackCheckout, createCentralStudioCheckout } from "@/lib/studio-homecheff-hc-fetch";
 import { readStudioUtmFromCookies } from "@/server/acquisition/read-studio-utm-cookie";
 import { upsertStudioAcquisitionFirstTouch } from "@/server/acquisition/studio-acquisition";
 import { ensureStudioAccount } from "@/server/studio-account/ensure-studio-account";
@@ -114,7 +114,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, url: data.checkoutUrl, sessionId: data.checkoutSessionId, central: true });
     }
 
-    if (!useLegacyMotionStripeCheckout()) {
+    if (!legacyMotionStripeCheckout()) {
       return NextResponse.json(
         {
           error: "Legacy Studio checkout is retired.",
@@ -150,6 +150,46 @@ export async function POST(request: Request) {
   }
 
   if (body.type === "credit_pack") {
+    if (isCentralStudioTechnicalReady() && !isCentralStudioPaidCheckoutEnabled()) {
+      return NextResponse.json(
+        { error: "Paid Studio checkout is not available yet.", code: "PUBLIC_ACQUISITION_OFF" },
+        { status: 503 },
+      );
+    }
+    if (isCentralStudioPaidCheckoutEnabled()) {
+      const pack = await getStudioCreditPackBySlug(body.packId ?? "");
+      if (!pack || !pack.active) {
+        return NextResponse.json({ error: "Invalid pack.", code: "INVALID_PACK" }, { status: 400 });
+      }
+      const linked = await prisma.user.findUnique({
+        where: { id: user.id },
+        select: { centralUserId: true },
+      });
+      const centralUserId = linked?.centralUserId?.trim() ?? "";
+      if (!centralUserId) {
+        return NextResponse.json(
+          { error: "Central identity required.", code: "CENTRAL_USER_REQUIRED" },
+          { status: 400 },
+        );
+      }
+      const central = await createCentralPackCheckout({
+        centralUserId,
+        studioUserId: user.id,
+        email: user.email,
+        packId: pack.slug,
+        successUrl,
+        cancelUrl,
+      });
+      if (!central.ok || !central.json || !(central.json as { ok?: boolean }).ok) {
+        const err = central.json as { code?: string; message?: string };
+        return NextResponse.json(
+          { error: err.message ?? "Checkout blocked.", code: err.code ?? "CHECKOUT_BLOCKED" },
+          { status: central.status === 403 ? 403 : 503 },
+        );
+      }
+      const data = central.json as { checkoutUrl: string; checkoutSessionId: string };
+      return NextResponse.json({ ok: true, url: data.checkoutUrl, sessionId: data.checkoutSessionId, central: true });
+    }
     if (!(await isStripeCheckoutAvailable())) {
       return NextResponse.json(
         { error: "Stripe checkout is not configured.", code: "STRIPE_NOT_CONFIGURED" },

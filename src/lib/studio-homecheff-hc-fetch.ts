@@ -142,6 +142,21 @@ export async function grantPackHcOnGrowth(input: {
   });
 }
 
+export async function createCentralPackCheckout(input: {
+  centralUserId: string;
+  studioUserId: string;
+  email: string;
+  packId: string;
+  successUrl: string;
+  cancelUrl: string;
+}) {
+  return growthFetch("/api/internal/studio/billing/pack-checkout", {
+    method: "POST",
+    centralUserId: input.centralUserId,
+    body: JSON.stringify(input),
+  });
+}
+
 export async function createCentralStudioCheckout(input: {
   centralUserId: string;
   studioUserId: string;

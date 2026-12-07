@@ -81,6 +81,7 @@ export async function GET() {
       technicalReady,
       publicAcquisitionEnabled: publicAcquisition,
       paidCheckoutEnabled: publicAcquisition,
+      packCheckoutEnabled: publicAcquisition,
     },
     nlB2cTarget: technicalReady
       ? Object.values(STUDIO_NL_TARGET_CATALOG).map((p) => ({

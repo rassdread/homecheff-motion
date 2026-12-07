@@ -192,6 +192,7 @@ export function StudioUnifiedBillingDashboard({ initial, planDiscountPercent }: 
       {(tab === "wallet" || tab === "credits") && (
         <div className="space-y-4" data-balance-source={canonical.source}>
           {tab === "wallet" ? (
+            <>
             <BillingWalletHero
               availableCredits={primarySpendable ?? 0}
               balanceUnavailable={canonical.source === "unavailable"}
@@ -203,6 +204,10 @@ export function StudioUnifiedBillingDashboard({ initial, planDiscountPercent }: 
               onBuyPack={(packId) => void packCheckout.startCheckout("credit_pack", packId)}
               loadingPackId={packCheckout.loadingPackId}
             />
+            {packCheckout.error ? (
+              <p className="text-sm text-rose-300">{packCheckout.error}</p>
+            ) : null}
+            </>
           ) : (
             <>
               <div className={`${studioVisual.cardOnDark} p-5 sm:p-6`}>

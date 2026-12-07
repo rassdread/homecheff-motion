@@ -32,15 +32,22 @@ export function CreditPackPromoGrid({ onBuyPack, loadingPackId, compact = false 
   const t = useActiveTranslator();
   const [locale] = useLocale();
   const [packs, setPacks] = useState<CatalogPack[]>(FALLBACK_PACKS);
+  const [checkoutEnabled, setCheckoutEnabled] = useState(false);
 
   useEffect(() => {
     void fetch("/api/billing/catalog")
       .then(async (res) => {
         if (!res.ok) return;
-        const data = (await res.json()) as { packs: CatalogPack[] };
+        const data = (await res.json()) as {
+          packs: CatalogPack[];
+          acquisition?: { packCheckoutEnabled?: boolean; paidCheckoutEnabled?: boolean };
+        };
         if (data.packs?.length) {
           setPacks(data.packs);
         }
+        setCheckoutEnabled(
+          data.acquisition?.packCheckoutEnabled === true || data.acquisition?.paidCheckoutEnabled === true,
+        );
       })
       .catch(() => {
         /* fallback */
@@ -77,7 +84,7 @@ export function CreditPackPromoGrid({ onBuyPack, loadingPackId, compact = false 
             ) : null}
             <button
               type="button"
-              disabled={loadingPackId === pack.id}
+              disabled={!checkoutEnabled || loadingPackId === pack.id}
               onClick={() => {
                 trackBillingConversionEvent("credit_pack_selected", {
                   source: "credit_pack_promo_grid",
@@ -89,7 +96,9 @@ export function CreditPackPromoGrid({ onBuyPack, loadingPackId, compact = false 
             >
               {loadingPackId === pack.id
                 ? t("account.billing.loading")
-                : t("account.billing.buyPack")}
+                : !checkoutEnabled
+                  ? t("billing.acquisition.notAvailable" as never)
+                  : t("account.billing.buyPack")}
             </button>
           </div>
         );
