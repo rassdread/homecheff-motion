@@ -8,10 +8,10 @@ import {
 import { STUDIO_ACTION_COST_REGISTRY } from "@/server/studio-account/studio-action-cost-registry";
 
 describe("studio-pricing-profitability", () => {
-  it("worst pack is pack_8000", () => {
+  it("uses the lowest public HC pack unit price", () => {
     const eur = getWorstPackEurPerCredit();
-    assert.ok(eur > 0.006);
-    assert.ok(eur < 0.007);
+    assert.ok(eur > 0.019);
+    assert.ok(eur < 0.02);
   });
 
   it("voice_clone at 400 credits is SAFE at worst pack", () => {
@@ -23,12 +23,12 @@ describe("studio-pricing-profitability", () => {
     assert.ok(row.marginPercent >= 60);
   });
 
-  it("voice_clone at 75 credits would be CRITICAL", () => {
+  it("voice_clone at 75 HC is below the safe margin on the public pack price", () => {
     const row = computeActionPricingProfitability({
       creditCost: 75,
       providerCostUsd: 1.0,
     });
-    assert.equal(row.status, "CRITICAL");
+    assert.equal(row.status, "LOW_MARGIN");
   });
 
   it("registry voice_clone default is 400", () => {

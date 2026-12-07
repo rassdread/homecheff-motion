@@ -30,6 +30,7 @@ import {
   studioActionToCentralHcAction,
   isCentralHcMandatoryAction,
 } from "@/server/studio-account/studio-central-hc-spend-policy";
+import { legacyStudioBalanceCoversOriginalPrice } from "@/server/studio-account/studio-legacy-spend";
 
 export type CreditAuthorizationPreview = {
   allowed: boolean;
@@ -177,17 +178,32 @@ async function buildPolicyEvaluation(input: {
     overrideCredits: input.overrideCredits,
   });
   const registry = getActionCost(input.actionType);
+  const studioCreditCost = Math.max(0, Math.floor(resolved?.creditCost ?? 0));
+  const legacyAvailable = Math.max(0, Math.floor(wallet.balance - wallet.reservedBalance));
+  const legacyCoversOriginalPrice = legacyStudioBalanceCoversOriginalPrice(
+    legacyAvailable,
+    studioCreditCost,
+  );
 
   // When central spend is on, only motion/vision use Growth catalog HC targets.
   // voice/lipsync keep Studio registry / overrideCredits (≈15 + 100) — do not rewrite prices.
+  // A legacy balance that covers the original Studio credit price keeps that price.
   const hcAction = studioActionToCentralHcAction(String(input.actionType));
   let resolvedCreditCost = resolved?.creditCost;
-  if (isStudioCentralHcSpendEnabled() && isHcCentralAdapterReady() && hcAction) {
+  if (
+    isStudioCentralHcSpendEnabled() &&
+    isHcCentralAdapterReady() &&
+    hcAction &&
+    !legacyCoversOriginalPrice
+  ) {
     if (hcAction === "motion_render_5s_720p_turbo" || hcAction === "premium_vision_analysis") {
       const catalogHc = resolveAuthoritativeHcForAction(hcAction);
       if (catalogHc != null) resolvedCreditCost = catalogHc;
     }
   }
+
+  const spendBalance = legacyCoversOriginalPrice ? legacyAvailable : balance;
+  const spendReserved = legacyCoversOriginalPrice ? 0 : reservedBalance;
 
   const policy = evaluateCreditPolicy({
     userId: input.user.id,
@@ -203,13 +219,13 @@ async function buildPolicyEvaluation(input: {
     resolvedReservedCostUsd: resolved?.reservedCostUsd,
     resolvedService: registry?.service,
     resolvedProvider: registry?.provider,
-    balance,
-    reservedBalance,
+    balance: spendBalance,
+    reservedBalance: spendReserved,
     autoChargeSmallActions: account.autoChargeSmallActions,
     confirmAboveCredits: account.confirmAboveCredits,
   });
 
-  return { account, wallet, policy };
+  return { account, wallet, policy, legacyCoversOriginalPrice, studioCreditCost };
 }
 
 export async function previewStudioCreditAuthorization(input: {
@@ -251,7 +267,10 @@ export async function authorizeStudioAction(input: {
   | { ok: true; reservation: CreditReservation; adminBypass?: boolean }
   | { ok: false; code: string; message: string; preview: CreditAuthorizationPreview }
 > {
-  const { policy } = await buildPolicyEvaluation(input);
+  const evaluation = await buildPolicyEvaluation(input);
+  const policy = evaluation.policy;
+  const legacyCoversOriginalPrice =
+    "legacyCoversOriginalPrice" in evaluation && evaluation.legacyCoversOriginalPrice === true;
 
   const preview: CreditAuthorizationPreview = {
     allowed: policy.allowed,
@@ -303,6 +322,34 @@ export async function authorizeStudioAction(input: {
       isHcCentralAdapterReady() &&
       hcAction != null;
 
+    if (legacyCoversOriginalPrice) {
+      const { reservationId } = await reserveStudioCredits({
+        userId: input.user.id,
+        credits: Math.floor(policy.requiredCredits),
+        service: policy.service,
+        provider: policy.provider,
+        projectId: input.projectId,
+        reservedCostUsd: policy.reservedCostUsd,
+        marginEstimate: policy.marginEstimateUsd,
+        metadataJson: {
+          actionType: policy.actionType,
+          meter: "LEGACY_STUDIO_CREDITS",
+          ...input.metadataJson,
+        },
+      });
+      return {
+        ok: true,
+        reservation: {
+          reservationId,
+          requiredCredits: policy.requiredCredits,
+          service: policy.service,
+          provider: policy.provider,
+          reservedCostUsd: policy.reservedCostUsd,
+          marginEstimate: policy.marginEstimateUsd,
+        },
+      };
+    }
+
     if (useCentralHc) {
       const userRow = await prisma.user.findUnique({
         where: { id: input.user.id },
@@ -318,13 +365,8 @@ export async function authorizeStudioAction(input: {
         };
       }
 
-      // Pass actual legacy StudioWallet available (usually 0) — never the action cost.
-      // Pass overrideHc so Growth reserves Studio's quoted amount (e.g. lipsync 100).
-      const legacyWallet = await ensureStudioWallet(input.user.id);
-      const legacyAvailable = Math.max(
-        0,
-        Math.floor(legacyWallet.balance - legacyWallet.reservedBalance),
-      );
+      // Legacy credits that do not cover the original Studio price stay in the
+      // legacy wallet. Do not pass them as a cheaper substitute for HC.
       const idempotencyKey = `studio-hc-reserve:${input.user.id}:${hcAction}:${input.projectId ?? "none"}:${Date.now()}`;
       const reserved = await reserveCentralHc({
         centralUserId,
@@ -334,7 +376,7 @@ export async function authorizeStudioAction(input: {
         jobId: input.projectId,
         idempotencyKey,
         overrideHc: Math.floor(policy.requiredCredits),
-        legacyStudioCredits: legacyAvailable,
+        legacyStudioCredits: 0,
       });
 
       if (
@@ -346,7 +388,7 @@ export async function authorizeStudioAction(input: {
         return {
           ok: false,
           code: "central_hc_required",
-          message: "This Studio action must bill canonical HC, not legacy Studio Credits.",
+          message: "Legacy Studio credits were not reserved and canonical HC was not reserved.",
           preview,
         };
       }

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { StudioUnifiedBillingDashboard } from "@/components/account/studio-unified-billing-dashboard";
-import { getActiveTranslator } from "@/i18n";
+import { getTranslator } from "@/i18n";
+import { resolveStudioRequestLocale } from "@/i18n/request-locale";
 import { studioVisual } from "@/lib/studio-visual-tokens";
 import { getAuthenticatedUser } from "@/server/auth/session";
 import { loadStudioAccountOverview } from "@/server/studio-account/studio-account-service";
@@ -10,7 +11,7 @@ export default async function AccountBillingPage() {
   const user = await getAuthenticatedUser();
   if (!user) return null;
 
-  const t = await getActiveTranslator();
+  const t = getTranslator(await resolveStudioRequestLocale());
   const overview = await loadStudioAccountOverview(user.id, user.email);
   const planBenefits = await getPlanBenefits(overview.account.studioPlan);
 

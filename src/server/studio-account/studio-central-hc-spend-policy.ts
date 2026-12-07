@@ -41,7 +41,7 @@ export function studioActionToCentralHcAction(actionType: string): string | null
   return null;
 }
 
-/** Actions that must never silently fall back to legacy StudioWallet when central spend is enabled. */
+/** Mapped actions bill canonical HC unless the legacy wallet covers the original Studio credit price. */
 export function isCentralHcMandatoryAction(actionType: string): boolean {
   return studioActionToCentralHcAction(actionType) != null;
 }

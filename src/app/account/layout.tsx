@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { ReactNode } from "react";
 import { StudioAccountNav } from "@/components/account/studio-account-nav";
 import { ProductPageShell } from "@/components/layout/product-page-shell";
-import { getActiveTranslator } from "@/i18n";
+import { getTranslator } from "@/i18n";
+import { resolveStudioRequestLocale } from "@/i18n/request-locale";
 import { buildNoIndexMetadata, buildPageMetadata } from "@/lib/seo/site-metadata";
 import { studioVisual } from "@/lib/studio-visual-tokens";
 import { getAuthenticatedUser } from "@/server/auth/session";
@@ -23,7 +24,7 @@ export default async function AccountLayout({ children }: { children: ReactNode 
     await redirectUnauthenticatedPrivate("/account");
   }
 
-  const t = await getActiveTranslator();
+  const t = getTranslator(await resolveStudioRequestLocale());
 
   return (
     <ProductPageShell>
