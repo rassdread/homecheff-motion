@@ -36,6 +36,8 @@ export type StorageByteRecord = {
   bytes: number | null;
   temporary?: boolean;
   measureUrl?: string | null;
+  /** The remote object was checked and is not stored. It is not counted as zero. */
+  confirmedAbsent?: boolean;
 };
 
 /** Same physical key is counted once. A missing size stays unresolved and is not zero. */
@@ -60,17 +62,19 @@ export function combineStorageRecords(records: StorageByteRecord[]): {
       storageKey: key,
       bytes,
       temporary: previous.temporary === true && record.temporary === true,
+      confirmedAbsent: bytes == null && (previous.confirmedAbsent === true || record.confirmedAbsent === true),
     });
   }
   let permanentBytes = 0;
   let unresolvedCount = 0;
   for (const record of byKey.values()) {
     if (record.temporary || isTemporaryStorageKey(record.storageKey)) continue;
-    if (record.bytes == null || record.bytes <= 0) {
-      unresolvedCount += 1;
+    if (record.bytes != null && record.bytes > 0) {
+      permanentBytes += record.bytes;
       continue;
     }
-    permanentBytes += record.bytes;
+    if (record.confirmedAbsent) continue;
+    unresolvedCount += 1;
   }
   return { permanentBytes, unresolvedCount };
 }

@@ -21,11 +21,21 @@ function keyFromUrl(url: string): string {
   }
 }
 
-async function measurePublicBytes(url: string): Promise<number | null> {
-  const response = await fetch(url, { method: "HEAD" });
-  if (!response.ok) return null;
-  const length = Number(response.headers.get("content-length"));
-  return Number.isFinite(length) && length > 0 ? Math.floor(length) : null;
+type MeasuredBytes = { kind: "bytes"; bytes: number } | { kind: "absent" } | { kind: "unknown" };
+
+async function measurePublicBytes(url: string): Promise<MeasuredBytes> {
+  try {
+    const response = await fetch(url, { method: "HEAD" });
+    if (response.status === 403 || response.status === 404 || response.status === 410) {
+      return { kind: "absent" };
+    }
+    if (!response.ok) return { kind: "unknown" };
+    const length = Number(response.headers.get("content-length"));
+    if (Number.isFinite(length) && length > 0) return { kind: "bytes", bytes: Math.floor(length) };
+    return { kind: "unknown" };
+  } catch {
+    return { kind: "unknown" };
+  }
 }
 
 async function collectStorageRecords(userId: string): Promise<StorageByteRecord[]> {
@@ -52,7 +62,7 @@ async function collectStorageRecords(userId: string): Promise<StorageByteRecord[
     }),
     prisma.studioStorageObject.findMany({
       where: { userId },
-      select: { storageKey: true, bytes: true, temporary: true },
+      select: { storageKey: true, bytes: true, temporary: true, measuredAt: true },
     }),
     readUserUploadLibraryManifest(userId),
   ]);
@@ -82,10 +92,12 @@ async function collectStorageRecords(userId: string): Promise<StorageByteRecord[
     }
   }
   for (const object of objects) {
+    const bytes = object.bytes == null ? null : Number(object.bytes);
     records.push({
       storageKey: object.storageKey,
-      bytes: object.bytes == null ? null : Number(object.bytes),
+      bytes,
       temporary: object.temporary,
+      confirmedAbsent: object.measuredAt != null && bytes == null,
     });
   }
   for (const upload of manifest.uploads) {
@@ -119,26 +131,32 @@ export async function measureUnresolvedStorage(userId: string, limit = MEASURE_L
       combined.set(key, record);
       continue;
     }
+    const bytes = previous.bytes ?? record.bytes;
     combined.set(key, {
       ...previous,
-      bytes: previous.bytes ?? record.bytes,
+      bytes,
       measureUrl: previous.measureUrl || record.measureUrl,
+      confirmedAbsent: bytes == null && (previous.confirmedAbsent === true || record.confirmedAbsent === true),
     });
   }
   let measured = 0;
   for (const record of combined.values()) {
-    if (measured >= limit || (record.bytes != null && record.bytes > 0)) continue;
+    if (measured >= limit || (record.bytes != null && record.bytes > 0) || record.confirmedAbsent) continue;
     const url = record.measureUrl?.startsWith("http") ? record.measureUrl : null;
     if (!url) continue;
-    const bytes = await measurePublicBytes(url).catch(() => null);
-    if (bytes == null) continue;
+    const result = await measurePublicBytes(url).catch(() => ({ kind: "unknown" as const }));
+    if (result.kind === "unknown") continue;
     await prisma.studioStorageObject.upsert({
       where: { userId_storageKey: { userId, storageKey: record.storageKey } },
-      update: { bytes: BigInt(bytes), measuredAt: new Date(), temporary: false },
+      update: {
+        bytes: result.kind === "bytes" ? BigInt(result.bytes) : null,
+        measuredAt: new Date(),
+        temporary: false,
+      },
       create: {
         userId,
         storageKey: record.storageKey,
-        bytes: BigInt(bytes),
+        bytes: result.kind === "bytes" ? BigInt(result.bytes) : null,
         temporary: false,
         measuredAt: new Date(),
       },

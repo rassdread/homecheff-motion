@@ -58,6 +58,24 @@ test("does not treat an unknown file size as zero and counts one physical file o
   assert.equal(combined.unresolvedCount, 1);
 });
 
+test("a confirmed missing remote file does not count as zero and does not block", () => {
+  const combined = combineStorageRecords([
+    { storageKey: "video/gone.mp4", bytes: null },
+    { storageKey: "video/gone.mp4", bytes: null, confirmedAbsent: true },
+  ]);
+  assert.equal(combined.permanentBytes, 0);
+  assert.equal(combined.unresolvedCount, 0);
+  assert.equal(
+    evaluateStudioStorageQuota({
+      planId: "free",
+      usedBytes: combined.permanentBytes,
+      additionalBytes: 100,
+      unresolvedCount: combined.unresolvedCount,
+    }).allowed,
+    true
+  );
+});
+
 test("two holds cannot use the same remaining bytes", () => {
   const first = evaluateStudioStorageQuota({
     planId: "free",
