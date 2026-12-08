@@ -14725,6 +14725,7 @@ export const nl = {
   "account.billing.storageWarning": "Opslag is bijna vol.",
   "account.billing.storageFull": "Opslaglimiet bereikt. Nieuwe uploads zijn geblokkeerd. Bestaande bestanden blijven beschikbaar.",
   "account.billing.storageUpgrade": "Upgrade je abonnement voor meer opslag.",
+  "account.billing.storageUnresolved": "{count} bestanden hebben nog geen gemeten grootte. Nieuwe uploads blijven geblokkeerd tot die grootte bekend is.",
   "account.billing.promoTitle": "Campagnecode",
   "account.billing.promoIntro": "Heb je een campagnecode? Pas hem toe vóór checkout.",
   "account.billing.promoPlaceholder": "EARLY100",

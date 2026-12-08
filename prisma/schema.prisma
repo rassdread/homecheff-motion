@@ -380,6 +380,37 @@ model StudioAccount {
   @@index([accountType])
   @@index([billingStatus])
   @@index([stripeCustomerId])
+  storageObjects       StudioStorageObject[]
+  storageReservations  StudioStorageReservation[]
+}
+
+/// Measured permanent or temporary blob. Null bytes means the size is still unresolved.
+model StudioStorageObject {
+  id          String        @id @default(cuid())
+  userId      String
+  account     StudioAccount @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  storageKey  String
+  bytes       BigInt?
+  temporary   Boolean       @default(false)
+  measuredAt  DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@unique([userId, storageKey])
+  @@index([userId])
+}
+
+/// In-flight bytes held so two uploads cannot spend the same free space.
+model StudioStorageReservation {
+  id        String        @id @default(cuid())
+  userId    String
+  account   StudioAccount @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  bytes     BigInt
+  status    String        @default("HELD")
+  expiresAt DateTime
+  createdAt DateTime      @default(now())
+
+  @@index([userId, status])
 }
 
 /** Single Studio credit wallet per user. */

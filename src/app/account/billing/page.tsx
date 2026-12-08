@@ -51,6 +51,11 @@ export default async function AccountBillingPage() {
             <p className="mt-2 text-sm text-amber-200">{t("account.billing.storageFull")}</p>
           ) : null}
           <p className="mt-2 text-sm text-white/60">{t("account.billing.storageUpgrade")}</p>
+          {storage.unresolvedCount > 0 ? (
+            <p className="mt-2 text-sm text-amber-200">
+              {t("account.billing.storageUnresolved", { count: storage.unresolvedCount })}
+            </p>
+          ) : null}
         </div>
       ) : null}
       <Suspense

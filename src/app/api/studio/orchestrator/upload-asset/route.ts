@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { getBlobReadWriteToken } from "@/lib/vercel-blob-config";
 import { buildPersistedAsset } from "@/lib/studio-orchestrator-asset-persist";
-import { storageQuotaBlockedResponse } from "@/server/studio-account/studio-storage-enforcement";
+import { commitUserStorage, releaseUserStorage, reserveUserStorage } from "@/server/studio-account/studio-storage-enforcement";
 import type { HcPersistedProductionAssetKind } from "@/types/studio-video-production";
 
 const VALID_KINDS = new Set<HcPersistedProductionAssetKind>([
@@ -39,16 +39,28 @@ export async function POST(request: Request) {
   }
   const kind = kindRaw as HcPersistedProductionAssetKind;
 
-  const blocked = await storageQuotaBlockedResponse(user.id, file.size);
-  if (blocked) return blocked;
+  const storageHold = await reserveUserStorage(user.id, file.size);
+  if (!storageHold.ok) return storageHold.response;
 
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "bin";
   const path = `production/${user.id}/${randomUUID()}.${ext}`;
   const buffer = Buffer.from(await file.arrayBuffer());
-  const blob = await put(path, buffer, {
-    access: "public",
-    token,
-    contentType: file.type || undefined,
+  let blob;
+  try {
+    blob = await put(path, buffer, {
+      access: "public",
+      token,
+      contentType: file.type || undefined,
+    });
+  } catch (error) {
+    await releaseUserStorage(user.id, storageHold.reservationId);
+    throw error;
+  }
+  await commitUserStorage({
+    userId: user.id,
+    reservationId: storageHold.reservationId,
+    actualBytes: buffer.length,
+    storageKey: path,
   });
 
   const asset = buildPersistedAsset({

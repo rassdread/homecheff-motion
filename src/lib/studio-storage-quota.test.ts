@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { adminProviderCostMetadata } from "./admin-billing-exemption";
-import { DECIMAL_GB_BYTES, evaluateStudioStorageQuota } from "./studio-storage-quota";
+import { combineStorageRecords, DECIMAL_GB_BYTES, evaluateStudioStorageQuota } from "./studio-storage-quota";
 
 test("enforces the existing decimal GB plan caps", () => {
   assert.equal(evaluateStudioStorageQuota({ planId: "free", usedBytes: 0, additionalBytes: DECIMAL_GB_BYTES }).allowed, true);
@@ -45,6 +45,35 @@ test("does not cap the existing enterprise plan", () => {
   });
   assert.equal(decision.allowed, true);
   assert.equal(decision.limitBytes, null);
+});
+
+test("does not treat an unknown file size as zero and counts one physical file once", () => {
+  const combined = combineStorageRecords([
+    { storageKey: "video/a.mp4", bytes: null, measureUrl: "https://blob.example/video/a.mp4" },
+    { storageKey: "video/a.mp4", bytes: 500, measureUrl: "https://blob.example/video/a.mp4" },
+    { storageKey: "px4a-export/temp.mp4", bytes: 900, temporary: true },
+    { storageKey: "audio/missing.mp3", bytes: null },
+  ]);
+  assert.equal(combined.permanentBytes, 500);
+  assert.equal(combined.unresolvedCount, 1);
+});
+
+test("two holds cannot use the same remaining bytes", () => {
+  const first = evaluateStudioStorageQuota({
+    planId: "free",
+    usedBytes: DECIMAL_GB_BYTES - 100,
+    reservedBytes: 0,
+    additionalBytes: 80,
+  });
+  assert.equal(first.allowed, true);
+  const second = evaluateStudioStorageQuota({
+    planId: "free",
+    usedBytes: DECIMAL_GB_BYTES - 100,
+    reservedBytes: 80,
+    additionalBytes: 80,
+  });
+  assert.equal(second.allowed, false);
+  assert.equal(second.code, "STORAGE_QUOTA_EXCEEDED");
 });
 
 test("records admin provider cost without a user charge", () => {

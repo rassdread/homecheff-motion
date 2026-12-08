@@ -22,6 +22,7 @@ import type { SessionUser } from "@/server/auth/session";
 import type { CostActionType } from "@/server/provider-cost/cost-event-types";
 import { prisma } from "@/lib/prisma";
 import { adminProviderCostMetadata } from "@/lib/admin-billing-exemption";
+import { commitUserStorage, releaseUserStorage, reserveUserStorage } from "@/server/studio-account/studio-storage-enforcement";
 
 export type { ProviderCostSpec };
 
@@ -141,6 +142,8 @@ export async function billProviderAction<T>(input: {
   /** When true, refund reservation (e.g. library cache hit — no provider cost). */
   skipCapture?: (result: T) => boolean;
   buildCostEvent?: (result: T) => ProviderCostSpec | null | Promise<ProviderCostSpec | null>;
+  /** Reserved before credit authorization so a full disk cannot capture a paid generation. */
+  requiredStorageBytes?: number;
 }): Promise<{ blocked: NextResponse } | BillProviderActionSuccess<T>> {
   if (input.productionTransactionId) {
     const validation = await validateProductionTransactionForAction({
@@ -209,6 +212,13 @@ export async function billProviderAction<T>(input: {
     };
   }
 
+  let storageReservationId = "";
+  if ((input.requiredStorageBytes ?? 0) > 0) {
+    const hold = await reserveUserStorage(input.user.id, input.requiredStorageBytes ?? 0);
+    if (!hold.ok) return { blocked: hold.response };
+    storageReservationId = hold.reservationId;
+  }
+
   const preview = await previewStudioCreditAuthorization({
     user: input.user,
     actionType: input.actionType,
@@ -225,6 +235,7 @@ export async function billProviderAction<T>(input: {
   });
 
   if (!auth.ok) {
+    if (storageReservationId) await releaseUserStorage(input.user.id, storageReservationId);
     return {
       blocked: NextResponse.json(
         {
@@ -268,6 +279,7 @@ export async function billProviderAction<T>(input: {
     const providerCostUsd = costSpec ? providerCostUsdFromSpec(costSpec) : undefined;
 
     if (failed || skipCapture) {
+      if (storageReservationId) await releaseUserStorage(input.user.id, storageReservationId);
       if (!adminBypass) {
         await refundStudioActionReservation({
           userId: input.user.id,
@@ -290,6 +302,15 @@ export async function billProviderAction<T>(input: {
           adminBypass,
         },
       };
+    }
+
+    if (storageReservationId) {
+      await commitUserStorage({
+        userId: input.user.id,
+        reservationId: storageReservationId,
+        actualBytes: input.requiredStorageBytes ?? 0,
+        storageKey: `provider-output/${storageReservationId}`,
+      });
     }
 
     if (!adminBypass) {
@@ -316,6 +337,7 @@ export async function billProviderAction<T>(input: {
       },
     };
   } catch (error) {
+    if (storageReservationId) await releaseUserStorage(input.user.id, storageReservationId);
     const costSpec = await resolveCostSpec(
       {
         actionType: input.actionType,

@@ -14708,6 +14708,7 @@ export const en: LocaleSchema = {
   "account.billing.storageWarning": "Storage is almost full.",
   "account.billing.storageFull": "Storage limit reached. New uploads are blocked. Existing files stay available.",
   "account.billing.storageUpgrade": "Upgrade your plan for more storage.",
+  "account.billing.storageUnresolved": "{count} files still have no measured size. New uploads stay blocked until those sizes are known.",
   "account.billing.promoTitle": "Campaign code",
   "account.billing.promoIntro": "Have a campaign code? Apply it before checkout.",
   "account.billing.promoPlaceholder": "EARLY100",

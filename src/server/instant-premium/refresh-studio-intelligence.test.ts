@@ -33,21 +33,20 @@ describe("refreshStudioIntelligenceForAnimationProject", () => {
     }
   });
 
-  it("returns no source when project missing studio storyboard", async (t) => {
-    if (!process.env.DATABASE_URL?.trim()) {
-      t.skip("requires DATABASE_URL");
-      return;
-    }
+  it("returns no source when project missing studio storyboard", async () => {
     const result = await refreshStudioIntelligenceForAnimationProject({
       projectId: "definitely-missing-project-id",
       userId: "user-1",
       options: { refreshQa: true },
+      loadProject: async () =>
+        ({
+          id: "definitely-missing-project-id",
+          studioSourceStoryboardId: null,
+        }) as never,
     });
     assert.equal(result.ok, false);
     if (!result.ok) {
-      assert.ok(
-        result.code === REFRESH_STUDIO_NO_SOURCE || result.code === "REFRESH_STUDIO_NOT_FOUND"
-      );
+      assert.equal(result.code, REFRESH_STUDIO_NO_SOURCE);
     }
   });
 });

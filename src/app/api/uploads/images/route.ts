@@ -14,7 +14,7 @@ import { BLOB_IMAGE_THUMB_MAX_BYTES, getMaxWorkingImageBytesForUploadRole } from
 import type { UploadImageResponse } from "@/types/animation-api";
 import type { UserLibraryUploadAssetType } from "@/types/studio-user-upload-library";
 import { requireActiveUser } from "@/server/auth/permissions";
-import { storageQuotaBlockedResponse } from "@/server/studio-account/studio-storage-enforcement";
+import { commitUserStorage, releaseUserStorage, reserveUserStorage } from "@/server/studio-account/studio-storage-enforcement";
 import { registerUserLibraryUpload } from "@/server/studio/studio-user-upload-library-blob";
 
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -39,6 +39,8 @@ function uploadErrorResponse(
 export async function POST(request: Request) {
   const requestId = createImageUploadRequestId();
   logInstantImages("start", requestId);
+  let storageHold: Awaited<ReturnType<typeof reserveUserStorage>> | null = null;
+  let storageUserId = "";
 
   try {
     const user = await requireActiveUser();
@@ -138,8 +140,9 @@ export async function POST(request: Request) {
     const thumbPath = `motion/${clientUploadId}/thumb-${sanitizedFileBase}.${extension}`;
 
     const incomingBytes = workingProcessed.buffer.length + thumbProcessed.buffer.length;
-    const storageBlocked = await storageQuotaBlockedResponse(user.id, incomingBytes);
-    if (storageBlocked) return storageBlocked;
+    storageUserId = user.id;
+    storageHold = await reserveUserStorage(user.id, incomingBytes);
+    if (!storageHold.ok) return storageHold.response;
 
     logInstantImages("blob-upload-start", requestId, { workingPath, thumbPath });
 
@@ -205,9 +208,18 @@ export async function POST(request: Request) {
       });
     }
 
+    await commitUserStorage({
+      userId: user.id,
+      reservationId: storageHold.ok ? storageHold.reservationId : "",
+      actualBytes: incomingBytes,
+      storageKey: workingPath,
+    });
     logInstantImages("complete", requestId);
     return NextResponse.json(response, { status: 200 });
   } catch (error) {
+    if (storageHold?.ok && storageUserId) {
+      await releaseUserStorage(storageUserId, storageHold.reservationId).catch(() => undefined);
+    }
     const classified = classifyImageUploadFailure(error);
     return uploadErrorResponse(requestId, classified.code, classified.httpStatus, classified.logMessage);
   }

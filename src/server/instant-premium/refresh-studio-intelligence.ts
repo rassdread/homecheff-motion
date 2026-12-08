@@ -109,6 +109,7 @@ export async function refreshStudioIntelligenceForAnimationProject(params: {
   userId: string;
   isAdmin?: boolean;
   options?: RefreshStudioIntelligenceOptions;
+  loadProject?: typeof getAnimationProjectByIdForViewer;
 }): Promise<RefreshStudioIntelligenceResult> {
   const refreshQa = params.options?.refreshQa !== false;
   const refreshImages = params.options?.refreshImages === true;
@@ -132,7 +133,10 @@ export async function refreshStudioIntelligenceForAnimationProject(params: {
   }
 
   const viewer = { id: params.userId, role: params.isAdmin ? "admin" : "user" };
-  const project = await getAnimationProjectByIdForViewer(params.projectId, viewer);
+  const project = await (params.loadProject ?? getAnimationProjectByIdForViewer)(
+    params.projectId,
+    viewer
+  );
   if (!project) {
     return {
       ok: false,
