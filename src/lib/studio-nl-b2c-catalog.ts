@@ -1,6 +1,6 @@
 /**
- * Target NL B2C Studio catalog — displayed when CENTRAL_STUDIO_TECHNICAL_READY.
- * Legacy €7.99/€24.99/€79.99 remains live until public acquisition enabled.
+ * Target NL B2C Studio catalog. Public checkout uses these consumer end prices.
+ * €7.99/€24.99/€79.99 stay in OFFICIAL_SUBSCRIPTION_MONTHLY_EUR for existing Stripe subscriptions.
  */
 import { OFFICIAL_SUBSCRIPTION_MONTHLY_EUR } from "@/lib/studio-subscription-prices";
 
