@@ -1,7 +1,5 @@
-import {
-  resolvePublicBlobUrlByPathname,
-  uploadPublicBlob,
-} from "@/lib/vercel-blob-config";
+import { resolvePublicBlobUrlByPathname } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import {
   emptyUserAccountProfile,
   mergeUserAccountProfile,
@@ -41,7 +39,7 @@ export async function readUserAccountProfile(params: {
 
 async function writeUserAccountProfile(profile: UserAccountProfile): Promise<void> {
   const pathname = accountProfilePathname(profile.userId);
-  await uploadPublicBlob({
+  await persistQuotaCheckedBlob(profile.userId, {
     pathname,
     body: Buffer.from(JSON.stringify(profile), "utf8"),
     contentType: "application/json",

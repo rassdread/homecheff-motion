@@ -590,6 +590,7 @@ export async function createInstantPremiumAnimationProject(
   );
 
   const imagePrep = await prepareInstantImagesWithBakedTextProtection(images, {
+    ownerId,
     uploadPathPrefix: `motion/instant-baked/${ownerId}`,
     totalDurationMs,
     textRenderMode,

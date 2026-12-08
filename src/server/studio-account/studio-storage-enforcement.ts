@@ -377,6 +377,21 @@ export async function persistQuotaCheckedBlob(
   }
 }
 
+/** Project media is charged to the project owner. Missing owner stores nothing. */
+export async function persistProjectQuotaBlob(
+  projectId: string,
+  params: Parameters<typeof uploadPublicBlob>[0]
+): Promise<{ url: string; pathname: string }> {
+  const project = await prisma.animationProject.findUnique({
+    where: { id: projectId },
+    select: { ownerId: true },
+  });
+  if (!project?.ownerId) {
+    throw new Error("STORAGE_OWNER_REQUIRED");
+  }
+  return persistQuotaCheckedBlob(project.ownerId, params);
+}
+
 export async function releaseUserStorage(userId: string, reservationId: string): Promise<void> {
   if (!reservationId) return;
   await prisma.studioStorageReservation.updateMany({

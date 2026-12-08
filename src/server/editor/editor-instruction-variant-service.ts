@@ -20,7 +20,7 @@ import {
 } from "@/lib/brand-asset-protection-layer";
 import { resolveOpenAiEditSize } from "@/lib/editor-instruction-render-dimensions";
 import { validateEditorInstructionVariantImageSource } from "@/server/editor/editor-image-ownership";
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import type {
   EditorInstructionReference,
   EditorInstructionSelection,
@@ -364,7 +364,7 @@ export async function executeEditorInstructionVariant(params: {
   const storageKey = `editor/instruction-variants/${params.sessionId}/${Date.now()}.png`;
   let uploaded: { url: string; pathname: string };
   try {
-    uploaded = await uploadPublicBlob({
+    uploaded = await persistQuotaCheckedBlob(params.userId, {
       pathname: storageKey,
       body: finalBuffer,
       contentType: "image/png",

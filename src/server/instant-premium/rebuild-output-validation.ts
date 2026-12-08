@@ -3,10 +3,8 @@
  */
 
 import fs from "node:fs/promises";
-import {
-  ExportBlobUploadError,
-  uploadPublicBlob,
-} from "@/lib/vercel-blob-config";
+import { ExportBlobUploadError } from "@/lib/vercel-blob-config";
+import { persistProjectQuotaBlob } from "@/server/studio-account/studio-storage-enforcement";
 import { rebuildCandidateBlobPathname } from "@/lib/final-video-storage";
 import { getRebuildAssemblyTrace } from "@/server/instant-premium/rebuild-assembly-trace";
 import { probeVideoSegment } from "@/server/instant-premium/segment-transition";
@@ -140,7 +138,7 @@ export async function uploadRebuildCandidateToBlob(params: {
   }
   const uploadTarget = rebuildCandidateBlobPathname(params.projectId, params.rebuildId);
   try {
-    const { url } = await uploadPublicBlob({
+    const { url } = await persistProjectQuotaBlob(params.projectId, {
       pathname: uploadTarget,
       body,
       contentType: "video/mp4",

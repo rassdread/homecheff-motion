@@ -8,7 +8,7 @@ import {
   usesHybridPreAiNeutralize,
 } from "@/lib/hybrid-motion-overlay";
 import { parseBakedTextMaskRegion } from "@/lib/baked-text-protection";
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import { canAccessAdmin, requireActiveUser } from "@/server/auth/permissions";
 import { getInstantPremiumMode } from "@/lib/instant-premium-mode";
 import { maskBakedTextRegionsInImageBuffer } from "@/server/instant-premium/mask-baked-text-image";
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
       }
     );
     const uploadTarget = `motion/debug/mask-preview-${Date.now()}.jpg`;
-    const { url } = await uploadPublicBlob({
+    const { url } = await persistQuotaCheckedBlob(user.id, {
       pathname: uploadTarget,
       body: masked,
       contentType: "image/jpeg",

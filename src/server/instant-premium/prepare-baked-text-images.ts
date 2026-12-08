@@ -118,6 +118,7 @@ async function imageDimensionsFromUrl(sourceUrl: string): Promise<{ width: numbe
 export async function prepareInstantImagesWithBakedTextProtection(
   images: CreateAnimationProjectImageInput[],
   options: {
+    ownerId: string;
     uploadPathPrefix: string;
     totalDurationMs: number;
     textRenderMode?: TextRenderMode;
@@ -127,6 +128,7 @@ export async function prepareInstantImagesWithBakedTextProtection(
   const textRenderMode = normalizeTextRenderMode(options.textRenderMode);
   if (usesPosterMotionPreserve(textRenderMode)) {
     return preparePosterMotionPreserveImages(images, {
+      ownerId: options.ownerId,
       uploadPathPrefix: options.uploadPathPrefix,
       posterMotionSettings: options.posterMotionSettings,
     });
@@ -202,6 +204,7 @@ export async function prepareInstantImagesWithBakedTextProtection(
                 sourceBuffer,
                 blocks: heroBlocks,
                 uploadPathPrefix: `${options.uploadPathPrefix}/image-${index}`,
+                ownerId: options.ownerId,
                 imageOrder: index,
               });
             }
@@ -211,6 +214,7 @@ export async function prepareInstantImagesWithBakedTextProtection(
             maskRegion: maskRegions[0],
             maskRegions,
             uploadPathPrefix: `${options.uploadPathPrefix}/image-${index}`,
+            ownerId: options.ownerId,
             imageIndex: index,
             useHybridNeutralize,
             useAggressiveNeutralize,
@@ -263,6 +267,7 @@ export async function prepareInstantImagesWithBakedTextProtection(
           sourceUrl,
           maskRegion,
           uploadPathPrefix: `${options.uploadPathPrefix}/image-${index}`,
+          ownerId: options.ownerId,
           imageIndex: index,
           useHybridNeutralize,
           useAggressiveNeutralize,

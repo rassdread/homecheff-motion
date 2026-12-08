@@ -1,7 +1,5 @@
-import {
-  resolvePublicBlobUrlByPathname,
-  uploadPublicBlob,
-} from "@/lib/vercel-blob-config";
+import { resolvePublicBlobUrlByPathname } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import {
   emptyStudioWorkspaceState,
   mergeStudioWorkspaceState,
@@ -41,7 +39,7 @@ export async function readStudioWorkspaceState(params: {
 
 async function writeStudioWorkspaceState(state: StudioWorkspaceState): Promise<void> {
   const pathname = workspaceStatePathname(state.ownerId, state.storyboardId);
-  await uploadPublicBlob({
+  await persistQuotaCheckedBlob(state.ownerId, {
     pathname,
     body: Buffer.from(JSON.stringify(state), "utf8"),
     contentType: "application/json",

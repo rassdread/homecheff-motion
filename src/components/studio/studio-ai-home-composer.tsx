@@ -71,27 +71,30 @@ export function StudioAiHomeComposer() {
     : STUDIO_AI_HOME_INSPIRATION.slice(0, STUDIO_AI_HOME_INSPIRATION_PRIMARY_COUNT);
 
   useEffect(() => {
-    try {
-      const raw = sessionStorage.getItem("hc_studio_ai_home_draft");
-      if (!raw) return;
-      const draft = JSON.parse(raw) as {
-        prompt?: string;
-        attachments?: StudioIntentPlanAttachment[];
-        inspirationId?: StudioAiHomeInspirationId | null;
-      };
-      sessionStorage.removeItem("hc_studio_ai_home_draft");
-      if (typeof draft.prompt === "string" && draft.prompt.trim()) {
-        setPrompt(draft.prompt);
+    const frame = requestAnimationFrame(() => {
+      try {
+        const raw = sessionStorage.getItem("hc_studio_ai_home_draft");
+        if (!raw) return;
+        const draft = JSON.parse(raw) as {
+          prompt?: string;
+          attachments?: StudioIntentPlanAttachment[];
+          inspirationId?: StudioAiHomeInspirationId | null;
+        };
+        sessionStorage.removeItem("hc_studio_ai_home_draft");
+        if (typeof draft.prompt === "string" && draft.prompt.trim()) {
+          setPrompt(draft.prompt);
+        }
+        if (Array.isArray(draft.attachments) && draft.attachments.length > 0) {
+          setAttachments(draft.attachments);
+        }
+        if (draft.inspirationId) {
+          setInspirationId(draft.inspirationId);
+        }
+      } catch {
+        /* ignore */
       }
-      if (Array.isArray(draft.attachments) && draft.attachments.length > 0) {
-        setAttachments(draft.attachments);
-      }
-      if (draft.inspirationId) {
-        setInspirationId(draft.inspirationId);
-      }
-    } catch {
-      /* ignore */
-    }
+    });
+    return () => cancelAnimationFrame(frame);
   }, []);
 
   useEffect(() => {

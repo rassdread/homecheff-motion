@@ -1,4 +1,5 @@
-import { resolvePublicBlobUrlByPathname, uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { resolvePublicBlobUrlByPathname } from "@/lib/vercel-blob-config";
+import { persistProjectQuotaBlob } from "@/server/studio-account/studio-storage-enforcement";
 
 export function segmentBlobPathname(projectId: string, segmentOrder: number): string {
   return `motion/segments/${projectId}/segment-${segmentOrder + 1}.mp4`;
@@ -78,7 +79,7 @@ export async function persistSegmentVideoToBlob(
     throw new Error(`Downloaded empty segment for ${trimmed}`);
   }
   const uploadTarget = segmentBlobPathname(projectId, segmentOrder);
-  const { url } = await uploadPublicBlob({
+  const { url } = await persistProjectQuotaBlob(projectId, {
     pathname: uploadTarget,
     body,
     contentType: "video/mp4",

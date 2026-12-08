@@ -74,12 +74,15 @@ export function StudioMyProjectsLibrary() {
   const [locale, setLocale] = useState("nl");
 
   useEffect(() => {
-    try {
-      const lang = document.documentElement.lang || "nl";
-      setLocale(lang.startsWith("en") ? "en" : "nl");
-    } catch {
-      /* ignore */
-    }
+    const frame = requestAnimationFrame(() => {
+      try {
+        const lang = document.documentElement.lang || "nl";
+        setLocale(lang.startsWith("en") ? "en" : "nl");
+      } catch {
+        /* ignore */
+      }
+    });
+    return () => cancelAnimationFrame(frame);
   }, []);
 
   const load = useCallback(async (cursor?: string | null, append = false) => {
@@ -113,7 +116,10 @@ export function StudioMyProjectsLibrary() {
   }, [t]);
 
   useEffect(() => {
-    void load();
+    const frame = requestAnimationFrame(() => {
+      void load();
+    });
+    return () => cancelAnimationFrame(frame);
   }, [load]);
 
   const displayTitle = (p: StudioProjectSummary) =>

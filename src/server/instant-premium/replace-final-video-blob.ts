@@ -4,8 +4,8 @@ import {
   classifyExportBlobFailure,
   exportBlobErrorMessage,
   logExportBlobUploadFailure,
-  uploadPublicBlob,
 } from "@/lib/vercel-blob-config";
+import { persistProjectQuotaBlob } from "@/server/studio-account/studio-storage-enforcement";
 import { finalBlobPathname } from "@/lib/final-video-storage";
 
 const FINAL_BLOB_PROVIDER = "instant-final-merge";
@@ -69,7 +69,7 @@ export async function replaceFinalVideoBlobSafely(
     rebuildCount,
   });
   try {
-    const { url } = await uploadPublicBlob({
+    const { url } = await persistProjectQuotaBlob(projectId, {
       pathname: uploadTarget,
       body,
       contentType: "video/mp4",

@@ -13,6 +13,7 @@ import { segmentForegroundForPosterMotion } from "@/server/instant-premium/foreg
 export async function preparePosterMotionPreserveImages(
   images: CreateAnimationProjectImageInput[],
   options: {
+    ownerId: string;
     uploadPathPrefix: string;
     posterMotionSettings?: PosterMotionSettings;
   }
@@ -39,6 +40,7 @@ export async function preparePosterMotionPreserveImages(
     if (settings.animateForegroundOnly || settings.animateMascot || settings.animateProduct) {
       try {
         const snapshot = await segmentForegroundForPosterMotion({
+          ownerId: options.ownerId,
           sourceUrl,
           uploadPathPrefix: `${options.uploadPathPrefix}/image-${index}`,
           imageIndex: index,

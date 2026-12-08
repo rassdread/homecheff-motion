@@ -13,8 +13,8 @@ import {
   classifyExportBlobFailure,
   exportBlobErrorMessage,
   logExportBlobUploadFailure,
-  uploadPublicBlob,
 } from "@/lib/vercel-blob-config";
+import { persistProjectQuotaBlob } from "@/server/studio-account/studio-storage-enforcement";
 import { getFinalMergeMaxWidthFromViduResolution } from "@/lib/media-export-constants";
 import {
   parseLockedTextLayersJson,
@@ -192,7 +192,7 @@ async function uploadMergedVideoToBlob(
     provider: FINAL_BLOB_PROVIDER,
     bytes: body.length,
   });
-  const { url } = await uploadPublicBlob({
+  const { url } = await persistProjectQuotaBlob(projectId, {
     pathname: uploadTarget,
     body,
     contentType: "video/mp4",
@@ -223,7 +223,7 @@ async function uploadCleanFinalVideoToBlob(
     throw new Error("Clean merged video is empty before blob upload.");
   }
   const uploadTarget = cleanFinalBlobPathname(projectId, rebuildVersion);
-  const { url } = await uploadPublicBlob({
+  const { url } = await persistProjectQuotaBlob(projectId, {
     pathname: uploadTarget,
     body,
     contentType: "video/mp4",

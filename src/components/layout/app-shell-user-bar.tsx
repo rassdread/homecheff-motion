@@ -66,13 +66,13 @@ export function AppShellUserBar({ compact = false }: Props) {
   const session = useAuthSession();
   const [open, setOpen] = useState(false);
   const [affiliateAccess, setAffiliateAccess] = useState<boolean | null>(null);
+  const [affiliateUserId, setAffiliateUserId] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const sessionUserId = session.user?.id ?? null;
+  const visibleAffiliateAccess = sessionUserId && affiliateUserId === sessionUserId ? affiliateAccess : null;
 
   useEffect(() => {
-    if (!session.user) {
-      setAffiliateAccess(null);
-      return;
-    }
+    if (!sessionUserId) return;
     let cancelled = false;
     void fetch("/api/me/affiliate/self", { credentials: "include", cache: "no-store" })
       .then(async (res) => {
@@ -81,13 +81,14 @@ export function AppShellUserBar({ compact = false }: Props) {
           dashboardAccess?: boolean;
         } | null;
         if (cancelled || !res.ok || !json || typeof json.dashboardAccess !== "boolean") return;
+        setAffiliateUserId(sessionUserId);
         setAffiliateAccess(json.dashboardAccess);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [session.user]);
+  }, [sessionUserId]);
 
   const handleLogout = useCallback(async () => {
     let idpLogoutUrl = "https://homecheff.eu/api/auth/ecosystem-logout";
@@ -217,21 +218,21 @@ export function AppShellUserBar({ compact = false }: Props) {
           >
             Mijn HomeCheff
           </a>
-          {affiliateAccess == null ? null : (
+          {visibleAffiliateAccess == null ? null : (
             <a
-              href={studioAffiliateNavEntry({ dashboardAccess: affiliateAccess }).href}
+              href={studioAffiliateNavEntry({ dashboardAccess: visibleAffiliateAccess }).href}
               data-studio-affiliate-entry
               data-studio-affiliate-entry-kind={
-                studioAffiliateNavEntry({ dashboardAccess: affiliateAccess }).kind
+                studioAffiliateNavEntry({ dashboardAccess: visibleAffiliateAccess }).kind
               }
               className={`${studioVisual.userDropdownItem} min-h-11`}
               onClick={() => setOpen(false)}
               role="menuitem"
             >
-              {affiliateAccess ? t("nav.affiliateDashboard") : t("nav.becomeAffiliate")}
+              {visibleAffiliateAccess ? t("nav.affiliateDashboard") : t("nav.becomeAffiliate")}
             </a>
           )}
-          {affiliateAccess ? (
+          {visibleAffiliateAccess ? (
             <a
               href={STUDIO_PROMOTE_HREF}
               data-studio-promote
@@ -242,7 +243,7 @@ export function AppShellUserBar({ compact = false }: Props) {
               {t("nav.promoteStudio")}
             </a>
           ) : null}
-          {affiliateAccess ? (
+          {visibleAffiliateAccess ? (
             <a
               href={STUDIO_PROMO_LIBRARY_HREF}
               data-studio-promo-library

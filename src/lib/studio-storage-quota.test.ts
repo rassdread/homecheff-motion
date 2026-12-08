@@ -3,6 +3,7 @@ import test from "node:test";
 import { adminProviderCostMetadata } from "./admin-billing-exemption";
 import {
   bytesForStorageIntent,
+  isOutsideStudioUserQuota,
   classifyRemoteStorageProbe,
   combineStorageRecords,
   DECIMAL_GB_BYTES,
@@ -109,6 +110,21 @@ test("two holds cannot use the same remaining bytes", () => {
   });
   assert.equal(second.allowed, false);
   assert.equal(second.code, "STORAGE_QUOTA_EXCEEDED");
+});
+
+test("marketplace video and the shared music catalog are not Studio quota", () => {
+  assert.equal(isOutsideStudioUserQuota("marketplace-video/job/canonical.mp4"), true);
+  assert.equal(isOutsideStudioUserQuota("music/master/track.mp3"), true);
+  assert.equal(isOutsideStudioUserQuota("music/preview/track.mp3"), true);
+  assert.equal(isOutsideStudioUserQuota("studio/voice-previews/manifest.json"), true);
+  assert.equal(isOutsideStudioUserQuota("showcase/hero/item.jpg"), true);
+  assert.equal(isOutsideStudioUserQuota("studio/user/scene.png"), false);
+  const usage = combineStorageRecords([
+    { storageKey: "marketplace-video/job/canonical.mp4", bytes: 5_000_000 },
+    { storageKey: "music/master/track.mp3", bytes: 2_000_000 },
+    { storageKey: "studio/user/scene.png", bytes: 1000 },
+  ]);
+  assert.equal(usage.permanentBytes, 1000);
 });
 
 test("a permanent store must name a positive byte size", () => {

@@ -1,6 +1,6 @@
 import { registerUserGeneratedReference } from "@/server/studio/studio-user-generated-reference-manifest-blob";
 import { registerGeneratedReferenceInLibrary } from "@/server/studio/library-consistency-hooks";
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import type { StudioAssetKind } from "@/types/studio-asset-creation";
 
 const KIND_FOLDER: Record<StudioAssetKind, string> = {
@@ -30,7 +30,7 @@ export async function uploadStudioAssetReferenceBuffers(params: {
   const ext = params.imageContentType.includes("jpeg") ? "jpg" : "png";
   const thumbExt = params.thumbContentType.includes("jpeg") ? "jpg" : "png";
 
-  const main = await uploadPublicBlob({
+  const main = await persistQuotaCheckedBlob(params.ownerId, {
     pathname: `${base}/main.${ext}`,
     body: params.imageBuffer,
     contentType: params.imageContentType,
@@ -41,7 +41,7 @@ export async function uploadStudioAssetReferenceBuffers(params: {
     },
   });
 
-  const thumb = await uploadPublicBlob({
+  const thumb = await persistQuotaCheckedBlob(params.ownerId, {
     pathname: `${base}/thumb.${thumbExt}`,
     body: params.thumbnailBuffer,
     contentType: params.thumbContentType,

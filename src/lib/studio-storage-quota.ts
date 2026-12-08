@@ -31,6 +31,18 @@ export function isTemporaryStorageKey(storageKey: string): boolean {
   return storageKey.startsWith("px4a-export/");
 }
 
+/** Shared catalogs and Marketplace media are not a Studio user's quota. */
+export function isOutsideStudioUserQuota(storageKey: string): boolean {
+  const key = storageKey.trim();
+  return (
+    key.startsWith("marketplace-video/") ||
+    key.startsWith("music/master/") ||
+    key.startsWith("music/preview/") ||
+    key.startsWith("studio/voice-previews/") ||
+    key.startsWith("showcase/")
+  );
+}
+
 /** Callers must choose. Omitting this used to skip the quota hold. */
 export type StorageReservationIntent =
   | { kind: "none" }
@@ -106,7 +118,13 @@ export function combineStorageRecords(records: StorageByteRecord[]): {
   let permanentBytes = 0;
   let unresolvedCount = 0;
   for (const record of byKey.values()) {
-    if (record.temporary || isTemporaryStorageKey(record.storageKey)) continue;
+    if (
+      record.temporary ||
+      isTemporaryStorageKey(record.storageKey) ||
+      isOutsideStudioUserQuota(record.storageKey)
+    ) {
+      continue;
+    }
     if (record.bytes != null && record.bytes > 0) {
       permanentBytes += record.bytes;
       continue;

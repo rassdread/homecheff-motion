@@ -12,7 +12,7 @@ import {
   resolveKeyframeBrandAssetsForFrame,
   resolveMotionKeyframeBrandAssets,
 } from "@/lib/motion-keyframe-brand-baking";
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import type {
   BrandLockedAsset,
   MotionKeyframeBrandAsset,
@@ -29,6 +29,7 @@ async function readImageDimensions(buffer: Buffer): Promise<{ width: number; hei
 }
 
 export async function applyMotionKeyframeBrandProtection(input: {
+  ownerId: string;
   keyframeUrl: string;
   assets: MotionKeyframeBrandAsset[];
   uploadPathPrefix: string;
@@ -101,7 +102,7 @@ export async function applyMotionKeyframeBrandProtection(input: {
     }
 
     const storageKey = `${input.uploadPathPrefix.replace(/\/$/, "")}/${Date.now()}-brand-keyframe.png`;
-    const uploaded = await uploadPublicBlob({
+    const uploaded = await persistQuotaCheckedBlob(input.ownerId, {
       pathname: storageKey,
       body: composite.buffer,
       contentType: "image/png",
@@ -168,6 +169,7 @@ export async function resolveProtectedViduKeyframeUrl(input: {
   }
 
   const result = await applyMotionKeyframeBrandProtection({
+    ownerId: input.ownerId,
     keyframeUrl: baseUrl,
     assets: frameAssets,
     uploadPathPrefix: `motion/brand-keyframes/${input.ownerId}/${input.projectId}`,

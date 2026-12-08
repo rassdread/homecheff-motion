@@ -10,9 +10,10 @@ import {
   type SegmentationProvider,
 } from "@/lib/premium-foreground-segmentation";
 import type { PosterMotionLayer, PosterMotionLayersSnapshot } from "@/lib/poster-motion-preserve";
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 
 export type SegmentForegroundInput = {
+  ownerId: string;
   sourceUrl: string;
   uploadPathPrefix: string;
   imageIndex: number;
@@ -103,7 +104,7 @@ export async function segmentForegroundForPosterMotion(
             .toBuffer()
         : rembg.maskBuffer;
     const maskPath = `${input.uploadPathPrefix}/fg-mask-${input.imageIndex}.png`;
-    const { url } = await uploadPublicBlob({
+    const { url } = await persistQuotaCheckedBlob(input.ownerId, {
       pathname: maskPath,
       body: maskForUpload,
       contentType: "image/png",
@@ -122,7 +123,7 @@ export async function segmentForegroundForPosterMotion(
     .jpeg({ quality: 92 })
     .toBuffer();
   const cropPath = `${input.uploadPathPrefix}/fg-crop-${input.imageIndex}.jpg`;
-  const { url: cropUrl } = await uploadPublicBlob({
+  const { url: cropUrl } = await persistQuotaCheckedBlob(input.ownerId, {
     pathname: cropPath,
     body: cropBuffer,
     contentType: "image/jpeg",

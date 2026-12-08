@@ -7,7 +7,6 @@
 import { randomUUID } from "node:crypto";
 import {
   resolvePublicBlobUrlByPathname,
-  uploadPublicBlob,
 } from "@/lib/vercel-blob-config";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import { findUserAudioLibraryAsset } from "@/lib/studio-user-audio-library-find";
@@ -76,7 +75,7 @@ export async function readUserAudioLibraryManifest(
 
 async function writeUserAudioLibraryManifest(manifest: UserAudioLibraryManifest): Promise<void> {
   const pathname = manifestPathname(manifest.ownerId);
-  await uploadPublicBlob({
+  await persistQuotaCheckedBlob(manifest.ownerId, {
     pathname,
     body: Buffer.from(JSON.stringify(manifest), "utf8"),
     contentType: "application/json",

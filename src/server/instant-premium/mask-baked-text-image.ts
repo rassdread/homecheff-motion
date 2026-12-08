@@ -1,4 +1,4 @@
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import sharp from "sharp";
 import { neutralizeTextRegionsHybrid } from "@/server/instant-premium/hybrid-overlay/pre-ai-neutralize";
 import {
@@ -14,6 +14,7 @@ export type MaskBakedTextImageInput = {
   sourceUrl: string;
   maskRegion: BakedTextMaskRegion;
   uploadPathPrefix: string;
+  ownerId: string;
 };
 
 export type MaskBakedTextImageResult = {
@@ -154,7 +155,7 @@ export async function maskAndUploadBakedTextSafeImage(
     }
   );
   const path = `${input.uploadPathPrefix}/vidu-safe-${Date.now()}.jpg`;
-  const { url } = await uploadPublicBlob({
+  const { url } = await persistQuotaCheckedBlob(input.ownerId, {
     pathname: path,
     body: masked,
     contentType: "image/jpeg",

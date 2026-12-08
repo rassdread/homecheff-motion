@@ -269,7 +269,7 @@ export function PhotoVideoComposer({
   const [selectedOverlayId, setSelectedOverlayId] = useState<string | null>(null);
   const [contextAction, setContextAction] = useState<PhotoVideoContextAction>("text");
   const [overlayFocused, setOverlayFocused] = useState(false);
-  const [globalExpanded, setGlobalExpanded] = useState(true);
+  const [globalExpandedChoice, setGlobalExpandedChoice] = useState(true);
   const [previewCompact, setPreviewCompact] = useState(false);
   const posture = usePhotoVideoLayoutPosture();
   const keyboardOpen = usePhotoVideoKeyboardOpen();
@@ -355,7 +355,7 @@ export function PhotoVideoComposer({
       });
       return true;
     },
-    [draftContext, setComposition, setSelectedOverlayId, setPickingMusic]
+    [draftContext, setCatalogOpen, setComposition, setResumeOffer, setSelectedOverlayId, setSelectedPhotoId, setPickingMusic]
   );
 
   useEffect(() => {
@@ -789,14 +789,11 @@ export function PhotoVideoComposer({
   const previewKeyboardMode = keyboardOpen && (contextAction === "text" || overlayFocused);
   const phoneLandscape = posture === "phone-landscape";
   const hasSelection = Boolean(selectedPhotoId);
-
-  useEffect(() => {
-    if (posture !== "desktop" && hasSelection) {
-      setGlobalExpanded(false);
-    } else if (!hasSelection) {
-      setGlobalExpanded(true);
-    }
-  }, [hasSelection, posture]);
+  const globalExpanded = !hasSelection
+    ? true
+    : posture !== "desktop"
+      ? false
+      : globalExpandedChoice;
   const exportReady = ready && !duration.videoOverBudget;
   const durationChipValue =
     composition.durationMode === "auto" ? "auto" : String(composition.durationSeconds);
@@ -1376,7 +1373,7 @@ export function PhotoVideoComposer({
         className={`space-y-4 ${phoneLandscape ? "max-lg:hidden" : ""}`}
         data-testid="px4a-global-video"
         open={globalExpanded}
-        onToggle={(event) => setGlobalExpanded((event.currentTarget as HTMLDetailsElement).open)}
+        onToggle={(event) => setGlobalExpandedChoice((event.currentTarget as HTMLDetailsElement).open)}
       >
       <summary className="cursor-pointer list-none text-base font-semibold text-zinc-900 marker:content-none [&::-webkit-details-marker]:hidden">
         {t("px4a.slice1b.global.title")}

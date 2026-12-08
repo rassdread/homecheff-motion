@@ -9,7 +9,7 @@ import {
   normalizeMaskRegion,
   normalizeMaskRegionNormalized,
 } from "@/lib/baked-text-protection";
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 
 const DEFAULT_PADDING_RATIO = 0.08;
 const MIN_PATCH_PX = 8;
@@ -43,6 +43,7 @@ export async function extractTextPatchesFromImage(params: {
   sourceBuffer: Buffer;
   blocks: BakedTextBlockRecord[];
   uploadPathPrefix: string;
+  ownerId: string;
   imageOrder: number;
   paddingRatio?: number;
 }): Promise<ImageTextPatchesSnapshot> {
@@ -74,7 +75,7 @@ export async function extractTextPatchesFromImage(params: {
       .toBuffer();
 
     const pathname = `${params.uploadPathPrefix}/patch-${block.id}.png`;
-    const { url } = await uploadPublicBlob({
+    const { url } = await persistQuotaCheckedBlob(params.ownerId, {
       pathname,
       body: patchBuffer,
       contentType: "image/png",
@@ -118,6 +119,7 @@ export async function extractTextPatchesFromUrl(params: {
   sourceUrl: string;
   blocks: BakedTextBlockRecord[];
   uploadPathPrefix: string;
+  ownerId: string;
   imageOrder: number;
 }): Promise<ImageTextPatchesSnapshot> {
   const res = await fetch(params.sourceUrl, { cache: "no-store" });
@@ -129,6 +131,7 @@ export async function extractTextPatchesFromUrl(params: {
     sourceBuffer,
     blocks: params.blocks,
     uploadPathPrefix: params.uploadPathPrefix,
+    ownerId: params.ownerId,
     imageOrder: params.imageOrder,
   });
 }

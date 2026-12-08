@@ -1,8 +1,6 @@
 import { randomUUID } from "node:crypto";
-import {
-  resolvePublicBlobUrlByPathname,
-  uploadPublicBlob,
-} from "@/lib/vercel-blob-config";
+import { resolvePublicBlobUrlByPathname } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import type {
   UserLibraryUploadAssetType,
   UserLibraryUploadManifest,
@@ -43,7 +41,7 @@ export async function readUserUploadLibraryManifest(
 
 export async function writeUserUploadLibraryManifest(manifest: UserLibraryUploadManifest): Promise<void> {
   const pathname = manifestPathname(manifest.ownerId);
-  await uploadPublicBlob({
+  await persistQuotaCheckedBlob(manifest.ownerId, {
     pathname,
     body: Buffer.from(JSON.stringify({ ...manifest, updatedAt: new Date().toISOString() }), "utf8"),
     contentType: "application/json",
