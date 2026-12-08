@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
+  classifyRemoteStorageProbe,
   combineStorageRecords,
   evaluateStudioStorageQuota,
   isTemporaryStorageKey,
   type StorageByteRecord,
   type StorageQuotaDecision,
 } from "@/lib/studio-storage-quota";
+import { getBlobReadWriteToken, uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { head } from "@vercel/blob";
 import { readUserUploadLibraryManifest } from "@/server/studio/studio-user-upload-library-blob";
 
 const RESERVATION_TTL_MS = 15 * 60 * 1000;
@@ -23,19 +26,49 @@ function keyFromUrl(url: string): string {
 
 type MeasuredBytes = { kind: "bytes"; bytes: number } | { kind: "absent" } | { kind: "unknown" };
 
+async function measureAuthorizedBlob(urlOrKey: string): Promise<{
+  blob: "bytes" | "absent" | "unknown";
+  blobBytes: number | null;
+}> {
+  const token = getBlobReadWriteToken();
+  if (!token) return { blob: "unknown", blobBytes: null };
+  try {
+    const meta = await head(urlOrKey, { token });
+    return meta.size > 0
+      ? { blob: "bytes", blobBytes: meta.size }
+      : { blob: "unknown", blobBytes: null };
+  } catch (error) {
+    const message = error instanceof Error ? error.message.toLowerCase() : "";
+    if (
+      message.includes("not found") ||
+      message.includes("404") ||
+      message.includes("does not exist") ||
+      message.includes("store not found")
+    ) {
+      return { blob: "absent", blobBytes: null };
+    }
+    return { blob: "unknown", blobBytes: null };
+  }
+}
+
 async function measurePublicBytes(url: string): Promise<MeasuredBytes> {
+  let httpStatus: number | null = null;
+  let contentLength: number | null = null;
   try {
     const response = await fetch(url, { method: "HEAD" });
-    if (response.status === 403 || response.status === 404 || response.status === 410) {
-      return { kind: "absent" };
-    }
-    if (!response.ok) return { kind: "unknown" };
+    httpStatus = response.status;
     const length = Number(response.headers.get("content-length"));
-    if (Number.isFinite(length) && length > 0) return { kind: "bytes", bytes: Math.floor(length) };
-    return { kind: "unknown" };
+    contentLength = Number.isFinite(length) && length > 0 ? Math.floor(length) : null;
   } catch {
-    return { kind: "unknown" };
+    httpStatus = null;
   }
+  const blob = await measureAuthorizedBlob(url);
+  return classifyRemoteStorageProbe({
+    httpStatus,
+    contentLength,
+    blob: blob.blob,
+    blobBytes: blob.blobBytes,
+  });
 }
 
 async function collectStorageRecords(userId: string): Promise<StorageByteRecord[]> {
@@ -304,6 +337,44 @@ export async function commitUserStorage(input: {
       },
     });
   });
+}
+
+export class StorageQuotaExceededError extends Error {
+  readonly code = "STORAGE_QUOTA_EXCEEDED";
+  constructor() {
+    super("STORAGE_QUOTA_EXCEEDED");
+    this.name = "StorageQuotaExceededError";
+  }
+}
+
+function byteLengthOf(body: Buffer | Uint8Array | Blob | ArrayBuffer | string): number {
+  if (typeof body === "string") return Buffer.byteLength(body);
+  if (body instanceof ArrayBuffer) return body.byteLength;
+  if (body instanceof Uint8Array) return body.byteLength;
+  return body.size;
+}
+
+/** Reserve the real byte size, store, then commit. A failed reserve stores nothing. */
+export async function persistQuotaCheckedBlob(
+  userId: string,
+  params: Parameters<typeof uploadPublicBlob>[0]
+): Promise<{ url: string; pathname: string }> {
+  const bytes = byteLengthOf(params.body);
+  const hold = await reserveUserStorage(userId, bytes);
+  if (!hold.ok) throw new StorageQuotaExceededError();
+  try {
+    const uploaded = await uploadPublicBlob(params);
+    await commitUserStorage({
+      userId,
+      reservationId: hold.reservationId,
+      actualBytes: bytes,
+      storageKey: uploaded.pathname,
+    });
+    return uploaded;
+  } catch (error) {
+    await releaseUserStorage(userId, hold.reservationId);
+    throw error;
+  }
 }
 
 export async function releaseUserStorage(userId: string, reservationId: string): Promise<void> {

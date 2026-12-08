@@ -7,7 +7,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { mixStudioAudioLayers, muxStudioVideoWithMixedAudio } from "@/lib/studio-audio-mix-ffmpeg";
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 
 export type MixLipsyncMusicInput = {
   ownerId: string;
@@ -114,7 +114,7 @@ export async function mixLipsyncSpeechVideoWithMusic(
 
     const buf = await readFile(outputPath);
     const pathname = `studio/${input.ownerId}/lipsync/${input.projectId}/mixed-${Date.now()}.mp4`;
-    const uploaded = await uploadPublicBlob({
+    const uploaded = await persistQuotaCheckedBlob(input.ownerId, {
       pathname,
       body: buf,
       contentType: "video/mp4",

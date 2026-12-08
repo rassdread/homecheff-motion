@@ -19,7 +19,7 @@ import {
 } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { applyTypographyPreservedOverlay } from "@/server/instant-premium/typography-compositor";
 import { probeVideoSegment } from "@/server/instant-premium/segment-transition";
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import { downloadLanguageExportVideoToFile } from "@/server/instant-premium/language-export-io";
 import { applyStorySceneTextOverlay } from "@/server/animation-export/story-text-overlay";
 import { parseInstantSceneTexts } from "@/lib/story-overlay-templates";
@@ -114,7 +114,7 @@ export async function executeLanguageExportRender(exportId: string): Promise<voi
       row.version
     );
     const buffer = await fs.readFile(outputPath);
-    const { url } = await uploadPublicBlob({
+    const { url } = await persistQuotaCheckedBlob(row.project.ownerId, {
       pathname: blobPath,
       body: buffer,
       contentType: "video/mp4",

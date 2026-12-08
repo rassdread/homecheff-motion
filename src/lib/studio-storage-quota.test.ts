@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { adminProviderCostMetadata } from "./admin-billing-exemption";
-import { combineStorageRecords, DECIMAL_GB_BYTES, evaluateStudioStorageQuota } from "./studio-storage-quota";
+import {
+  classifyRemoteStorageProbe,
+  combineStorageRecords,
+  DECIMAL_GB_BYTES,
+  evaluateStudioStorageQuota,
+} from "./studio-storage-quota";
 
 test("enforces the existing decimal GB plan caps", () => {
   assert.equal(evaluateStudioStorageQuota({ planId: "free", usedBytes: 0, additionalBytes: DECIMAL_GB_BYTES }).allowed, true);
@@ -56,6 +61,17 @@ test("does not treat an unknown file size as zero and counts one physical file o
   ]);
   assert.equal(combined.permanentBytes, 500);
   assert.equal(combined.unresolvedCount, 1);
+});
+
+test("http 403 does not mark a file absent unless blob metadata says it is gone", () => {
+  assert.equal(classifyRemoteStorageProbe({ httpStatus: 403, contentLength: 110, blob: "unknown" }).kind, "unknown");
+  assert.equal(classifyRemoteStorageProbe({ httpStatus: 403, contentLength: null, blob: "absent" }).kind, "absent");
+  assert.deepEqual(
+    classifyRemoteStorageProbe({ httpStatus: 403, contentLength: null, blob: "bytes", blobBytes: 4096 }),
+    { kind: "bytes", bytes: 4096 }
+  );
+  assert.equal(classifyRemoteStorageProbe({ httpStatus: 404, contentLength: null, blob: "unknown" }).kind, "absent");
+  assert.equal(classifyRemoteStorageProbe({ httpStatus: 503, contentLength: null, blob: "unknown" }).kind, "unknown");
 });
 
 test("a confirmed missing remote file does not count as zero and does not block", () => {

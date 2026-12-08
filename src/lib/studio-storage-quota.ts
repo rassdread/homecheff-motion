@@ -31,6 +31,31 @@ export function isTemporaryStorageKey(storageKey: string): boolean {
   return storageKey.startsWith("px4a-export/");
 }
 
+/**
+ * HTTP 403 is not proof a file is gone. Absence requires 404/410 or an
+ * authorized blob lookup that reports the object is not in our bucket.
+ */
+export function classifyRemoteStorageProbe(input: {
+  httpStatus: number | null;
+  contentLength: number | null;
+  blob: "bytes" | "absent" | "unknown";
+  blobBytes?: number | null;
+}): { kind: "bytes"; bytes: number } | { kind: "absent" } | { kind: "unknown" } {
+  if (input.blob === "bytes" && input.blobBytes != null && input.blobBytes > 0) {
+    return { kind: "bytes", bytes: Math.floor(input.blobBytes) };
+  }
+  if (input.httpStatus != null && input.httpStatus >= 200 && input.httpStatus < 300) {
+    if (input.contentLength != null && input.contentLength > 0) {
+      return { kind: "bytes", bytes: Math.floor(input.contentLength) };
+    }
+  }
+  if (input.httpStatus === 404 || input.httpStatus === 410) {
+    return { kind: "absent" };
+  }
+  if (input.blob === "absent") return { kind: "absent" };
+  return { kind: "unknown" };
+}
+
 export type StorageByteRecord = {
   storageKey: string;
   bytes: number | null;

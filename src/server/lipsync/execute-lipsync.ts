@@ -2,7 +2,7 @@
  * Canonical true lip-sync execution — photo/video + speech audio → synced MP4.
  */
 
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob, StorageQuotaExceededError } from "@/server/studio-account/studio-storage-enforcement";
 import {
   estimateLipsyncReservedUsd,
   getLipsyncProviderId,
@@ -136,7 +136,7 @@ async function mirrorVideoToBlob(input: {
   const buf = Buffer.from(await res.arrayBuffer());
   const pathname = `studio/${input.ownerId}/lipsync/${input.projectId}/${Date.now()}.mp4`;
   try {
-    const uploaded = await uploadPublicBlob({
+    const uploaded = await persistQuotaCheckedBlob(input.ownerId, {
       pathname,
       body: buf,
       contentType: "video/mp4",
@@ -144,7 +144,8 @@ async function mirrorVideoToBlob(input: {
       context: { uploadTarget: pathname, provider: "studio_lipsync" },
     });
     return uploaded.url;
-  } catch {
+  } catch (error) {
+    if (error instanceof StorageQuotaExceededError) throw error;
     return input.sourceUrl;
   }
 }

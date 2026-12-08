@@ -9,6 +9,7 @@ import {
   resolvePublicBlobUrlByPathname,
   uploadPublicBlob,
 } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import { findUserAudioLibraryAsset } from "@/lib/studio-user-audio-library-find";
 import type {
   UserAudioLibraryAsset,
@@ -101,7 +102,7 @@ export async function uploadUserAudioLibraryAsset(params: {
 }): Promise<UserAudioLibraryAsset> {
   const assetId = randomUUID();
   const pathname = assetPathname(params.ownerId, assetId, params.extension);
-  const uploaded = await uploadPublicBlob({
+  const uploaded = await persistQuotaCheckedBlob(params.ownerId, {
     pathname,
     body: params.audioBuffer,
     contentType: params.contentType,

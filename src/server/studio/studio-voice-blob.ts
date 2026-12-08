@@ -1,4 +1,4 @@
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 
 export async function uploadStoryboardVoiceAudio(params: {
   ownerId: string;
@@ -15,7 +15,7 @@ export async function uploadStoryboardVoiceAudio(params: {
       : params.contentType.includes("m4a") || params.contentType.includes("mp4") ? "m4a"
       : "mp3");
   const pathname = `studio/${params.ownerId}/storyboards/${params.storyboardId}/voice/${params.language}/${params.voiceAssetId}.${ext}`;
-  const uploaded = await uploadPublicBlob({
+  const uploaded = await persistQuotaCheckedBlob(params.ownerId, {
     pathname,
     body: params.audioBuffer,
     contentType: params.contentType,

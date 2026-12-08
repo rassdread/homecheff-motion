@@ -1,4 +1,4 @@
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 
 export async function uploadStudioSceneImageBuffers(params: {
   ownerId: string;
@@ -14,7 +14,7 @@ export async function uploadStudioSceneImageBuffers(params: {
   const ext = params.imageContentType.includes("jpeg") ? "jpg" : "png";
   const thumbExt = params.thumbContentType.includes("jpeg") ? "jpg" : "png";
 
-  const main = await uploadPublicBlob({
+  const main = await persistQuotaCheckedBlob(params.ownerId, {
     pathname: `${base}/main.${ext}`,
     body: params.imageBuffer,
     contentType: params.imageContentType,
@@ -25,7 +25,7 @@ export async function uploadStudioSceneImageBuffers(params: {
     },
   });
 
-  const thumb = await uploadPublicBlob({
+  const thumb = await persistQuotaCheckedBlob(params.ownerId, {
     pathname: `${base}/thumb.${thumbExt}`,
     body: params.thumbnailBuffer,
     contentType: params.thumbContentType,
