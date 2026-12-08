@@ -21,6 +21,7 @@ import { validateProductionTransactionForAction } from "@/server/studio/producti
 import type { SessionUser } from "@/server/auth/session";
 import type { CostActionType } from "@/server/provider-cost/cost-event-types";
 import { prisma } from "@/lib/prisma";
+import { adminProviderCostMetadata } from "@/lib/admin-billing-exemption";
 
 export type { ProviderCostSpec };
 
@@ -239,7 +240,7 @@ export async function billProviderAction<T>(input: {
   }
 
   const reservation = auth.reservation;
-  const adminBypass = auth.adminBypass;
+  const adminBypass = auth.adminBypass === true;
 
   try {
     const result = await input.execute();
@@ -261,7 +262,9 @@ export async function billProviderAction<T>(input: {
             input.buildCostEvent
           );
 
-    const providerCostEventId = skipCapture ? null : await writeProviderCostEvent(costSpec);
+    const providerCostEventId = skipCapture
+      ? null
+      : await writeProviderCostEvent(withAdminExemption(costSpec, adminBypass));
     const providerCostUsd = costSpec ? providerCostUsdFromSpec(costSpec) : undefined;
 
     if (failed || skipCapture) {
@@ -325,16 +328,11 @@ export async function billProviderAction<T>(input: {
       undefined
     );
     const providerCostEventId = await writeProviderCostEvent(
-      costSpec
-        ? {
-            ...costSpec,
-            status: "failed",
-            metadataJson: {
-              ...costSpec.metadataJson,
-              error: error instanceof Error ? error.message : "unknown",
-            },
-          }
-        : null
+      withAdminExemption(
+        costSpec ? { ...costSpec, status: "failed" } : null,
+        adminBypass,
+        { error: error instanceof Error ? error.message : "unknown" }
+      )
     );
 
     if (!adminBypass) {
@@ -355,6 +353,22 @@ export async function billProviderAction<T>(input: {
 
 /** Re-export for routes that only need authorization without execute wrapper. */
 export type { CreditReservation };
+
+function withAdminExemption(
+  spec: ProviderCostSpec | null,
+  adminBypass: boolean,
+  extra?: Record<string, unknown>
+): ProviderCostSpec | null {
+  if (!spec) return null;
+  return {
+    ...spec,
+    metadataJson: {
+      ...spec.metadataJson,
+      ...adminProviderCostMetadata(adminBypass),
+      ...extra,
+    },
+  };
+}
 
 export async function captureBilledProviderAction(input: {
   userId: string;

@@ -14,6 +14,7 @@ import { BLOB_IMAGE_THUMB_MAX_BYTES, getMaxWorkingImageBytesForUploadRole } from
 import type { UploadImageResponse } from "@/types/animation-api";
 import type { UserLibraryUploadAssetType } from "@/types/studio-user-upload-library";
 import { requireActiveUser } from "@/server/auth/permissions";
+import { storageQuotaBlockedResponse } from "@/server/studio-account/studio-storage-enforcement";
 import { registerUserLibraryUpload } from "@/server/studio/studio-user-upload-library-blob";
 
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -136,6 +137,10 @@ export async function POST(request: Request) {
     const workingPath = `motion/${clientUploadId}/working-${sanitizedFileBase}.${extension}`;
     const thumbPath = `motion/${clientUploadId}/thumb-${sanitizedFileBase}.${extension}`;
 
+    const incomingBytes = workingProcessed.buffer.length + thumbProcessed.buffer.length;
+    const storageBlocked = await storageQuotaBlockedResponse(user.id, incomingBytes);
+    if (storageBlocked) return storageBlocked;
+
     logInstantImages("blob-upload-start", requestId, { workingPath, thumbPath });
 
     const blobToken = getBlobReadWriteToken()!;
@@ -189,6 +194,7 @@ export async function POST(request: Request) {
         mimeType: "image/jpeg",
         fileName: originalFileName,
         storageKey: workingBlob.pathname,
+        sizeBytes: incomingBytes,
         publicUrl: workingBlob.url,
         thumbnailUrl: thumbBlob.url,
         originContext,

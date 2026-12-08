@@ -23,6 +23,7 @@ export type UserLibraryUploadRecord = {
   mimeType: string;
   fileName: string;
   storageKey: string;
+  sizeBytes?: number;
   publicUrl: string;
   thumbnailUrl?: string | null;
   createdAt: string;

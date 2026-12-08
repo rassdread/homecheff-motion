@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { PHOTO_VIDEO_EXPORT_BLOB_TTL_SEC, PHOTO_VIDEO_EXPORT_MAX_BYTES } from "@/lib/photo-video/export-handoff";
+import { storageQuotaBlockedResponse } from "@/server/studio-account/studio-storage-enforcement";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -15,6 +16,16 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
+  const isTokenRequest =
+    typeof body === "object" &&
+    body != null &&
+    "type" in body &&
+    body.type === "blob.generate-client-token";
+  if (isTokenRequest) {
+    const blocked = await storageQuotaBlockedResponse(user.id, PHOTO_VIDEO_EXPORT_MAX_BYTES);
+    if (blocked) return blocked;
+  }
+
   try {
     const json = await handleUpload({
       body,

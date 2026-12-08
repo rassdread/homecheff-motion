@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { getBlobReadWriteToken } from "@/lib/vercel-blob-config";
 import { buildPersistedAsset } from "@/lib/studio-orchestrator-asset-persist";
+import { storageQuotaBlockedResponse } from "@/server/studio-account/studio-storage-enforcement";
 import type { HcPersistedProductionAssetKind } from "@/types/studio-video-production";
 
 const VALID_KINDS = new Set<HcPersistedProductionAssetKind>([
@@ -37,6 +38,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid asset kind" }, { status: 400 });
   }
   const kind = kindRaw as HcPersistedProductionAssetKind;
+
+  const blocked = await storageQuotaBlockedResponse(user.id, file.size);
+  if (blocked) return blocked;
 
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "bin";
   const path = `production/${user.id}/${randomUUID()}.${ext}`;

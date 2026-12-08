@@ -61,6 +61,7 @@ export async function registerUserLibraryUpload(params: {
   mimeType: string;
   fileName: string;
   storageKey: string;
+  sizeBytes?: number;
   publicUrl: string;
   thumbnailUrl?: string | null;
   originContext?: string;
@@ -79,6 +80,7 @@ export async function registerUserLibraryUpload(params: {
     mimeType: params.mimeType,
     fileName: params.fileName,
     storageKey: params.storageKey,
+    sizeBytes: params.sizeBytes,
     publicUrl: params.publicUrl,
     thumbnailUrl: params.thumbnailUrl ?? null,
     createdAt: new Date().toISOString(),
