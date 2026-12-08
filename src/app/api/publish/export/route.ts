@@ -27,6 +27,7 @@ export async function POST(request: Request) {
   const gated =
     productionTransactionId
       ? await withStudioCreditGate({
+          storage: { kind: "none" },
           user,
           actionType: mapPublishFormatToActionType(
             project.mediaKind === "image"
@@ -42,6 +43,7 @@ export async function POST(request: Request) {
           isFailure: (result) => !result.ok,
         })
       : await withStudioCreditGate({
+          storage: { kind: "none" },
           user,
           actionType: mapPublishFormatToActionType(
             project.mediaKind === "image"

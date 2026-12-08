@@ -43,6 +43,7 @@ export async function POST(request: Request) {
 
   if (script.length >= 8) {
     const gated = await withStudioCreditGate({
+      storage: { kind: "none" },
       user,
       actionType: "voice_generation",
       projectId: body.projectId,

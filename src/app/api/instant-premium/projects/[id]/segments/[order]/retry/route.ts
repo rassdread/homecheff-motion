@@ -28,6 +28,7 @@ export async function POST(_: Request, context: RouteContext) {
   }
 
   return runBilledProviderRoute({
+    storage: { kind: "none" },
     user,
     actionType: "motion_render",
     projectId: id,

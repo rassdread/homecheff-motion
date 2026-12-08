@@ -3,7 +3,8 @@ import sharp from "sharp";
 import { resolvePrintSettings, printDimensionsPixels } from "@/lib/editor-print-export";
 import { resolveProductionOutputSpec } from "@/lib/production-output-profiles";
 import { renderEditorCompositionPng } from "@/server/editor/render-editor-composition";
-import { isBlobTokenConfigured, uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { isBlobTokenConfigured } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import type { EditorCanvasDocument } from "@/types/homecheff-visual-editor";
 
 export type EditorRenderedFile = {
@@ -26,6 +27,7 @@ async function fetchImageBuffer(imageUrl: string): Promise<Buffer> {
 }
 
 async function uploadRendered(
+  ownerId: string,
   sessionId: string,
   label: string,
   buffer: Buffer,
@@ -35,7 +37,7 @@ async function uploadRendered(
   if (!isBlobTokenConfigured()) {
     throw new Error("BLOB_READ_WRITE_TOKEN is not configured.");
   }
-  const uploaded = await uploadPublicBlob({
+  const uploaded = await persistQuotaCheckedBlob(ownerId, {
     pathname: `editor/exports/${sessionId}/${label}.${extension}`,
     body: buffer,
     contentType,
@@ -58,6 +60,7 @@ async function uploadRendered(
 }
 
 export async function renderEditorProductionFiles(
+  ownerId: string,
   document: EditorCanvasDocument,
   formats: Array<"png" | "jpg" | "webp"> = ["png", "jpg", "webp"]
 ): Promise<EditorRenderedFile[]> {
@@ -79,6 +82,7 @@ export async function renderEditorProductionFiles(
     const buffer = await pipeline.toBuffer();
     files.push(
       await uploadRendered(
+        ownerId,
         document.sessionId,
         `production_${format}`,
         buffer,
@@ -90,23 +94,23 @@ export async function renderEditorProductionFiles(
   return files;
 }
 
-export async function renderEditorPrintPng(document: EditorCanvasDocument): Promise<EditorRenderedFile> {
+export async function renderEditorPrintPng(ownerId: string, document: EditorCanvasDocument): Promise<EditorRenderedFile> {
   const settings = resolvePrintSettings(document);
   const dims = printDimensionsPixels(settings);
   const buffer = await renderEditorCompositionPng(document, dims.width, dims.height);
-  return uploadRendered(document.sessionId, "print", buffer, "image/png", "png");
+  return uploadRendered(ownerId, document.sessionId, "print", buffer, "image/png", "png");
 }
 
-export async function renderEditorGif(document: EditorCanvasDocument): Promise<EditorRenderedFile> {
+export async function renderEditorGif(ownerId: string, document: EditorCanvasDocument): Promise<EditorRenderedFile> {
   const width = document.quickMotionConfig?.width ?? 512;
   const height = document.quickMotionConfig?.height ?? 512;
   const composed = await renderEditorCompositionPng(document, width, height);
   const frame = await sharp(composed).resize(width, height, { fit: "inside" }).png().toBuffer();
   const gifBuffer = await sharp(frame, { animated: false }).gif().toBuffer();
-  return uploadRendered(document.sessionId, "quick_motion", gifBuffer, "image/gif", "gif");
+  return uploadRendered(ownerId, document.sessionId, "quick_motion", gifBuffer, "image/gif", "gif");
 }
 
-export async function renderMotionReadyManifest(document: EditorCanvasDocument): Promise<{
+export async function renderMotionReadyManifest(ownerId: string, document: EditorCanvasDocument): Promise<{
   manifestUrl: string;
   files: EditorRenderedFile[];
   cutoutUrls: string[];
@@ -122,6 +126,7 @@ export async function renderMotionReadyManifest(document: EditorCanvasDocument):
   };
   const manifestBuffer = Buffer.from(JSON.stringify(manifest, null, 2), "utf8");
   const manifestFile = await uploadRendered(
+    ownerId,
     document.sessionId,
     "motion_manifest",
     manifestBuffer,
@@ -131,7 +136,7 @@ export async function renderMotionReadyManifest(document: EditorCanvasDocument):
   const files: EditorRenderedFile[] = [manifestFile];
   if (document.backgroundUrl) {
     try {
-      const preview = await renderEditorProductionFiles(document, ["png"]);
+      const preview = await renderEditorProductionFiles(ownerId, document, ["png"]);
       files.push(...preview);
     } catch {
       /* preview optional */

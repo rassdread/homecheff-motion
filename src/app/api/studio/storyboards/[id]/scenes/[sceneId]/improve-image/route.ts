@@ -19,6 +19,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   };
 
   return runBilledProviderRoute({
+    storage: { kind: "none" },
     user,
     actionType: "scene_generation",
     projectId: storyboardId,

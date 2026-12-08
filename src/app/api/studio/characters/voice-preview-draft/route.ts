@@ -23,6 +23,7 @@ export async function POST(request: Request) {
   }
 
   return runBilledProviderRoute({
+    storage: { kind: "none" },
     user,
     actionType: "voice_generation",
     execute: () =>

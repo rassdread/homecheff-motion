@@ -140,6 +140,7 @@ export async function POST(request: Request, context: RouteContext) {
     job: created.job,
     executeBilled: async () => {
       const billed = await billProviderAction({
+        storage: { kind: "none" },
         user,
         actionType: "voice_generation",
         projectId: id,

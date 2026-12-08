@@ -22,6 +22,7 @@ import type { SessionUser } from "@/server/auth/session";
 import type { CostActionType } from "@/server/provider-cost/cost-event-types";
 import { prisma } from "@/lib/prisma";
 import { adminProviderCostMetadata } from "@/lib/admin-billing-exemption";
+import { bytesForStorageIntent, type StorageReservationIntent } from "@/lib/studio-storage-quota";
 import { commitUserStorage, releaseUserStorage, reserveUserStorage } from "@/server/studio-account/studio-storage-enforcement";
 
 export type { ProviderCostSpec };
@@ -142,8 +143,12 @@ export async function billProviderAction<T>(input: {
   /** When true, refund reservation (e.g. library cache hit — no provider cost). */
   skipCapture?: (result: T) => boolean;
   buildCostEvent?: (result: T) => ProviderCostSpec | null | Promise<ProviderCostSpec | null>;
-  /** Reserved before credit authorization so a full disk cannot capture a paid generation. */
-  requiredStorageBytes?: number;
+  /**
+   * Required. `none` is only valid when this action stores nothing permanent,
+   * or the permanent write itself goes through persistQuotaCheckedBlob.
+   * `permanent` reserves the known byte size before credits are captured.
+   */
+  storage: StorageReservationIntent;
 }): Promise<{ blocked: NextResponse } | BillProviderActionSuccess<T>> {
   if (input.productionTransactionId) {
     const validation = await validateProductionTransactionForAction({
@@ -166,8 +171,34 @@ export async function billProviderAction<T>(input: {
       };
     }
 
-    const result = await input.execute();
+    const chainBytes = bytesForStorageIntent(input.storage);
+    let chainHold = "";
+    if (chainBytes > 0) {
+      const hold = await reserveUserStorage(input.user.id, chainBytes);
+      if (!hold.ok) return { blocked: hold.response };
+      chainHold = hold.reservationId;
+    }
+
+    let result: T;
+    try {
+      result = await input.execute();
+    } catch (error) {
+      if (chainHold) await releaseUserStorage(input.user.id, chainHold);
+      throw error;
+    }
     const failed = input.isFailure?.(result) ?? false;
+    if (chainHold) {
+      if (failed) {
+        await releaseUserStorage(input.user.id, chainHold);
+      } else {
+        await commitUserStorage({
+          userId: input.user.id,
+          reservationId: chainHold,
+          actualBytes: chainBytes,
+          storageKey: `provider-output/${chainHold}`,
+        });
+      }
+    }
     const costSpec = failed
       ? null
       : await resolveCostSpec(
@@ -212,9 +243,10 @@ export async function billProviderAction<T>(input: {
     };
   }
 
+  const reservedStorageBytes = bytesForStorageIntent(input.storage);
   let storageReservationId = "";
-  if ((input.requiredStorageBytes ?? 0) > 0) {
-    const hold = await reserveUserStorage(input.user.id, input.requiredStorageBytes ?? 0);
+  if (reservedStorageBytes > 0) {
+    const hold = await reserveUserStorage(input.user.id, reservedStorageBytes);
     if (!hold.ok) return { blocked: hold.response };
     storageReservationId = hold.reservationId;
   }
@@ -308,7 +340,7 @@ export async function billProviderAction<T>(input: {
       await commitUserStorage({
         userId: input.user.id,
         reservationId: storageReservationId,
-        actualBytes: input.requiredStorageBytes ?? 0,
+        actualBytes: reservedStorageBytes,
         storageKey: `provider-output/${storageReservationId}`,
       });
     }

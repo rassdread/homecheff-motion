@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { buildMotionReadyExportBundle } from "@/lib/editor-motion-ready-export";
 import { renderMotionReadyManifest } from "@/server/editor/render-editor-export";
+import { StorageQuotaExceededError } from "@/server/studio-account/studio-storage-enforcement";
 import { requireActiveUser } from "@/server/auth/permissions";
 import type { EditorCanvasDocument } from "@/types/homecheff-visual-editor";
 
@@ -25,7 +26,7 @@ export async function POST(request: Request) {
 
   const bundle = buildMotionReadyExportBundle(body.document);
   try {
-    const rendered = await renderMotionReadyManifest(body.document);
+    const rendered = await renderMotionReadyManifest(user.id, body.document);
     return NextResponse.json({
       ok: true,
       bundle,
@@ -36,6 +37,9 @@ export async function POST(request: Request) {
       status: "ready",
     });
   } catch (error) {
+    if (error instanceof StorageQuotaExceededError) {
+      return NextResponse.json({ ok: false, error: "Storage limit reached", code: error.code }, { status: 413 });
+    }
     const message = error instanceof Error ? error.message : "Motion export failed.";
     return NextResponse.json({ ok: false, bundle, error: message, status: "failed" }, { status: 502 });
   }

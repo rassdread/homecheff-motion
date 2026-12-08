@@ -107,6 +107,7 @@ export async function POST(request: Request) {
   const unitCost = getActionCost("image_generation")?.defaultCreditCost ?? 1;
 
   return runBilledProviderRoute({
+    storage: { kind: "none" },
     user,
     actionType: "image_generation",
     relatedJobId: sessionId,

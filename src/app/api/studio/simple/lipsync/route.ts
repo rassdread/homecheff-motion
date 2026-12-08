@@ -57,6 +57,7 @@ export async function POST(request: Request) {
   const overrideCredits = usdToCredits(reservedUsd, 50);
 
   const gated = await withStudioCreditGate({
+    storage: { kind: "none" },
     user,
     actionType: "lipsync_talking_avatar",
     projectId,

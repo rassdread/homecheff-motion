@@ -10,7 +10,7 @@ import {
   sceneIndicesForBatch,
 } from "@/lib/studio-production-batch-executor";
 import { PRODUCTION_TRANSACTION_HEADER } from "@/lib/studio-production-transaction";
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob, StorageQuotaExceededError } from "@/server/studio-account/studio-storage-enforcement";
 import type { HcOrchestratorState, ProductionExecutionState } from "@/types/studio-video-production";
 import { assertStoryboardSceneImagesReady } from "@/server/studio/studio-scene-image-service";
 import path from "node:path";
@@ -120,16 +120,27 @@ export async function POST(request: Request) {
     let mergedVideoUrl = merged.mergedVideoUrl;
     if (!mergedVideoUrl.startsWith("http://") && !mergedVideoUrl.startsWith("https://")) {
       const bytes = await readFile(mergedVideoUrl);
-      const uploaded = await uploadPublicBlob({
-        pathname: `production-merge/${orchestrator?.storyboardId ?? "unknown"}/${Date.now()}.mp4`,
-        body: bytes,
-        contentType: "video/mp4",
-        context: {
-          uploadTarget: "production-merge",
-          provider: "ffmpeg",
-          projectId: body.hcProjectId,
-        },
-      });
+      let uploaded: { url: string };
+      try {
+        uploaded = await persistQuotaCheckedBlob(user.id, {
+          pathname: `production-merge/${orchestrator?.storyboardId ?? "unknown"}/${Date.now()}.mp4`,
+          body: bytes,
+          contentType: "video/mp4",
+          context: {
+            uploadTarget: "production-merge",
+            provider: "ffmpeg",
+            projectId: body.hcProjectId,
+          },
+        });
+      } catch (error) {
+        if (error instanceof StorageQuotaExceededError) {
+          return NextResponse.json(
+            { ok: false, error: "Storage limit reached", code: error.code },
+            { status: 413 }
+          );
+        }
+        throw error;
+      }
       mergedVideoUrl = uploaded.url;
     }
 

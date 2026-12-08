@@ -5,7 +5,7 @@ import {
   boundsToPolygon,
   refineSelectionPolygonFromBounds,
 } from "@/lib/editor-object-mask";
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 
 export type EditorSegmentRequestMode = "refine" | "remove_background";
 
@@ -76,6 +76,7 @@ async function bboxFromAlphaMask(
 }
 
 export async function segmentEditorLayer(input: {
+  ownerId: string;
   sourceUrl: string;
   uploadPathPrefix: string;
   mode: EditorSegmentRequestMode;
@@ -113,7 +114,7 @@ export async function segmentEditorLayer(input: {
     confidence = 0.88;
     alphaMask = true;
     const maskPath = `${input.uploadPathPrefix}/editor-mask.png`;
-    const { url } = await uploadPublicBlob({
+    const { url } = await persistQuotaCheckedBlob(input.ownerId, {
       pathname: maskPath,
       body: rembgMask,
       contentType: "image/png",
@@ -129,7 +130,7 @@ export async function segmentEditorLayer(input: {
         .png()
         .toBuffer();
       const cutoutPath = `${input.uploadPathPrefix}/editor-cutout.png`;
-      const { url: cutout } = await uploadPublicBlob({
+      const { url: cutout } = await persistQuotaCheckedBlob(input.ownerId, {
         pathname: cutoutPath,
         body: cutoutBuffer,
         contentType: "image/png",

@@ -53,6 +53,7 @@ async function billedSceneImageGenerate(
     return { error: { message: "User not found for billed generation.", code: "UNAUTHORIZED", httpStatus: 401 } };
   }
   const billed = await billProviderAction({
+    storage: { kind: "none" },
     user,
     actionType: "scene_generation",
     projectId: storyboardId,
@@ -328,6 +329,7 @@ export async function runStudioJob(jobId: string): Promise<void> {
           continue;
         }
         const improvedBilled = await billProviderAction({
+          storage: { kind: "none" },
           user: ownerUser,
           actionType: "scene_generation",
           projectId: job.storyboardId,

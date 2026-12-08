@@ -159,6 +159,7 @@ async function executeStyleDnaRoute(input: {
     resolved = await runResolve();
   } else if (billingMode === "production_contract") {
     const gated = await withStudioCreditGate({
+      storage: { kind: "none" },
       user,
       actionType: "vision_analysis",
       projectId: body.projectId ?? undefined,
@@ -175,6 +176,7 @@ async function executeStyleDnaRoute(input: {
     estimatedCredits = gated.estimatedCredits;
   } else {
     const gated = await withStudioCreditGate({
+      storage: { kind: "none" },
       user,
       actionType: "vision_analysis",
       projectId: body.projectId ?? undefined,

@@ -22,6 +22,7 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const gated = await withStudioCreditGate({
+    storage: { kind: "none" },
     user,
     actionType: "vision_analysis",
     projectId: storyboardId,

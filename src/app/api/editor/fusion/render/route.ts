@@ -132,6 +132,7 @@ export async function POST(request: Request) {
     job: created.job,
     executeBilled: async () => {
       const billed = await billProviderAction({
+        storage: { kind: "none" },
         user,
         actionType: billingActionType,
         projectId: sessionId,

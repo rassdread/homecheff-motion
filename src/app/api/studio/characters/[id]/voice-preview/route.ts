@@ -26,6 +26,7 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   return runBilledProviderRoute({
+    storage: { kind: "none" },
     user,
     actionType: "voice_generation",
     relatedJobId: id,

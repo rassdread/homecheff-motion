@@ -20,7 +20,7 @@ import {
 import { recordEditorVisionMetric } from "@/lib/editor-vision-metrics";
 import { validateEditorSegmentImageSource } from "@/server/editor/editor-image-ownership";
 import { editorMaskStoragePath } from "@/server/editor/editor-mask-storage";
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import type { EditorObjectShape } from "@/types/homecheff-visual-editor";
 import sharp from "sharp";
 
@@ -199,7 +199,7 @@ export async function segmentEditorClickWithSam2(params: {
   const maskPath = editorMaskStoragePath({ userId: params.userId, sessionId, objectId, kind: "mask" });
   let maskUrl: string;
   try {
-    const uploaded = await uploadPublicBlob({
+    const uploaded = await persistQuotaCheckedBlob(params.userId, {
       pathname: maskPath,
       body: maskBuffer,
       contentType: "image/png",
@@ -231,7 +231,7 @@ export async function segmentEditorClickWithSam2(params: {
         .png()
         .toBuffer();
       const cutoutPath = editorMaskStoragePath({ userId: params.userId, sessionId, objectId, kind: "cutout" });
-      const uploadedCutout = await uploadPublicBlob({
+      const uploadedCutout = await persistQuotaCheckedBlob(params.userId, {
         pathname: cutoutPath,
         body: cutoutBuffer,
         contentType: "image/png",

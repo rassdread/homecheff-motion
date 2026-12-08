@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { buildPrintReadyExportBundle } from "@/lib/editor-print-export";
 import { assessPosterUpscaleNeeds } from "@/lib/editor-poster-upscale";
 import { renderEditorPrintPng } from "@/server/editor/render-editor-export";
+import { StorageQuotaExceededError } from "@/server/studio-account/studio-storage-enforcement";
 import { requireActiveUser } from "@/server/auth/permissions";
 import type { EditorCanvasDocument } from "@/types/homecheff-visual-editor";
 
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
   );
 
   try {
-    const file = await renderEditorPrintPng(body.document);
+    const file = await renderEditorPrintPng(user.id, body.document);
     return NextResponse.json({
       ok: true,
       bundle,
@@ -43,6 +44,9 @@ export async function POST(request: Request) {
       pdfNote: "PDF export uses print-ready PNG — open in design tool for PDF.",
     });
   } catch (error) {
+    if (error instanceof StorageQuotaExceededError) {
+      return NextResponse.json({ ok: false, error: "Storage limit reached", code: error.code }, { status: 413 });
+    }
     const message = error instanceof Error ? error.message : "Print export failed.";
     return NextResponse.json({ ok: false, bundle, upscale, error: message, status: "failed" }, { status: 502 });
   }

@@ -54,6 +54,7 @@ export async function POST(request: Request) {
   };
 
   return runBilledProviderRoute({
+    storage: { kind: "none" },
     user,
     actionType: "image_edit",
     relatedJobId: sessionId,

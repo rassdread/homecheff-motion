@@ -47,6 +47,7 @@ export async function POST(request: Request) {
   const sessionId = body.sessionId?.trim() || "anonymous";
 
   return runBilledProviderRoute({
+    storage: { kind: "none" },
     user,
     actionType: "transformation_session",
     relatedJobId: sessionId,

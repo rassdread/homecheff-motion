@@ -106,6 +106,7 @@ export async function POST(request: Request, context: RouteContext) {
     job: created.job,
     executeBilled: async () => {
       const billed = await billProviderAction({
+        storage: { kind: "none" },
         user,
         actionType: "scene_generation",
         projectId: storyboardId,

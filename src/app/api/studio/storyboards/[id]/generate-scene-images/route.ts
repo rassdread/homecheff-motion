@@ -14,6 +14,7 @@ export async function POST(_request: Request, context: RouteContext) {
 
   const { id: storyboardId } = await context.params;
   return runBilledProviderRoute({
+    storage: { kind: "none" },
     user,
     actionType: "scene_generation",
     projectId: storyboardId,

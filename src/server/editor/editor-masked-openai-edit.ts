@@ -7,7 +7,7 @@ import {
 import { recordEditorVisionMetric } from "@/lib/editor-vision-metrics";
 import { validateEditorSegmentImageSource } from "@/server/editor/editor-image-ownership";
 import { editorMaskStoragePath } from "@/server/editor/editor-mask-storage";
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import sharp from "sharp";
 
 type OpenAiImageResponse = {
@@ -166,7 +166,7 @@ export async function executeEditorMaskedRemove(params: {
       kind: "cutout",
     }).replace("/cutouts/", "/edits/");
 
-    const uploaded = await uploadPublicBlob({
+    const uploaded = await persistQuotaCheckedBlob(params.userId, {
       pathname: storagePath,
       body: resultBuffer,
       contentType: "image/png",
@@ -294,7 +294,7 @@ export async function executeEditorMaskedReplace(params: {
       kind: "cutout",
     }).replace("/cutouts/", "/edits/");
 
-    const uploaded = await uploadPublicBlob({
+    const uploaded = await persistQuotaCheckedBlob(params.userId, {
       pathname: storagePath,
       body: resultBuffer,
       contentType: "image/png",

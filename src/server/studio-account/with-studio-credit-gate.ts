@@ -7,6 +7,7 @@ import {
 import type { StudioActionType } from "@/server/studio-account/studio-action-cost-registry";
 import { validateProductionTransactionForAction } from "@/server/studio/production-transaction-validator";
 import type { SessionUser } from "@/server/auth/session";
+import type { StorageReservationIntent } from "@/lib/studio-storage-quota";
 
 export type CreditGatedExecution<T> = {
   result: T;
@@ -112,6 +113,7 @@ export async function withStudioCreditGate<T>(input: {
   execute: () => Promise<T>;
   isFailure?: (result: T) => boolean;
   buildCostEvent?: (result: T) => ProviderCostSpec | null | Promise<ProviderCostSpec | null>;
+  storage: StorageReservationIntent;
 }): Promise<{ blocked: NextResponse } | { ok: true; result: T; estimatedCredits?: number }> {
   const billed = await billProviderAction({
     user: input.user,
@@ -126,6 +128,7 @@ export async function withStudioCreditGate<T>(input: {
     execute: input.execute,
     isFailure: input.isFailure,
     buildCostEvent: input.buildCostEvent,
+    storage: input.storage,
   });
 
   if ("blocked" in billed) {

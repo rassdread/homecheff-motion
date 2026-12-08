@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import { registerPublishExportInLibrary } from "@/lib/library-consistency-completion";
 import type { LibraryConsistencyRecord } from "@/types/library-consistency";
 import type { PublishProject } from "@/types/publish-overlay";
@@ -15,7 +15,7 @@ export async function persistPublishExportAndRegister(input: {
   const bytes = await readFile(input.outputPath);
   const timestamp = Date.now();
   const storageKey = `studio/${input.ownerId}/publish-exports/${input.project.id}/${timestamp}.mp4`;
-  const uploaded = await uploadPublicBlob({
+  const uploaded = await persistQuotaCheckedBlob(input.ownerId, {
     pathname: storageKey,
     body: bytes,
     contentType: "video/mp4",

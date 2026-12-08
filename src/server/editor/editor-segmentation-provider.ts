@@ -34,7 +34,7 @@ import {
   EDITOR_SEGMENT_MASK_FETCH_TIMEOUT_MS,
   fetchWithEditorSegmentTimeout,
 } from "@/lib/editor-segment-fetch";
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import type {
   EditorCanvasBounds,
   EditorObjectShape,
@@ -218,7 +218,7 @@ async function persistMaskAndCutout(params: {
     objectId: params.objectId,
     kind: "mask",
   });
-  const uploadedMask = await uploadPublicBlob({
+  const uploadedMask = await persistQuotaCheckedBlob(params.userId, {
     pathname: maskPath,
     body: params.maskBuffer,
     contentType: "image/png",
@@ -246,7 +246,7 @@ async function persistMaskAndCutout(params: {
       objectId: params.objectId,
       kind: "cutout",
     });
-    const uploadedCutout = await uploadPublicBlob({
+    const uploadedCutout = await persistQuotaCheckedBlob(params.userId, {
       pathname: cutoutPath,
       body: cutoutBuffer,
       contentType: "image/png",
@@ -523,6 +523,7 @@ export async function segmentByPrompt(
   if (segmentationProviderAvailable("rembg")) {
     const uploadPathPrefix = `editor/segments/${sessionId}`;
     const rembgResult = await segmentEditorLayer({
+      ownerId: input.userId,
       sourceUrl: input.imageUrl,
       uploadPathPrefix,
       mode: "refine",
@@ -723,6 +724,7 @@ export async function segmentByClick(
     try {
       const uploadPathPrefix = `editor/segments/${sessionId}`;
       const rembgResult = await segmentEditorLayer({
+        ownerId: input.userId,
         sourceUrl: input.imageUrl,
         uploadPathPrefix,
         mode: "refine",
@@ -789,6 +791,7 @@ export async function removeBackground(
 
   const uploadPathPrefix = `editor/segments/${sessionId}`;
   const rembgResult = await segmentEditorLayer({
+    ownerId: input.userId,
     sourceUrl: input.sourceUrl,
     uploadPathPrefix,
     mode: "remove_background",

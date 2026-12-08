@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { adminProviderCostMetadata } from "./admin-billing-exemption";
 import {
+  bytesForStorageIntent,
   classifyRemoteStorageProbe,
   combineStorageRecords,
   DECIMAL_GB_BYTES,
@@ -108,6 +109,12 @@ test("two holds cannot use the same remaining bytes", () => {
   });
   assert.equal(second.allowed, false);
   assert.equal(second.code, "STORAGE_QUOTA_EXCEEDED");
+});
+
+test("a permanent store must name a positive byte size", () => {
+  assert.equal(bytesForStorageIntent({ kind: "none" }), 0);
+  assert.equal(bytesForStorageIntent({ kind: "permanent", bytes: 4096.9 }), 4096);
+  assert.throws(() => bytesForStorageIntent({ kind: "permanent", bytes: 0 }), /PERMANENT_STORAGE_BYTES_REQUIRED/);
 });
 
 test("records admin provider cost without a user charge", () => {

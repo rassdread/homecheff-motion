@@ -111,6 +111,7 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   return runBilledProviderRoute({
+    storage: { kind: "none" },
     user,
     actionType: "ocr_scan",
     projectId: dbImage?.projectId,

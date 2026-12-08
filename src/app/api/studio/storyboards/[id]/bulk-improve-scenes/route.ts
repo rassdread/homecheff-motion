@@ -27,6 +27,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const unitCost = getActionCost("scene_generation")?.defaultCreditCost ?? 1;
 
   return runBilledProviderRoute({
+    storage: { kind: "none" },
     user,
     actionType: "scene_generation",
     projectId: storyboardId,

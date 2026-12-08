@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { planQuickMotionExport } from "@/lib/editor-quick-gif";
 import { renderEditorGif } from "@/server/editor/render-editor-export";
+import { StorageQuotaExceededError } from "@/server/studio-account/studio-storage-enforcement";
 import { requireActiveUser } from "@/server/auth/permissions";
 import type { EditorCanvasDocument, EditorQuickMotionConfig } from "@/types/homecheff-visual-editor";
 
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
 
   const job = planQuickMotionExport(document, body.config);
   try {
-    const file = await renderEditorGif(document);
+    const file = await renderEditorGif(user.id, document);
     return NextResponse.json({
       ok: true,
       job: { ...job, status: "ready" as const, downloadUrl: file.url },
@@ -35,6 +36,9 @@ export async function POST(request: Request) {
       status: "ready",
     });
   } catch (error) {
+    if (error instanceof StorageQuotaExceededError) {
+      return NextResponse.json({ ok: false, error: "Storage limit reached", code: error.code }, { status: 413 });
+    }
     const message = error instanceof Error ? error.message : "GIF export failed.";
     return NextResponse.json(
       {

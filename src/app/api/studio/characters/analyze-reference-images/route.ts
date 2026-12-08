@@ -50,6 +50,7 @@ export async function POST(request: Request) {
   const locale = body.locale ?? "en";
 
   return runBilledProviderRoute({
+    storage: { kind: "none" },
     user,
     actionType: "vision_analysis",
     execute: async (): Promise<AnalyzeReferenceImagesResult> => {

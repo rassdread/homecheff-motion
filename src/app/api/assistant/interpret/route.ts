@@ -37,6 +37,7 @@ export async function POST(request: Request) {
   const useLlm = isAssistantAiInterpretationEnabled() && hasAssistantInterpretationApiKey();
 
   return runBilledProviderRoute({
+    storage: { kind: "none" },
     user,
     actionType: "assistant_interpret",
     execute: async () => {

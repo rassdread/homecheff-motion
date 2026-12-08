@@ -89,6 +89,7 @@ export async function POST(request: Request) {
   );
 
   const gated = await withStudioCreditGate({
+    storage: { kind: "none" },
     user,
     actionType: mapAssetKindToActionType(kind),
     confirmed: body.confirmed,

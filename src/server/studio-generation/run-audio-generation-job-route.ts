@@ -100,6 +100,7 @@ export async function runAudioGenerationJobRoute<TResult>(input: {
     job: created.job,
     executeBilled: async () => {
       const billed = await billProviderAction({
+        storage: { kind: "none" },
         user: input.user,
         actionType: input.actionType,
         projectId: input.projectId,

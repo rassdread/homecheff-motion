@@ -7,6 +7,7 @@ import { billProviderAction, type ProviderCostSpec } from "@/server/studio-accou
 import { withEstimatedCredits } from "@/server/studio-account/with-studio-credit-gate";
 import type { StudioActionType } from "@/server/studio-account/studio-action-cost-registry";
 import type { SessionUser } from "@/server/auth/session";
+import type { StorageReservationIntent } from "@/lib/studio-storage-quota";
 
 export async function runBilledProviderRoute<T>(input: {
   user: Pick<SessionUser, "id" | "email" | "role">;
@@ -19,6 +20,7 @@ export async function runBilledProviderRoute<T>(input: {
   isFailure?: (result: T) => boolean;
   skipCapture?: (result: T) => boolean;
   buildCostEvent?: (result: T) => ProviderCostSpec | null | Promise<ProviderCostSpec | null>;
+  storage: StorageReservationIntent;
   onSuccess: (result: T, estimatedCredits?: number) => NextResponse;
 }): Promise<NextResponse> {
   const billed = await billProviderAction({
@@ -32,6 +34,7 @@ export async function runBilledProviderRoute<T>(input: {
     isFailure: input.isFailure,
     skipCapture: input.skipCapture,
     buildCostEvent: input.buildCostEvent,
+    storage: input.storage,
   });
 
   if ("blocked" in billed) {

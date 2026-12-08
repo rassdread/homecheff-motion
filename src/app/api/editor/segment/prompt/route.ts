@@ -34,6 +34,7 @@ export async function POST(request: Request) {
   }
 
   return runBilledProviderRoute({
+    storage: { kind: "none" },
     user,
     actionType: "transformation_session",
     relatedJobId: body.sessionId,

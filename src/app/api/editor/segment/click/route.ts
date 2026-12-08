@@ -76,6 +76,7 @@ export async function POST(request: Request) {
   const requestId = crypto.randomUUID();
 
   return runBilledProviderRoute({
+    storage: { kind: "none" },
     user,
     actionType: "transformation_session",
     relatedJobId: body.sessionId,

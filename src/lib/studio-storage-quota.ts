@@ -31,6 +31,19 @@ export function isTemporaryStorageKey(storageKey: string): boolean {
   return storageKey.startsWith("px4a-export/");
 }
 
+/** Callers must choose. Omitting this used to skip the quota hold. */
+export type StorageReservationIntent =
+  | { kind: "none" }
+  | { kind: "permanent"; bytes: number };
+
+export function bytesForStorageIntent(intent: StorageReservationIntent): number {
+  if (intent.kind === "none") return 0;
+  if (!Number.isFinite(intent.bytes) || intent.bytes <= 0) {
+    throw new Error("PERMANENT_STORAGE_BYTES_REQUIRED");
+  }
+  return Math.floor(intent.bytes);
+}
+
 /**
  * HTTP 403 is not proof a file is gone. Absence requires 404/410 or an
  * authorized blob lookup that reports the object is not in our bucket.

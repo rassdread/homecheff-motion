@@ -231,6 +231,7 @@ export async function POST(request: Request) {
       : undefined;
 
   const gated = await withStudioCreditGate({
+    storage: { kind: "none" },
     user,
     actionType: billingActionType,
     projectId: sessionId,
