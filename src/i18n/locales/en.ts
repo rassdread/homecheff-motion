@@ -11733,6 +11733,53 @@ export const en: LocaleSchema = {
   "pricing.catalog.category.assistant": "Assistant",
   "pricing.catalog.category.utility": "Utility / Analysis",
 
+  "seo.enrichment.aria": "HomeCheff Studio product overview",
+  "seo.enrichment.product": "Product",
+  "seo.enrichment.productLinks": "Product links",
+  "seo.enrichment.compare": "Compare & learn",
+  "seo.enrichment.compareLinks": "Comparisons and guides",
+  "seo.enrichment.links.imageToVideo": "Image to video",
+  "seo.enrichment.links.pricing": "Pricing",
+  "seo.enrichment.links.createFree": "Create free account",
+  "seo.enrichment.links.studio": "Studio storyboards",
+  "seo.enrichment.links.signup": "Sign up free",
+  "seo.enrichment.links.openStudio": "Open Studio",
+  "seo.enrichment.links.tryImageToVideo": "Try image to video",
+  "seo.enrichment.links.viewPricing": "View pricing",
+  "seo.enrichment.links.runway": "Runway alternative",
+  "seo.enrichment.links.capcut": "CapCut alternative",
+  "seo.enrichment.links.invideo": "InVideo alternative",
+  "seo.enrichment.links.canva": "Canva alternative",
+  "seo.enrichment.links.marketingWorkflow": "Marketing workflow",
+  "seo.enrichment.links.youtubeWorkflow": "YouTube workflow",
+  "seo.enrichment.links.marketingGuide": "Marketing video guide",
+  "seo.enrichment.studio.heading": "Why teams choose HomeCheff Studio over clip-only AI tools",
+  "seo.enrichment.studio.body":
+    "Plan full stories in storyboards, reuse characters across campaigns, add voice and subtitles, then publish — without rebuilding assets in separate apps. Compare alternatives or open pricing before your first pilot.",
+  "seo.enrichment.pricing.heading": "Transparent credits vs surprise subscriptions",
+  "seo.enrichment.pricing.body":
+    "HomeCheff charges per studio action — storyboards, motion, voice, and publish — with optional subscriptions to lower unit cost. Start free, then scale with credit packs when campaigns repeat.",
+  "seo.enrichment.pricing.faqHeading": "Pricing quick answers",
+  "seo.enrichment.pricing.faq1.q": "Can I try HomeCheff without subscribing?",
+  "seo.enrichment.pricing.faq1.a":
+    "Yes. Create a free account and run a pilot storyboard or motion clip before buying credits.",
+  "seo.enrichment.pricing.faq2.q": "How does HomeCheff compare to Runway or CapCut?",
+  "seo.enrichment.pricing.faq2.a":
+    "Clip tools excel at one-off renders. HomeCheff connects storyboards, motion, voice, and publishing in one production line.",
+  "seo.enrichment.signup.heading": "Start free — ship your first AI video this week",
+  "seo.enrichment.signup.body":
+    "Sign up to access Studio storyboards, image-to-video motion, voice, subtitles, and publishing. No credit card required for your first exploration.",
+  "seo.enrichment.signup.faqHeading": "Before you sign up",
+  "seo.enrichment.signup.faq1.q": "What can I do on a free account?",
+  "seo.enrichment.signup.faq1.a":
+    "Explore Studio, run guided motion from images, and review pricing before purchasing credits.",
+  "seo.enrichment.signup.faq2.q": "Where should I go after signup?",
+  "seo.enrichment.signup.faq2.a":
+    "Open Studio for storyboards or Image to Video for quick motion clips, then compare plans on pricing.",
+  "seo.enrichment.motion.heading": "Image to video that hands off to Studio",
+  "seo.enrichment.motion.body":
+    "Generate motion from stills, then promote winning clips into storyboard scenes with shared characters, voice, and publish versions — without exporting through five tools.",
+
   "help.home.label": "Knowledge Center",
   "help.home.title": "Help & guides",
   "help.home.intro":

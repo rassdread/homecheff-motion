@@ -57,6 +57,9 @@ describe("SEO launch readiness", () => {
     assert.match(pricing, /buildPricingProductJsonLd/);
     assert.match(pricing, /buildFaqPageJsonLd/);
     assert.match(pricing, /CommercialSeoEnrichment/);
+    const enrichment = read("src/components/seo/commercial-seo-enrichment.tsx");
+    assert.match(enrichment, /useActiveTranslator/);
+    assert.doesNotMatch(enrichment, /Transparent credits/);
     const faq = buildFaqPageJsonLd(PRICING_FAQ_SCHEMA);
     assert.equal(faq["@type"], "FAQPage");
     assert.ok(faq.mainEntity.length >= 5);

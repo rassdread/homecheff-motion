@@ -71,6 +71,8 @@ describe("studio pricing catalog", () => {
     assert.match(patch, /updateStudioPricingCatalogRule/);
     assert.match(sync, /syncStudioPricingDefaults/);
     assert.match(pub, /listPublicPricingCatalog/);
+    const hook = readFileSync(join(ROOT, "src/hooks/use-pricing-catalog.ts"), "utf8");
+    assert.match(hook, /locale=\$\{encodeURIComponent\(locale\)\}/);
   });
 
   it("DB rule overrides fallback in sync resolver", () => {

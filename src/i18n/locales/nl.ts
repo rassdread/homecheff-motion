@@ -11733,6 +11733,53 @@ export const nl = {
   "pricing.catalog.category.assistant": "Assistant",
   "pricing.catalog.category.utility": "Utility / Analyse",
 
+  "seo.enrichment.aria": "Productoverzicht HomeCheff Studio",
+  "seo.enrichment.product": "Product",
+  "seo.enrichment.productLinks": "Productlinks",
+  "seo.enrichment.compare": "Vergelijk en leer",
+  "seo.enrichment.compareLinks": "Vergelijkingen en gidsen",
+  "seo.enrichment.links.imageToVideo": "Afbeelding naar video",
+  "seo.enrichment.links.pricing": "Prijzen",
+  "seo.enrichment.links.createFree": "Gratis account maken",
+  "seo.enrichment.links.studio": "Studio-storyboards",
+  "seo.enrichment.links.signup": "Gratis aanmelden",
+  "seo.enrichment.links.openStudio": "Studio openen",
+  "seo.enrichment.links.tryImageToVideo": "Probeer afbeelding naar video",
+  "seo.enrichment.links.viewPricing": "Bekijk prijzen",
+  "seo.enrichment.links.runway": "Runway-alternatief",
+  "seo.enrichment.links.capcut": "CapCut-alternatief",
+  "seo.enrichment.links.invideo": "InVideo-alternatief",
+  "seo.enrichment.links.canva": "Canva-alternatief",
+  "seo.enrichment.links.marketingWorkflow": "Marketingworkflow",
+  "seo.enrichment.links.youtubeWorkflow": "YouTube-workflow",
+  "seo.enrichment.links.marketingGuide": "Gids marketingvideo",
+  "seo.enrichment.studio.heading": "Waarom teams HomeCheff Studio kiezen boven losse clip-tools",
+  "seo.enrichment.studio.body":
+    "Plan volledige verhalen in storyboards, hergebruik personages over campagnes, voeg voice en ondertitels toe en publiceer — zonder assets opnieuw op te bouwen in aparte apps. Vergelijk alternatieven of open de prijzen vóór je eerste pilot.",
+  "seo.enrichment.pricing.heading": "Transparante credits tegenover verrassingsabonnementen",
+  "seo.enrichment.pricing.body":
+    "HomeCheff rekent per Studio-actie — storyboards, motion, voice en publiceren — met optionele abonnementen voor een lagere stuksprijs. Start gratis en schaal daarna met creditpakketten wanneer campagnes terugkomen.",
+  "seo.enrichment.pricing.faqHeading": "Korte antwoorden over prijzen",
+  "seo.enrichment.pricing.faq1.q": "Kan ik HomeCheff proberen zonder abonnement?",
+  "seo.enrichment.pricing.faq1.a":
+    "Ja. Maak een gratis account en draai een pilot-storyboard of motionclip voordat je credits koopt.",
+  "seo.enrichment.pricing.faq2.q": "Hoe verhoudt HomeCheff zich tot Runway of CapCut?",
+  "seo.enrichment.pricing.faq2.a":
+    "Clip-tools zijn sterk in losse renders. HomeCheff verbindt storyboards, motion, voice en publiceren in één productielijn.",
+  "seo.enrichment.signup.heading": "Start gratis — publiceer je eerste AI-video deze week",
+  "seo.enrichment.signup.body":
+    "Meld je aan voor Studio-storyboards, image-to-video, voice, ondertitels en publiceren. Geen creditcard nodig voor je eerste verkenning.",
+  "seo.enrichment.signup.faqHeading": "Voordat je je aanmeldt",
+  "seo.enrichment.signup.faq1.q": "Wat kan ik met een gratis account?",
+  "seo.enrichment.signup.faq1.a":
+    "Verken Studio, start begeleide motion vanuit afbeeldingen en bekijk de prijzen voordat je credits koopt.",
+  "seo.enrichment.signup.faq2.q": "Waar ga ik naartoe na aanmelden?",
+  "seo.enrichment.signup.faq2.a":
+    "Open Studio voor storyboards of Afbeelding naar video voor snelle motionclips, en vergelijk daarna de plannen.",
+  "seo.enrichment.motion.heading": "Afbeelding naar video die overgaat naar Studio",
+  "seo.enrichment.motion.body":
+    "Genereer motion vanuit stills en promoveer de beste clips naar storyboardscènes met gedeelde personages, voice en publicatieversies — zonder via vijf tools te exporteren.",
+
   "help.home.label": "Kenniscentrum",
   "help.home.title": "Help & gidsen",
   "help.home.intro":
