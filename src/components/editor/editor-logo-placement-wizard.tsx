@@ -18,6 +18,7 @@ import { createEditorDocumentFromUpload, runEditorVisionAndObjectDetection } fro
 import { resolveInstructionObjectBounds } from "@/lib/editor-instruction-object-bounds";
 import { patchFusionPlan, createInitialFusionPlan, getFusionPlan } from "@/lib/editor-fusion-plan";
 import { resolveWizardPipelineErrorCopy } from "@/lib/wizard-user-copy";
+import { usePremiumAnalysisPriceQuote } from "@/hooks/use-canonical-action-preview";
 import { resolveWizardWorkflowPriceFromIntake } from "@/lib/wizard-workflow-pricing";
 import { runFusionWizardRenderPipeline } from "@/lib/editor-fusion-wizard-render";
 import {
@@ -130,15 +131,21 @@ export function EditorLogoPlacementWizard({
 
   const combineIntent = "product_branding" as const;
 
+  const premiumQuote = usePremiumAnalysisPriceQuote(!access.billingFree);
   const summaryPrice = useMemo(() => {
     if (!intake) {
+      return null;
+    }
+    if (!access.billingFree && premiumQuote.status !== "ready" && premiumQuote.status !== "admin") {
       return null;
     }
     return resolveWizardWorkflowPriceFromIntake({
       intake,
       isAdmin: access.billingFree,
+      analysisUnitPrice: premiumQuote.unitPrice ?? undefined,
+      analysisUnit: premiumQuote.unit ?? undefined,
     });
-  }, [intake, access.billingFree]);
+  }, [intake, access.billingFree, premiumQuote.status, premiumQuote.unit, premiumQuote.unitPrice]);
 
   const placementObjects = useMemo(() => {
     if (!document) {
@@ -761,7 +768,7 @@ export function EditorLogoPlacementWizard({
           onContinue={goNext}
           continueDisabled={
             (step === "select_target" && !selectedObject) ||
-            (step === "summary" && (!previewDocument || renderBusy)) ||
+            (step === "summary" && (!previewDocument || !summaryPrice || renderBusy)) ||
             uploading ||
             uploadingLogo ||
             visionAnalyzing
@@ -772,6 +779,9 @@ export function EditorLogoPlacementWizard({
                   t,
                   combineIntent,
                   totalCredits: summaryPrice.totalCredits,
+                  quotedUnit: summaryPrice.quotedUnit,
+                  analysisCredits: summaryPrice.analysisCredits,
+                  renderCredits: summaryPrice.renderCredits,
                   adminBypass: summaryPrice.adminBypass,
                 })
               : step === "summary"

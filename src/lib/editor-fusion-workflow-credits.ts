@@ -51,15 +51,16 @@ export function fusionWorkflowRenderCredits(intent: EditorFusionIntent): number 
 
 export function estimateFusionAnalysisCredits(
   profiles: ReferenceAnalysisProfile[],
-  uncachedCount?: number
+  uncachedCount?: number,
+  unitPrice = PREMIUM_VISION_ANALYSIS_CREDITS
 ): { required: number; cached: number } {
   const missing =
     uncachedCount ??
     profiles.filter((profile) => !profile.premiumCached).length;
   const cached = profiles.length - missing;
   return {
-    required: missing * PREMIUM_VISION_ANALYSIS_CREDITS,
-    cached: cached * PREMIUM_VISION_ANALYSIS_CREDITS,
+    required: missing * unitPrice,
+    cached: cached * unitPrice,
   };
 }
 
@@ -83,11 +84,16 @@ export function buildFusionAnalysisReadiness(input: {
 export function buildFusionIntelligenceCostState(input: {
   workflowType: EditorFusionIntent;
   profiles: ReferenceAnalysisProfile[];
+  analysisUnitPrice?: number;
 }): Pick<
   FusionIntelligenceState,
   "analysisCreditsRequired" | "analysisCreditsCached" | "renderCredits"
 > {
-  const analysis = estimateFusionAnalysisCredits(input.profiles);
+  const analysis = estimateFusionAnalysisCredits(
+    input.profiles,
+    undefined,
+    input.analysisUnitPrice
+  );
   return {
     analysisCreditsRequired: analysis.required,
     analysisCreditsCached: analysis.cached,

@@ -26,7 +26,8 @@ import {
   fusionWorkflowUsesIntelligence,
 } from "@/lib/editor-fusion-workflow-credits";
 import { startEditorImageAnalysis } from "@/lib/start-editor-image-analysis";
-import { PREMIUM_VISION_ANALYSIS_CREDITS } from "@/lib/editor-premium-vision-credits";
+import { PREMIUM_VISION_ANALYSIS_ACTION } from "@/lib/editor-premium-vision-credits";
+import { previewStudioAiHomeCredits } from "@/lib/studio-ai-home-client";
 import type {
   FusionIntelligenceState,
   ReferenceAnalysisProfile,
@@ -50,6 +51,8 @@ export type EnsureFusionReferenceAnalysisResult = {
   ok: boolean;
   failureCode?: "insufficient_credits" | "analysis_failed";
   premiumCreditSession?: import("@/lib/editor-premium-vision-credits").PremiumVisionCreditSession | null;
+  /** Server preview price for this analysis. Absent when the preview was not loaded. */
+  requiredCredits?: number;
 };
 
 export async function ensureFusionReferencePremiumAnalysis(input: {
@@ -78,6 +81,51 @@ export async function ensureFusionReferencePremiumAnalysis(input: {
     return { document: doc, profile: cached, creditsCharged: 0, cached: true, ok: true };
   }
 
+  let requiredCredits: number | undefined;
+  if (!input.isAdmin) {
+    const fresh = await previewStudioAiHomeCredits(PREMIUM_VISION_ANALYSIS_ACTION);
+    const preview = fresh.ok ? fresh.preview : null;
+    if (!preview?.meter) {
+      return {
+        document: doc,
+        profile: buildReferenceAnalysisProfile({
+          document: doc,
+          referenceId: reference.referenceId,
+          role: reference.role,
+          roleId: reference.roleId,
+          name: reference.name,
+          premiumCached: false,
+        }),
+        creditsCharged: 0,
+        cached: false,
+        ok: false,
+        failureCode: "analysis_failed",
+        premiumCreditSession: null,
+      };
+    }
+    requiredCredits = preview.requiredCredits;
+    const exempt = preview.meter === "admin_exempt" || preview.reason === "admin_bypass";
+    if (!exempt && !preview.allowed) {
+      return {
+        document: doc,
+        profile: buildReferenceAnalysisProfile({
+          document: doc,
+          referenceId: reference.referenceId,
+          role: reference.role,
+          roleId: reference.roleId,
+          name: reference.name,
+          premiumCached: false,
+        }),
+        creditsCharged: 0,
+        cached: false,
+        ok: false,
+        failureCode: "insufficient_credits",
+        premiumCreditSession: null,
+        requiredCredits,
+      };
+    }
+  }
+
   const analysisResult = await startEditorImageAnalysis({
     document: doc,
     trigger: "deep-analyze",
@@ -85,6 +133,7 @@ export async function ensureFusionReferencePremiumAnalysis(input: {
     force: Boolean(input.force),
     isAdmin: input.isAdmin,
     creditsAvailable: input.creditsAvailable,
+    requiredCredits,
     onDocumentChange: input.onDocumentChange,
   });
 
@@ -144,7 +193,7 @@ export async function ensureFusionReferencePremiumAnalysis(input: {
   doc = writeCachedFusionAnalysisProfile(doc, profile);
   input.onDocumentChange?.(doc);
 
-  const creditsCharged = input.isAdmin ? 0 : PREMIUM_VISION_ANALYSIS_CREDITS;
+  const creditsCharged = input.isAdmin ? 0 : (requiredCredits ?? 0);
   return {
     document: doc,
     profile,

@@ -65,11 +65,22 @@ export async function capturePremiumVisionCreditsClient(
 
 export async function refundPremiumVisionCreditsClient(
   session: PremiumVisionCreditSession
-): Promise<void> {
-  await fetch("/api/editor/vision/premium-credits", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify({ action: "refund", session, failedGeneration: true }),
-  });
+): Promise<{ released: boolean }> {
+  try {
+    const res = await fetch("/api/editor/vision/premium-credits", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ action: "refund", session, failedGeneration: true }),
+    });
+    const body = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      session?: { creditStatus?: string };
+    };
+    return {
+      released: res.ok && body.ok === true && body.session?.creditStatus === "refunded",
+    };
+  } catch {
+    return { released: false };
+  }
 }

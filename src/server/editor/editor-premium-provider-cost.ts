@@ -84,7 +84,9 @@ export async function recordEditorPremiumProviderCost(
     provider: "openai",
     actionType: COST_ACTION.OPENAI_VISION,
     userId: input.userId,
-    projectId: input.projectId ?? null,
+    // Editor project ids are not AnimationProject rows. The FK would reject the
+    // event and the caller swallows that error, so the editor id stays in metadata.
+    projectId: null,
     relatedJobId: providerCallId,
     unitsUsed,
     unitType: COST_UNIT.REQUEST,

@@ -143,9 +143,7 @@ export async function ensureFusionWizardPremiumAnalyses(input: {
           ok: false,
           code: "credit_gate",
           message: "insufficient_credits",
-          estimatedCredits:
-            (input.creditsAvailable ?? 0) +
-            PREMIUM_VISION_ANALYSIS_CREDITS * (cacheMisses > 0 ? 1 : 0),
+          estimatedCredits: ensured.requiredCredits,
           intake: input.intake,
         };
       }

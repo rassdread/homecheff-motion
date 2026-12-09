@@ -35,6 +35,7 @@ import {
 import { PREMIUM_VISION_ANALYSIS_ACTION } from "@/lib/editor-premium-vision-credits";
 import { useCanonicalActionPreview } from "@/hooks/use-canonical-action-preview";
 import { resolveCanonicalPremiumSpendGate } from "@/lib/canonical-premium-spend-gate";
+import { isBillablePremiumVisionResult } from "@/lib/editor-vision-analysis-tier";
 import {
   normalizeEditorVisionAnalysisTier,
   resolveEditorVisionAnalysisTierFromInput,
@@ -461,21 +462,26 @@ export function useEditorVisionAnalysisRun(
         });
 
         if (isPremiumRun) {
+          const releaseReason =
+            result.releaseOutcome === "unknown"
+              ? "premium_release_unknown"
+              : result.releaseOutcome === "released" && result.billingUnit === "HC"
+                ? "premium_released_hc"
+                : result.releaseOutcome === "released"
+                  ? "premium_released_credits"
+                  : null;
           if (!result.willExecute) {
             setPremiumAnalysisStatus("failed");
             setPremiumFailureReason(result.blockedReason ?? "premium_blocked");
-          } else if (result.accepted?.visionV6Meta?.analysisTier === "premium") {
+          } else if (isBillablePremiumVisionResult(result.accepted)) {
             const afterCount = mergedPartsCountFromDocument(result.accepted);
             const gainedParts = afterCount > premiumPartsBaselineRef.current;
             setPremiumAnalysisStatus(gainedParts ? "complete" : "complete_no_extra_parts");
             setPremiumFailureReason(null);
             void wallet.refresh();
-          } else if (result.accepted) {
-            setPremiumAnalysisStatus("failed");
-            setPremiumFailureReason("premium_tier_not_stamped");
           } else {
             setPremiumAnalysisStatus("failed");
-            setPremiumFailureReason(result.blockedReason ?? "premium_analysis_failed");
+            setPremiumFailureReason(releaseReason ?? result.blockedReason ?? "premium_analysis_failed");
           }
           logEditorPremiumAnalysisFlow({
             step: result.accepted ? "ui_refresh" : "failed",

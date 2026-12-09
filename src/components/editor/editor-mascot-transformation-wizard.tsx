@@ -35,6 +35,7 @@ import {
   resolveMascotTransformFusionIntent,
 } from "@/lib/editor-mascot-transformation";
 import { resolveWizardPipelineErrorCopy } from "@/lib/wizard-user-copy";
+import { usePremiumAnalysisPriceQuote } from "@/hooks/use-canonical-action-preview";
 import { resolveWizardWorkflowPriceFromIntake } from "@/lib/wizard-workflow-pricing";
 import { runFusionWizardRenderPipeline } from "@/lib/editor-fusion-wizard-render";
 import { CharacterStudioResultNextSteps } from "@/components/character-studio/character-studio-result-next-steps";
@@ -263,15 +264,21 @@ export function EditorMascotTransformationWizard({
     setStep("result");
   };
 
+  const premiumQuote = usePremiumAnalysisPriceQuote(!access.billingFree);
   const summaryPrice = useMemo(() => {
     if (!intake) {
+      return null;
+    }
+    if (!access.billingFree && premiumQuote.status !== "ready" && premiumQuote.status !== "admin") {
       return null;
     }
     return resolveWizardWorkflowPriceFromIntake({
       intake,
       isAdmin: access.billingFree,
+      analysisUnitPrice: premiumQuote.unitPrice ?? undefined,
+      analysisUnit: premiumQuote.unit ?? undefined,
     });
-  }, [intake, access.billingFree]);
+  }, [intake, access.billingFree, premiumQuote.status, premiumQuote.unit, premiumQuote.unitPrice]);
 
   const goNext = () => {
     if (step === "choose_target") {
@@ -528,7 +535,7 @@ export function EditorMascotTransformationWizard({
           continueDisabled={
             (step === "choose_target" && !targetType) ||
             (step === "upload" && !intake) ||
-            (step === "summary" && (!previewDocument || renderBusy)) ||
+            (step === "summary" && (!previewDocument || !summaryPrice || renderBusy)) ||
             uploading
           }
           continueLabel={
@@ -537,6 +544,9 @@ export function EditorMascotTransformationWizard({
                   t,
                   combineIntent,
                   totalCredits: summaryPrice.totalCredits,
+                  quotedUnit: summaryPrice.quotedUnit,
+                  analysisCredits: summaryPrice.analysisCredits,
+                  renderCredits: summaryPrice.renderCredits,
                   adminBypass: summaryPrice.adminBypass,
                 })
               : step === "summary"

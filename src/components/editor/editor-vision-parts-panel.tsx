@@ -96,6 +96,15 @@ export function EditorVisionPartsPanel({
       : "editor.visionAnalysis.premiumInsufficientCredits";
 
   const premiumFailureUserMessage = (() => {
+    if (premiumFailureReason === "premium_released_hc") {
+      return t("editor.visionAnalysis.premiumFailedReleasedHc" as never);
+    }
+    if (premiumFailureReason === "premium_released_credits") {
+      return t("editor.visionAnalysis.premiumFailedRefunded" as never);
+    }
+    if (premiumFailureReason === "premium_release_unknown") {
+      return t("editor.visionAnalysis.premiumReleaseUnknown" as never);
+    }
     if (
       premiumFailureReason === "premium_price_unavailable" ||
       premiumFailureReason === "premium_price_mismatch"

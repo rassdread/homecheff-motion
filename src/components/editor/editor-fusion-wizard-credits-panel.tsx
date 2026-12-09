@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { useActiveTranslator } from "@/i18n/client";
+import { usePremiumAnalysisPriceQuote } from "@/hooks/use-canonical-action-preview";
 import { buildFusionWizardCreditPreview } from "@/lib/editor-fusion-wizard-credits";
 import { combineIntentOption } from "@/lib/editor-workflow-product";
 import { studioVisual } from "@/lib/studio-visual-tokens";
@@ -16,10 +17,24 @@ type Props = {
 
 export function EditorFusionWizardCreditsPanel({ intake, combineIntent, isAdmin }: Props) {
   const t = useActiveTranslator();
+  const quote = usePremiumAnalysisPriceQuote(!isAdmin);
   const preview = useMemo(
-    () => buildFusionWizardCreditPreview({ intake, isAdmin }),
-    [intake, isAdmin]
+    () =>
+      buildFusionWizardCreditPreview({
+        intake,
+        isAdmin,
+        analysisUnitPrice: quote.unitPrice ?? undefined,
+        analysisUnit: quote.unit ?? undefined,
+      }),
+    [intake, isAdmin, quote.unit, quote.unitPrice]
   );
+  if (!isAdmin && quote.status !== "ready" && quote.status !== "admin") {
+    return (
+      <section className={`rounded-xl border border-zinc-200 px-4 py-3 text-sm ${studioVisual.editorSurface}`} data-testid="fusion-wizard-credits-panel">
+        <p className="text-sm text-zinc-600">{t("editor.wizardPricing.priceUnavailable" as never)}</p>
+      </section>
+    );
+  }
 
   if (!preview) {
     return null;
@@ -41,9 +56,11 @@ export function EditorFusionWizardCreditsPanel({ intake, combineIntent, isAdmin 
             {photo.label}:{" "}
             {photo.cached
               ? t("editor.fusionWizard.credits.analysisCached" as never)
-              : t("editor.fusionWizard.credits.analysisNeeded" as never, {
-                  credits: photo.credits,
-                } as never)}
+              : preview.quotedUnit === "HC"
+                ? t("editor.wizardPricing.totalHc" as never, { count: String(photo.credits) } as never)
+                : t("editor.fusionWizard.credits.analysisNeeded" as never, {
+                    credits: photo.credits,
+                  } as never)}
           </p>
         ))}
       </div>
@@ -63,7 +80,14 @@ export function EditorFusionWizardCreditsPanel({ intake, combineIntent, isAdmin 
       <p className="border-t border-zinc-100 pt-2 text-sm font-semibold text-zinc-900">
         {preview.adminFree
           ? t("editor.fusionWizard.credits.adminTotal" as never)
-          : t("editor.fusionWizard.credits.total" as never, { credits: preview.totalCredits } as never)}
+          : preview.quotedUnit === "HC" && preview.analysisCredits > 0 && preview.renderCredits > 0
+            ? t("editor.wizardPricing.totalMixed" as never, {
+                hc: String(preview.analysisCredits),
+                credits: String(preview.renderCredits),
+              } as never)
+            : preview.quotedUnit === "HC" && preview.analysisCredits > 0
+              ? t("editor.wizardPricing.totalHc" as never, { count: String(preview.analysisCredits) } as never)
+              : t("editor.fusionWizard.credits.total" as never, { credits: preview.totalCredits } as never)}
       </p>
     </section>
   );

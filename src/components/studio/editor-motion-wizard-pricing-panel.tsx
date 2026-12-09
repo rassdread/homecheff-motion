@@ -2,9 +2,12 @@
 
 import { useMemo } from "react";
 import { useActiveTranslator } from "@/i18n/client";
+import { usePremiumAnalysisPriceQuote } from "@/hooks/use-canonical-action-preview";
 import {
   motionWizardIncludedFeatures,
+  quotedWizardTotal,
   resolveMotionWizardGeneratePrice,
+  resolveMotionWizardWorkflowPrice,
   type MotionWizardWorkflowId,
 } from "@/lib/wizard-workflow-pricing";
 import { wizardIncludedFeatureLabelKey } from "@/lib/wizard-user-copy";
@@ -22,14 +25,29 @@ export function EditorMotionWizardPricingPanel({
   isAdmin,
 }: Props) {
   const t = useActiveTranslator();
+  const quote = usePremiumAnalysisPriceQuote(!isAdmin);
   const price = useMemo(
     () =>
-      resolveMotionWizardGeneratePrice({
+      resolveMotionWizardWorkflowPrice({
         workflowId,
+        visionAnalysisComplete,
         userIsAdmin: Boolean(isAdmin),
+        analysisUnitPrice: quote.unitPrice ?? undefined,
+        analysisUnit: quote.unit ?? undefined,
       }),
-    [workflowId, isAdmin]
+    [workflowId, visionAnalysisComplete, isAdmin, quote.unit, quote.unitPrice]
   );
+  if (!isAdmin && quote.status !== "ready" && quote.status !== "admin") {
+    return (
+      <section
+        className={`rounded-xl border border-zinc-200 px-4 py-4 text-sm ${studioVisual.editorSurface}`}
+        data-testid="motion-wizard-pricing-panel"
+      >
+        <p className="text-sm text-zinc-600">{t("editor.wizardPricing.priceUnavailable" as never)}</p>
+      </section>
+    );
+  }
+  const total = quotedWizardTotal(price);
 
   const features = motionWizardIncludedFeatures();
   const actionLabel =
@@ -47,11 +65,13 @@ export function EditorMotionWizardPricingPanel({
           {t("editor.wizardPricing.costTitle" as never)}
         </p>
         <p className="mt-1 text-base font-semibold text-zinc-900">
-          {price.adminBypass
+          {total.kind === "admin"
             ? t("editor.wizardPricing.adminFree" as never)
-            : t("editor.wizardPricing.totalCost" as never, {
-                credits: String(price.totalCredits),
-              } as never)}
+            : total.kind === "hc"
+              ? t("editor.wizardPricing.totalHc" as never, { count: total.count } as never)
+              : total.kind === "mixed"
+                ? t("editor.wizardPricing.totalMixed" as never, total as never)
+                : t("editor.wizardPricing.totalCost" as never, { credits: total.total } as never)}
         </p>
         {!price.adminBypass && visionAnalysisComplete ?
           <p className="mt-1 text-xs text-zinc-600">
@@ -72,12 +92,16 @@ export function EditorMotionWizardPricingPanel({
       </div>
 
       <p className="text-xs text-zinc-600">
-        {price.adminBypass
+        {total.kind === "admin"
           ? t("editor.wizardPricing.makeActionAdmin" as never, { action: actionLabel } as never)
-          : t("editor.wizardPricing.makeAction" as never, {
-              action: actionLabel,
-              credits: String(price.totalCredits),
-            } as never)}
+          : total.kind === "hc"
+            ? t("editor.wizardPricing.makeActionHc" as never, { action: actionLabel, count: total.count } as never)
+            : total.kind === "mixed"
+              ? t("editor.wizardPricing.totalMixed" as never, total as never)
+              : t("editor.wizardPricing.makeAction" as never, {
+                  action: actionLabel,
+                  credits: total.total,
+                } as never)}
       </p>
     </section>
   );

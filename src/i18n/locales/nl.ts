@@ -1178,6 +1178,9 @@ export const nl = {
   "editor.wizardProgress.save": "Resultaat opslaan",
   "editor.wizardPricing.costTitle": "Kosten",
   "editor.wizardPricing.totalCost": "Deze transformatie kost {credits} credits.",
+  "editor.wizardPricing.totalHc": "Uitgebreide analyse: {count} HC",
+  "editor.wizardPricing.totalMixed": "Uitgebreide analyse: {hc} HC. Render: {credits} credits.",
+  "editor.wizardPricing.priceUnavailable": "De prijs is tijdelijk niet beschikbaar.",
   "editor.wizardPricing.adminFree": "Admin test — geen credits",
   "editor.wizardPricing.cacheReuse": "Analyse al beschikbaar — geen extra kosten.",
   "editor.wizardPricing.includedTitle": "Wat zit inbegrepen?",
@@ -1187,6 +1190,7 @@ export const nl = {
   "editor.wizardPricing.included.high_quality_render": "Hoge kwaliteit render",
   "editor.wizardPricing.included.animation_ready": "Geschikt voor animatie",
   "editor.wizardPricing.makeAction": "{action} — {credits} credits",
+  "editor.wizardPricing.makeActionHc": "{action} — {count} HC",
   "editor.wizardPricing.makeActionAdmin": "{action} — admin test",
   "editor.wizardPricing.error.insufficientCredits": "Je hebt niet genoeg credits voor deze transformatie.",
   "editor.wizardPricing.error.transformationFailed": "De transformatie is niet gelukt. Je credits zijn teruggezet.",
@@ -3722,6 +3726,10 @@ export const nl = {
     "De prijs is tijdelijk niet beschikbaar. Uitgebreide analyse kan nu niet starten.",
   "editor.visionAnalysis.premiumFailedRefunded":
     "Uitgebreide analyse mislukt. Je credits zijn teruggezet.",
+  "editor.visionAnalysis.premiumFailedReleasedHc":
+    "De analyse is mislukt. Je gereserveerde HC zijn vrijgegeven. Er is niets afgeschreven.",
+  "editor.visionAnalysis.premiumReleaseUnknown":
+    "De analyse is mislukt. De status van je reservering is nog niet bevestigd.",
   "editor.visionAnalysis.premiumCompleteLabel": "Uitgebreide analyse voltooid",
   "editor.visionAnalysis.premiumCompleteNoParts": "Uitgebreide analyse voltooid, maar er zijn geen extra onderdelen gevonden.",
   "editor.visionAnalysis.premiumFailed": "Uitgebreide analyse mislukt",

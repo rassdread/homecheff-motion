@@ -30,6 +30,7 @@ export function buildMotionPresetTransactionPrice(
     cachedAnalysesUsed: estimate.cachedAnalysisCount,
     uncachedReferenceCount: estimate.uncachedAnalysisCount,
     referenceCount: estimate.referenceCount,
+    quotedUnit: "credits",
   };
 }
 

@@ -74,6 +74,7 @@ import {
   fusionWorkflowUsesWizardFirst,
 } from "@/lib/editor-fusion-wizard-flow";
 import { resolveWizardPipelineErrorCopy } from "@/lib/wizard-user-copy";
+import { usePremiumAnalysisPriceQuote } from "@/hooks/use-canonical-action-preview";
 import { resolveWizardWorkflowPriceFromIntake } from "@/lib/wizard-workflow-pricing";
 import { runFusionWizardRenderPipeline } from "@/lib/editor-fusion-wizard-render";
 import { formatWizardMakeButtonLabel } from "@/components/editor/editor-wizard-workflow-pricing-panel";
@@ -223,15 +224,21 @@ export function EditorReferenceRoleFlow({
     return null;
   }, [wizardFirstMode, wizardPreviewDocument, step, computedPreviewDocument]);
 
+  const premiumQuote = usePremiumAnalysisPriceQuote(!access.billingFree);
   const wizardSummaryPrice = useMemo(() => {
     if (!wizardFirstMode || !combineIntent) {
+      return null;
+    }
+    if (!access.billingFree && premiumQuote.status !== "ready" && premiumQuote.status !== "admin") {
       return null;
     }
     return resolveWizardWorkflowPriceFromIntake({
       intake,
       isAdmin: access.billingFree,
+      analysisUnitPrice: premiumQuote.unitPrice ?? undefined,
+      analysisUnit: premiumQuote.unit ?? undefined,
     });
-  }, [wizardFirstMode, combineIntent, intake, access.billingFree]);
+  }, [wizardFirstMode, combineIntent, intake, access.billingFree, premiumQuote.status, premiumQuote.unit, premiumQuote.unitPrice]);
 
   const prevStepRef = useRef<FlowStep>(step);
   useEffect(() => {
@@ -1036,6 +1043,7 @@ export function EditorReferenceRoleFlow({
           (step === "reference_roles" && !rolesReady) ||
           (step === "classify" && false) ||
           ((step === "plan_review" || step === "fusion_summary") && !previewDocument) ||
+          (step === "fusion_summary" && wizardFirstMode && !wizardSummaryPrice) ||
           renderBusy
         }
         continueLabel={
@@ -1045,6 +1053,9 @@ export function EditorReferenceRoleFlow({
                 combineIntent,
                 totalCredits: wizardSummaryPrice.totalCredits,
                 adminBypass: wizardSummaryPrice.adminBypass,
+                quotedUnit: wizardSummaryPrice.quotedUnit,
+                analysisCredits: wizardSummaryPrice.analysisCredits,
+                renderCredits: wizardSummaryPrice.renderCredits,
               })
             : step === "fusion_summary" && combineIntent
               ? t(fusionWizardRenderActionKey(combineIntent) as never)

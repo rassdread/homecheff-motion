@@ -1182,6 +1182,9 @@ export const en: LocaleSchema = {
   "editor.wizardProgress.save": "Saving result",
   "editor.wizardPricing.costTitle": "Cost",
   "editor.wizardPricing.totalCost": "This transformation costs {credits} credits.",
+  "editor.wizardPricing.totalHc": "Extended analysis: {count} HC",
+  "editor.wizardPricing.totalMixed": "Extended analysis: {hc} HC. Render: {credits} credits.",
+  "editor.wizardPricing.priceUnavailable": "The price is temporarily unavailable.",
   "editor.wizardPricing.adminFree": "Admin test — no credits",
   "editor.wizardPricing.cacheReuse": "Analysis already available — no extra cost.",
   "editor.wizardPricing.includedTitle": "What's included?",
@@ -1191,6 +1194,7 @@ export const en: LocaleSchema = {
   "editor.wizardPricing.included.high_quality_render": "High-quality render",
   "editor.wizardPricing.included.animation_ready": "Ready for animation",
   "editor.wizardPricing.makeAction": "{action} — {credits} credits",
+  "editor.wizardPricing.makeActionHc": "{action} — {count} HC",
   "editor.wizardPricing.makeActionAdmin": "{action} — admin test",
   "editor.wizardPricing.error.insufficientCredits": "You don't have enough credits for this transformation.",
   "editor.wizardPricing.error.transformationFailed": "The transformation failed. Your credits have been refunded.",
@@ -3730,6 +3734,10 @@ export const en: LocaleSchema = {
     "The price is temporarily unavailable. Extended analysis cannot start right now.",
   "editor.visionAnalysis.premiumFailedRefunded":
     "Extended analysis failed. Your credits have been refunded.",
+  "editor.visionAnalysis.premiumFailedReleasedHc":
+    "The analysis failed. Your reserved HC have been released. Nothing was deducted.",
+  "editor.visionAnalysis.premiumReleaseUnknown":
+    "The analysis failed. The status of your reservation is not confirmed yet.",
   "editor.visionAnalysis.premiumCompleteLabel": "Extended analysis complete",
   "editor.visionAnalysis.premiumCompleteNoParts": "Extended analysis complete, but no additional parts were found.",
   "editor.visionAnalysis.premiumFailed": "Extended analysis failed",

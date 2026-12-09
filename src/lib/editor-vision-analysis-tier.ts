@@ -244,6 +244,53 @@ export function stampDocumentAnalysisTier(
   };
 }
 
+const PREMIUM_RESULT_FAILURES = new Set([
+  "style_dna_timeout",
+  "vision_parts_skipped_local_only",
+  "bootstrap_timeout_provisional",
+  "bootstrap_timeout_minimal",
+  "final_weaker_than_provisional",
+]);
+
+/** A premium stamp alone is not enough. Required provider output must be present. */
+export function isBillablePremiumVisionResult(
+  document: EditorCanvasDocument | null | undefined
+): boolean {
+  const meta = document?.visionV6Meta;
+  const run = document?.visionAnalysisRun;
+  if (!meta || meta.analysisTier !== "premium" || meta.openAiPartsUsed !== true) {
+    return false;
+  }
+  const partCount = meta.visionPartCount ?? meta.mergedAnalysisParts?.length ?? 0;
+  if (partCount < 1) {
+    return false;
+  }
+  if (run?.status !== "complete" || run.bootstrapTimedOut === true) {
+    return false;
+  }
+  if (run.terminalStateReason && PREMIUM_RESULT_FAILURES.has(run.terminalStateReason)) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Keep a valid premium pipeline result when a richer provisional tree would
+ * otherwise replace it and fail the premium-tier check.
+ */
+export function selectPremiumCommitDocument(
+  pipeline: EditorCanvasDocument | null | undefined,
+  accepted: EditorCanvasDocument | null | undefined
+): EditorCanvasDocument | null {
+  if (
+    isBillablePremiumVisionResult(pipeline) &&
+    !isBillablePremiumVisionResult(accepted)
+  ) {
+    return pipeline ?? null;
+  }
+  return accepted ?? null;
+}
+
 export function stampPremiumAnalysisBilling(
   document: EditorCanvasDocument,
   billing: PremiumVisionAnalysisBillingLog

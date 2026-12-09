@@ -2,7 +2,11 @@
 
 import { useMemo } from "react";
 import { useActiveTranslator } from "@/i18n/client";
-import { resolveWizardWorkflowPriceFromIntake } from "@/lib/wizard-workflow-pricing";
+import { usePremiumAnalysisPriceQuote } from "@/hooks/use-canonical-action-preview";
+import {
+  quotedWizardTotal,
+  resolveWizardWorkflowPriceFromIntake,
+} from "@/lib/wizard-workflow-pricing";
 import {
   wizardIncludedFeatureLabelKey,
   wizardMakeActionLabelKey,
@@ -20,14 +24,33 @@ type Props = {
 /** Unified wizard pricing — one total price, no per-step analysis/render breakdown for users. */
 export function EditorWizardWorkflowPricingPanel({ intake, combineIntent, isAdmin }: Props) {
   const t = useActiveTranslator();
+  const quote = usePremiumAnalysisPriceQuote(!isAdmin);
   const price = useMemo(
-    () => resolveWizardWorkflowPriceFromIntake({ intake, isAdmin }),
-    [intake, isAdmin]
+    () =>
+      resolveWizardWorkflowPriceFromIntake({
+        intake,
+        isAdmin,
+        analysisUnitPrice: quote.unitPrice ?? undefined,
+        analysisUnit: quote.unit ?? undefined,
+      }),
+    [intake, isAdmin, quote.unit, quote.unitPrice]
   );
+
+  if (!isAdmin && quote.status !== "ready" && quote.status !== "admin") {
+    return (
+      <section
+        className={`rounded-xl border border-zinc-200 px-4 py-4 text-sm ${studioVisual.editorSurface}`}
+        data-testid="wizard-workflow-pricing-panel"
+      >
+        <p className="text-sm text-zinc-600">{t("editor.wizardPricing.priceUnavailable" as never)}</p>
+      </section>
+    );
+  }
 
   if (!price) {
     return null;
   }
+  const total = quotedWizardTotal(price);
 
   const actionLabel = t(wizardMakeActionLabelKey(combineIntent) as never);
 
@@ -41,11 +64,13 @@ export function EditorWizardWorkflowPricingPanel({ intake, combineIntent, isAdmi
           {t("editor.wizardPricing.costTitle" as never)}
         </p>
         <p className="mt-1 text-base font-semibold text-zinc-900">
-          {price.adminBypass
+          {total.kind === "admin"
             ? t("editor.wizardPricing.adminFree" as never)
-            : t("editor.wizardPricing.totalCost" as never, {
-                credits: String(price.totalCredits),
-              } as never)}
+            : total.kind === "hc"
+              ? t("editor.wizardPricing.totalHc" as never, { count: total.count } as never)
+              : total.kind === "mixed"
+                ? t("editor.wizardPricing.totalMixed" as never, total as never)
+                : t("editor.wizardPricing.totalCost" as never, { credits: total.total } as never)}
         </p>
         {!price.adminBypass && price.cachedAnalysesUsed > 0 ?
           <p className="mt-1 text-xs text-emerald-700">
@@ -88,12 +113,19 @@ export function EditorWizardWorkflowPricingPanel({ intake, combineIntent, isAdmi
       : null}
 
       <p className="text-xs text-zinc-500" data-testid="wizard-make-button-hint">
-        {price.adminBypass
+        {total.kind === "admin"
           ? t("editor.wizardPricing.makeActionAdmin" as never, { action: actionLabel } as never)
-          : t("editor.wizardPricing.makeAction" as never, {
-              action: actionLabel,
-              credits: String(price.totalCredits),
-            } as never)}
+          : total.kind === "hc"
+            ? t("editor.wizardPricing.makeActionHc" as never, {
+                action: actionLabel,
+                count: total.count,
+              } as never)
+            : total.kind === "mixed"
+              ? t("editor.wizardPricing.totalMixed" as never, total as never)
+              : t("editor.wizardPricing.makeAction" as never, {
+                  action: actionLabel,
+                  credits: total.total,
+                } as never)}
       </p>
     </section>
   );
@@ -104,11 +136,26 @@ export function formatWizardMakeButtonLabel(input: {
   combineIntent: EditorFusionIntent;
   totalCredits: number;
   adminBypass: boolean;
+  quotedUnit?: "HC" | "credits";
+  analysisCredits?: number;
+  renderCredits?: number;
 }): string {
   const actionLabel = input.t(wizardMakeActionLabelKey(input.combineIntent) as never);
   if (input.adminBypass) {
     return input.t("editor.wizardPricing.makeActionAdmin" as never, {
       action: actionLabel,
+    } as never);
+  }
+  if (input.quotedUnit === "HC" && (input.analysisCredits ?? 0) > 0 && (input.renderCredits ?? 0) > 0) {
+    return input.t("editor.wizardPricing.totalMixed" as never, {
+      hc: String(input.analysisCredits),
+      credits: String(input.renderCredits),
+    } as never);
+  }
+  if (input.quotedUnit === "HC" && (input.analysisCredits ?? 0) > 0) {
+    return input.t("editor.wizardPricing.makeActionHc" as never, {
+      action: actionLabel,
+      count: String(input.analysisCredits),
     } as never);
   }
   return input.t("editor.wizardPricing.makeAction" as never, {

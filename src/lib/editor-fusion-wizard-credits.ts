@@ -17,12 +17,15 @@ export type FusionWizardCreditPreview = {
   renderCredits: number;
   totalCredits: number;
   adminFree: boolean;
+  quotedUnit: "HC" | "credits";
 };
 
 /** @deprecated Use resolveWizardWorkflowPriceFromIntake — kept for admin/debug and legacy callers. */
 export function buildFusionWizardCreditPreview(input: {
   intake: EditorReferenceIntakeState;
   isAdmin?: boolean;
+  analysisUnitPrice?: number;
+  analysisUnit?: "HC" | "credits";
 }): FusionWizardCreditPreview | null {
   const price = resolveWizardWorkflowPriceFromIntake(input);
   if (!price) {
@@ -43,7 +46,7 @@ export function buildFusionWizardCreditPreview(input: {
       instanceId: baseDoc.sessionId,
       label: baseDoc.name,
       cached,
-      credits: cached || isAdmin ? 0 : PREMIUM_VISION_ANALYSIS_CREDITS,
+      credits: cached || isAdmin ? 0 : (input.analysisUnitPrice ?? PREMIUM_VISION_ANALYSIS_CREDITS),
     });
   }
 
@@ -54,7 +57,7 @@ export function buildFusionWizardCreditPreview(input: {
         instanceId: instance.instanceId,
         label: instance.document.name || instance.originalFilename || slot.roleId,
         cached,
-        credits: cached || isAdmin ? 0 : PREMIUM_VISION_ANALYSIS_CREDITS,
+        credits: cached || isAdmin ? 0 : (input.analysisUnitPrice ?? PREMIUM_VISION_ANALYSIS_CREDITS),
       });
     }
   }
@@ -65,5 +68,6 @@ export function buildFusionWizardCreditPreview(input: {
     renderCredits: price.renderCredits,
     totalCredits: price.totalCredits,
     adminFree: price.adminBypass,
+    quotedUnit: price.quotedUnit,
   };
 }

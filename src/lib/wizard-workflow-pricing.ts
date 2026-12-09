@@ -35,6 +35,9 @@ export type WizardWorkflowPricingInput = {
   referenceCount: number;
   cachedAnalysisCount: number;
   userIsAdmin: boolean;
+  /** Server preview price for one premium vision analysis. Omitted = legacy credit price. */
+  analysisUnitPrice?: number;
+  analysisUnit?: "HC" | "credits";
 };
 
 export type WizardWorkflowPrice = {
@@ -48,6 +51,8 @@ export type WizardWorkflowPrice = {
   cachedAnalysesUsed: number;
   uncachedReferenceCount: number;
   referenceCount: number;
+  /** Unit of analysisCredits. Render credits stay in credits. */
+  quotedUnit: "HC" | "credits";
 };
 
 const SIMPLE_EDIT_WORKFLOWS = new Set<EditorFusionIntent>([
@@ -74,6 +79,27 @@ const FUSION_STUDIO_WORKFLOWS = new Set<EditorFusionIntent>([
   "campaign_variant",
   "life_timeline",
 ]);
+
+export function quotedWizardTotal(price: WizardWorkflowPrice):
+  | { kind: "admin" }
+  | { kind: "credits"; total: string }
+  | { kind: "hc"; count: string }
+  | { kind: "mixed"; hc: string; credits: string } {
+  if (price.adminBypass) {
+    return { kind: "admin" };
+  }
+  if (price.quotedUnit === "HC" && price.analysisCredits > 0 && price.renderCredits > 0) {
+    return {
+      kind: "mixed",
+      hc: String(price.analysisCredits),
+      credits: String(price.renderCredits),
+    };
+  }
+  if (price.quotedUnit === "HC" && price.analysisCredits > 0) {
+    return { kind: "hc", count: String(price.analysisCredits) };
+  }
+  return { kind: "credits", total: String(price.totalCredits) };
+}
 
 export function wizardIncludedFeaturesForWorkflow(
   workflowType: EditorFusionIntent
@@ -125,10 +151,13 @@ export function resolveWizardWorkflowPrice(
       cachedAnalysesUsed,
       uncachedReferenceCount,
       referenceCount,
+      quotedUnit: "credits",
     };
   }
 
-  const analysisCredits = uncachedReferenceCount * PREMIUM_VISION_ANALYSIS_CREDITS;
+  const analysisUnitPrice = input.analysisUnitPrice ?? PREMIUM_VISION_ANALYSIS_CREDITS;
+  const quotedUnit = input.analysisUnit ?? "credits";
+  const analysisCredits = uncachedReferenceCount * analysisUnitPrice;
   const renderCredits = fusionWorkflowRenderCredits(workflowType);
   const totalCredits = analysisCredits + renderCredits;
 
@@ -143,12 +172,15 @@ export function resolveWizardWorkflowPrice(
     cachedAnalysesUsed,
     uncachedReferenceCount,
     referenceCount,
+    quotedUnit,
   };
 }
 
 export function resolveWizardWorkflowPriceFromIntake(input: {
   intake: EditorReferenceIntakeState;
   isAdmin?: boolean;
+  analysisUnitPrice?: number;
+  analysisUnit?: "HC" | "credits";
 }): WizardWorkflowPrice | null {
   const intent = input.intake.config.intent;
   if (!intent || input.intake.config.workflow !== "combine") {
@@ -198,6 +230,7 @@ export function resolveWizardWorkflowPriceFromIntake(input: {
   const costState = buildFusionIntelligenceCostState({
     workflowType: normalized,
     profiles,
+    analysisUnitPrice: input.analysisUnitPrice,
   });
 
   const price = resolveWizardWorkflowPrice({
@@ -205,6 +238,8 @@ export function resolveWizardWorkflowPriceFromIntake(input: {
     referenceCount,
     cachedAnalysisCount,
     userIsAdmin: isAdmin,
+    analysisUnitPrice: input.analysisUnitPrice,
+    analysisUnit: input.analysisUnit,
   });
 
   if (isAdmin) {
@@ -245,6 +280,8 @@ export function resolveMotionWizardWorkflowPrice(input: {
   workflowId: MotionWizardWorkflowId;
   visionAnalysisComplete: boolean;
   userIsAdmin: boolean;
+  analysisUnitPrice?: number;
+  analysisUnit?: "HC" | "credits";
 }): WizardWorkflowPrice {
   const workflowType = "character_upgrade" as EditorFusionIntent;
   if (input.userIsAdmin) {
@@ -259,10 +296,14 @@ export function resolveMotionWizardWorkflowPrice(input: {
       cachedAnalysesUsed: input.visionAnalysisComplete ? 1 : 0,
       uncachedReferenceCount: input.visionAnalysisComplete ? 0 : 1,
       referenceCount: 1,
+      quotedUnit: "credits",
     };
   }
 
-  const analysisCredits = input.visionAnalysisComplete ? 0 : MOTION_VISION_ANALYSIS_CREDITS;
+  const quotedUnit = input.analysisUnit ?? "credits";
+  const analysisCredits = input.visionAnalysisComplete
+    ? 0
+    : (input.analysisUnitPrice ?? MOTION_VISION_ANALYSIS_CREDITS);
   const renderCredits = MOTION_CHARACTER_RENDER_CREDITS;
   const totalCredits = analysisCredits + renderCredits;
 
@@ -277,6 +318,7 @@ export function resolveMotionWizardWorkflowPrice(input: {
     cachedAnalysesUsed: input.visionAnalysisComplete ? 1 : 0,
     uncachedReferenceCount: input.visionAnalysisComplete ? 0 : 1,
     referenceCount: 1,
+    quotedUnit,
   };
 }
 

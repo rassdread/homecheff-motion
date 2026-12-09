@@ -28,8 +28,10 @@ import {
 import {
   buildEditorVisionAnalysisCostLogFromDocument,
   buildPremiumAnalysisBillingLog,
+  isBillablePremiumVisionResult,
   normalizeEditorVisionAnalysisTier,
   resolvePremiumVisionAnalysisGate,
+  selectPremiumCommitDocument,
   stampPremiumAnalysisBilling,
 } from "@/lib/editor-vision-analysis-tier";
 import {
@@ -100,6 +102,8 @@ export type StartEditorImageAnalysisResult = {
   joiningExisting: boolean;
   /** Set when premium analysis credits were captured — used for wizard refund compensation. */
   premiumCreditSession?: PremiumVisionCreditSession | null;
+  releaseOutcome?: "released" | "unknown" | "admin";
+  billingUnit?: "HC" | "credits" | null;
 };
 
 export type EditorAnalysisEntrypointLog = {
@@ -117,11 +121,27 @@ export type EditorAnalysisEntrypointLog = {
 const autoStartCompletedKeys = new Set<string>();
 const autoStartInFlightKeys = new Set<string>();
 
-async function refundPremiumCreditsIfNeeded(session: PremiumVisionCreditSession | null): Promise<void> {
-  if (!session) {
-    return;
+function premiumBillingUnit(
+  session: PremiumVisionCreditSession | null
+): "HC" | "credits" | null {
+  if (!session || session.adminBypass) {
+    return null;
   }
-  await refundPremiumVisionCreditsClient(session);
+  return session.reservation.reservationId.startsWith("central-hc:") ? "HC" : "credits";
+}
+
+async function refundPremiumCreditsIfNeeded(
+  session: PremiumVisionCreditSession | null
+): Promise<{ releaseOutcome: "released" | "unknown" | "admin"; billingUnit: "HC" | "credits" | null }> {
+  if (!session) {
+    return { releaseOutcome: "unknown", billingUnit: null };
+  }
+  if (session.adminBypass) {
+    return { releaseOutcome: "admin", billingUnit: null };
+  }
+  const billingUnit = premiumBillingUnit(session);
+  const refund = await refundPremiumVisionCreditsClient(session);
+  return { releaseOutcome: refund.released ? "released" : "unknown", billingUnit };
 }
 
 async function capturePremiumCreditsIfNeeded(
@@ -602,17 +622,17 @@ export async function startEditorImageAnalysis(
       latestProvisional
     );
 
-    const finalAccepted = accepted
+    const guardedAccepted = accepted
       ? guardVisionDocumentWrite("acceptance", pendingBaseline, accepted, {
           runId: accepted.visionAnalysisRun?.runId,
           force,
         }).document
       : null;
+    const finalAccepted = selectPremiumCommitDocument(guardedResult, guardedAccepted);
 
     if (finalAccepted) {
-      const premiumTierSaved =
-        !isPremiumRun || finalAccepted.visionV6Meta?.analysisTier === "premium";
-      if (isPremiumRun && !premiumTierSaved) {
+      const premiumReady = !isPremiumRun || isBillablePremiumVisionResult(finalAccepted);
+      if (isPremiumRun && !premiumReady) {
         logEditorPremiumAnalysisFlow({
           step: "failed",
           analysisDepth,
@@ -634,8 +654,9 @@ export async function startEditorImageAnalysis(
           rejectionReason: "premium_tier_not_stamped",
         });
         input.onRunMetaPreview?.(null);
-        await refundPremiumCreditsIfNeeded(premiumCreditSession);
+        const release = await refundPremiumCreditsIfNeeded(premiumCreditSession);
         return {
+          ...release,
           accepted: null,
           preparedDocument: prepared,
           scopeKey,
@@ -715,7 +736,7 @@ export async function startEditorImageAnalysis(
         (Boolean(guardedResult.visionV6Meta?.openAiPartsUsed) &&
           ((guardedResult.visionV6Meta?.mergedAnalysisParts?.length ?? 0) >= 2 ||
             (guardedResult.visionV6Meta?.visionPartCount ?? 0) >= 4));
-      if (richEnoughToForce) {
+      if (richEnoughToForce && (!isPremiumRun || isBillablePremiumVisionResult(guardedResult))) {
         let forced = guardVisionDocumentWrite("acceptance", pendingBaseline, guardedResult, {
           runId: guardedResult.visionAnalysisRun?.runId,
           force: true,
@@ -787,8 +808,9 @@ export async function startEditorImageAnalysis(
         runId: guardedResult.visionAnalysisRun?.runId ?? null,
       });
     }
-    await refundPremiumCreditsIfNeeded(premiumCreditSession);
+    const release = await refundPremiumCreditsIfNeeded(premiumCreditSession);
     return {
+      ...release,
       accepted: null,
       preparedDocument: prepared,
       scopeKey,
@@ -817,8 +839,9 @@ export async function startEditorImageAnalysis(
         analysisId,
       });
     }
-    await refundPremiumCreditsIfNeeded(premiumCreditSession);
+    const release = await refundPremiumCreditsIfNeeded(premiumCreditSession);
     return {
+      ...release,
       accepted: null,
       preparedDocument: prepared,
       scopeKey,

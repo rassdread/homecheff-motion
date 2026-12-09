@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PREMIUM_VISION_ANALYSIS_ACTION } from "@/lib/editor-premium-vision-credits";
 import {
   previewStudioAiHomeCredits,
   type StudioCreditPreviewResponse,
@@ -53,4 +54,30 @@ export function useCanonicalActionPreview(
     return { status: "error", preview: null };
   }
   return { status: "ready", preview: loaded.preview };
+}
+
+export function usePremiumAnalysisPriceQuote(enabled: boolean): {
+  status: CanonicalPreviewStatus | "admin";
+  unitPrice: number | null;
+  unit: "HC" | "credits" | null;
+} {
+  const preview = useCanonicalActionPreview(
+    PREMIUM_VISION_ANALYSIS_ACTION,
+    enabled,
+    "premium-vision-quote"
+  );
+  if (!enabled) {
+    return { status: "admin", unitPrice: 0, unit: "credits" };
+  }
+  if (preview.status !== "ready" || !preview.preview) {
+    return { status: preview.status, unitPrice: null, unit: null };
+  }
+  if (preview.preview.meter === "admin_exempt") {
+    return { status: "ready", unitPrice: 0, unit: "credits" };
+  }
+  return {
+    status: "ready",
+    unitPrice: preview.preview.requiredCredits,
+    unit: preview.preview.meter === "central_hc" ? "HC" : "credits",
+  };
 }
