@@ -9,7 +9,6 @@ import { getFusionPlan } from "@/lib/editor-fusion-plan";
 import { mergeInstructionSelection } from "@/lib/editor-instruction-studio";
 import { buildEditorRecommendationContext } from "@/lib/editor-recommendation-context";
 import { resolveCompositionBrandIdentity } from "@/lib/editor-personalized-recommendations";
-import { validateWizardCreditReservation } from "@/lib/wizard-credit-reservation";
 import { resolveWizardWorkflowPriceFromIntake } from "@/lib/wizard-workflow-pricing";
 import {
   compensateWizardPipelineFailure,
@@ -125,6 +124,8 @@ export async function runFusionWizardRenderPipeline(input: {
   combineIntent: EditorFusionIntent;
   isAdmin?: boolean;
   creditsAvailable?: number;
+  /** Server preview already allowed this render, or the user is admin. */
+  canonicalGate: "allowed" | "admin";
   onProgress: (stepIndex: number) => void;
   confirmed?: boolean;
 }): Promise<FusionWizardRenderOutcome> {
@@ -152,29 +153,23 @@ export async function runFusionWizardRenderPipeline(input: {
     };
   }
 
+  if (input.canonicalGate !== "allowed" && input.canonicalGate !== "admin") {
+    return {
+      ok: false,
+      code: "credit_gate",
+      message: "insufficient_credits",
+      document,
+      intake,
+    };
+  }
+
   const price = resolveWizardWorkflowPriceFromIntake({
     intake,
     isAdmin: input.isAdmin,
   });
   let transaction = price ? createWizardTransaction(price) : null;
-  if (price) {
-    const reservation = validateWizardCreditReservation({
-      price,
-      creditsAvailable: input.creditsAvailable ?? 0,
-    });
-    if (!reservation.ok) {
-      return {
-        ok: false,
-        code: "credit_gate",
-        message: "insufficient_credits",
-        estimatedCredits: reservation.required,
-        document,
-        intake,
-      };
-    }
-    if (transaction) {
-      transaction = markWizardTransactionReserved(transaction);
-    }
+  if (transaction) {
+    transaction = markWizardTransactionReserved(transaction);
   }
 
   input.onProgress(0);

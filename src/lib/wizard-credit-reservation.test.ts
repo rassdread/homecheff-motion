@@ -3,16 +3,44 @@ import { describe, it } from "node:test";
 import {
   buildWizardCreditTransactionMetadata,
   markWizardTransactionRefunded,
+  resolveCanonicalWizardEligibility,
+  resolveWizardClickEligibility,
   validateWizardCreditReservation,
-  wizardPreflightBalance,
 } from "@/lib/wizard-credit-reservation";
 import { resolveWizardWorkflowPrice } from "@/lib/wizard-workflow-pricing";
 
 describe("wizard credit reservation", () => {
-  it("lets a central HC balance pass the local preflight when legacy credits are empty", () => {
-    assert.equal(wizardPreflightBalance(0, 4396), 4396);
-    assert.equal(wizardPreflightBalance(30, 4396), 4396);
-    assert.equal(wizardPreflightBalance(30, null), 30);
+  it("follows the server preview and does not treat HC and legacy credits as one balance", () => {
+    assert.deepEqual(
+      resolveCanonicalWizardEligibility([
+        { status: "ready", allowed: true },
+      ]),
+      { ok: true },
+    );
+    assert.equal(
+      resolveCanonicalWizardEligibility([{ status: "ready", allowed: false }]).ok,
+      false,
+    );
+    assert.equal(
+      resolveWizardClickEligibility({
+        admin: false,
+        quoteReady: false,
+        analysisNeeded: true,
+        render: { status: "ready", allowed: true },
+        analysis: { status: "loading", allowed: false },
+      }).ok,
+      false,
+    );
+    assert.deepEqual(
+      resolveWizardClickEligibility({
+        admin: true,
+        quoteReady: false,
+        analysisNeeded: true,
+        render: { status: "idle", allowed: false },
+        analysis: { status: "idle", allowed: false },
+      }),
+      { ok: true, gate: "admin" },
+    );
   });
 
   it("passes when user has enough credits", () => {

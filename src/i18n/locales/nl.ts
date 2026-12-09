@@ -1946,6 +1946,7 @@ export const nl = {
   "studio.orchestrator.costTitle": "Jouw video — kosten vooraf",
   "studio.orchestrator.priceTitle": "Videoplan",
   "studio.orchestrator.costTotal": "Totaal credits",
+  "studio.orchestrator.costTotalHc": "Totaal HC",
   "studio.orchestrator.cost.finishingVideo": "Je video afronden",
   "studio.videoPlan.photos": "foto's",
   "studio.videoPlan.logos": "logo",

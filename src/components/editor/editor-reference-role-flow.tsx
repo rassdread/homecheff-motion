@@ -13,7 +13,6 @@ import { EditorReferenceRoleCard } from "@/components/editor/editor-reference-ro
 import { HomeCheffOrbitLoader } from "@/components/editor/homecheff-orbit-loader";
 import { HomeCheffAssetPickerModal } from "@/components/library/homecheff-asset-picker-modal";
 import { useEditorUserAccess } from "@/hooks/use-editor-user-access";
-import { useStudioWalletSummary } from "@/hooks/use-studio-wallet-summary";
 import { useActiveTranslator } from "@/i18n/client";
 import { studioVisual } from "@/lib/studio-visual-tokens";
 import { fetchAssetDerivationSources } from "@/lib/studio-asset-derivation-client";
@@ -75,8 +74,10 @@ import {
   fusionWorkflowUsesWizardFirst,
 } from "@/lib/editor-fusion-wizard-flow";
 import { resolveWizardPipelineErrorCopy } from "@/lib/wizard-user-copy";
-import { usePremiumAnalysisPriceQuote } from "@/hooks/use-canonical-action-preview";
-import { wizardPreflightBalance } from "@/lib/wizard-credit-reservation";
+import { useCanonicalActionPreview, usePremiumAnalysisPriceQuote } from "@/hooks/use-canonical-action-preview";
+import { PREMIUM_VISION_ANALYSIS_ACTION } from "@/lib/editor-premium-vision-credits";
+import { fusionWorkflowUsesIntelligence } from "@/lib/editor-fusion-workflow-credits";
+import { resolveWizardClickEligibility } from "@/lib/wizard-credit-reservation";
 import { resolveWizardWorkflowPriceFromIntake } from "@/lib/wizard-workflow-pricing";
 import { runFusionWizardRenderPipeline } from "@/lib/editor-fusion-wizard-render";
 import { formatWizardMakeButtonLabel } from "@/components/editor/editor-wizard-workflow-pricing-panel";
@@ -135,8 +136,14 @@ export function EditorReferenceRoleFlow({
 }: Props) {
   const t = useActiveTranslator();
   const { access } = useEditorUserAccess();
-  const wallet = useStudioWalletSummary();
-  const wizardSpendable = wizardPreflightBalance(access.credits, wallet.canonicalSpendable);
+  const renderAction =
+    combineIntent && fusionWorkflowUsesIntelligence(combineIntent) ? "fusion_render" : "image_generation";
+  const renderPreview = useCanonicalActionPreview(renderAction, !access.billingFree, renderAction);
+  const analysisPreview = useCanonicalActionPreview(
+    PREMIUM_VISION_ANALYSIS_ACTION,
+    !access.billingFree,
+    "wizard-analysis",
+  );
   const fileRef = useRef<HTMLInputElement>(null);
   const [intake, setIntake] = useState<EditorReferenceIntakeState>(() =>
     createReferenceIntakeState({ config })
@@ -290,10 +297,9 @@ export function EditorReferenceRoleFlow({
         useFusionIntelligence: config.workflow === "combine" && !wizardFirstMode,
         fusionWizardBasicOnly: wizardFirstMode,
         isAdmin: access.billingFree,
-        creditsAvailable: wizardSpendable,
       }
     );
-  }, [intake.slots, config.workflow, wizardFirstMode, access.billingFree, wizardSpendable]);
+  }, [intake.slots, config.workflow, wizardFirstMode, access.billingFree]);
 
   const replaceDocumentInRole = useCallback(
     (roleId: string, instanceId: string, document: EditorCanvasDocument, originalFilename?: string) => {
@@ -543,6 +549,32 @@ export function EditorReferenceRoleFlow({
     if (!combineIntent || !previewDocument || renderBusy) {
       return;
     }
+    const eligibility = resolveWizardClickEligibility({
+      admin: Boolean(access.billingFree),
+      quoteReady: true,
+      analysisNeeded: wizardSummaryPrice
+        ? wizardSummaryPrice.uncachedReferenceCount > 0
+        : !access.billingFree,
+      render: {
+        status: renderPreview.status,
+        allowed: renderPreview.preview?.allowed === true,
+      },
+      analysis: {
+        status: analysisPreview.status,
+        allowed: analysisPreview.preview?.allowed === true,
+      },
+    });
+    if (!eligibility.ok) {
+      setError(
+        t(
+          (eligibility.code === "insufficient"
+            ? "editor.wizardPricing.error.insufficientCredits"
+            : "editor.wizardPricing.priceUnavailable") as never,
+        ),
+      );
+      return;
+    }
+
     setError("");
     setRenderBusy(true);
     setStep("fusion_rendering");
@@ -564,7 +596,7 @@ export function EditorReferenceRoleFlow({
       document,
       combineIntent,
       isAdmin: access.billingFree,
-      creditsAvailable: wizardSpendable,
+      canonicalGate: eligibility.gate,
       onProgress: setRenderProgressStep,
       confirmed: true,
     });

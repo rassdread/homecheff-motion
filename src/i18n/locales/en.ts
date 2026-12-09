@@ -1951,6 +1951,7 @@ export const en: LocaleSchema = {
   "studio.orchestrator.costTitle": "Your video — upfront costs",
   "studio.orchestrator.priceTitle": "Video Plan",
   "studio.orchestrator.costTotal": "Total Credits",
+  "studio.orchestrator.costTotalHc": "Total HC",
   "studio.orchestrator.cost.finishingVideo": "Finishing your video",
   "studio.videoPlan.photos": "photos",
   "studio.videoPlan.logos": "logo",

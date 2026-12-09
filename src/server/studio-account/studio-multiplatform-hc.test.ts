@@ -28,8 +28,14 @@ describe("Studio multiplatform HC mapping (global)", () => {
     assert.equal(studioActionToCentralHcAction("publish_mp4_export"), "publish_mp4_export");
     assert.equal(studioActionToCentralHcAction("studio_orchestrator_production"), "studio_orchestrator_production");
 
-    assert.equal(studioActionToCentralHcAction("ai_analysis"), null);
-    assert.equal(isCentralHcMandatoryAction("ai_analysis"), false);
+    assert.equal(studioActionToCentralHcAction("ai_analysis"), "ai_analysis");
+    assert.equal(studioActionToCentralHcAction("storyboard_generation"), "storyboard_generation");
+    assert.equal(studioActionToCentralHcAction("prompt_improvement"), "prompt_improvement");
+    assert.equal(studioActionToCentralHcAction("voice_suggestion"), "voice_suggestion");
+    assert.equal(studioActionToCentralHcAction("music_suggestion"), "music_suggestion");
+    assert.equal(studioActionToCentralHcAction("assistant_interpret"), "assistant_interpret");
+    assert.equal(studioActionToCentralHcAction("ocr_scan"), "ocr_scan");
+    assert.equal(isCentralHcMandatoryAction("ai_analysis"), true);
   });
 
   it("covers every StudioActionType as either mapped or intentional-legacy", () => {

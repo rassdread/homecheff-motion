@@ -76,6 +76,7 @@ export async function POST(request: Request) {
       ok: preview.allowed,
       requiredCredits,
       availableCredits: preview.balanceAfter + requiredCredits,
+      meter: preview.meter,
       analysisPlan,
       reservationPreview: preview,
     });

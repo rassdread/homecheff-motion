@@ -14,7 +14,7 @@ import {
 } from "@/components/studio/editor-motion-wizard-pricing-panel";
 import { useAssistantWizardPrefill } from "@/hooks/use-assistant-wizard-prefill";
 import { useEditorUserAccess } from "@/hooks/use-editor-user-access";
-import { useStudioWalletSummary } from "@/hooks/use-studio-wallet-summary";
+import { useCanonicalActionPreview } from "@/hooks/use-canonical-action-preview";
 import { applyAssistantPrefillToMotionWizard } from "@/lib/assistant-wizard-prefill-apply";
 import { useActiveTranslator } from "@/i18n/client";
 import { postWizardImageUpload, ImageUploadError } from "@/lib/instant-image-upload-client";
@@ -37,8 +37,7 @@ import {
 } from "@/lib/motion-ready-character-wizard";
 import { runAssetReferenceGeneration } from "@/lib/studio-asset-wizard-reference-generation";
 import { triggerWizardSourceVisionAnalysis } from "@/lib/studio-asset-vision-trigger";
-import { resolveMotionWizardGeneratePrice } from "@/lib/wizard-workflow-pricing";
-import { validateWizardCreditReservation, wizardPreflightBalance } from "@/lib/wizard-credit-reservation";
+import { resolveCanonicalWizardEligibility } from "@/lib/wizard-credit-reservation";
 import { studioVisual } from "@/lib/studio-visual-tokens";
 import type { MotionReadyWizardState, MotionReadyWizardStep } from "@/types/motion-ready-character-wizard";
 
@@ -86,8 +85,11 @@ export function StudioMotionReadyCharacterWizard({
   const t = useActiveTranslator();
   const router = useRouter();
   const { access } = useEditorUserAccess();
-  const wallet = useStudioWalletSummary();
-  const wizardSpendable = wizardPreflightBalance(access.credits, wallet.canonicalSpendable);
+  const characterPreview = useCanonicalActionPreview(
+    "character_generation",
+    !access.billingFree,
+    "motion-character",
+  );
   const motionWorkflowId = resolveMotionWorkflowId(hubFlowId);
   const { prefill, hasPrefill, clearPrefill } = useAssistantWizardPrefill();
   const prefillAppliedRef = useRef(false);
@@ -233,16 +235,22 @@ export function StudioMotionReadyCharacterWizard({
     if (!state.visionAnalysis) {
       return;
     }
-    const price = resolveMotionWizardGeneratePrice({
-      workflowId: motionWorkflowId,
-      userIsAdmin: Boolean(access.billingFree),
-    });
-    const reservation = validateWizardCreditReservation({
-      price,
-      creditsAvailable: wizardSpendable,
-    });
-    if (!reservation.ok) {
-      setError(t("editor.wizardPricing.error.insufficientCredits" as never));
+    const eligibility = access.billingFree
+      ? { ok: true as const }
+      : resolveCanonicalWizardEligibility([
+          {
+            status: characterPreview.status,
+            allowed: characterPreview.preview?.allowed === true,
+          },
+        ]);
+    if (!eligibility.ok) {
+      setError(
+        t(
+          (eligibility.code === "insufficient"
+            ? "editor.wizardPricing.error.insufficientCredits"
+            : "editor.wizardPricing.priceUnavailable") as never,
+        ),
+      );
       return;
     }
     setBusy(true);

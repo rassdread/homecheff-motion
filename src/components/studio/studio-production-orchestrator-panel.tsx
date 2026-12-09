@@ -20,7 +20,12 @@ import {
   STUDIO_RUN_PHASE_LABEL_KEYS,
   STUDIO_STATUS_LABEL_KEYS,
 } from "@/lib/studio-orchestrator-phases";
-import { analyzeAudioWithFfprobe, runOrchestratorProduction } from "@/lib/studio-orchestrator-run-client";
+import {
+  analyzeAudioWithFfprobe,
+  previewOrchestratorReservation,
+  runOrchestratorProduction,
+  type OrchestratorReservePreview,
+} from "@/lib/studio-orchestrator-run-client";
 import { buildRenderBatchPlanFromLongForm, buildRenderBatchPlanFromMusicVideo } from "@/lib/studio-render-batch-planner";
 import { studioVisual } from "@/lib/studio-visual-tokens";
 import { attachCharacterToProduction } from "@/lib/studio-character-film-bridge";
@@ -74,6 +79,10 @@ export function StudioProductionOrchestratorPanel({
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [productFiles, setProductFiles] = useState<File[]>([]);
   const autoProduceStartedRef = useRef(false);
+  const [planBilling, setPlanBilling] = useState<{
+    key: string;
+    preview: OrchestratorReservePreview | null;
+  }>({ key: "", preview: null });
 
   const persist = useCallback(
     (next: HomeCheffProjectPackage) => {
@@ -111,6 +120,32 @@ export function StudioProductionOrchestratorPanel({
     () => (project ? readOrchestratorState(project) : null),
     [project]
   );
+
+  const planBillingKey =
+    project?.id && orchestrator?.intent && orchestrator.analysisPlan
+      ? `${project.id}:${orchestrator.intent}:${orchestrator.analysisPlan.totalCredits}`
+      : "";
+  const activePlanBilling = planBilling.key === planBillingKey ? planBilling.preview : null;
+
+  useEffect(() => {
+    if (!planBillingKey || !project?.id || !orchestrator?.intent || !orchestrator.analysisPlan) {
+      return;
+    }
+    let cancelled = false;
+    void previewOrchestratorReservation({
+      orchestrator,
+      hcProjectId: project.id,
+    })
+      .then((preview) => {
+        if (!cancelled) setPlanBilling({ key: planBillingKey, preview });
+      })
+      .catch(() => {
+        if (!cancelled) setPlanBilling({ key: planBillingKey, preview: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [orchestrator, planBillingKey, project?.id]);
 
   const userPhase = orchestrator?.userPhase ?? "collect";
   const phaseIndex = USER_PHASES.indexOf(userPhase);
@@ -520,8 +555,12 @@ export function StudioProductionOrchestratorPanel({
                 <p key={line.labelKey}>{t(line.labelKey as never)}</p>
               ))}
             <p className="flex justify-between gap-4 border-t border-white/15 pt-2 font-bold">
-              <span>{t("studio.orchestrator.costTotal" as never)}</span>
-              <span>{orchestrator.analysisPlan.totalCredits}</span>
+              <span>
+                {activePlanBilling?.meter === "central_hc"
+                  ? t("studio.orchestrator.costTotalHc" as never)
+                  : t("studio.orchestrator.costTotal" as never)}
+              </span>
+              <span>{activePlanBilling?.requiredCredits ?? orchestrator.analysisPlan.totalCredits}</span>
             </p>
           </div>
           {orchestrator.analysisPlan.cachedAnalyses.length > 0 ?
@@ -543,7 +582,12 @@ export function StudioProductionOrchestratorPanel({
       {userPhase === "plan" ?
         <>
           <p className={`text-sm ${studioVisual.bodyOnDark}`}>{t("studio.orchestrator.planLead" as never)}</p>
-          <button type="button" className={studioVisual.btnGradientPrimary} onClick={() => void handleCreateVideo()}>
+          <button
+            type="button"
+            className={studioVisual.btnGradientPrimary}
+            disabled={busy || activePlanBilling?.ok !== true}
+            onClick={() => void handleCreateVideo()}
+          >
             {t("studio.orchestrator.createVideo" as never)}
           </button>
         </>
@@ -552,7 +596,12 @@ export function StudioProductionOrchestratorPanel({
       {userPhase === "generate" ?
         <>
           <p className={`text-sm ${studioVisual.bodyOnDark}`}>{t("studio.orchestrator.generateLead" as never)}</p>
-          <button type="button" className={studioVisual.btnGradientPrimary} onClick={() => void handleCreateVideo()}>
+          <button
+            type="button"
+            className={studioVisual.btnGradientPrimary}
+            disabled={busy || activePlanBilling?.ok !== true}
+            onClick={() => void handleCreateVideo()}
+          >
             {orchestrator?.storyboardId
               ? t("studio.orchestrator.continueRendering" as never)
               : t("studio.orchestrator.createVideo" as never)}

@@ -12,15 +12,16 @@ import { EditorFusionWizardProgress } from "@/components/editor/editor-fusion-wi
 import { EditorFusionWizardResultPanel } from "@/components/editor/editor-fusion-wizard-result-panel";
 import { HomeCheffOrbitLoader } from "@/components/editor/homecheff-orbit-loader";
 import { useEditorUserAccess } from "@/hooks/use-editor-user-access";
-import { useStudioWalletSummary } from "@/hooks/use-studio-wallet-summary";
 import { useActiveTranslator } from "@/i18n/client";
 import { buildBrandAssetProtectionLayer } from "@/lib/brand-asset-protection-layer";
 import { createEditorDocumentFromUpload, runEditorVisionAndObjectDetection } from "@/lib/editor-canvas-session";
 import { resolveInstructionObjectBounds } from "@/lib/editor-instruction-object-bounds";
 import { patchFusionPlan, createInitialFusionPlan, getFusionPlan } from "@/lib/editor-fusion-plan";
-import { wizardPreflightBalance } from "@/lib/wizard-credit-reservation";
+import { resolveWizardClickEligibility } from "@/lib/wizard-credit-reservation";
 import { resolveWizardPipelineErrorCopy } from "@/lib/wizard-user-copy";
-import { usePremiumAnalysisPriceQuote } from "@/hooks/use-canonical-action-preview";
+import { useCanonicalActionPreview, usePremiumAnalysisPriceQuote } from "@/hooks/use-canonical-action-preview";
+import { PREMIUM_VISION_ANALYSIS_ACTION } from "@/lib/editor-premium-vision-credits";
+import { fusionWorkflowUsesIntelligence } from "@/lib/editor-fusion-workflow-credits";
 import { resolveWizardWorkflowPriceFromIntake } from "@/lib/wizard-workflow-pricing";
 import { runFusionWizardRenderPipeline } from "@/lib/editor-fusion-wizard-render";
 import {
@@ -101,8 +102,6 @@ export function EditorLogoPlacementWizard({
 }: Props) {
   const t = useActiveTranslator();
   const { access } = useEditorUserAccess();
-  const wallet = useStudioWalletSummary();
-  const wizardSpendable = wizardPreflightBalance(access.credits, wallet.canonicalSpendable);
   const fileRef = useRef<HTMLInputElement>(null);
   const logoFileRef = useRef<HTMLInputElement>(null);
   const analysisStartedRef = useRef(new Set<string>());
@@ -136,6 +135,13 @@ export function EditorLogoPlacementWizard({
   const combineIntent = "product_branding" as const;
 
   const premiumQuote = usePremiumAnalysisPriceQuote(!access.billingFree);
+  const renderAction = fusionWorkflowUsesIntelligence(combineIntent) ? "fusion_render" : "image_generation";
+  const renderPreview = useCanonicalActionPreview(renderAction, !access.billingFree, renderAction);
+  const analysisPreview = useCanonicalActionPreview(
+    PREMIUM_VISION_ANALYSIS_ACTION,
+    !access.billingFree,
+    "logo-analysis",
+  );
   const summaryPrice = useMemo(() => {
     if (!intake) {
       return null;
@@ -263,10 +269,9 @@ export function EditorLogoPlacementWizard({
         useFusionIntelligence: true,
         fusionWizardBasicOnly: true,
         isAdmin: access.billingFree,
-        creditsAvailable: wizardSpendable,
       }
     );
-  }, [intake?.slots, access.billingFree, wizardSpendable]);
+  }, [intake?.slots, access.billingFree]);
 
   const bootstrapIntake = useCallback((doc: EditorCanvasDocument) => {
     const config = workflowReferenceConfigForIntent(combineIntent);
@@ -474,6 +479,29 @@ export function EditorLogoPlacementWizard({
       setError(t("editor.logoPlacement.error.missingSetup" as never));
       return;
     }
+    const eligibility = resolveWizardClickEligibility({
+      admin: Boolean(access.billingFree),
+      quoteReady: true,
+      analysisNeeded: summaryPrice ? summaryPrice.uncachedReferenceCount > 0 : !access.billingFree,
+      render: {
+        status: renderPreview.status,
+        allowed: renderPreview.preview?.allowed === true,
+      },
+      analysis: {
+        status: analysisPreview.status,
+        allowed: analysisPreview.preview?.allowed === true,
+      },
+    });
+    if (!eligibility.ok) {
+      setError(
+        t(
+          (eligibility.code === "insufficient"
+            ? "editor.wizardPricing.error.insufficientCredits"
+            : "editor.wizardPricing.priceUnavailable") as never,
+        ),
+      );
+      return;
+    }
     setRenderBusy(true);
     setError("");
     setStep("rendering");
@@ -484,7 +512,7 @@ export function EditorLogoPlacementWizard({
       document: doc,
       combineIntent,
       isAdmin: access.billingFree,
-      creditsAvailable: wizardSpendable,
+      canonicalGate: eligibility.gate,
       onProgress: setRenderProgressStep,
       confirmed: true,
     });

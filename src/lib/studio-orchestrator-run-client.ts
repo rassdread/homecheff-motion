@@ -17,6 +17,7 @@ export type OrchestratorReservePreview = {
   ok: boolean;
   requiredCredits: number;
   availableCredits: number;
+  meter?: "admin_exempt" | "central_hc" | "legacy_credits";
   analysisPlan: StudioAnalysisPlan;
 };
 

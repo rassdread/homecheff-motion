@@ -10,9 +10,10 @@ import { EditorFusionWizardProgress } from "@/components/editor/editor-fusion-wi
 import { EditorFusionWizardResultPanel } from "@/components/editor/editor-fusion-wizard-result-panel";
 import { HomeCheffOrbitLoader } from "@/components/editor/homecheff-orbit-loader";
 import { useEditorUserAccess } from "@/hooks/use-editor-user-access";
-import { useStudioWalletSummary } from "@/hooks/use-studio-wallet-summary";
 import { useActiveTranslator } from "@/i18n/client";
-import { wizardPreflightBalance } from "@/lib/wizard-credit-reservation";
+import { resolveWizardClickEligibility } from "@/lib/wizard-credit-reservation";
+import { PREMIUM_VISION_ANALYSIS_ACTION } from "@/lib/editor-premium-vision-credits";
+import { fusionWorkflowUsesIntelligence } from "@/lib/editor-fusion-workflow-credits";
 import { createEditorDocumentFromUpload } from "@/lib/editor-canvas-session";
 import {
   applyReferenceRoleIntake,
@@ -37,7 +38,7 @@ import {
   resolveMascotTransformFusionIntent,
 } from "@/lib/editor-mascot-transformation";
 import { resolveWizardPipelineErrorCopy } from "@/lib/wizard-user-copy";
-import { usePremiumAnalysisPriceQuote } from "@/hooks/use-canonical-action-preview";
+import { useCanonicalActionPreview, usePremiumAnalysisPriceQuote } from "@/hooks/use-canonical-action-preview";
 import { resolveWizardWorkflowPriceFromIntake } from "@/lib/wizard-workflow-pricing";
 import { runFusionWizardRenderPipeline } from "@/lib/editor-fusion-wizard-render";
 import { CharacterStudioResultNextSteps } from "@/components/character-studio/character-studio-result-next-steps";
@@ -80,8 +81,6 @@ export function EditorMascotTransformationWizard({
 }: Props) {
   const t = useActiveTranslator();
   const { access } = useEditorUserAccess();
-  const wallet = useStudioWalletSummary();
-  const wizardSpendable = wizardPreflightBalance(access.credits, wallet.canonicalSpendable);
   const fileRef = useRef<HTMLInputElement>(null);
   const analysisStartedRef = useRef(new Set<string>());
 
@@ -119,6 +118,14 @@ export function EditorMascotTransformationWizard({
     }
     return resolveMascotTransformFusionIntent(targetType, sourceType);
   }, [targetType, sourceType]);
+  const renderAction =
+    combineIntent && fusionWorkflowUsesIntelligence(combineIntent) ? "fusion_render" : "image_generation";
+  const renderPreview = useCanonicalActionPreview(renderAction, !access.billingFree, renderAction);
+  const analysisPreview = useCanonicalActionPreview(
+    PREMIUM_VISION_ANALYSIS_ACTION,
+    !access.billingFree,
+    "mascot-analysis",
+  );
 
   const blueprint = useMemo(() => {
     if (!targetType) {
@@ -173,10 +180,9 @@ export function EditorMascotTransformationWizard({
         useFusionIntelligence: false,
         fusionWizardBasicOnly: true,
         isAdmin: access.billingFree,
-        creditsAvailable: wizardSpendable,
       }
     );
-  }, [intake?.slots, access.billingFree, wizardSpendable]);
+  }, [intake?.slots, access.billingFree]);
 
   const handleUpload = async (file: File) => {
     if (!targetType) {
@@ -236,6 +242,29 @@ export function EditorMascotTransformationWizard({
       setError(t("editor.mascotTransform.error.missingUpload" as never));
       return;
     }
+    const eligibility = resolveWizardClickEligibility({
+      admin: Boolean(access.billingFree),
+      quoteReady: true,
+      analysisNeeded: summaryPrice ? summaryPrice.uncachedReferenceCount > 0 : !access.billingFree,
+      render: {
+        status: renderPreview.status,
+        allowed: renderPreview.preview?.allowed === true,
+      },
+      analysis: {
+        status: analysisPreview.status,
+        allowed: analysisPreview.preview?.allowed === true,
+      },
+    });
+    if (!eligibility.ok) {
+      setError(
+        t(
+          (eligibility.code === "insufficient"
+            ? "editor.wizardPricing.error.insufficientCredits"
+            : "editor.wizardPricing.priceUnavailable") as never,
+        ),
+      );
+      return;
+    }
     setRenderBusy(true);
     setError("");
     setStep("rendering");
@@ -246,7 +275,7 @@ export function EditorMascotTransformationWizard({
       document,
       combineIntent,
       isAdmin: access.billingFree,
-      creditsAvailable: wizardSpendable,
+      canonicalGate: eligibility.gate,
       onProgress: setRenderProgressStep,
       confirmed: true,
     });
@@ -269,20 +298,15 @@ export function EditorMascotTransformationWizard({
   };
 
   const premiumQuote = usePremiumAnalysisPriceQuote(!access.billingFree);
-  const summaryPrice = useMemo(() => {
-    if (!intake) {
-      return null;
-    }
-    if (!access.billingFree && premiumQuote.status !== "ready" && premiumQuote.status !== "admin") {
-      return null;
-    }
-    return resolveWizardWorkflowPriceFromIntake({
-      intake,
-      isAdmin: access.billingFree,
-      analysisUnitPrice: premiumQuote.unitPrice ?? undefined,
-      analysisUnit: premiumQuote.unit ?? undefined,
-    });
-  }, [intake, access.billingFree, premiumQuote.status, premiumQuote.unit, premiumQuote.unitPrice]);
+  const summaryPrice =
+    !intake || (!access.billingFree && premiumQuote.status !== "ready" && premiumQuote.status !== "admin")
+      ? null
+      : resolveWizardWorkflowPriceFromIntake({
+          intake,
+          isAdmin: access.billingFree,
+          analysisUnitPrice: premiumQuote.unitPrice ?? undefined,
+          analysisUnit: premiumQuote.unit ?? undefined,
+        });
 
   const goNext = () => {
     if (step === "choose_target") {

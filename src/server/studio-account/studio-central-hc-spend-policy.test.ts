@@ -29,7 +29,9 @@ describe("Studio central HC spend mapping", () => {
     assert.equal(isCentralHcMandatoryAction("publish_photo_story"), true);
     assert.equal(studioActionToCentralHcAction("image_edit"), "image_edit");
     assert.equal(studioActionToCentralHcAction("fusion_render"), "fusion_render");
-    assert.equal(studioActionToCentralHcAction("ai_analysis"), null);
-    assert.equal(isCentralHcMandatoryAction("ai_analysis"), false);
+    assert.equal(studioActionToCentralHcAction("ai_analysis"), "ai_analysis");
+    assert.equal(isCentralHcMandatoryAction("ai_analysis"), true);
+    assert.equal(studioActionToCentralHcAction("assistant_interpret"), "assistant_interpret");
+    assert.equal(studioActionToCentralHcAction("ocr_scan"), "ocr_scan");
   });
 });

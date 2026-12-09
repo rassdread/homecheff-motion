@@ -39,6 +39,13 @@ export const STUDIO_TO_CENTRAL_HC_ACTION: Record<string, string> = {
   translation_export: "translation_export",
   subtitle_transcription: "subtitle_transcription",
   studio_orchestrator_production: "studio_orchestrator_production",
+  ai_analysis: "ai_analysis",
+  storyboard_generation: "storyboard_generation",
+  prompt_improvement: "prompt_improvement",
+  voice_suggestion: "voice_suggestion",
+  music_suggestion: "music_suggestion",
+  assistant_interpret: "assistant_interpret",
+  ocr_scan: "ocr_scan",
 };
 
 /**
@@ -62,13 +69,9 @@ export function isCentralHcMandatoryAction(actionType: string): boolean {
   return studioActionToCentralHcAction(actionType) != null;
 }
 
-/** Intentional legacy StudioWallet actions (not multiplatform HC). */
-export const INTENTIONAL_LEGACY_STUDIO_WALLET_ACTIONS = [
-  "ai_analysis",
-  "storyboard_generation",
-  "prompt_improvement",
-  "voice_suggestion",
-  "music_suggestion",
-  "assistant_interpret",
-  "ocr_scan",
-] as const;
+/**
+ * Billable Studio actions that stay on the legacy wallet.
+ * Empty: every registry action can use central HC when legacy credits do not cover the original server price.
+ * The charged amount remains that existing server price. No new price is introduced here.
+ */
+export const INTENTIONAL_LEGACY_STUDIO_WALLET_ACTIONS = [] as const;

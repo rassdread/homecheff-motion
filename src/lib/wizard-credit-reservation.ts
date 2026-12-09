@@ -33,14 +33,57 @@ function createTransactionId(): string {
   return `wiz_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
-/** Local preflight only. The server still chooses the wallet and the amount. */
-export function wizardPreflightBalance(
-  legacyCredits: number,
-  centralSpendable: number | null | undefined,
-): number {
-  const legacy = Math.max(0, Math.floor(legacyCredits));
-  const central = Math.max(0, Math.floor(centralSpendable ?? 0));
-  return Math.max(legacy, central);
+export type CanonicalWizardGateStatus = "idle" | "loading" | "ready" | "error" | "admin";
+
+export type CanonicalWizardGate = {
+  status: CanonicalWizardGateStatus;
+  allowed: boolean;
+};
+
+/**
+ * Click eligibility follows the canonical server preview.
+ * HC and legacy credits are never compared as the same number.
+ */
+export function resolveCanonicalWizardEligibility(
+  gates: CanonicalWizardGate[],
+): { ok: true } | { ok: false; code: "pending" | "unavailable" | "insufficient" } {
+  if (gates.some((gate) => gate.status === "admin")) {
+    return { ok: true };
+  }
+  if (gates.length === 0 || gates.some((gate) => gate.status === "idle" || gate.status === "loading")) {
+    return { ok: false, code: "pending" };
+  }
+  if (gates.some((gate) => gate.status !== "ready")) {
+    return { ok: false, code: "unavailable" };
+  }
+  if (gates.some((gate) => !gate.allowed)) {
+    return { ok: false, code: "insufficient" };
+  }
+  return { ok: true };
+}
+
+export function resolveWizardClickEligibility(input: {
+  admin: boolean;
+  quoteReady: boolean;
+  analysisNeeded: boolean;
+  render: { status: CanonicalWizardGateStatus; allowed: boolean };
+  analysis: { status: CanonicalWizardGateStatus; allowed: boolean };
+}): { ok: true; gate: "admin" | "allowed" } | { ok: false; code: "pending" | "unavailable" | "insufficient" } {
+  if (input.admin) {
+    return { ok: true, gate: "admin" };
+  }
+  if (!input.quoteReady) {
+    return { ok: false, code: "pending" };
+  }
+  const gates: CanonicalWizardGate[] = [input.render];
+  if (input.analysisNeeded) {
+    gates.push(input.analysis);
+  }
+  const result = resolveCanonicalWizardEligibility(gates);
+  if (!result.ok) {
+    return result;
+  }
+  return { ok: true, gate: "allowed" };
 }
 
 export function validateWizardCreditReservation(input: {
