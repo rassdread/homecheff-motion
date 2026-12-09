@@ -69,8 +69,12 @@ async function buildPolicyEvaluation(input: {
     if (centralUserId) {
       try {
         const central = await getCentralHcWallet(centralUserId);
-        balance = Number(central.availableHc ?? 0);
-        reservedBalance = Number(central.reservedHc ?? 0);
+        // Only central-HC actions may be judged against the HC wallet.
+        // Legacy-only actions stay on the Studio credit wallet, even when HC is available.
+        if (centralMandatory) {
+          balance = Number(central.availableHc ?? 0);
+          reservedBalance = Number(central.reservedHc ?? 0);
+        }
       } catch {
         if (centralMandatory) {
           // Fail closed: do not evaluate eligibility against empty legacy StudioWallet.

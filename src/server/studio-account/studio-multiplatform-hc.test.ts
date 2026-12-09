@@ -65,5 +65,10 @@ describe("Studio multiplatform HC mapping (global)", () => {
       assert.doesNotMatch(text, /steve@homecheff\.eu/i);
       assert.doesNotMatch(text, /4154/);
     }
+    const authorization = await fs.readFile(path.join(root, "studio-credit-authorization.ts"), "utf8");
+    assert.match(
+      authorization,
+      /if \(centralMandatory\) \{[\s\S]*?balance = Number\(central\.availableHc \?\? 0\);/,
+    );
   });
 });
