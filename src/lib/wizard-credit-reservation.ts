@@ -33,6 +33,16 @@ function createTransactionId(): string {
   return `wiz_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
+/** Local preflight only. The server still chooses the wallet and the amount. */
+export function wizardPreflightBalance(
+  legacyCredits: number,
+  centralSpendable: number | null | undefined,
+): number {
+  const legacy = Math.max(0, Math.floor(legacyCredits));
+  const central = Math.max(0, Math.floor(centralSpendable ?? 0));
+  return Math.max(legacy, central);
+}
+
 export function validateWizardCreditReservation(input: {
   price: WizardWorkflowPrice;
   creditsAvailable: number;

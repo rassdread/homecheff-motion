@@ -10,7 +10,9 @@ import { EditorFusionWizardProgress } from "@/components/editor/editor-fusion-wi
 import { EditorFusionWizardResultPanel } from "@/components/editor/editor-fusion-wizard-result-panel";
 import { HomeCheffOrbitLoader } from "@/components/editor/homecheff-orbit-loader";
 import { useEditorUserAccess } from "@/hooks/use-editor-user-access";
+import { useStudioWalletSummary } from "@/hooks/use-studio-wallet-summary";
 import { useActiveTranslator } from "@/i18n/client";
+import { wizardPreflightBalance } from "@/lib/wizard-credit-reservation";
 import { createEditorDocumentFromUpload } from "@/lib/editor-canvas-session";
 import {
   applyReferenceRoleIntake,
@@ -78,6 +80,8 @@ export function EditorMascotTransformationWizard({
 }: Props) {
   const t = useActiveTranslator();
   const { access } = useEditorUserAccess();
+  const wallet = useStudioWalletSummary();
+  const wizardSpendable = wizardPreflightBalance(access.credits, wallet.canonicalSpendable);
   const fileRef = useRef<HTMLInputElement>(null);
   const analysisStartedRef = useRef(new Set<string>());
 
@@ -169,10 +173,10 @@ export function EditorMascotTransformationWizard({
         useFusionIntelligence: false,
         fusionWizardBasicOnly: true,
         isAdmin: access.billingFree,
-        creditsAvailable: access.credits,
+        creditsAvailable: wizardSpendable,
       }
     );
-  }, [intake?.slots, access.billingFree, access.credits]);
+  }, [intake?.slots, access.billingFree, wizardSpendable]);
 
   const handleUpload = async (file: File) => {
     if (!targetType) {
@@ -242,7 +246,7 @@ export function EditorMascotTransformationWizard({
       document,
       combineIntent,
       isAdmin: access.billingFree,
-      creditsAvailable: access.credits,
+      creditsAvailable: wizardSpendable,
       onProgress: setRenderProgressStep,
       confirmed: true,
     });

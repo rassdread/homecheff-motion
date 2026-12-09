@@ -24,8 +24,12 @@ describe("Studio central HC spend mapping", () => {
     );
   });
 
-  it("does not map unrelated publish actions", () => {
-    assert.equal(studioActionToCentralHcAction("publish_photo_story"), null);
-    assert.equal(isCentralHcMandatoryAction("publish_photo_story"), false);
+  it("maps paid publish and render actions onto central HC", () => {
+    assert.equal(studioActionToCentralHcAction("publish_photo_story"), "publish_photo_story");
+    assert.equal(isCentralHcMandatoryAction("publish_photo_story"), true);
+    assert.equal(studioActionToCentralHcAction("image_edit"), "image_edit");
+    assert.equal(studioActionToCentralHcAction("fusion_render"), "fusion_render");
+    assert.equal(studioActionToCentralHcAction("ai_analysis"), null);
+    assert.equal(isCentralHcMandatoryAction("ai_analysis"), false);
   });
 });

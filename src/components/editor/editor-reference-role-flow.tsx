@@ -13,6 +13,7 @@ import { EditorReferenceRoleCard } from "@/components/editor/editor-reference-ro
 import { HomeCheffOrbitLoader } from "@/components/editor/homecheff-orbit-loader";
 import { HomeCheffAssetPickerModal } from "@/components/library/homecheff-asset-picker-modal";
 import { useEditorUserAccess } from "@/hooks/use-editor-user-access";
+import { useStudioWalletSummary } from "@/hooks/use-studio-wallet-summary";
 import { useActiveTranslator } from "@/i18n/client";
 import { studioVisual } from "@/lib/studio-visual-tokens";
 import { fetchAssetDerivationSources } from "@/lib/studio-asset-derivation-client";
@@ -75,6 +76,7 @@ import {
 } from "@/lib/editor-fusion-wizard-flow";
 import { resolveWizardPipelineErrorCopy } from "@/lib/wizard-user-copy";
 import { usePremiumAnalysisPriceQuote } from "@/hooks/use-canonical-action-preview";
+import { wizardPreflightBalance } from "@/lib/wizard-credit-reservation";
 import { resolveWizardWorkflowPriceFromIntake } from "@/lib/wizard-workflow-pricing";
 import { runFusionWizardRenderPipeline } from "@/lib/editor-fusion-wizard-render";
 import { formatWizardMakeButtonLabel } from "@/components/editor/editor-wizard-workflow-pricing-panel";
@@ -133,6 +135,8 @@ export function EditorReferenceRoleFlow({
 }: Props) {
   const t = useActiveTranslator();
   const { access } = useEditorUserAccess();
+  const wallet = useStudioWalletSummary();
+  const wizardSpendable = wizardPreflightBalance(access.credits, wallet.canonicalSpendable);
   const fileRef = useRef<HTMLInputElement>(null);
   const [intake, setIntake] = useState<EditorReferenceIntakeState>(() =>
     createReferenceIntakeState({ config })
@@ -286,10 +290,10 @@ export function EditorReferenceRoleFlow({
         useFusionIntelligence: config.workflow === "combine" && !wizardFirstMode,
         fusionWizardBasicOnly: wizardFirstMode,
         isAdmin: access.billingFree,
-        creditsAvailable: access.credits,
+        creditsAvailable: wizardSpendable,
       }
     );
-  }, [intake.slots, config.workflow, wizardFirstMode, access.billingFree, access.credits]);
+  }, [intake.slots, config.workflow, wizardFirstMode, access.billingFree, wizardSpendable]);
 
   const replaceDocumentInRole = useCallback(
     (roleId: string, instanceId: string, document: EditorCanvasDocument, originalFilename?: string) => {
@@ -560,7 +564,7 @@ export function EditorReferenceRoleFlow({
       document,
       combineIntent,
       isAdmin: access.billingFree,
-      creditsAvailable: access.credits,
+      creditsAvailable: wizardSpendable,
       onProgress: setRenderProgressStep,
       confirmed: true,
     });

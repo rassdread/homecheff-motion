@@ -4,10 +4,17 @@ import {
   buildWizardCreditTransactionMetadata,
   markWizardTransactionRefunded,
   validateWizardCreditReservation,
+  wizardPreflightBalance,
 } from "@/lib/wizard-credit-reservation";
 import { resolveWizardWorkflowPrice } from "@/lib/wizard-workflow-pricing";
 
 describe("wizard credit reservation", () => {
+  it("lets a central HC balance pass the local preflight when legacy credits are empty", () => {
+    assert.equal(wizardPreflightBalance(0, 4396), 4396);
+    assert.equal(wizardPreflightBalance(30, 4396), 4396);
+    assert.equal(wizardPreflightBalance(30, null), 30);
+  });
+
   it("passes when user has enough credits", () => {
     const price = resolveWizardWorkflowPrice({
       workflowType: "character_upgrade",

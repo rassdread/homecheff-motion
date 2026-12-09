@@ -14,6 +14,7 @@ import {
 } from "@/components/studio/editor-motion-wizard-pricing-panel";
 import { useAssistantWizardPrefill } from "@/hooks/use-assistant-wizard-prefill";
 import { useEditorUserAccess } from "@/hooks/use-editor-user-access";
+import { useStudioWalletSummary } from "@/hooks/use-studio-wallet-summary";
 import { applyAssistantPrefillToMotionWizard } from "@/lib/assistant-wizard-prefill-apply";
 import { useActiveTranslator } from "@/i18n/client";
 import { postWizardImageUpload, ImageUploadError } from "@/lib/instant-image-upload-client";
@@ -37,7 +38,7 @@ import {
 import { runAssetReferenceGeneration } from "@/lib/studio-asset-wizard-reference-generation";
 import { triggerWizardSourceVisionAnalysis } from "@/lib/studio-asset-vision-trigger";
 import { resolveMotionWizardGeneratePrice } from "@/lib/wizard-workflow-pricing";
-import { validateWizardCreditReservation } from "@/lib/wizard-credit-reservation";
+import { validateWizardCreditReservation, wizardPreflightBalance } from "@/lib/wizard-credit-reservation";
 import { studioVisual } from "@/lib/studio-visual-tokens";
 import type { MotionReadyWizardState, MotionReadyWizardStep } from "@/types/motion-ready-character-wizard";
 
@@ -85,6 +86,8 @@ export function StudioMotionReadyCharacterWizard({
   const t = useActiveTranslator();
   const router = useRouter();
   const { access } = useEditorUserAccess();
+  const wallet = useStudioWalletSummary();
+  const wizardSpendable = wizardPreflightBalance(access.credits, wallet.canonicalSpendable);
   const motionWorkflowId = resolveMotionWorkflowId(hubFlowId);
   const { prefill, hasPrefill, clearPrefill } = useAssistantWizardPrefill();
   const prefillAppliedRef = useRef(false);
@@ -236,7 +239,7 @@ export function StudioMotionReadyCharacterWizard({
     });
     const reservation = validateWizardCreditReservation({
       price,
-      creditsAvailable: access.credits,
+      creditsAvailable: wizardSpendable,
     });
     if (!reservation.ok) {
       setError(t("editor.wizardPricing.error.insufficientCredits" as never));
