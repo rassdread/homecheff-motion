@@ -51,9 +51,12 @@ export type EditorVisionAnalysisCostLog = {
 
 export type PremiumVisionAnalysisGateResult = {
   allowed: boolean;
-  reason: "admin_bypass" | "credits_available" | "no_credits" | "payment_required";
+  reason: "admin_bypass" | "credits_available" | "no_credits" | "payment_required" | "unavailable";
   adminTestLabel?: string;
   requiredCredits: number;
+  /** Set when the price comes from the server preview. */
+  unit?: "HC" | "credits" | null;
+  availability?: "loading" | "unavailable" | "ready";
 };
 
 const PROVIDER_ESTIMATED_COST_USD: Record<EditorVisionAnalysisProvider, number> = {

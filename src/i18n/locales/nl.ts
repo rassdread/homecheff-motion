@@ -3706,13 +3706,20 @@ export const nl = {
   "editor.visionAnalysis.deepAnalyze": "Dieper analyseren",
   "editor.visionAnalysis.premiumAnalyze": "Uitgebreid analyseren",
   "editor.visionAnalysis.premiumAnalyzeWithCredits": "Uitgebreid analyseren — {count} credits",
+  "editor.visionAnalysis.premiumAnalyzeWithHc": "Uitgebreid analyseren — {count} HC",
   "editor.visionAnalysis.premiumAnalyzeInProgress": "Uitgebreid analyseren…",
   "editor.visionAnalysis.premiumAnalyzeHint": "Basisanalyse is gratis. Uitgebreide analyse gebruikt AI-credits.",
   "editor.visionAnalysis.premiumAnalyzeHintWithCredits":
     "Herken extra details zoals ogen, mond, haar, kleding, pose en achtergrond. Dit kost {count} credits.",
+  "editor.visionAnalysis.premiumAnalyzeHintWithHc":
+    "Herken extra details zoals ogen, mond, haar, kleding, pose en achtergrond. Dit kost {count} HC.",
   "editor.visionAnalysis.premiumAnalyzeBlocked": "Uitgebreide analyse vereist credits of betaling.",
   "editor.visionAnalysis.premiumInsufficientCredits":
     "Je hebt {count} credits nodig voor uitgebreide analyse.",
+  "editor.visionAnalysis.premiumInsufficientHc":
+    "Je hebt {count} HC nodig voor uitgebreide analyse.",
+  "editor.visionAnalysis.premiumPriceUnavailable":
+    "De prijs is tijdelijk niet beschikbaar. Uitgebreide analyse kan nu niet starten.",
   "editor.visionAnalysis.premiumFailedRefunded":
     "Uitgebreide analyse mislukt. Je credits zijn teruggezet.",
   "editor.visionAnalysis.premiumCompleteLabel": "Uitgebreide analyse voltooid",

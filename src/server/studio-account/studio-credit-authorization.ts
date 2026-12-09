@@ -31,6 +31,7 @@ import {
   isCentralHcMandatoryAction,
 } from "@/server/studio-account/studio-central-hc-spend-policy";
 import { legacyStudioBalanceCoversOriginalPrice } from "@/server/studio-account/studio-legacy-spend";
+import { resolveStudioSpendMeter, type StudioSpendMeter } from "@/lib/studio-spend-meter";
 
 export type CreditAuthorizationPreview = {
   allowed: boolean;
@@ -40,6 +41,8 @@ export type CreditAuthorizationPreview = {
   balanceAfter: number;
   upgradeSuggestion: string | null;
   actionType: string;
+  /** Wallet the same authorization will charge. */
+  meter: StudioSpendMeter;
 };
 
 async function buildPolicyEvaluation(input: {
@@ -234,7 +237,16 @@ export async function previewStudioCreditAuthorization(input: {
   projectId?: string;
   overrideCredits?: number;
 }): Promise<CreditAuthorizationPreview> {
-  const { policy } = await buildPolicyEvaluation(input);
+  const evaluation = await buildPolicyEvaluation(input);
+  const policy = evaluation.policy;
+  const legacyCoversOriginalPrice =
+    "legacyCoversOriginalPrice" in evaluation && evaluation.legacyCoversOriginalPrice === true;
+  const hcAction = studioActionToCentralHcAction(String(policy.actionType));
+  const centralSpendSelected =
+    isStudioCentralHcSpendEnabled() &&
+    isHcCentralAdapterReady() &&
+    hcAction != null &&
+    !legacyCoversOriginalPrice;
 
   return {
     allowed: policy.allowed,
@@ -244,6 +256,12 @@ export async function previewStudioCreditAuthorization(input: {
     balanceAfter: policy.balanceAfter,
     upgradeSuggestion: policy.upgradeSuggestion,
     actionType: policy.actionType,
+    meter: resolveStudioSpendMeter({
+      role: input.user.role,
+      policyReason: policy.reason,
+      legacyCoversOriginalPrice,
+      centralSpendSelected,
+    }),
   };
 }
 
@@ -272,6 +290,7 @@ export async function authorizeStudioAction(input: {
   const legacyCoversOriginalPrice =
     "legacyCoversOriginalPrice" in evaluation && evaluation.legacyCoversOriginalPrice === true;
 
+  const hcAction = studioActionToCentralHcAction(String(policy.actionType));
   const preview: CreditAuthorizationPreview = {
     allowed: policy.allowed,
     requiredCredits: policy.requiredCredits,
@@ -280,6 +299,16 @@ export async function authorizeStudioAction(input: {
     balanceAfter: policy.balanceAfter,
     upgradeSuggestion: policy.upgradeSuggestion,
     actionType: policy.actionType,
+    meter: resolveStudioSpendMeter({
+      role: input.user.role,
+      policyReason: policy.reason,
+      legacyCoversOriginalPrice,
+      centralSpendSelected:
+        isStudioCentralHcSpendEnabled() &&
+        isHcCentralAdapterReady() &&
+        hcAction != null &&
+        !legacyCoversOriginalPrice,
+    }),
   };
 
   if (!policy.allowed) {

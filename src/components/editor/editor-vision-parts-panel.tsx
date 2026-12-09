@@ -78,10 +78,32 @@ export function EditorVisionPartsPanel({
   const showPremiumCompleteNoParts = premiumAnalysisStatus === "complete_no_extra_parts";
   const premiumAllowed = premiumGate?.allowed ?? false;
   const premiumCredits = premiumGate?.requiredCredits ?? PREMIUM_VISION_ANALYSIS_CREDITS;
+  const premiumUnit = premiumGate?.unit ?? null;
+  const premiumPriceReady = premiumGate?.availability === "ready" && premiumUnit != null;
+  const premiumAdmin = Boolean(premiumGate?.adminTestLabel);
+  const premiumPricePending = !premiumAdmin && !premiumPriceReady;
+  const premiumPriceKey =
+    premiumUnit === "HC"
+      ? "editor.visionAnalysis.premiumAnalyzeWithHc"
+      : "editor.visionAnalysis.premiumAnalyzeWithCredits";
+  const premiumHintKey =
+    premiumUnit === "HC"
+      ? "editor.visionAnalysis.premiumAnalyzeHintWithHc"
+      : "editor.visionAnalysis.premiumAnalyzeHintWithCredits";
+  const premiumInsufficientKey =
+    premiumUnit === "HC"
+      ? "editor.visionAnalysis.premiumInsufficientHc"
+      : "editor.visionAnalysis.premiumInsufficientCredits";
 
   const premiumFailureUserMessage = (() => {
-    if (premiumFailureReason === "insufficient_credits") {
-      return t("editor.visionAnalysis.premiumInsufficientCredits" as never, {
+    if (
+      premiumFailureReason === "premium_price_unavailable" ||
+      premiumFailureReason === "premium_price_mismatch"
+    ) {
+      return t("editor.visionAnalysis.premiumPriceUnavailable" as never);
+    }
+    if (premiumFailureReason === "insufficient_credits" && premiumPriceReady) {
+      return t(premiumInsufficientKey as never, {
         count: premiumCredits,
       });
     }
@@ -147,24 +169,30 @@ export function EditorVisionPartsPanel({
         >
           {premiumAnalyzing
             ? t("editor.visionAnalysis.premiumAnalyzeInProgress" as never)
-            : t("editor.visionAnalysis.premiumAnalyzeWithCredits" as never, {
-                count: premiumCredits,
-              })}
+            : premiumAdmin
+              ? t("editor.visionAnalysis.premiumAnalyze" as never)
+              : premiumPricePending
+                ? t("editor.visionAnalysis.premiumPriceUnavailable" as never)
+                : t(premiumPriceKey as never, {
+                    count: premiumCredits,
+                  })}
         </button>
         <p
           className={`mt-2 text-[11px] leading-relaxed ${
             variant === "studio" ? "text-white/75" : "text-zinc-600"
           }`}
         >
-          {!premiumGate?.adminTestLabel
-            ? premiumAllowed
-              ? t("editor.visionAnalysis.premiumAnalyzeHintWithCredits" as never, {
-                  count: premiumCredits,
-                })
-              : t("editor.visionAnalysis.premiumInsufficientCredits" as never, {
-                  count: premiumCredits,
-                })
-            : null}
+          {premiumAdmin
+            ? null
+            : premiumPricePending
+              ? t("editor.visionAnalysis.premiumPriceUnavailable" as never)
+              : premiumAllowed
+                ? t(premiumHintKey as never, {
+                    count: premiumCredits,
+                  })
+                : t(premiumInsufficientKey as never, {
+                    count: premiumCredits,
+                  })}
         </p>
       </div>
     );

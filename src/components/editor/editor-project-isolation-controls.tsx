@@ -1,11 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useActiveTranslator } from "@/i18n/client";
 import { clearAllEditorProjectIsolationState } from "@/lib/editor-project-isolation";
+import { useCanonicalActionPreview } from "@/hooks/use-canonical-action-preview";
 import { useStudioWalletSummary } from "@/hooks/use-studio-wallet-summary";
-import { resolvePremiumVisionAnalysisGate } from "@/lib/editor-vision-analysis-tier";
+import { resolveCanonicalPremiumSpendGate } from "@/lib/canonical-premium-spend-gate";
+import { PREMIUM_VISION_ANALYSIS_ACTION } from "@/lib/editor-premium-vision-credits";
 import type { EditorCanvasDocument } from "@/types/homecheff-visual-editor";
 
 type Props = {
@@ -35,10 +37,47 @@ export function EditorProjectIsolationControls({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const wallet = useStudioWalletSummary(Boolean(userId));
-  const premiumGate = resolvePremiumVisionAnalysisGate({
-    isAdmin,
-    creditsAvailable: wallet.canonicalSpendable ?? wallet.availableCredits,
-  });
+  const pricePreview = useCanonicalActionPreview(
+    PREMIUM_VISION_ANALYSIS_ACTION,
+    Boolean(userId) && !isAdmin,
+    `${wallet.resolved}:${wallet.canonicalSource}:${wallet.canonicalSpendable}`
+  );
+  const premiumGate = useMemo(
+    () =>
+      resolveCanonicalPremiumSpendGate({
+        identityReady: Boolean(userId),
+        isAdmin,
+        wallet: {
+          resolved: wallet.resolved,
+          source: wallet.canonicalSource,
+          spendable: wallet.canonicalSpendable,
+          legacyAvailable: wallet.canonical.legacyStudioAvailable,
+        },
+        preview: pricePreview.preview,
+        previewStatus: pricePreview.status,
+      }),
+    [
+      isAdmin,
+      pricePreview.preview,
+      pricePreview.status,
+      userId,
+      wallet.canonical.legacyStudioAvailable,
+      wallet.canonicalSource,
+      wallet.canonicalSpendable,
+      wallet.resolved,
+    ]
+  );
+  const premiumUnit = premiumGate.unit;
+  const premiumPriceReady = premiumGate.availability === "ready" && premiumUnit != null;
+  const premiumAdmin = Boolean(premiumGate.adminTestLabel);
+  const premiumPriceKey =
+    premiumUnit === "HC"
+      ? "editor.visionAnalysis.premiumAnalyzeWithHc"
+      : "editor.visionAnalysis.premiumAnalyzeWithCredits";
+  const premiumHintKey =
+    premiumUnit === "HC"
+      ? "editor.visionAnalysis.premiumAnalyzeHintWithHc"
+      : "editor.visionAnalysis.premiumAnalyzeHintWithCredits";
 
   const handleNewProject = () => {
     clearAllEditorProjectIsolationState(document.sessionId, document.instructionStudioState?.hcProjectId);
@@ -82,12 +121,22 @@ export function EditorProjectIsolationControls({
           className={`rounded-full border border-violet-200 bg-violet-50 font-semibold text-violet-900 hover:bg-violet-100 disabled:opacity-60 ${
             compact ? "px-3 py-1 text-xs" : "px-4 py-2 text-sm"
           }`}
-          title={t("editor.visionAnalysis.premiumAnalyzeHintWithCredits" as never, { count: 5 })}
+          title={
+            premiumAdmin
+              ? t("editor.visionAnalysis.premiumAnalyze" as never)
+              : premiumPriceReady
+                ? t(premiumHintKey as never, { count: premiumGate.requiredCredits })
+                : t("editor.visionAnalysis.premiumPriceUnavailable" as never)
+          }
           data-testid="editor-isolation-premium-analyze-button"
         >
           {busy
             ? t("editor.visionAnalysis.premiumAnalyzeInProgress" as never)
-            : t("editor.visionAnalysis.premiumAnalyzeWithCredits" as never, { count: 5 })}
+            : premiumAdmin
+              ? t("editor.visionAnalysis.premiumAnalyze" as never)
+              : premiumPriceReady
+                ? t(premiumPriceKey as never, { count: premiumGate.requiredCredits })
+                : t("editor.visionAnalysis.premiumPriceUnavailable" as never)}
         </button>
       ) : null}
     </div>

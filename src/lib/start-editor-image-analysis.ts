@@ -38,9 +38,10 @@ import {
   refundPremiumVisionCreditsClient,
 } from "@/lib/editor-premium-vision-credits-client";
 import {
-  PREMIUM_VISION_ANALYSIS_CREDITS,
+  PREMIUM_VISION_ANALYSIS_ACTION,
   type PremiumVisionCreditSession,
 } from "@/lib/editor-premium-vision-credits";
+import { previewStudioAiHomeCredits } from "@/lib/studio-ai-home-client";
 import {
   resolveEditorAssetId,
   resolveEditorProjectId,
@@ -76,6 +77,8 @@ export type StartEditorImageAnalysisInput = {
   userId?: string | null;
   /** Available Studio credits — required for premium gate before provider calls. */
   creditsAvailable?: number;
+  /** Central HC price when the canonical wallet is HC. Omitted keeps the legacy credit meter. */
+  requiredCredits?: number;
   onDocumentChange?: (document: EditorCanvasDocument) => void;
   onStatusChange?: (meta: EditorVisionAnalysisRunMeta) => void;
   onProgress?: (document: EditorCanvasDocument) => void;
@@ -140,7 +143,7 @@ function stampPremiumBillingOnDocument(
   session: PremiumVisionCreditSession
 ): EditorCanvasDocument {
   const billing = buildPremiumAnalysisBillingLog({
-    creditsRequired: PREMIUM_VISION_ANALYSIS_CREDITS,
+    creditsRequired: session.adminBypass ? 0 : session.reservation.requiredCredits,
     creditsCharged: session.adminBypass ? 0 : session.reservation.requiredCredits,
     creditStatus: session.adminBypass ? "admin_free" : session.creditStatus,
     creditTransactionId: session.reservation.reservationId,
@@ -307,10 +310,38 @@ export async function startEditorImageAnalysis(
     });
   }
 
-  if (!blockedReason && isPremiumRun) {
+  if (!blockedReason && isPremiumRun && input.requiredCredits != null) {
+    const fresh = await previewStudioAiHomeCredits(PREMIUM_VISION_ANALYSIS_ACTION);
+    const preview = fresh.ok ? fresh.preview : null;
+    const meter = preview?.meter;
+    if (!preview || !meter) {
+      gateAllowed = false;
+      blockedReason = "premium_price_unavailable";
+    } else if (meter === "admin_exempt" || preview.reason === "admin_bypass") {
+      gateAllowed = true;
+    } else if (preview.requiredCredits !== input.requiredCredits) {
+      gateAllowed = false;
+      blockedReason = "premium_price_mismatch";
+    } else if (!preview.allowed) {
+      gateAllowed = false;
+      blockedReason = "insufficient_credits";
+    } else {
+      gateAllowed = true;
+    }
+    logEditorPremiumAnalysisFlow({
+      step: "gate",
+      analysisDepth,
+      gateAllowed,
+      analysisTierBefore,
+      trigger: input.trigger,
+      sessionId: input.document.sessionId,
+      failureMessage: blockedReason,
+    });
+  } else if (!blockedReason && isPremiumRun) {
     const gate = resolvePremiumVisionAnalysisGate({
       isAdmin: input.isAdmin,
       creditsAvailable: input.creditsAvailable,
+      requiredCredits: input.requiredCredits,
     });
     gateAllowed = gate.allowed;
     logEditorPremiumAnalysisFlow({

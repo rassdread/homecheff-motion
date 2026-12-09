@@ -14,6 +14,7 @@ export type StudioCreditPreviewResponse = {
     balanceAfter: number;
     upgradeSuggestion: string | null;
     actionType: string;
+    meter?: "admin_exempt" | "central_hc" | "legacy_credits";
   };
 };
 

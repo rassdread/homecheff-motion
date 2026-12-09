@@ -154,6 +154,7 @@ type Props = {
   document: EditorCanvasDocument;
   busy?: boolean;
   isAdmin?: boolean;
+  userId?: string | null;
   activePhase?: EditorImagePhase;
   motionUnlocked?: boolean;
   onPhaseChange?: (phase: EditorImagePhase) => void;
@@ -165,6 +166,7 @@ export function EditorInstructionStudioWorkspace({
   document,
   busy = false,
   isAdmin = false,
+  userId = null,
   activePhase = "edit",
   motionUnlocked = false,
   onPhaseChange,
@@ -617,7 +619,7 @@ export function EditorInstructionStudioWorkspace({
     imageVisible,
     mountTrigger: "instruction-workspace-mount",
     isAdmin,
-    userId: null,
+    userId,
   });
 
   useEffect(() => {
@@ -974,7 +976,7 @@ export function EditorInstructionStudioWorkspace({
         onDocumentChange={onDocumentChange}
         onRunPremiumAnalysis={() => runPremiumAnalysis(document)}
         isAdmin={isAdmin}
-        userId={null}
+        userId={userId}
         compact
       />
       {showAnalysis ?

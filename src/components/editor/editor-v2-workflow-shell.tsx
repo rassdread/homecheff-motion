@@ -32,6 +32,7 @@ type Props = {
   document: EditorCanvasDocument;
   busy?: boolean;
   isAdmin?: boolean;
+  userId?: string | null;
   saving?: boolean;
   onDocumentChange: (document: EditorCanvasDocument) => void;
   onSaveProject: () => void;
@@ -57,6 +58,7 @@ export function EditorV2WorkflowShell({
   document,
   busy = false,
   isAdmin = false,
+  userId = null,
   saving = false,
   onDocumentChange,
   onSaveProject,
@@ -220,6 +222,7 @@ export function EditorV2WorkflowShell({
           document={document}
           busy={busy}
           isAdmin={isAdmin}
+          userId={userId}
           activePhase={activeImagePhase}
           motionUnlocked={motionUnlocked}
           onPhaseChange={setImagePhase}

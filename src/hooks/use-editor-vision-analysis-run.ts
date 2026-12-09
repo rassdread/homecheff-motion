@@ -32,10 +32,12 @@ import {
   startEditorImageAnalysis,
   type StartEditorImageAnalysisInput,
 } from "@/lib/start-editor-image-analysis";
+import { PREMIUM_VISION_ANALYSIS_ACTION } from "@/lib/editor-premium-vision-credits";
+import { useCanonicalActionPreview } from "@/hooks/use-canonical-action-preview";
+import { resolveCanonicalPremiumSpendGate } from "@/lib/canonical-premium-spend-gate";
 import {
   normalizeEditorVisionAnalysisTier,
   resolveEditorVisionAnalysisTierFromInput,
-  resolvePremiumVisionAnalysisGate,
   type EditorVisionAnalysisDepth,
 } from "@/lib/editor-vision-analysis-tier";
 import {
@@ -285,13 +287,36 @@ export function useEditorVisionAnalysisRun(
     document.visionAnalysisRun?.status === "complete" ||
     (!needsBootstrap && hasRichVisionAnalysis);
 
+  const pricePreview = useCanonicalActionPreview(
+    PREMIUM_VISION_ANALYSIS_ACTION,
+    Boolean(userId) && !isAdmin,
+    `${wallet.resolved}:${wallet.canonicalSource}:${wallet.canonicalSpendable}`
+  );
+
   const premiumGate = useMemo(
     () =>
-      resolvePremiumVisionAnalysisGate({
+      resolveCanonicalPremiumSpendGate({
+        identityReady: Boolean(userId),
         isAdmin,
-        creditsAvailable: (wallet.canonicalSpendable ?? wallet.availableCredits),
+        wallet: {
+          resolved: wallet.resolved,
+          source: wallet.canonicalSource,
+          spendable: wallet.canonicalSpendable,
+          legacyAvailable: wallet.canonical.legacyStudioAvailable,
+        },
+        preview: pricePreview.preview,
+        previewStatus: pricePreview.status,
       }),
-    [isAdmin, wallet.canonicalSpendable, wallet.availableCredits]
+    [
+      isAdmin,
+      pricePreview.preview,
+      pricePreview.status,
+      userId,
+      wallet.canonical.legacyStudioAvailable,
+      wallet.canonicalSource,
+      wallet.canonicalSpendable,
+      wallet.resolved,
+    ]
   );
 
   const showPremiumAnalyzeCta =
@@ -415,6 +440,11 @@ export function useEditorVisionAnalysisRun(
       }
 
       try {
+        if (isPremiumRun && userId && premiumGate.availability !== "ready") {
+          setPremiumAnalysisStatus("failed");
+          setPremiumFailureReason("premium_price_unavailable");
+          return null;
+        }
         const result = await startEditorImageAnalysis({
           document: doc,
           trigger,
@@ -424,7 +454,9 @@ export function useEditorVisionAnalysisRun(
           analysisDepth,
           isAdmin,
           userId,
-          creditsAvailable: (wallet.canonicalSpendable ?? wallet.availableCredits),
+          creditsAvailable:
+            wallet.canonicalSource === "unavailable" ? undefined : (wallet.canonicalSpendable ?? undefined),
+          requiredCredits: premiumGate.availability === "ready" ? premiumGate.requiredCredits : undefined,
           ...buildCallbacks(),
         });
 
@@ -472,7 +504,7 @@ export function useEditorVisionAnalysisRun(
         }
       }
     },
-    [buildCallbacks, isAdmin, userId, wallet.canonicalSpendable, wallet.availableCredits, wallet.refresh]
+    [buildCallbacks, isAdmin, premiumGate.availability, premiumGate.requiredCredits, userId, wallet.canonicalSource, wallet.canonicalSpendable, wallet.refresh]
   );
 
   const runPremiumAnalysis = useCallback(

@@ -3714,13 +3714,20 @@ export const en: LocaleSchema = {
   "editor.visionAnalysis.deepAnalyze": "Analyze deeper",
   "editor.visionAnalysis.premiumAnalyze": "Extended analysis",
   "editor.visionAnalysis.premiumAnalyzeWithCredits": "Extended analysis — {count} credits",
+  "editor.visionAnalysis.premiumAnalyzeWithHc": "Extended analysis — {count} HC",
   "editor.visionAnalysis.premiumAnalyzeInProgress": "Extended analysis…",
   "editor.visionAnalysis.premiumAnalyzeHint": "Basic analysis is free. Extended analysis uses AI credits.",
   "editor.visionAnalysis.premiumAnalyzeHintWithCredits":
     "Detects extra details such as eyes, mouth, hair, clothing, pose, and background. This costs {count} credits.",
+  "editor.visionAnalysis.premiumAnalyzeHintWithHc":
+    "Detects extra details such as eyes, mouth, hair, clothing, pose, and background. This costs {count} HC.",
   "editor.visionAnalysis.premiumAnalyzeBlocked": "Extended analysis requires credits or payment.",
   "editor.visionAnalysis.premiumInsufficientCredits":
     "You need {count} credits for extended analysis.",
+  "editor.visionAnalysis.premiumInsufficientHc":
+    "You need {count} HC for extended analysis.",
+  "editor.visionAnalysis.premiumPriceUnavailable":
+    "The price is temporarily unavailable. Extended analysis cannot start right now.",
   "editor.visionAnalysis.premiumFailedRefunded":
     "Extended analysis failed. Your credits have been refunded.",
   "editor.visionAnalysis.premiumCompleteLabel": "Extended analysis complete",

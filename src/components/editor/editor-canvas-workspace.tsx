@@ -2538,6 +2538,7 @@ export function EditorCanvasWorkspace({ document, onBack, onNewProject, onDocume
               document={document}
               busy={v6Busy || saving}
               isAdmin={isAdmin}
+              userId={session.user?.id ?? null}
               saving={saving}
               onDocumentChange={persist}
               onSaveProject={requestSaveProject}
