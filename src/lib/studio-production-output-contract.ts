@@ -4,6 +4,11 @@
  * OpenAI's portrait still for a 9:16 request is 1024×1536 (2:3).
  */
 
+import {
+  interpolationBlockedByCast,
+  type CastContinuityJoin,
+} from "@/lib/exact-frame-continuity";
+
 export const VIDU_MULTIFRAME_SEGMENT_MIN_SECONDS = 2;
 export const VIDU_MULTIFRAME_SEGMENT_MAX_SECONDS = 7;
 
@@ -28,6 +33,7 @@ export type ProductionOutputContract = {
   paidRenderAllowed: boolean;
   achievable: boolean;
   blockers: string[];
+  continuityBlockedJoinIndexes: number[];
 };
 
 /** Same snap as the Motion handoff: only 3, 5 and 8 are kept. 6 becomes 5. */
@@ -182,6 +188,7 @@ export function assessProductionOutputContract(input: {
   requestedAspect: string;
   requestedDurationSeconds?: number;
   safeCropConfirmed?: boolean;
+  castContinuity?: Array<CastContinuityJoin | null>;
 }): ProductionOutputContract {
   const plannedSceneDurationSeconds = input.sceneDurationsSeconds.map((value) =>
     Math.max(0, value)
@@ -208,6 +215,7 @@ export function assessProductionOutputContract(input: {
     stillHeight: stillHeight ?? 0,
   });
   const aspectAchievable = still.aspect === input.requestedAspect;
+  const continuityBlockedJoinIndexes = interpolationBlockedByCast(input.castContinuity ?? []);
   const blockers: string[] = [];
   if (!motion.durationAchievable) {
     blockers.push("DURATION_EXCEEDS_COMPOSITE");
@@ -215,8 +223,13 @@ export function assessProductionOutputContract(input: {
   if (!aspectAchievable) {
     blockers.push(verticalCrop ? "ASPECT_REQUIRES_SAFE_CROP" : "ASPECT_FOLLOWS_STILL");
   }
+  if (continuityBlockedJoinIndexes.length > 0) {
+    blockers.push("CONTINUITY_REQUIRES_CUT");
+  }
   const paidRenderAllowed =
-    motion.durationAchievable && (aspectAchievable || input.safeCropConfirmed === true);
+    motion.durationAchievable &&
+    (aspectAchievable || input.safeCropConfirmed === true) &&
+    continuityBlockedJoinIndexes.length === 0;
   return {
     plannedSceneDurationSeconds,
     plannedTotalSeconds,
@@ -238,5 +251,6 @@ export function assessProductionOutputContract(input: {
     paidRenderAllowed,
     achievable: paidRenderAllowed,
     blockers,
+    continuityBlockedJoinIndexes,
   };
 }

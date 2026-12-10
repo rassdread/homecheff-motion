@@ -437,5 +437,12 @@ export type MotionHandoffPayload = {
   brandMotionLockLog?: import("@/types/brand-asset-protection").BrandMotionLockLog;
   /** S2A: compact UPC snapshot for lineage / rerender. */
   productionContext?: import("@/types/studio-unified-production-context").CompactProductionContextSnapshot;
+  /**
+   * Observed character positions between consecutive scenes.
+   * Null means the position is unknown. Index-based composition slots are not stored here.
+   */
+  castContinuityJoins?: Array<
+    import("@/lib/exact-frame-continuity").CastContinuityJoin | null
+  >;
   scenes: MotionHandoffScene[];
 };

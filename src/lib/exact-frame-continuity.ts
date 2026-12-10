@@ -149,6 +149,118 @@ export type CastPresence = {
   region?: "left" | "center" | "right";
 };
 
+export type CastContinuityJoin = {
+  before: CastPresence[];
+  after: CastPresence[];
+  intentionalCloneIds?: string[];
+  expectedCharacterCount?: number | null;
+  positionConfidence?: "known" | "unknown";
+  screenDirection?: string | null;
+  movementDirection?: string | null;
+  entry?: string | null;
+  exit?: string | null;
+  occlusion?: string | null;
+  cameraDirection?: string | null;
+};
+
+/** A region is usable only when a detector or a reviewed frame supplied it. */
+export type CastPositionSource = "observed_frame" | "vision_box";
+
+export type ObservedCastMember = {
+  characterId: string;
+  present?: boolean;
+  centerX?: number | null;
+  region?: CastPresence["region"] | null;
+  confidence?: number | null;
+  source?: CastPositionSource | null;
+};
+
+export const CAST_POSITION_MIN_CONFIDENCE = 0.5;
+
+export function regionFromCenterX(centerX: number): CastPresence["region"] | null {
+  if (!Number.isFinite(centerX) || centerX < 0 || centerX > 1) return null;
+  if (centerX < 1 / 3) return "left";
+  if (centerX < 2 / 3) return "center";
+  return "right";
+}
+
+/**
+ * Index-based composition slots are not observations.
+ * Missing coordinates stay unknown instead of becoming left, center, or right.
+ */
+export function castPresenceFromObservation(member: ObservedCastMember): CastPresence | null {
+  const characterId = member.characterId.trim();
+  if (!characterId) return null;
+  if (member.present === false) return { characterId, present: false };
+  if (member.source !== "observed_frame" && member.source !== "vision_box") return null;
+  if (typeof member.confidence !== "number" || member.confidence < CAST_POSITION_MIN_CONFIDENCE) {
+    return null;
+  }
+  const region =
+    member.region ??
+    (typeof member.centerX === "number" ? regionFromCenterX(member.centerX) : null);
+  if (!region) return null;
+  return { characterId, present: true, region };
+}
+
+function presentIds(slots: CastPresence[]): string[] {
+  return slots.filter((slot) => slot.present).map((slot) => slot.characterId);
+}
+
+function movementFromRegions(before: CastPresence[], after: CastPresence[]): string | null {
+  const afterById = new Map(after.map((slot) => [slot.characterId, slot]));
+  const moves = before.flatMap((slot) => {
+    const next = afterById.get(slot.characterId);
+    if (!slot.present || !slot.region || !next?.present || !next.region || next.region === slot.region) {
+      return [];
+    }
+    return [`${slot.characterId}:${slot.region}->${next.region}`];
+  });
+  return moves.length > 0 ? moves.join("; ") : null;
+}
+
+export function buildCastContinuityJoins(
+  scenes: ObservedCastMember[][]
+): Array<CastContinuityJoin | null> {
+  const joins: Array<CastContinuityJoin | null> = [];
+  for (let index = 0; index < scenes.length - 1; index += 1) {
+    const before = (scenes[index] ?? [])
+      .map(castPresenceFromObservation)
+      .filter((slot): slot is CastPresence => slot !== null);
+    const after = (scenes[index + 1] ?? [])
+      .map(castPresenceFromObservation)
+      .filter((slot): slot is CastPresence => slot !== null);
+    const positioned =
+      before.some((slot) => slot.present && slot.region) &&
+      after.some((slot) => slot.present && slot.region);
+    const beforeIds = new Set(presentIds(before));
+    const afterIds = new Set(presentIds(after));
+    const entry = [...afterIds].filter((id) => !beforeIds.has(id));
+    const exit = [...beforeIds].filter((id) => !afterIds.has(id));
+    joins.push({
+      before,
+      after,
+      expectedCharacterCount: positioned ? Math.max(beforeIds.size, afterIds.size) : null,
+      positionConfidence: positioned ? "known" : "unknown",
+      screenDirection: null,
+      movementDirection: movementFromRegions(before, after),
+      entry: entry.length > 0 ? entry.join(",") : null,
+      exit: exit.length > 0 ? exit.join(",") : null,
+      occlusion: null,
+      cameraDirection: null,
+    });
+  }
+  return joins;
+}
+
+export function interpolationBlockedByCast(
+  joins: Array<CastContinuityJoin | null>
+): number[] {
+  return joins.flatMap((join, index) =>
+    join && sameCharacterWouldDuplicate(join) ? [index] : []
+  );
+}
+
 /**
  * A generative blend duplicates a character when the same id is visible on
  * both sides in different regions, and that move was not requested as a clone.
@@ -179,7 +291,7 @@ function isRegion(value: unknown): value is CastPresence["region"] {
 /** Reads optional per-join cast positions stored on the project handoff. */
 export function readCastContinuityFromHandoff(
   handoff: unknown
-): Array<{ before: CastPresence[]; after: CastPresence[]; intentionalCloneIds?: string[] } | null> {
+): Array<CastContinuityJoin | null> {
   if (!handoff || typeof handoff !== "object" || Array.isArray(handoff)) return [];
   const raw = (handoff as Record<string, unknown>).castContinuityJoins;
   if (!Array.isArray(raw)) return [];
@@ -203,7 +315,22 @@ export function readCastContinuityFromHandoff(
     const clones = Array.isArray(record.intentionalCloneIds)
       ? record.intentionalCloneIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0)
       : undefined;
-    return { before: parse(record.before), after: parse(record.after), intentionalCloneIds: clones };
+    const textOrNull = (value: unknown): string | null =>
+      typeof value === "string" && value.trim() ? value.trim() : null;
+    return {
+      before: parse(record.before),
+      after: parse(record.after),
+      intentionalCloneIds: clones,
+      expectedCharacterCount:
+        typeof record.expectedCharacterCount === "number" ? record.expectedCharacterCount : null,
+      positionConfidence: record.positionConfidence === "known" ? "known" : "unknown",
+      screenDirection: textOrNull(record.screenDirection),
+      movementDirection: textOrNull(record.movementDirection),
+      entry: textOrNull(record.entry),
+      exit: textOrNull(record.exit),
+      occlusion: textOrNull(record.occlusion),
+      cameraDirection: textOrNull(record.cameraDirection),
+    };
   });
 }
 

@@ -37,6 +37,7 @@ export type WorkerOverlayReadiness =
  */
 export const RENDER_CONTRACT_WORKER_COMMITS = [
   "2fd4b4a500a03b2b273ab21bdc7f21b8a07bf938",
+  "7d1ac9b470a5106a177ee0521dfaacbe1d83a9d7",
 ] as const;
 
 function commitsReferToSameRevision(left: string, right: string): boolean {

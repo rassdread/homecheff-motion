@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { buildCastContinuityJoins } from "@/lib/exact-frame-continuity";
 import {
   assessProductionOutputContract,
   snapSceneDurationToInstantTransition,
@@ -51,5 +52,21 @@ describe("production output contract", () => {
     });
     assert.equal(contract.achievable, true);
     assert.deepEqual(contract.blockers, []);
+    assert.deepEqual(contract.continuityBlockedJoinIndexes, []);
+  });
+
+  it("blocks a paid motion request when the observed cast cannot be interpolated", () => {
+    const joins = buildCastContinuityJoins([
+      [{ characterId: "rasta", centerX: 0.86, confidence: 0.9, source: "observed_frame" }],
+      [{ characterId: "rasta", centerX: 0.16, confidence: 0.9, source: "observed_frame" }],
+    ]);
+    const contract = assessProductionOutputContract({
+      sceneDurationsSeconds: [5, 5],
+      requestedAspect: "16:9",
+      castContinuity: joins,
+    });
+    assert.equal(contract.paidRenderAllowed, false);
+    assert.deepEqual(contract.continuityBlockedJoinIndexes, [0]);
+    assert.ok(contract.blockers.includes("CONTINUITY_REQUIRES_CUT"));
   });
 });

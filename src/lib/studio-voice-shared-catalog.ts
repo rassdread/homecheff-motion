@@ -41,6 +41,11 @@ export type SharedVoicesFetchOptions = {
   maxVoices?: number;
   pageSize?: number;
   search?: string;
+  gender?: string;
+  accent?: string;
+  language?: string;
+  category?: string;
+  age?: string;
   fetchFn?: typeof fetch;
 };
 
@@ -295,6 +300,16 @@ export async function fetchElevenLabsSharedVoices(
     url.searchParams.set("page", String(page));
     if (search) {
       url.searchParams.set("search", search);
+    }
+    for (const [key, value] of [
+      ["gender", options?.gender],
+      ["accent", options?.accent],
+      ["language", options?.language],
+      ["category", options?.category],
+      ["age", options?.age],
+    ] as const) {
+      const trimmed = value?.trim();
+      if (trimmed) url.searchParams.set(key, trimmed);
     }
     let res: Response;
     try {

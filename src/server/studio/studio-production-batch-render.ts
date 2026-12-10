@@ -7,6 +7,7 @@ import { mapStudioContinuityToWizardStrength, mapStudioStyleProfileToWizardPrese
 import { resolveMotionHandoffExecutionPrefill } from "@/lib/motion-handoff-execution-prefill";
 import { filterMotionHandoffBySceneIndices } from "@/lib/studio-production-handoff-filter";
 import { resolveInstantPremiumOutputPlan } from "@/lib/instant-premium-output-plan";
+import { readCastContinuityFromHandoff } from "@/lib/exact-frame-continuity";
 import { assessProductionOutputContract } from "@/lib/studio-production-output-contract";
 import type { ProductionOutputContract } from "@/lib/studio-production-output-contract";
 import { buildMinimalProductionStudioImport } from "@/lib/studio-project-metadata";
@@ -112,6 +113,7 @@ export async function renderProductionBatch(params: {
   const outputContract = assessProductionOutputContract({
     sceneDurationsSeconds: filtered.scenes.map((scene) => scene.durationSeconds),
     requestedAspect: createPayload.aspectRatio,
+    castContinuity: readCastContinuityFromHandoff(filtered),
   });
   if (!outputContract.paidRenderAllowed) {
     return {

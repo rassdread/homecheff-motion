@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildExactFrameContinuationPromptLine,
+  buildCastContinuityJoins,
   buildSegmentJoinPlan,
   chooseContinuityTransition,
+  interpolationBlockedByCast,
   planObservedDuplicateCut,
   readCastContinuityFromHandoff,
   resolveFrameContinuityMode,
@@ -143,5 +145,47 @@ describe("exact frame continuity", () => {
     assert.equal(joins[0]?.before[0]?.region, "right");
     assert.equal(joins[0]?.after[0]?.region, undefined);
     assert.equal(readCastContinuityFromHandoff({}).length, 0);
+  });
+
+  it("keeps an unmeasured character position unknown", () => {
+    const rasta = "cmxgs7euv001fkw08764lu15b";
+    const joins = buildCastContinuityJoins([
+      [{ characterId: rasta, centerX: 0.86, confidence: 1 }],
+      [{ characterId: rasta, centerX: 0.16, confidence: 1, region: "left" }],
+    ]);
+    assert.equal(joins[0]?.positionConfidence, "unknown");
+    assert.equal(joins[0]?.movementDirection, null);
+    assert.deepEqual(interpolationBlockedByCast(joins), []);
+  });
+
+  it("refuses a generative blend when the reviewed Rasta moves from right to left", () => {
+    const rasta = "cmxgs7euv001fkw08764lu15b";
+    const cheff = "cmxgs7c7h000xkw08txg58duk";
+    const sergio = "cmxgsibbu005vkw08f072si5j";
+    const joins = buildCastContinuityJoins([
+      [
+        { characterId: cheff, centerX: 0.18, confidence: 0.9, source: "observed_frame" },
+        { characterId: sergio, centerX: 0.5, confidence: 0.9, source: "observed_frame" },
+        { characterId: rasta, centerX: 0.86, confidence: 0.9, source: "observed_frame" },
+      ],
+      [
+        { characterId: rasta, centerX: 0.16, confidence: 0.9, source: "observed_frame" },
+        { characterId: sergio, centerX: 0.48, confidence: 0.9, source: "observed_frame" },
+        { characterId: cheff, centerX: 0.82, confidence: 0.9, source: "observed_frame" },
+      ],
+    ]);
+    assert.equal(joins[0]?.positionConfidence, "known");
+    assert.equal(joins[0]?.expectedCharacterCount, 3);
+    assert.match(joins[0]?.movementDirection ?? "", /cmxgs7euv001fkw08764lu15b:right->left/);
+    assert.deepEqual(interpolationBlockedByCast(joins), [0]);
+    assert.equal(chooseContinuityTransition(joins[0]!), "straight_cut");
+    const cut = planObservedDuplicateCut([
+      { timeSeconds: 0.8, cast: [{ characterId: rasta, present: true, region: "right" }] },
+      { timeSeconds: 1.4, cast: [], duplicateCharacterIds: [rasta] },
+      { timeSeconds: 3, cast: [], duplicateCharacterIds: [rasta] },
+      { timeSeconds: 3.8, cast: [{ characterId: rasta, present: true, region: "left" }] },
+    ]);
+    assert.equal(cut?.cutStartSeconds, 0.8);
+    assert.equal(cut?.cutEndSeconds, 3.8);
   });
 });
