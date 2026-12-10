@@ -89,6 +89,7 @@ export async function fetchWorkerVideoHealth(): Promise<WorkerHealthResponse | n
     return {
       ok: false,
       ffmpegPath: null,
+      ffmpegVersion: null,
       hasDrawtext: false,
       hasSubtitles: false,
       hasAss: false,

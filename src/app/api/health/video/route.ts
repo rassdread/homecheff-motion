@@ -22,6 +22,7 @@ export async function GET() {
       mode,
       ok: worker?.ok === true,
       ffmpegPath: null,
+      ffmpegVersion: worker?.ffmpegVersion ?? null,
       hasDrawtext: worker?.hasDrawtext ?? false,
       hasSubtitles: worker?.hasSubtitles ?? false,
       hasAss: worker?.hasAss ?? false,
@@ -36,6 +37,7 @@ export async function GET() {
         ? {
             ok: worker.ok,
             ffmpegPath: worker.ffmpegPath,
+            ffmpegVersion: worker.ffmpegVersion ?? null,
             hasDrawtext: worker.hasDrawtext,
             hasSubtitles: worker.hasSubtitles,
             hasAss: worker.hasAss,

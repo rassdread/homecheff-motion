@@ -22,7 +22,7 @@
     "audit:profitability": "npx tsx scripts/profitability-audit.ts",
     "diagnostics:instant-assembly": "npx tsx scripts/hard-assembly-diagnostics.ts",
     "setup:vision-models": "npx tsx scripts/setup-vision-models.ts",
-    "build:worker": "npm run setup:vision-models -- --include-object-detector --kind=rtdetr && npm run build",
+    "build:worker": "npx tsx scripts/install-native-worker-ffmpeg.ts && npm run setup:vision-models -- --include-object-detector --kind=rtdetr && npm run build",
     "test:vision-smoke": "npx tsx scripts/vision-smoke-test.ts",
     "verify:rembg": "npx tsx scripts/verify-rembg-deployment.ts",
     "generate:brand-icons": "npx tsx scripts/generate-homecheff-brand-icons.ts",

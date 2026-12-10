@@ -22,6 +22,7 @@ export const FFMPEG_DRAWTEXT_REQUIRED_CODE = "VIDEO_RENDERING_UNAVAILABLE";
 export type VideoFfmpegCapabilityReport = {
   ok: boolean;
   ffmpegPath: string | null;
+  ffmpegVersion: string | null;
   hasDrawtext: boolean;
   hasSubtitles: boolean;
   hasAss: boolean;
@@ -33,6 +34,7 @@ export type VideoFfmpegCapabilityReport = {
 export type VideoHealthResponse = {
   ok: boolean;
   ffmpegPath: string | null;
+  ffmpegVersion: string | null;
   hasDrawtext: boolean;
   hasSubtitles: boolean;
   hasAss: boolean;
@@ -94,6 +96,15 @@ export function ffmpegFiltersOutputIncludesAss(output: string): boolean {
   return /\bass\b/.test(output);
 }
 
+/** First line of `ffmpeg -version`, for the binary the overlay engine selected. */
+export function ffmpegVersionLine(output: string): string | null {
+  const line = output
+    .split(/\r?\n/)
+    .map((row) => row.trim())
+    .find((row) => row.toLowerCase().startsWith("ffmpeg version "));
+  return line && line.length > 0 ? line : null;
+}
+
 export async function runFfmpegCapture(
   binary: string,
   args: string[],
@@ -148,6 +159,7 @@ async function binaryExists(binary: string): Promise<boolean> {
 async function probeFfmpegBinary(binary: string): Promise<{
   exists: boolean;
   versionOk: boolean;
+  ffmpegVersion: string | null;
   hasDrawtext: boolean;
   hasSubtitles: boolean;
   hasAss: boolean;
@@ -159,6 +171,7 @@ async function probeFfmpegBinary(binary: string): Promise<{
     return {
       exists: false,
       versionOk: false,
+      ffmpegVersion: null,
       hasDrawtext: false,
       hasSubtitles: false,
       hasAss: false,
@@ -167,19 +180,20 @@ async function probeFfmpegBinary(binary: string): Promise<{
   }
 
   const version = await runFfmpegCapture(binary, ["-version"], { timeoutMs: 15_000 });
+  const ffmpegVersion = ffmpegVersionLine(version.output);
   if (version.spawnError) {
     errors.push(`ffmpeg spawn failed: ${version.spawnError}`);
-    return { exists: true, versionOk: false, hasDrawtext: false, hasSubtitles: false, hasAss: false, errors };
+    return { exists: true, versionOk: false, ffmpegVersion, hasDrawtext: false, hasSubtitles: false, hasAss: false, errors };
   }
   if (version.code !== 0) {
     errors.push("ffmpeg -version exited non-zero");
-    return { exists: true, versionOk: false, hasDrawtext: false, hasSubtitles: false, hasAss: false, errors };
+    return { exists: true, versionOk: false, ffmpegVersion, hasDrawtext: false, hasSubtitles: false, hasAss: false, errors };
   }
 
   const filters = await runFfmpegCapture(binary, ["-filters"], { timeoutMs: 15_000 });
   if (filters.code !== 0) {
     errors.push("ffmpeg -filters exited non-zero");
-    return { exists: true, versionOk: true, hasDrawtext: false, hasSubtitles: false, hasAss: false, errors };
+    return { exists: true, versionOk: true, ffmpegVersion, hasDrawtext: false, hasSubtitles: false, hasAss: false, errors };
   }
 
   const hasDrawtext = ffmpegFiltersOutputIncludesDrawtext(filters.output);
@@ -192,7 +206,11 @@ async function probeFfmpegBinary(binary: string): Promise<{
     errors.push("ffmpeg -filters does not include subtitles (install ffmpeg with libass)");
   }
 
-  return { exists: true, versionOk: true, hasDrawtext, hasSubtitles, hasAss, errors };
+  if (!hasAss) {
+    errors.push("ffmpeg -filters does not include ass (install ffmpeg with libass)");
+  }
+
+  return { exists: true, versionOk: true, ffmpegVersion, hasDrawtext, hasSubtitles, hasAss, errors };
 }
 
 /** Full capability check for locked text overlay pipeline. */
@@ -205,6 +223,7 @@ export async function checkVideoFfmpegCapability(): Promise<VideoFfmpegCapabilit
   }
 
   let ffmpegPath: string | null = null;
+  let ffmpegVersion: string | null = null;
   let hasDrawtext = false;
   let hasSubtitles = false;
   let hasAss = false;
@@ -218,11 +237,12 @@ export async function checkVideoFfmpegCapability(): Promise<VideoFfmpegCapabilit
       errors.push(`${candidate}: version check failed`);
       continue;
     }
-    if (!probe.hasDrawtext || !probe.hasSubtitles) {
-      errors.push(`${candidate}: missing drawtext or subtitles`);
+    if (!probe.hasDrawtext || !probe.hasSubtitles || !probe.hasAss) {
+      errors.push(`${candidate}: missing drawtext, subtitles, or ass`);
       continue;
     }
     ffmpegPath = candidate;
+    ffmpegVersion = probe.ffmpegVersion;
     hasDrawtext = probe.hasDrawtext;
     hasSubtitles = probe.hasSubtitles;
     hasAss = probe.hasAss;
@@ -230,13 +250,14 @@ export async function checkVideoFfmpegCapability(): Promise<VideoFfmpegCapabilit
   }
 
   if (!ffmpegPath) {
-    errors.push("no ffmpeg binary with drawtext and subtitles support found");
+    errors.push("no ffmpeg binary with drawtext, subtitles, and ass support found");
   }
 
-  const ok = Boolean(ffmpegPath && hasDrawtext && hasSubtitles && fontReadable);
+  const ok = Boolean(ffmpegPath && hasDrawtext && hasSubtitles && hasAss && fontReadable);
   return {
     ok,
     ffmpegPath,
+    ffmpegVersion,
     hasDrawtext,
     hasSubtitles,
     hasAss,
@@ -250,6 +271,7 @@ export function toVideoHealthResponse(report: VideoFfmpegCapabilityReport): Vide
   return {
     ok: report.ok,
     ffmpegPath: report.ffmpegPath,
+    ffmpegVersion: report.ffmpegVersion,
     hasDrawtext: report.hasDrawtext,
     hasSubtitles: report.hasSubtitles,
     hasAss: report.hasAss,
@@ -262,7 +284,7 @@ export function toVideoHealthResponse(report: VideoFfmpegCapabilityReport): Vide
 export async function resolveFfmpegForTextOverlay(): Promise<string> {
   await resolveFfmpegBinaries();
   const report = await checkVideoFfmpegCapability();
-  if (report.ffmpegPath && report.hasDrawtext && report.hasSubtitles) {
+  if (report.ffmpegPath && report.hasDrawtext && report.hasSubtitles && report.hasAss) {
     return report.ffmpegPath;
   }
   try {

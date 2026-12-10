@@ -68,7 +68,11 @@ curl "https://homecheff-motion.onrender.com/health/vision?probe=1"
 # objectDetector.status: READY, modelPresent: true, runtimeReady: true
 
 curl "https://homecheff-motion.onrender.com/health/video"
-# ok: true, hasDrawtext: true
+# ok: true, sourceCommitSha matches the deployed commit,
+# ffmpegPath is the binary the overlay uses, ffmpegVersion is set,
+# hasDrawtext, hasSubtitles, and hasAss are true, fontReadable is true.
+# Native Node uses Render's /usr/bin/ffmpeg when that build has libass.
+# Dockerfile.worker is not used by this service.
 ```
 
 Admin (logged in on Vercel app):

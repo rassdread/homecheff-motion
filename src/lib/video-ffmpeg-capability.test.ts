@@ -4,10 +4,12 @@ import {
   ffmpegFiltersOutputIncludesAss,
   ffmpegFiltersOutputIncludesDrawtext,
   ffmpegFiltersOutputIncludesSubtitles,
+  ffmpegVersionLine,
   payloadRequiresLockedTextOverlay,
   resolveFfmpegCandidatePaths,
   sanitizeOverlayError,
 } from "@/lib/video-ffmpeg-capability";
+import { ffprobePathForFfmpeg, sha256Hex } from "@/lib/ffmpeg/native-worker-ffmpeg";
 import { validateLockedTextLayerMetadata } from "@/lib/locked-text-layer";
 import {
   isInstantPremiumExportCompleted,
@@ -23,6 +25,14 @@ describe("video-ffmpeg-capability", () => {
     assert.equal(ffmpegFiltersOutputIncludesSubtitles(overlay), true);
     assert.equal(ffmpegFiltersOutputIncludesAss(overlay), true);
     assert.equal(ffmpegFiltersOutputIncludesSubtitles("drawtext only"), false);
+  });
+
+  it("reads the version line from the selected ffmpeg binary", () => {
+    const output = "ffmpeg version 5.1.6-0+deb12u1 Copyright (c) 2000-2024\nbuilt with gcc\n";
+    assert.equal(ffmpegVersionLine(output), "ffmpeg version 5.1.6-0+deb12u1 Copyright (c) 2000-2024");
+    assert.equal(ffmpegVersionLine("configuration: --enable-libass"), null);
+    assert.equal(ffprobePathForFfmpeg("/usr/bin/ffmpeg"), "/usr/bin/ffprobe");
+    assert.equal(sha256Hex(Buffer.from("libass")).length, 64);
   });
 
   it("orders ffmpeg candidates with env path first", () => {

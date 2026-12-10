@@ -29,12 +29,19 @@ void import("../src/server/animation-export/local-vision/vision-setup-validation
   ({ logVisionSetupWarningsOnce }) => logVisionSetupWarningsOnce()
 );
 
-void installWorkerFfmpegPaths().catch((error) => {
-  console.error("[video-worker]", {
-    phase: "ffmpeg_install_failed",
-    error: error instanceof Error ? error.message : String(error),
+async function startWorker(): Promise<void> {
+  try {
+    await installWorkerFfmpegPaths();
+  } catch (error) {
+    console.error("[video-worker]", {
+      phase: "ffmpeg_install_failed",
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  app.listen(port, "0.0.0.0", () => {
+    console.info("[video-worker]", { phase: "listening", port });
   });
-});
+}
 
 const port = Number.parseInt(String(process.env.PORT || "8090"), 10) || 8090;
 const RUNNING = new Set<string>();
@@ -302,6 +309,4 @@ app.post("/jobs/marketplace-video/:jobId/process", requireWorkerAuth, (req, res)
     });
 });
 
-app.listen(port, "0.0.0.0", () => {
-  console.info("[video-worker]", { phase: "listening", port });
-});
+void startWorker();
