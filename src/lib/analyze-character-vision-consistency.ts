@@ -22,15 +22,26 @@ export function analyzeCharacterVisionConsistency(params: {
     warnings.push(`${character.name} not clearly present in image`);
     recommendations.push(`Ensure ${character.name} is clearly visible in frame`);
   }
+  const wardrobe = `${character.defaultClothing} ${character.defaultAccessories} ${character.appearanceMemory}`.toLowerCase();
   if (!signal.clothingVisible) {
     score -= 20;
     warnings.push(`${character.name} expected clothing not visible`);
-    recommendations.push(`Reinforce ${character.name} clothing (e.g. green HomeCheff apron)`);
+    const own = character.defaultClothing.trim();
+    recommendations.push(
+      own
+        ? `Keep ${character.name}'s own clothing visible: ${own}.`
+        : `Keep ${character.name}'s own clothing from their reference visible.`
+    );
   }
   if (!signal.accessoriesVisible) {
     score -= 15;
     warnings.push(`${character.name} accessories missing (hat, tools, etc.)`);
-    recommendations.push(`Reinforce ${character.name} accessories such as chef hat`);
+    const own = character.defaultAccessories.trim();
+    recommendations.push(
+      own
+        ? `Keep ${character.name}'s own accessories visible: ${own}.`
+        : `Keep ${character.name}'s own accessories from their reference visible.`
+    );
   }
   if (character.role === "mascot" && !signal.mascotProportionsOk) {
     score -= 15;
@@ -43,13 +54,16 @@ export function analyzeCharacterVisionConsistency(params: {
       recommendations.push(`Make ${trait} clearly visible for ${character.name}`);
     }
   }
-  if (signal.missingTraits.some((t) => /hat/i.test(t))) {
+  if (signal.missingTraits.some((t) => /hat/i.test(t)) && /chef hat|toque|koksmuts/.test(wardrobe)) {
     warnings.push(`Chef hat not detected for ${character.name}`);
     recommendations.push("white chef hat clearly visible");
   }
-  if (signal.missingTraits.some((t) => /apron/i.test(t))) {
+  if (signal.missingTraits.some((t) => /apron/i.test(t)) && /apron|schort/.test(wardrobe)) {
     warnings.push(`Apron not detected for ${character.name}`);
-    recommendations.push("maintain green HomeCheff apron");
+    const own = character.defaultClothing.trim();
+    recommendations.push(
+      own ? `Keep ${character.name}'s own apron: ${own}.` : `Keep ${character.name}'s own apron visible.`
+    );
   }
 
   return {

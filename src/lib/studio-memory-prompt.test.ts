@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildSceneMemoryContinuityPrompt } from "@/lib/studio-memory-prompt";
+import { buildSceneMemoryContinuityPrompt, referenceNotesForPrompt } from "@/lib/studio-memory-prompt";
 import type { SceneMemoryBundle } from "@/types/studio-memory-snapshots";
 
 describe("studio-memory-prompt", () => {
@@ -90,5 +90,12 @@ describe("studio-memory-prompt", () => {
     assert.match(prompt, /Clothing: white polo/);
     assert.match(prompt, /Clothing: olive shirt/);
     assert.equal(/white chef hat, branded apron/i.test(prompt), false);
+  });
+
+  it("does not send an archived reference of another character to the provider", () => {
+    const notes =
+      '[identity:refs]\n{"archive":[{"imageUrl":"https://example.com/old-chef.png","label":"Previous primary"}]}';
+    assert.equal(referenceNotesForPrompt(notes), "");
+    assert.equal(referenceNotesForPrompt("Primary lock is the wall portrait.\n" + notes), "Primary lock is the wall portrait.");
   });
 });

@@ -4,8 +4,6 @@ import type { AssistantContextSnapshot } from "@/lib/assistant-context-layer";
 import type { ProducerResponseOption } from "@/types/assistant-producer";
 import type { AssistantStudioContext } from "@/types/assistant-studio-brain";
 
-const MASCOT_KEYWORDS = ["mascot", "mascotte", "chef", "garden", "designer", "poppetje", "figuurtje"];
-
 export type LibraryMascotEntry = {
   id: string;
   label: string;
@@ -14,15 +12,19 @@ export type LibraryMascotEntry = {
   variantHint?: "chef" | "garden" | "designer" | "other";
 };
 
+function hasSeparateWord(value: string, word: string): boolean {
+  return new RegExp(`(?:^|[^a-z])${word}(?:[^a-z]|$)`).test(value);
+}
+
 function classifyMascotVariant(name: string): LibraryMascotEntry["variantHint"] {
   const lower = name.toLowerCase();
-  if (lower.includes("chef")) {
+  if (hasSeparateWord(lower, "chef")) {
     return "chef";
   }
-  if (lower.includes("garden")) {
+  if (hasSeparateWord(lower, "garden")) {
     return "garden";
   }
-  if (lower.includes("designer")) {
+  if (hasSeparateWord(lower, "designer")) {
     return "designer";
   }
   return "other";
@@ -30,7 +32,10 @@ function classifyMascotVariant(name: string): LibraryMascotEntry["variantHint"] 
 
 function isLikelyMascot(asset: LibraryAssetIndexEntry): boolean {
   const blob = `${asset.assetName} ${asset.promptSummary ?? ""} ${asset.characterType ?? ""}`.toLowerCase();
-  return MASCOT_KEYWORDS.some((keyword) => blob.includes(keyword));
+  if (/\bmascot\b|\bmascotte\b|\bpoppetje\b|\bfiguurtje\b/.test(blob)) {
+    return true;
+  }
+  return hasSeparateWord(blob, "chef") || hasSeparateWord(blob, "garden") || hasSeparateWord(blob, "designer");
 }
 
 export function listLibraryMascots(snapshot: AssistantContextSnapshot): LibraryMascotEntry[] {

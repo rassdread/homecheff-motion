@@ -16,6 +16,8 @@ import { ensureStoryboardSceneImagesForProduction } from "@/server/studio/studio
 import { uploadStoryboardExternalAudio } from "@/server/studio/upload-storyboard-external-audio";
 import { createStudioWorkflowTransactionId } from "@/lib/studio-analysis-planner";
 import { buildStudioAnalysisPlan } from "@/lib/studio-analysis-planner";
+import { quoteResumeCredits } from "@/lib/studio-production-pricing-engine";
+import { prisma } from "@/lib/prisma";
 import { isStudioVideoIntent } from "@/lib/studio-video-intents";
 import { createProductionTransactionFromReservation } from "@/lib/studio-production-transaction";
 import { resolveApprovedRenderBatchPlan } from "@/lib/studio-orchestrator-approved-plan";
@@ -39,6 +41,7 @@ export async function POST(request: Request) {
     sceneExecutionLimit?: number;
     resumeStoryboardId?: string;
     reservationId?: string;
+    confirmResume?: boolean;
   };
 
   try {
@@ -50,10 +53,97 @@ export async function POST(request: Request) {
   if (body.resumeStoryboardId && body.reservationId) {
     const extended = await extendStudioActionReservation({ reservationId: body.reservationId });
     if (!extended.ok) {
-      return NextResponse.json(
-        { ok: false, code: extended.code, error: "The production hold is no longer valid." },
-        { status: 409 }
-      );
+      if (extended.code !== "RESERVATION_EXPIRED") {
+        return NextResponse.json(
+          { ok: false, code: extended.code, error: "The production hold is no longer valid." },
+          { status: 409 }
+        );
+      }
+      const board = await prisma.studioStoryboard.findFirst({
+        where: { id: body.resumeStoryboardId, ownerId: user.id },
+        include: { scenes: { include: { sceneImages: { select: { status: true } } } } },
+      });
+      if (!board) {
+        return NextResponse.json({ ok: false, error: "Storyboard not found." }, { status: 404 });
+      }
+      const remainingScenes = board.scenes.filter(
+        (scene) => !scene.sceneImages.some((image) => image.status === "completed")
+      ).length;
+      const intent = body.orchestrator?.intent;
+      const plan =
+        intent && isStudioVideoIntent(intent)
+          ? buildStudioAnalysisPlan({
+              intent,
+              characterId: body.characterId ?? body.orchestrator?.characterId,
+              imageCount: 0,
+              logoCount: 0,
+              productCount: 0,
+              hasCommercialUploads: true,
+            })
+          : null;
+      const requiredCredits = plan
+        ? quoteResumeCredits(plan.totalCredits, plan.sceneCount, remainingScenes)
+        : null;
+      if (!body.confirmResume || requiredCredits === null) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: "RESERVATION_EXPIRED",
+            error: "The production hold expired. Confirm the resume price before continuing.",
+            capturesExpiredHold: false,
+            resumeQuote: { remainingScenes, requiredCredits },
+          },
+          { status: 409 }
+        );
+      }
+      if (requiredCredits <= 0) {
+        return NextResponse.json({
+          ok: true,
+          resumed: true,
+          storyboardId: body.resumeStoryboardId,
+          remainingScenes: 0,
+          reservedHc: 0,
+        });
+      }
+      const auth = await authorizeStudioAction({
+        user,
+        actionType: "studio_orchestrator_production",
+        projectId: body.hcProjectId,
+        confirmed: true,
+        overrideCredits: requiredCredits,
+        metadataJson: { phase: "orchestrator_resume", remainingScenes },
+      });
+      if (!auth.ok) {
+        return NextResponse.json(
+          { ok: false, code: auth.code, message: auth.message, preview: auth.preview },
+          { status: 402 }
+        );
+      }
+      const sceneImages = await ensureStoryboardSceneImagesForProduction({
+        storyboardId: body.resumeStoryboardId,
+        viewer: user,
+      });
+      if (!sceneImages.ok) {
+        await refundStudioActionReservation({
+          userId: user.id,
+          reservation: auth.reservation,
+          projectId: body.hcProjectId,
+          failedGeneration: true,
+        });
+        return NextResponse.json(
+          { ok: false, error: sceneImages.error, code: sceneImages.code ?? "SCENE_IMAGES_FAILED" },
+          { status: 400 }
+        );
+      }
+      return NextResponse.json({
+        ok: true,
+        resumed: true,
+        storyboardId: body.resumeStoryboardId,
+        sceneImages,
+        reservationId: auth.reservation.reservationId,
+        reservedHc: auth.reservation.requiredCredits,
+        capturesExpiredHold: false,
+      });
     }
     const sceneImages = await ensureStoryboardSceneImagesForProduction({
       storyboardId: body.resumeStoryboardId,

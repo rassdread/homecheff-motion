@@ -183,6 +183,16 @@ describe("assistant v8-v20 studio brain mega sprint", () => {
     assert.ok(labels.some((label) => /Nieuwe mascotte/i.test(label)));
   });
 
+  it("does not treat the HomeCheff brand name as a chef", () => {
+    const records = mascotRecords().map((record) =>
+      record.id === "rec_chef"
+        ? { ...record, assetName: "HomeCheff - The Journey - Sergio" }
+        : record
+    );
+    const hints = listLibraryMascots(snapshotFromRecords(records)).map((row) => row.variantHint);
+    assert.equal(hints.includes("chef"), false);
+  });
+
   it("mascot variant with studio context surfaces library options instead of upload-only", () => {
     const studio = studioFromRecords(mascotRecords());
     const interpretation = interpretConversationally("ik wil een mascotte alternatief maken", {

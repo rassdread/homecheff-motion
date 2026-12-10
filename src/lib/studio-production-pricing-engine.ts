@@ -78,6 +78,21 @@ export function worstCaseRevenueUsdPerCredit(): number {
 }
 
 /** COGS → customer credits at worst pack price with TARGET_GROSS_MARGIN. */
+/** Share of an already priced plan for scenes that still need a still. Does not capture an expired hold. */
+export function quoteResumeCredits(
+  planTotalCredits: number,
+  sceneCount: number,
+  remainingScenes: number
+): number {
+  if (planTotalCredits <= 0 || remainingScenes <= 0) {
+    return 0;
+  }
+  if (sceneCount <= 0 || remainingScenes >= sceneCount) {
+    return planTotalCredits;
+  }
+  return Math.max(1, Math.round((planTotalCredits * remainingScenes) / sceneCount));
+}
+
 export function cogsUsdToCustomerCredits(cogsUsd: number): number {
   if (cogsUsd <= 0) {
     return 0;

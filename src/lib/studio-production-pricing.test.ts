@@ -5,6 +5,8 @@ import {
   buildStudioAnalysisPlanLegacy,
 } from "@/lib/studio-analysis-planner";
 import { TARGET_GROSS_MARGIN } from "@/lib/studio-production-pricing-observed";
+import { quoteResumeCredits } from "@/lib/studio-production-pricing-engine";
+import { selectMultiCharacterStillWorkflow } from "@/lib/studio-multi-character-workflow";
 import { analyzeAudioBuffer } from "@/lib/studio-audio-analysis";
 
 function audioProfileForSeconds(seconds: number) {
@@ -190,5 +192,22 @@ describe("studio-production-pricing-engine", () => {
     });
     assert.ok(plan.userCostLines.length <= 4);
     assert.ok(plan.totalCredits > 0);
+  });
+
+  it("prices only the remaining scenes after an expired hold", () => {
+    assert.equal(quoteResumeCredits(177, 4, 3), 133);
+    assert.equal(quoteResumeCredits(177, 4, 4), 177);
+    assert.equal(quoteResumeCredits(177, 4, 0), 0);
+  });
+
+  it("keeps a shared scene on image edit unless a transfer was asked for", () => {
+    assert.equal(
+      selectMultiCharacterStillWorkflow({ explicitTransformation: false }),
+      "multi_reference_image_edit"
+    );
+    assert.equal(
+      selectMultiCharacterStillWorkflow({ explicitFusionIntent: "outfit_swap" }),
+      "existing_fusion"
+    );
   });
 });

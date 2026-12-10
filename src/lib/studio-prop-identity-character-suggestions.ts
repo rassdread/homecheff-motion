@@ -40,7 +40,11 @@ export function suggestPropLinkedCharacters(params: {
         propType === "tool" &&
         (propFunction === "cooking" || name.includes("spoon") || name.includes("lepel"))
       ) {
-        if (charName.includes("chef") || charName.includes("marco") || clothing.includes("apron")) {
+        if (
+          /(?:^|[^a-z])chef(?:[^a-z]|$)/.test(charName) ||
+          charName.includes("marco") ||
+          clothing.includes("apron")
+        ) {
           score += 3;
         }
       }

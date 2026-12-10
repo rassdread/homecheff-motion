@@ -14,6 +14,14 @@ import { worldProfilePickToListItem } from "@/lib/studio-prompt-source-entities"
 import { parsePropAppearanceDetails } from "@/lib/studio-prop-identity-structured";
 import type { SceneMemoryBundle } from "@/types/studio-memory-snapshots";
 
+/** Archived identity JSON can point at an older image of a different character. Keep it in storage, not in the provider prompt. */
+export function referenceNotesForPrompt(notes: string): string {
+  const marker = "[identity:refs]";
+  const index = notes.indexOf(marker);
+  const human = (index === -1 ? notes : notes.slice(0, index)).trim();
+  return human;
+}
+
 function joinLines(parts: string[]): string {
   return parts
     .map((p) => p.trim())
@@ -102,10 +110,11 @@ export function buildCharacterMemoryPromptChunks(
         text: `Personality: ${character.personalityMemory.trim()}.`,
       });
     }
-    if (character.referenceNotes.trim()) {
+    const referenceNotes = referenceNotesForPrompt(character.referenceNotes);
+    if (referenceNotes) {
       chunks.push({
         priority: "low",
-        text: `Reference notes: ${character.referenceNotes.trim()}.`,
+        text: `Reference notes: ${referenceNotes}.`,
       });
     }
     chunks.push({
