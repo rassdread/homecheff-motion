@@ -150,6 +150,7 @@ export function sanitizeMotionHandoffForStorage(
       isPlainObject(scene) ? sanitizeScene(scene) : scene
     ),
     castContinuityJoins: raw.castContinuityJoins,
+    orchestratorExecution: raw.orchestratorExecution,
   };
 }
 

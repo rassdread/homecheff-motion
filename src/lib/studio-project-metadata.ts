@@ -14,6 +14,7 @@ import type { FullRerenderImageChangeAudit } from "@/lib/full-rerender-editor-ty
 import type { PersistedWizardState } from "@/lib/instant-premium-wizard-storage";
 import type { MotionStudioIntelligenceSnapshot } from "@/types/motion-studio-intelligence";
 import { buildMotionStudioIntelligenceSnapshot } from "@/lib/build-motion-studio-intelligence";
+import { executionHandoffForStorage } from "@/lib/studio-orchestrator-execution";
 import type { MotionHandoffPayload } from "@/types/motion-handoff-payload";
 import { SCENE_SEMANTIC_RECIPE_VERSION } from "@/types/studio-scene-semantic-recipe";
 import {
@@ -137,6 +138,7 @@ export function buildMinimalProductionStudioImport(
     importedAt: intelligence.importedAt,
     intelligence,
     imageLineage: buildStudioImageLineageFromHandoff(payload),
+    handoff: executionHandoffForStorage(payload),
   };
 }
 

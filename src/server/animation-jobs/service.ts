@@ -32,6 +32,7 @@ import {
   resolveKeyframeRoleForImageIndex,
 } from "@/lib/motion-keyframe-brand-baking";
 import { parseMotionHandoffPayloadForStorage } from "@/lib/studio-motion-handoff-storage";
+import { directorMotionBlockForSegment } from "@/lib/studio-orchestrator-execution";
 import {
   resolveProtectedViduKeyframeUrl,
   resolveProtectedViduKeyframeUrlsForProject,
@@ -449,11 +450,14 @@ export async function startTransitionJob(transitionId: string): Promise<Animatio
       animationStyleId: polishProfile.animationStyleId,
       exactFrameContinuation,
     });
+    const storedHandoff = parseMotionHandoffPayloadForStorage(
+      transition.project.studioHandoffJson
+    );
     const budgeted = buildBudgetedViduPrompt({
       projectId: transition.projectId,
       segmentIndex: transition.order,
       storyBlock: mainPrompt,
-      motionBlock: "",
+      motionBlock: directorMotionBlockForSegment(storedHandoff, transition.order),
       segmentHint,
     });
     finalPrompt = budgeted.prompt;

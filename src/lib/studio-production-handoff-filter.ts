@@ -2,6 +2,7 @@
  * Filter Motion handoff scenes for production batch execution.
  */
 
+import { attachOrchestratorExecution } from "@/lib/studio-orchestrator-execution";
 import type { MotionHandoffPayload } from "@/types/motion-handoff-payload";
 
 export function filterMotionHandoffBySceneIndices(
@@ -19,9 +20,10 @@ export function filterMotionHandoffBySceneIndices(
         return end === start + 1 ? (joins[start] ?? null) : null;
       })
     : joins;
-  return {
+  const next: MotionHandoffPayload = {
     ...payload,
     scenes: filtered.map((scene, order) => ({ ...scene, order })),
     castContinuityJoins,
   };
+  return next.orchestratorExecution ? attachOrchestratorExecution(next) : next;
 }

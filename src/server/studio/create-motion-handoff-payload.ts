@@ -7,6 +7,7 @@ import {
 } from "@/server/studio/studio-storyboard-service";
 import { buildScenePromptFromSceneRow, applyUpcExecutionToHandoff } from "@/server/studio/studio-prompt-builder-service";
 import { buildCastContinuityJoins } from "@/lib/exact-frame-continuity";
+import { attachOrchestratorExecution } from "@/lib/studio-orchestrator-execution";
 import { normalizeStudioDirectorProfile } from "@/lib/studio-director-profiles";
 import { computeShotDiversityScore } from "@/lib/studio-story-flow-analyzer";
 import { normalizeStudioPromptStyleProfile } from "@/lib/studio-prompt-style-profiles";
@@ -524,7 +525,7 @@ export async function createMotionHandoffPayload(
     payload = applyUpcExecutionToHandoff(payload, detail);
   }
 
-  payload = {
+  payload = attachOrchestratorExecution({
     ...payload,
     castContinuityJoins: buildCastContinuityJoins(
       payload.scenes.map((scene) => ({
@@ -534,7 +535,7 @@ export async function createMotionHandoffPayload(
           .join(" "),
       }))
     ),
-  };
+  });
 
   return { payload };
 }

@@ -444,5 +444,7 @@ export type MotionHandoffPayload = {
   castContinuityJoins?: Array<
     import("@/lib/exact-frame-continuity").CastContinuityJoin | null
   >;
+  /** Director, speaker, lipsync target, and one shared timeline for this handoff. */
+  orchestratorExecution?: import("@/lib/studio-orchestrator-execution").OrchestratorExecution;
   scenes: MotionHandoffScene[];
 };
