@@ -4,6 +4,7 @@
 
 import {
   buildSegmentJoinPlan,
+  type CastPresence,
   type SegmentJoinPlan,
 } from "@/lib/exact-frame-continuity";
 import { transitionDurationSeconds } from "@/server/instant-premium/segment-transition";
@@ -22,6 +23,11 @@ export type TransitionWithImages = {
 export async function buildSegmentJoinPlansForProject(params: {
   transitions: TransitionWithImages[];
   transitionType: SegmentTransitionType;
+  castContinuity?: Array<{
+    before: CastPresence[];
+    after: CastPresence[];
+    intentionalCloneIds?: string[];
+  } | null>;
 }): Promise<SegmentJoinPlan[]> {
   const sorted = [...params.transitions].sort((a, b) => a.order - b.order);
   const baseSec = transitionDurationSeconds(params.transitionType);
@@ -42,6 +48,7 @@ export async function buildSegmentJoinPlansForProject(params: {
         segmentB: i + 1,
         score,
         baseTransitionSec: baseSec,
+        castContinuity: params.castContinuity?.[i] ?? undefined,
       })
     );
   }

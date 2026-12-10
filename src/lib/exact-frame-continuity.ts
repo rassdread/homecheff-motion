@@ -142,12 +142,119 @@ export function transitionSecondsForSimilarity(
   );
 }
 
+export type CastPresence = {
+  characterId: string;
+  present: boolean;
+  /** Coarse frame region. Absent when the character is off-screen. */
+  region?: "left" | "center" | "right";
+};
+
+/**
+ * A generative blend duplicates a character when the same id is visible on
+ * both sides in different regions, and that move was not requested as a clone.
+ * An exit, an entry, or a same-region hold is not a duplicate.
+ */
+export function sameCharacterWouldDuplicate(input: {
+  before: CastPresence[];
+  after: CastPresence[];
+  intentionalCloneIds?: string[];
+}): boolean {
+  const clones = new Set(input.intentionalCloneIds ?? []);
+  const afterById = new Map(input.after.map((slot) => [slot.characterId, slot]));
+  for (const before of input.before) {
+    if (!before.present || !before.region || clones.has(before.characterId)) continue;
+    const after = afterById.get(before.characterId);
+    if (!after?.present || !after.region) continue;
+    if (after.region !== before.region) return true;
+  }
+  return false;
+}
+
+const REGIONS = new Set(["left", "center", "right"]);
+
+function isRegion(value: unknown): value is CastPresence["region"] {
+  return typeof value === "string" && REGIONS.has(value);
+}
+
+/** Reads optional per-join cast positions stored on the project handoff. */
+export function readCastContinuityFromHandoff(
+  handoff: unknown
+): Array<{ before: CastPresence[]; after: CastPresence[]; intentionalCloneIds?: string[] } | null> {
+  if (!handoff || typeof handoff !== "object" || Array.isArray(handoff)) return [];
+  const raw = (handoff as Record<string, unknown>).castContinuityJoins;
+  if (!Array.isArray(raw)) return [];
+  return raw.map((join) => {
+    if (!join || typeof join !== "object" || Array.isArray(join)) return null;
+    const record = join as Record<string, unknown>;
+    const parse = (value: unknown): CastPresence[] => {
+      if (!Array.isArray(value)) return [];
+      return value.flatMap((slot) => {
+        if (!slot || typeof slot !== "object") return [];
+        const row = slot as Record<string, unknown>;
+        const characterId = typeof row.characterId === "string" ? row.characterId.trim() : "";
+        if (!characterId) return [];
+        return [{
+          characterId,
+          present: row.present !== false,
+          region: isRegion(row.region) ? row.region : undefined,
+        }];
+      });
+    };
+    const clones = Array.isArray(record.intentionalCloneIds)
+      ? record.intentionalCloneIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+      : undefined;
+    return { before: parse(record.before), after: parse(record.after), intentionalCloneIds: clones };
+  });
+}
+
+export type ObservedCastFrame = {
+  timeSeconds: number;
+  cast: CastPresence[];
+  duplicateCharacterIds?: string[];
+};
+
+/**
+ * A free recovery cut removes the window where the same character is visible twice.
+ * The cut starts at the last clean frame before the defect and ends at the first clean frame after it.
+ */
+export function planObservedDuplicateCut(frames: ObservedCastFrame[]): {
+  cutStartSeconds: number;
+  cutEndSeconds: number;
+  characterIds: string[];
+} | null {
+  const ordered = [...frames].sort((a, b) => a.timeSeconds - b.timeSeconds);
+  const bad = ordered.filter((frame) => (frame.duplicateCharacterIds?.length ?? 0) > 0);
+  if (bad.length === 0) return null;
+  const firstBad = bad[0]!.timeSeconds;
+  const lastBad = bad[bad.length - 1]!.timeSeconds;
+  const before = ordered.filter((frame) => frame.timeSeconds < firstBad);
+  const after = ordered.filter((frame) => frame.timeSeconds > lastBad);
+  const cutStartSeconds = before.length > 0 ? before[before.length - 1]!.timeSeconds : firstBad;
+  const cutEndSeconds = after.length > 0 ? after[0]!.timeSeconds : lastBad;
+  if (cutEndSeconds <= cutStartSeconds) return null;
+  const characterIds = [...new Set(bad.flatMap((frame) => frame.duplicateCharacterIds ?? []))];
+  return { cutStartSeconds, cutEndSeconds, characterIds };
+}
+
+export function chooseContinuityTransition(input: {
+  before: CastPresence[];
+  after: CastPresence[];
+  intentionalCloneIds?: string[];
+}): "straight_cut" | "continuous_motion" {
+  return sameCharacterWouldDuplicate(input) ? "straight_cut" : "continuous_motion";
+}
+
 export function buildSegmentJoinPlan(params: {
   segmentA: number;
   segmentB: number;
   score: KeyframePairScore;
   baseTransitionSec: number;
   fps?: number;
+  castContinuity?: {
+    before: CastPresence[];
+    after: CastPresence[];
+    intentionalCloneIds?: string[];
+  };
 }): SegmentJoinPlan {
   const { segmentA, segmentB, score, baseTransitionSec, fps = 30 } = params;
   const similarity = Math.max(0, Math.min(1, score.similarity));
@@ -156,6 +263,24 @@ export function buildSegmentJoinPlan(params: {
   const mergeDissolveRatio = resolveMergeDissolveRatio(similarity);
   const transitionSec = transitionSecondsForJoinMode(baseTransitionSec, joinMode, fps);
   const exposureDelta = score.exposureDelta;
+  const repositioned = params.castContinuity
+    ? sameCharacterWouldDuplicate(params.castContinuity)
+    : false;
+  if (repositioned) {
+    return {
+      segmentA,
+      segmentB,
+      similarity,
+      mode,
+      joinMode: "direct_micro_stitch",
+      mergeDissolveRatio: 0,
+      transitionSec: 1 / fps,
+      mergeType: "straight_cut",
+      reason: "same_character_repositioned",
+      exposureDelta,
+      applyExposureCorrection: false,
+    };
+  }
   return {
     segmentA,
     segmentB,

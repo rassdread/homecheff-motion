@@ -157,6 +157,36 @@ export function profileIdForNarrationMode(mode: StudioNarrationMode): StudioVoic
   return NARRATION_MODE_TO_PROFILE[mode] ?? "warm_narrator";
 }
 
+export type SpeechRole =
+  | "external_narration"
+  | "on_screen_dialogue"
+  | "off_screen_dialogue"
+  | "silent";
+
+/**
+ * External narration is not the mouth of a visible character.
+ * Lipsync is required only when a canonical speaker is on screen.
+ */
+export function classifySpeechRole(input: {
+  narrationMode?: string | null;
+  speakerCharacterId?: string | null;
+  speakerVisible?: boolean;
+}): SpeechRole {
+  const speaker = input.speakerCharacterId?.trim() ?? "";
+  if (!speaker) {
+    return input.narrationMode?.trim() ? "external_narration" : "silent";
+  }
+  return input.speakerVisible === false ? "off_screen_dialogue" : "on_screen_dialogue";
+}
+
+export function speechRequiresVisibleLipsync(input: {
+  narrationMode?: string | null;
+  speakerCharacterId?: string | null;
+  speakerVisible?: boolean;
+}): boolean {
+  return classifySpeechRole(input) === "on_screen_dialogue";
+}
+
 export function voiceStyleFromProfile(id: StudioVoiceProfileId): string {
   const preset = STUDIO_VOICE_PROFILE_PRESETS[id];
   if (preset.emotionProfile.energy >= 0.7) {

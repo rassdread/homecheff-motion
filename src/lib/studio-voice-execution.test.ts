@@ -6,7 +6,7 @@ import {
   buildSubtitleEntriesFromVoiceSegments,
 } from "@/lib/studio-subtitle-track";
 import { analyzeVoiceDirector } from "@/lib/studio-voice-director";
-import { getVoiceProfilePreset } from "@/lib/studio-voice-profiles";
+import { classifySpeechRole, getVoiceProfilePreset, speechRequiresVisibleLipsync } from "@/lib/studio-voice-profiles";
 import { buildTimedVoiceSegments } from "@/lib/studio-voice-timing-execution";
 import { STUDIO_VOICE_FIELD_AUDIT } from "@/lib/studio-voice-field-audit";
 import { buildVoiceRequest, estimateVoiceCredits } from "@/lib/elevenlabs-voice";
@@ -171,5 +171,31 @@ describe("studio-voice-execution V31", () => {
     assert.ok(req.text.length > 0);
     assert.equal(req.model_id, "eleven_multilingual_v2");
     assert.ok(estimateVoiceCredits(req.text.length).estimatedCredits >= 1);
+  });
+
+  it("keeps external narration off visible lipsync and assigns on-screen dialogue to the speaker", () => {
+    assert.equal(
+      classifySpeechRole({ narrationMode: "narrator", speakerCharacterId: null, speakerVisible: true }),
+      "external_narration"
+    );
+    assert.equal(
+      speechRequiresVisibleLipsync({ narrationMode: "narrator" }),
+      false
+    );
+    assert.equal(
+      speechRequiresVisibleLipsync({
+        narrationMode: "narrator",
+        speakerCharacterId: "cheff",
+        speakerVisible: true,
+      }),
+      true
+    );
+    assert.equal(
+      classifySpeechRole({
+        speakerCharacterId: "rasta",
+        speakerVisible: false,
+      }),
+      "off_screen_dialogue"
+    );
   });
 });

@@ -3,6 +3,9 @@ import { describe, it } from "node:test";
 import {
   buildExactFrameContinuationPromptLine,
   buildSegmentJoinPlan,
+  chooseContinuityTransition,
+  planObservedDuplicateCut,
+  readCastContinuityFromHandoff,
   resolveFrameContinuityMode,
   resolveMergeDissolveRatio,
   resolveSegmentJoinMode,
@@ -63,5 +66,82 @@ describe("exact frame continuity", () => {
     assert.equal(plan.mode, "continuation");
     assert.equal(plan.joinMode, "optical_micro_blend");
     assert.equal(resolveFrameContinuityMode(plan.similarity), "continuation");
+  });
+
+  it("cuts instead of blending when the same character changes region", () => {
+    const rasta = "cmxgs7euv001fkw08764lu15b";
+    const before = [
+      { characterId: rasta, present: true, region: "right" as const },
+      { characterId: "sergio", present: true, region: "center" as const },
+      { characterId: "cheff", present: true, region: "left" as const },
+    ];
+    const after = [
+      { characterId: rasta, present: true, region: "left" as const },
+      { characterId: "sergio", present: true, region: "center" as const },
+      { characterId: "cheff", present: true, region: "right" as const },
+    ];
+    assert.equal(chooseContinuityTransition({ before, after }), "straight_cut");
+    const plan = buildSegmentJoinPlan({
+      segmentA: 0,
+      segmentB: 1,
+      score: { similarity: 0.2, mode: "normal", reason: "different_keyframes" },
+      baseTransitionSec: 0.4,
+      castContinuity: { before, after },
+    });
+    assert.equal(plan.mergeType, "straight_cut");
+    assert.equal(plan.transitionSec, 1 / 30);
+  });
+
+  it("keeps a blend when the cast holds, exits, or is an intentional clone", () => {
+    const held = [{ characterId: "rasta", present: true, region: "left" as const }];
+    assert.equal(
+      chooseContinuityTransition({ before: held, after: held }),
+      "continuous_motion"
+    );
+    assert.equal(
+      chooseContinuityTransition({
+        before: held,
+        after: [{ characterId: "rasta", present: false }],
+      }),
+      "continuous_motion"
+    );
+    assert.equal(
+      chooseContinuityTransition({
+        before: held,
+        after: [{ characterId: "rasta", present: true, region: "right" }],
+        intentionalCloneIds: ["rasta"],
+      }),
+      "continuous_motion"
+    );
+  });
+
+  it("plans a free cut around a proven duplicate window and ignores a clean cast", () => {
+    const rasta = "cmxgs7euv001fkw08764lu15b";
+    const cut = planObservedDuplicateCut([
+      { timeSeconds: 2, cast: [{ characterId: rasta, present: true, region: "right" }] },
+      { timeSeconds: 2.6, cast: [], duplicateCharacterIds: [rasta] },
+      { timeSeconds: 3, cast: [], duplicateCharacterIds: [rasta] },
+      { timeSeconds: 3.8, cast: [{ characterId: rasta, present: true, region: "left" }] },
+    ]);
+    assert.equal(cut?.cutStartSeconds, 2);
+    assert.equal(cut?.cutEndSeconds, 3.8);
+    assert.deepEqual(cut?.characterIds, [rasta]);
+    assert.equal(planObservedDuplicateCut([
+      { timeSeconds: 1, cast: [{ characterId: rasta, present: true, region: "left" }] },
+    ]), null);
+  });
+
+  it("reads stored cast joins and drops an unknown region", () => {
+    const joins = readCastContinuityFromHandoff({
+      castContinuityJoins: [
+        {
+          before: [{ characterId: "rasta", present: true, region: "right" }],
+          after: [{ characterId: "rasta", present: true, region: "beside" }],
+        },
+      ],
+    });
+    assert.equal(joins[0]?.before[0]?.region, "right");
+    assert.equal(joins[0]?.after[0]?.region, undefined);
+    assert.equal(readCastContinuityFromHandoff({}).length, 0);
   });
 });

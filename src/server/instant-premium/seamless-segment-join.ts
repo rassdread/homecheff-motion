@@ -2,7 +2,7 @@
  * Seamless joins between ordered segments — shared keyframe at each boundary first.
  */
 
-import type { SegmentJoinPlan } from "@/lib/exact-frame-continuity";
+import type { CastPresence, SegmentJoinPlan } from "@/lib/exact-frame-continuity";
 import { buildSegmentJoinPlan, scoreKeyframePairQuick } from "@/lib/exact-frame-continuity";
 import type { TransitionSegmentRecord } from "@/server/instant-premium/concat-segment-mapping";
 import { scoreKeyframePairWithPixels } from "@/server/instant-premium/keyframe-image-similarity";
@@ -67,6 +67,12 @@ export type BuildSeamlessJoinPlansParams = {
   orderedSegments: TransitionSegmentRecord[];
   imagePreviewById: Map<string, string | null | undefined>;
   transitionType: SegmentTransitionType;
+  /** One entry per join, in segment order. Absent entries keep the pixel join. */
+  castContinuity?: Array<{
+    before: CastPresence[];
+    after: CastPresence[];
+    intentionalCloneIds?: string[];
+  } | null>;
 };
 
 /**
@@ -76,7 +82,7 @@ export type BuildSeamlessJoinPlansParams = {
 export async function buildSeamlessJoinPlansForOrderedSegments(
   params: BuildSeamlessJoinPlansParams
 ): Promise<SegmentJoinPlan[]> {
-  const { orderedSegments, imagePreviewById, transitionType } = params;
+  const { orderedSegments, imagePreviewById, transitionType, castContinuity } = params;
   const baseSec = transitionDurationSeconds(transitionType);
   const plans: SegmentJoinPlan[] = [];
 
@@ -115,6 +121,7 @@ export async function buildSeamlessJoinPlansForOrderedSegments(
       segmentB: next.segmentIndex,
       score,
       baseTransitionSec: baseSec,
+      castContinuity: castContinuity?.[i] ?? undefined,
     });
 
     plans.push({

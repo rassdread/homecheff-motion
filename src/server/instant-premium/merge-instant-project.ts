@@ -48,6 +48,7 @@ import {
   buildLockedTextRegionsFromBlocks,
   resolveTextLockMode,
 } from "@/lib/hard-text-lock";
+import { readCastContinuityFromHandoff } from "@/lib/exact-frame-continuity";
 import { buildSeamlessJoinPlansForOrderedSegments } from "@/server/instant-premium/seamless-segment-join";
 import { resolveFinalConcatSegmentPaths } from "@/server/instant-premium/final-concat-segments";
 import {
@@ -885,6 +886,7 @@ export async function executeInstantPremiumMerge(
             orderedSegments,
             imagePreviewById,
             transitionType: segmentTransitionType,
+            castContinuity: readCastContinuityFromHandoff(project.studioHandoffJson),
           });
 
       const mapEntries = buildConcatSegmentMapEntries({
