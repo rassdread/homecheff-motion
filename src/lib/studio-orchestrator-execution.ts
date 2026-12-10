@@ -35,6 +35,13 @@ export type CinematicTransition =
 
 export type LipsyncCoverage = "none" | "single_face" | "shot_reverse";
 
+export type LipsyncServiceDecision = {
+  send: boolean;
+  reason: string;
+  providerInput: "single_still_and_audio" | null;
+  targetCharacterId: string | null;
+};
+
 export type OrchestratorSceneExecution = {
   sceneId: string;
   characterIds: string[];
@@ -44,6 +51,7 @@ export type OrchestratorSceneExecution = {
   listeningCharacterIds: string[];
   speakingGesture: boolean;
   lipsyncCoverage: LipsyncCoverage;
+  lipsyncService: LipsyncServiceDecision;
   emotion: string;
   cameraDirection: string;
   motionPrompt: string;
@@ -200,6 +208,52 @@ export function selectCinematicTransition(input: {
   return { transition: "continuous_motion", generativeAllowed: true, reason: assessment.reason };
 }
 
+/**
+ * Hedra and SadTalker both take one still plus one audio file.
+ * They do not accept an existing video or a face index.
+ * A multi-face scene therefore does not become a provider request.
+ */
+export function decideLipsyncServiceRequest(input: {
+  speechRole: SpeechRole;
+  lipsyncCoverage: LipsyncCoverage;
+  targetCharacterId: string | null;
+  speakerStillUrl?: string | null;
+  audioUrl?: string | null;
+}): LipsyncServiceDecision {
+  if (input.speechRole !== "on_screen_dialogue" || !input.targetCharacterId) {
+    return {
+      send: false,
+      reason: input.speechRole === "external_narration" ? "external_narration" : "no_visible_speaker",
+      providerInput: null,
+      targetCharacterId: null,
+    };
+  }
+  if (input.lipsyncCoverage === "shot_reverse") {
+    return {
+      send: false,
+      reason: "shot_reverse_required",
+      providerInput: null,
+      targetCharacterId: input.targetCharacterId,
+    };
+  }
+  const still = input.speakerStillUrl?.trim() ?? "";
+  const audio = input.audioUrl?.trim() ?? "";
+  if (!still.startsWith("http") || !audio.startsWith("http")) {
+    return {
+      send: false,
+      reason: "media_missing",
+      providerInput: "single_still_and_audio",
+      targetCharacterId: input.targetCharacterId,
+    };
+  }
+  return {
+    send: true,
+    reason: "single_face_ready",
+    providerInput: "single_still_and_audio",
+    targetCharacterId: input.targetCharacterId,
+  };
+}
+
 function directionTextForScene(scene: MotionHandoffScene): string {
   return [scene.action, scene.camera, scene.cameraMovement, scene.shotType, scene.description]
     .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
@@ -261,6 +315,11 @@ export function assembleOrchestratorExecutionFromHandoff(
       providerSupportsMultipleFaces,
     });
     const spoken = scene.voiceSegment?.text?.trim() || null;
+    const lipsyncService = decideLipsyncServiceRequest({
+      speechRole: lipsync.speechRole,
+      lipsyncCoverage: lipsync.lipsyncCoverage,
+      targetCharacterId: lipsync.lipsyncTargetCharacterId,
+    });
     return {
       sceneId: scene.sceneId,
       characterIds,
@@ -270,6 +329,7 @@ export function assembleOrchestratorExecutionFromHandoff(
       listeningCharacterIds: lipsync.listeningCharacterIds,
       speakingGesture: lipsync.speakingGesture,
       lipsyncCoverage: lipsync.lipsyncCoverage,
+      lipsyncService,
       emotion: scene.emotion?.trim() || "",
       cameraDirection: [scene.camera, scene.cameraMovement, scene.shotType]
         .filter((part): part is string => typeof part === "string" && part.trim().length > 0)

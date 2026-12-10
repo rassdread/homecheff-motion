@@ -189,37 +189,26 @@ async function buildPolicyEvaluation(input: {
   const studioCreditCost = Math.max(0, Math.floor(resolved?.creditCost ?? 0));
   const legacyAvailable = Math.max(0, Math.floor(wallet.balance - wallet.reservedBalance));
   const hcAction = studioActionToCentralHcAction(String(input.actionType));
-  const centralVoice =
-    isStudioCentralHcSpendEnabled() &&
-    isHcCentralAdapterReady() &&
-    hcAction === "voice_generation";
-  const legacyCoversOriginalPrice = centralVoice
-    ? false
-    : legacyStudioBalanceCoversOriginalPrice(legacyAvailable, studioCreditCost);
+  const centralReady = isStudioCentralHcSpendEnabled() && isHcCentralAdapterReady();
+  const catalogHc = centralReady && hcAction ? resolveAuthoritativeHcForAction(hcAction) : null;
+  const centralUnpriced = centralReady && hcAction != null && catalogHc == null;
+  const centralVoice = centralReady && hcAction === "voice_generation";
+  const legacyCoversOriginalPrice =
+    centralVoice || centralUnpriced
+      ? false
+      : legacyStudioBalanceCoversOriginalPrice(legacyAvailable, studioCreditCost);
 
-  // Motion, vision, and voice use the existing Growth catalog HC amounts.
-  // Voice does not fall back to the 15-credit registry while central spend is on.
+  // Catalog rows replace the legacy credit amount. Voice does not fall back to 15 credits.
+  // A mapped action with no catalog row is not converted from legacy credits into HC.
   let resolvedCreditCost = resolved?.creditCost;
-  if (
-    isStudioCentralHcSpendEnabled() &&
-    isHcCentralAdapterReady() &&
-    hcAction &&
-    !legacyCoversOriginalPrice
-  ) {
-    if (
-      hcAction === "motion_render_5s_720p_turbo" ||
-      hcAction === "premium_vision_analysis" ||
-      hcAction === "voice_generation"
-    ) {
-      const catalogHc = resolveAuthoritativeHcForAction(hcAction);
-      if (catalogHc != null) resolvedCreditCost = catalogHc;
-    }
+  if (centralReady && hcAction && !legacyCoversOriginalPrice && catalogHc != null) {
+    resolvedCreditCost = catalogHc;
   }
 
   const spendBalance = legacyCoversOriginalPrice ? legacyAvailable : balance;
   const spendReserved = legacyCoversOriginalPrice ? 0 : reservedBalance;
 
-  const policy = evaluateCreditPolicy({
+  const evaluated = evaluateCreditPolicy({
     userId: input.user.id,
     role: input.user.role,
     accountType: account.accountType,
@@ -238,6 +227,9 @@ async function buildPolicyEvaluation(input: {
     autoChargeSmallActions: account.autoChargeSmallActions,
     confirmAboveCredits: account.confirmAboveCredits,
   });
+  const policy = centralUnpriced
+    ? { ...evaluated, allowed: false, reason: "central_price_missing" }
+    : evaluated;
 
   return { account, wallet, policy, legacyCoversOriginalPrice, studioCreditCost };
 }
@@ -633,6 +625,7 @@ const CREDIT_DENIAL_I18N: Record<"nl" | "en", Record<string, string>> = {
     central_wallet_unavailable: "HomeCheff HC-tegoed is tijdelijk niet beschikbaar. Probeer het zo opnieuw.",
     central_identity_required: "Koppel je HomeCheff-account om HC te gebruiken.",
     central_hc_required: "Deze actie vereist HomeCheff HC (niet legacy Studio Credits).",
+    central_price_missing: "Deze actie heeft nog geen centrale HC-prijs en wordt niet uitgevoerd.",
     default: "Deze actie is niet toegestaan.",
   },
   en: {
@@ -643,6 +636,7 @@ const CREDIT_DENIAL_I18N: Record<"nl" | "en", Record<string, string>> = {
     central_wallet_unavailable: "HomeCheff HC balance is temporarily unavailable. Try again shortly.",
     central_identity_required: "Link your HomeCheff account to use HC.",
     central_hc_required: "This action requires HomeCheff HC (not legacy Studio Credits).",
+    central_price_missing: "This action has no central HC price yet and will not run.",
     default: "This action is not allowed.",
   },
 };
