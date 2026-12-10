@@ -94,6 +94,20 @@ export async function reserveHcOnGrowth(input: {
   });
 }
 
+export async function extendHcOnGrowth(input: {
+  centralUserId: string;
+  reservationId: string;
+}) {
+  return growthFetch("/api/internal/studio/hc/extend", {
+    method: "POST",
+    centralUserId: input.centralUserId,
+    body: JSON.stringify({
+      reservationId: input.reservationId,
+      actorCentralUserId: input.centralUserId,
+    }),
+  });
+}
+
 export async function captureHcOnGrowth(input: {
   centralUserId: string;
   reservationId: string;

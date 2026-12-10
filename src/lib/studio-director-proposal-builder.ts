@@ -286,6 +286,27 @@ export function selectCharactersNamedInText<T extends { id: string; name: string
   return selected.slice(0, 4);
 }
 
+/** Project cast stays available. A scene only receives the characters its shot needs. */
+export function selectSceneCast<T extends { id: string }>(
+  namedCast: T[],
+  shotType: string,
+  sceneIndex: number
+): T[] {
+  if (namedCast.length <= 1) {
+    return namedCast.slice(0, 4);
+  }
+  const shot = shotType.toLowerCase();
+  if (/close/.test(shot)) {
+    return [namedCast[sceneIndex % namedCast.length]];
+  }
+  if (/wide|establish|master|full/.test(shot)) {
+    return namedCast.slice(0, 4);
+  }
+  const first = namedCast[sceneIndex % namedCast.length];
+  const second = namedCast[(sceneIndex + 1) % namedCast.length];
+  return first.id === second.id ? [first] : [first, second];
+}
+
 export function scoreAssetMatch(
   name: string,
   description: string | null | undefined,
@@ -698,6 +719,7 @@ function assignAssetsToScene(params: {
   sceneIndex: number;
   arcPhase: StoryArcPhase;
   usedCharacterIds: Set<string>;
+  shotType?: string;
   usedLocationId: string | null;
   usedPropIds: Set<string>;
   projectMemory?: StudioProjectMemorySnapshot;
@@ -748,7 +770,11 @@ function assignAssetsToScene(params: {
       (p) => scorePropMatch(p, params.promptTokens)
     );
 
-  const namedCast = selectCharactersNamedInText(params.characters, params.idea);
+  const namedCast = selectSceneCast(
+    selectCharactersNamedInText(params.characters, params.idea),
+    params.shotType ?? "",
+    params.sceneIndex
+  );
   const characterRefs: ProposedAssetRef[] = [];
   if (namedCast.length > 0) {
     for (const character of namedCast) {
@@ -1216,6 +1242,7 @@ export function buildDirectorProposal(params: {
       worlds: params.worlds ?? [],
       sceneIndex: index,
       arcPhase: phase,
+      shotType: planRow.shotType,
       usedCharacterIds,
       usedLocationId,
       usedPropIds,

@@ -5,7 +5,9 @@
 import {
   buildRenderBatchPlanForOrchestrator,
 } from "@/lib/studio-production-batch-plan";
+import { buildLongFormProductionPlan, resolveLongFormTargetFromSeconds } from "@/lib/studio-long-form-duration";
 import type { RenderBatchPlan } from "@/lib/studio-render-batch-planner";
+import { studioVideoIntentDefaultDuration } from "@/lib/studio-video-intents";
 import type { HcOrchestratorState } from "@/types/studio-video-production";
 
 export function resolveApprovedSceneCount(orchestrator: HcOrchestratorState): number {
@@ -18,7 +20,14 @@ export function resolveApprovedSceneCount(orchestrator: HcOrchestratorState): nu
   if (orchestrator.longFormPlan?.sceneCount) {
     return orchestrator.longFormPlan.sceneCount;
   }
-  return 5;
+  if (orchestrator.analysisPlan?.sceneCount && orchestrator.analysisPlan.sceneCount > 0) {
+    return orchestrator.analysisPlan.sceneCount;
+  }
+  if (orchestrator.intent) {
+    const seconds = studioVideoIntentDefaultDuration(orchestrator.intent);
+    return buildLongFormProductionPlan(resolveLongFormTargetFromSeconds(seconds)).sceneCount;
+  }
+  return buildLongFormProductionPlan("30s").sceneCount;
 }
 
 export function resolveApprovedRenderBatchPlan(

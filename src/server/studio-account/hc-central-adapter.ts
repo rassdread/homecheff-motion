@@ -4,6 +4,7 @@
  */
 import {
   captureHcOnGrowth,
+  extendHcOnGrowth,
   fetchHcQuoteFromGrowth,
   fetchHcWalletFromGrowth,
   grantPackHcOnGrowth,
@@ -67,6 +68,22 @@ export async function reserveCentralHc(input: {
     throw new Error(code);
   }
   return res.json;
+}
+
+export async function extendCentralHc(input: {
+  centralUserId: string;
+  reservationId: string;
+}) {
+  if (!isHcCentralAdapterReady()) throw new HcCentralAdapterNotReadyError();
+  const res = await extendHcOnGrowth(input);
+  if (!res.ok) {
+    const code =
+      res.json && typeof res.json === "object" && "code" in res.json
+        ? String((res.json as { code: string }).code)
+        : "EXTEND_FAILED";
+    throw new Error(code);
+  }
+  return res.json as { ok: true; expiresAt: string | null; amountHc: number };
 }
 
 export async function captureCentralHc(input: {

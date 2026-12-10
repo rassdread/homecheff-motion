@@ -445,12 +445,8 @@ async function fetchElevenLabsVoiceCatalog(options?: {
       sources.push("shared");
     }
   } catch (err) {
-    if (process.env.NODE_ENV !== "production") {
-      console.warn(
-        "[voice-library] shared voices fetch failed; using account voices only:",
-        err instanceof Error ? err.message : err
-      );
-    }
+    const detail = err instanceof Error ? err.message : "Shared voice library is unavailable.";
+    throw new Error(`VOICE_LIBRARY_UNAVAILABLE: ${detail}`);
   }
 
   const merged = mergeAccountAndSharedVoices(accountVoices, sharedVoices);

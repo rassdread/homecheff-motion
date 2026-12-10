@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
 import {
   authorizeStudioAction,
+  extendStudioActionReservation,
   refundStudioActionReservation,
 } from "@/server/studio-account/studio-credit-authorization";
 import { runOrchestratorPremiumAnalysis } from "@/server/studio/studio-orchestrator-premium-analysis";
@@ -35,12 +36,43 @@ export async function POST(request: Request) {
     idea?: string;
     characterId?: string;
     confirmed?: boolean;
+    sceneExecutionLimit?: number;
+    resumeStoryboardId?: string;
+    reservationId?: string;
   };
 
   try {
     body = (await request.json()) as typeof body;
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+
+  if (body.resumeStoryboardId && body.reservationId) {
+    const extended = await extendStudioActionReservation({ reservationId: body.reservationId });
+    if (!extended.ok) {
+      return NextResponse.json(
+        { ok: false, code: extended.code, error: "The production hold is no longer valid." },
+        { status: 409 }
+      );
+    }
+    const sceneImages = await ensureStoryboardSceneImagesForProduction({
+      storyboardId: body.resumeStoryboardId,
+      viewer: user,
+    });
+    if (!sceneImages.ok) {
+      return NextResponse.json(
+        { ok: false, error: sceneImages.error, code: sceneImages.code ?? "SCENE_IMAGES_FAILED" },
+        { status: 400 }
+      );
+    }
+    return NextResponse.json({
+      ok: true,
+      resumed: true,
+      storyboardId: body.resumeStoryboardId,
+      sceneImages,
+      reservationExpiresAt: extended.expiresAt,
+      reservedHc: extended.amountHc,
+    });
   }
 
   const orchestrator = body.orchestrator;
@@ -116,6 +148,27 @@ export async function POST(request: Request) {
     );
   }
 
+  if (!auth.adminBypass && auth.reservation.reservationId.startsWith("central-hc:")) {
+    const extended = await extendStudioActionReservation({
+      reservationId: auth.reservation.reservationId,
+    });
+    if (!extended.ok) {
+      await refundStudioActionReservation({
+        userId: user.id,
+        reservation: auth.reservation,
+        projectId: body.hcProjectId,
+        failedGeneration: true,
+        metadataJson: { reason: extended.code },
+      });
+      return NextResponse.json(
+        { ok: false, code: extended.code, error: "The production hold could not be confirmed." },
+        { status: 409 }
+      );
+    }
+  }
+
+  const orchestratorForRun: HcOrchestratorState = { ...orchestrator, analysisPlan };
+
   const reservation: StudioWorkflowReservation = {
     id: createStudioWorkflowTransactionId(),
     reservationId: auth.reservation.reservationId,
@@ -156,7 +209,7 @@ export async function POST(request: Request) {
 
   const bootstrap = await bootstrapStoryboardFromOrchestrator({
     viewer: user,
-    orchestrator,
+    orchestrator: orchestratorForRun,
     idea: body.idea,
     characterId: body.characterId ?? orchestrator.characterId,
   });
@@ -217,9 +270,37 @@ export async function POST(request: Request) {
     }
   }
 
+  const sceneExecutionLimit =
+    typeof body.sceneExecutionLimit === "number" &&
+    Number.isFinite(body.sceneExecutionLimit) &&
+    body.sceneExecutionLimit > 0
+      ? Math.floor(body.sceneExecutionLimit)
+      : undefined;
+
+  if (!auth.adminBypass && auth.reservation.reservationId.startsWith("central-hc:")) {
+    const extended = await extendStudioActionReservation({
+      reservationId: auth.reservation.reservationId,
+    });
+    if (!extended.ok) {
+      await refundStudioActionReservation({
+        userId: user.id,
+        reservation: auth.reservation,
+        projectId: body.hcProjectId,
+        failedGeneration: true,
+        metadataJson: { reason: extended.code },
+      });
+      return NextResponse.json(
+        { ok: false, code: extended.code, error: "The production hold expired before image generation." },
+        { status: 409 }
+      );
+    }
+  }
+
   const sceneImages = await ensureStoryboardSceneImagesForProduction({
     storyboardId: bootstrap.storyboardId,
     viewer: user,
+    maxNewScenes: sceneExecutionLimit,
+    allowPartial: sceneExecutionLimit !== undefined,
   });
   if (!sceneImages.ok) {
     if (!auth.adminBypass && auth.reservation.reservationId !== "admin-bypass") {
@@ -281,7 +362,9 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     ok: true,
-    runPhase: "rendering_video" as const,
+    runPhase: sceneImages.paused ? ("paused_after_scene" as const) : ("rendering_video" as const),
+    paused: Boolean(sceneImages.paused),
+    remainingScenes: sceneImages.remaining ?? 0,
     lifecycle: "rendering" as const,
     storyboardId: bootstrap.storyboardId,
     sceneCount: bootstrap.sceneCount,

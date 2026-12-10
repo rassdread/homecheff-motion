@@ -932,8 +932,12 @@ export async function bulkGenerateStudioStoryboardSceneImages(
 export async function ensureStoryboardSceneImagesForProduction(params: {
   storyboardId: string;
   viewer: Pick<SessionUser, "id" | "role">;
+  /** Generate at most this many scenes that do not already have a completed image. */
+  maxNewScenes?: number;
+  /** Keep the reservation and storyboard when later scenes are intentionally not generated yet. */
+  allowPartial?: boolean;
 }): Promise<
-  | { ok: true; generated: number; skipped: number; retried: number }
+  | { ok: true; generated: number; skipped: number; retried: number; paused?: boolean; remaining?: number }
   | { ok: false; error: string; code?: string }
 > {
   const storyboard = await withPrismaProductionRetry("load-storyboard", () =>
@@ -960,6 +964,9 @@ export async function ensureStoryboardSceneImagesForProduction(params: {
   let retried = 0;
 
   for (const scene of storyboard.scenes) {
+    if (typeof params.maxNewScenes === "number" && generated >= params.maxNewScenes) {
+      break;
+    }
     const completed = scene.sceneImages?.some((img) => img.status === "completed");
     if (completed) {
       skipped += 1;
@@ -1035,6 +1042,9 @@ export async function ensureStoryboardSceneImagesForProduction(params: {
     [];
 
   if (missing.length > 0) {
+    if (params.allowPartial) {
+      return { ok: true, generated, skipped, retried, paused: true, remaining: missing.length };
+    }
     return {
       ok: false,
       error: `${missing.length} scene(s) still missing images after generation`,

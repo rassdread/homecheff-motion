@@ -39,6 +39,27 @@ export async function runOrchestratorPremiumAnalysis(params: {
     return { ...empty, analysisComplete: false };
   }
 
+  if ((character.appearanceMemory ?? "").trim() && (character.visualKeywords ?? "").trim()) {
+    buildVisionFromCharacterAppearance({
+      name: character.name,
+      appearanceMemory: character.appearanceMemory ?? undefined,
+      visualKeywords: character.visualKeywords ?? undefined,
+      defaultClothing: character.defaultClothing ?? undefined,
+      isMascot: character.role === "mascot",
+    });
+    buildStyleDnaFromCharacterAppearance({
+      appearanceMemory: character.appearanceMemory ?? undefined,
+      visualKeywords: character.visualKeywords ?? undefined,
+      defaultClothing: character.defaultClothing ?? undefined,
+    });
+    return {
+      ...empty,
+      styleDnaCached: true,
+      motionIdentityCached: true,
+      characterIntelligenceCached: true,
+    };
+  }
+
   const imageUrl = character.referenceImageUrl?.trim();
   if (!imageUrl) {
     buildVisionFromCharacterAppearance({

@@ -9,6 +9,7 @@ import {
   extractProposalTopic,
   scoreAssetMatch,
   selectCharactersNamedInText,
+  selectSceneCast,
   tokenizeForAssetMatch,
 } from "@/lib/studio-director-proposal-builder";
 import {
@@ -281,12 +282,17 @@ describe("studio-director-proposal", () => {
     assert.deepEqual(selected.map((character) => character.id), ["a", "b", "d"]);
   });
 
-  it("attaches the named cast to every proposed scene", () => {
+  it("uses the full named cast on a wide scene and one character on a close-up", () => {
     const characters = [
       studioCharacterListItem({ id: "a", name: "Northwind - The Journey - CHEFF" }),
       studioCharacterListItem({ id: "b", name: "Northwind - The Journey - Rasta Entrepreneur" }),
       studioCharacterListItem({ id: "d", name: "Northwind - The Journey - Sergio" }),
     ];
+    const named = selectCharactersNamedInText(characters, "Sergio walks with CHEFF and the Rasta Entrepreneur.");
+    assert.deepEqual(selectSceneCast(named, "wide_shot", 0).map((character) => character.id), ["a", "b", "d"]);
+    assert.deepEqual(selectSceneCast(named, "close_up", 2).map((character) => character.id), ["d"]);
+    assert.equal(selectSceneCast(named, "medium_shot", 1).length, 2);
+
     const proposal = buildDirectorProposal({
       idea: "Sergio walks with CHEFF and the Rasta Entrepreneur along the river in a 9:16 film.",
       storyboard: emptyStoryboard(),
@@ -297,12 +303,8 @@ describe("studio-director-proposal", () => {
       t: tEn,
     });
     assert.ok(proposal);
-    for (const scene of proposal!.scenes) {
-      assert.deepEqual(
-        scene.characterRefs.map((ref) => ref.existingId).sort(),
-        ["a", "b", "d"]
-      );
-    }
+    assert.ok(proposal!.scenes.some((scene) => scene.characterRefs.length < named.length));
+    assert.ok(proposal!.scenes.some((scene) => scene.characterRefs.length > 0));
   });
 
   it("enriches scenes with per-scene audio cues", () => {

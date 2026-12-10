@@ -19,6 +19,7 @@ import type { StudioActionType } from "@/server/studio-account/studio-action-cos
 import type { SessionUser } from "@/server/auth/session";
 import {
   captureCentralHc,
+  extendCentralHc,
   getCentralHcWallet,
   isHcCentralAdapterReady,
   releaseCentralHc,
@@ -410,7 +411,7 @@ export async function authorizeStudioAction(input: {
         idempotencyKey,
         overrideHc: Math.floor(policy.requiredCredits),
         legacyStudioCredits: 0,
-        ttlMs: hcAction === "studio_orchestrator_production" ? 2 * 60 * 60 * 1000 : undefined,
+        ttlMs: hcAction === "studio_orchestrator_production" ? 15 * 60 * 1000 : undefined,
       });
 
       if (
@@ -522,6 +523,21 @@ function parseCentralHcReservation(reservationId: string): {
   const parts = reservationId.split(":");
   if (parts.length < 3) return null;
   return { centralUserId: parts[1]!, reservationId: parts.slice(2).join(":") };
+}
+
+export async function extendStudioActionReservation(input: {
+  reservationId: string;
+}): Promise<{ ok: true; expiresAt: string | null; amountHc: number } | { ok: false; code: string }> {
+  const central = parseCentralHcReservation(input.reservationId);
+  if (!central) {
+    return { ok: false, code: "RESERVATION_NOT_CENTRAL" };
+  }
+  try {
+    const result = await extendCentralHc(central);
+    return { ok: true, expiresAt: result.expiresAt, amountHc: result.amountHc };
+  } catch (error) {
+    return { ok: false, code: error instanceof Error ? error.message : "EXTEND_FAILED" };
+  }
 }
 
 export async function captureStudioActionReservation(input: {
