@@ -31,9 +31,22 @@ export type WorkerOverlayReadiness =
   | { ok: false; code: "WORKER_LIBASS_MISSING" | "WORKER_IMAGE_STALE" };
 
 /**
- * A production text burn is allowed only when the running worker image matches
- * this app commit and reports the subtitle filters. A health payload without
- * those filters is the older image and must not receive a merge.
+ * Worker images that implement the current render contract: narration mux,
+ * ASS picture text, and a separate subtitle burn. A Studio-only commit may
+ * keep using one of these images. An unknown worker commit stays refused.
+ */
+export const RENDER_CONTRACT_WORKER_COMMITS = [
+  "2fd4b4a500a03b2b273ab21bdc7f21b8a07bf938",
+] as const;
+
+function commitsReferToSameRevision(left: string, right: string): boolean {
+  return left === right || left.startsWith(right) || right.startsWith(left);
+}
+
+/**
+ * A production text burn is allowed when the worker reports subtitle filters
+ * and either matches this app commit or is a known compatible render image.
+ * Missing filters or an unknown commit stay refused.
  */
 export function assessProductionWorkerOverlay(input: {
   appCommit: string | null;
@@ -47,10 +60,36 @@ export function assessProductionWorkerOverlay(input: {
   }
   const appCommit = input.appCommit?.trim() ?? "";
   const workerCommit = input.workerCommit?.trim() ?? "";
-  if (!appCommit || !workerCommit || appCommit !== workerCommit) {
+  if (!appCommit || !workerCommit) {
+    return { ok: false, code: "WORKER_IMAGE_STALE" };
+  }
+  if (commitsReferToSameRevision(appCommit, workerCommit)) {
+    return { ok: true };
+  }
+  const compatible = RENDER_CONTRACT_WORKER_COMMITS.some((commit) =>
+    commitsReferToSameRevision(workerCommit, commit)
+  );
+  if (!compatible) {
     return { ok: false, code: "WORKER_IMAGE_STALE" };
   }
   return { ok: true };
+}
+
+export function spokenViewerLines(narrationScript: string | undefined): string[] {
+  return (narrationScript ?? "")
+    .split(/\n+|(?<=[.!?])\s+/)
+    .map((line) => viewerFacingOverlayText(line))
+    .filter((line) => line.length > 0);
+}
+
+/** A short commercial hook. The full spoken sentence stays on the subtitle track. */
+export function marketingHookFromSpokenLine(line: string): string {
+  const comma = line.indexOf(",");
+  if (comma < 8) return "";
+  const hook = line.slice(0, comma).trim();
+  const rest = line.slice(comma + 1).trim();
+  if (hook.length < 8 || rest.length < 8) return "";
+  return hook;
 }
 
 export type OrchestratorOverlayFinishResult = {
@@ -79,28 +118,22 @@ export function selectOrchestratorSceneTexts(input: {
   narrationScript?: string;
   brandName?: string;
 }): InstantSceneText[] {
-  const spoken = (input.narrationScript ?? "")
-    .split(/\n+|(?<=[.!?])\s+/)
-    .map((line) => viewerFacingOverlayText(line))
-    .filter((line) => line.length > 0);
+  const spoken = spokenViewerLines(input.narrationScript);
   const sceneCount = input.scenes.length;
   const brand = viewerFacingOverlayText(input.brandName ?? "");
+  const brandIsSpoken = spoken.some((line) => line.toLowerCase() === brand.toLowerCase());
   return input.scenes.flatMap((scene, sceneIndex) => {
     const beats = buildStudioTextBeats({ scene, sceneIndex, sceneCount });
-    const title = viewerFacingOverlayText(scene.title);
     const spokenLine = spoken[sceneIndex] ?? "";
-    const titleIsSpoken =
-      title.length > 0 && spoken.some((line) => line === title || line.startsWith(title));
-    const heroText = titleIsSpoken ? title : "";
-    const subtitle = spokenLine && spokenLine !== heroText ? spokenLine : "";
-    if (!heroText && !subtitle) {
+    const heroText = marketingHookFromSpokenLine(spokenLine);
+    if (!heroText && !(sceneIndex === sceneCount - 1 && brand && !brandIsSpoken)) {
       return [];
     }
     return [{
       template: beats.template,
       heroText,
-      subtitle,
-      finaleFooter: sceneIndex === sceneCount - 1 && brand ? brand : undefined,
+      subtitle: "",
+      finaleFooter: sceneIndex === sceneCount - 1 && brand && !brandIsSpoken ? brand : undefined,
     }];
   });
 }
@@ -121,8 +154,29 @@ export async function attachExistingNarrationExport(input: {
   subtitle: StoryboardSubtitleRow | null;
 }): Promise<boolean> {
   const existing = readMotionAudioExportFromHandoffJson(input.studioHandoffJson);
+  const readySubtitle = buildMotionSubtitleHandoff(input.subtitle);
   if (existing?.voiceAudioUrl?.trim()) {
-    return false;
+    if (!readySubtitle?.available || existing.subtitleMode === "burn_in") {
+      return false;
+    }
+    const base =
+      input.studioHandoffJson &&
+      typeof input.studioHandoffJson === "object" &&
+      !Array.isArray(input.studioHandoffJson)
+        ? (input.studioHandoffJson as Record<string, unknown>)
+        : {};
+    await prisma.animationProject.update({
+      where: { id: input.projectId },
+      data: {
+        studioHandoffJson: mergeMotionAudioExportIntoHandoffStorage(base, {
+          ...existing,
+          subtitlesEnabled: true,
+          subtitleMode: "burn_in",
+          subtitleTrack: readySubtitle,
+        }) as object,
+      },
+    });
+    return true;
   }
   const voiceMetadata = buildMotionVoiceMetadata(
     {
@@ -134,13 +188,13 @@ export async function attachExistingNarrationExport(input: {
   if (!voiceMetadata.audioUrl) {
     return false;
   }
-  const subtitleTrack = buildMotionSubtitleHandoff(input.subtitle);
+  const subtitleTrack = readySubtitle;
   const settings = buildMotionStudioAudioExportFromHandoff({
     voiceMetadata,
     subtitleTrack: subtitleTrack ?? undefined,
-    subtitleAvailability: false,
+    subtitleAvailability: Boolean(subtitleTrack?.available),
   });
-  settings.subtitleMode = "metadata_only";
+  settings.subtitleMode = subtitleTrack?.available ? "burn_in" : "off";
   const base =
     input.studioHandoffJson &&
     typeof input.studioHandoffJson === "object" &&

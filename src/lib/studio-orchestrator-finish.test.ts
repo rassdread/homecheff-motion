@@ -4,6 +4,7 @@ import { buildScenePrompt } from "@/lib/studio-prompt-builder";
 import { compositionSafeFrameNote } from "@/lib/studio-composition-recovery";
 import {
   assessProductionWorkerOverlay,
+  RENDER_CONTRACT_WORKER_COMMITS,
   planPricedCompositionRecovery,
   selectOrchestratorSceneTexts,
 } from "@/server/studio/studio-orchestrator-finish";
@@ -110,9 +111,9 @@ describe("orchestrator composition and text handoff", () => {
       brandName: "HomeCheff",
     });
     assert.equal(texts[0]?.heroText, "Ontdek lokaal talent");
-    assert.equal(texts[0]?.subtitle, "Ontdek lokaal talent, hier in Rotterdam.");
+    assert.equal(texts[0]?.subtitle, "");
     assert.equal(texts[0]?.finaleFooter, "HomeCheff");
-    assert.equal(texts.some((text) => /filmische|Action:/.test(text.subtitle ?? "")), false);
+    assert.equal(JSON.stringify(texts).includes("hier in Rotterdam"), false);
   });
 
   it("does not promote an internal scene title or a bracket label", () => {
@@ -130,9 +131,10 @@ describe("orchestrator composition and text handoff", () => {
       narrationScript: "Ontdek lokaal talent, hier in Rotterdam.",
       brandName: "HomeCheff",
     });
-    assert.equal(texts[0]?.heroText, "");
-    assert.equal(texts[0]?.subtitle, "Ontdek lokaal talent, hier in Rotterdam.");
+    assert.equal(texts[0]?.heroText, "Ontdek lokaal talent");
+    assert.equal(texts[0]?.subtitle, "");
     assert.equal(JSON.stringify(texts).includes("Eerste ontmoeting"), false);
+    assert.equal(JSON.stringify(texts).includes("hier in Rotterdam"), false);
     assert.equal(JSON.stringify(texts).includes("[HomeCheff"), false);
   });
 
@@ -165,5 +167,14 @@ describe("orchestrator composition and text handoff", () => {
       fontReadable: true,
     });
     assert.equal(ready.ok, true);
+
+    const compatible = assessProductionWorkerOverlay({
+      appCommit: "studio-only-commit",
+      workerCommit: RENDER_CONTRACT_WORKER_COMMITS[0],
+      hasSubtitles: true,
+      hasAss: true,
+      fontReadable: true,
+    });
+    assert.equal(compatible.ok, true);
   });
 });
