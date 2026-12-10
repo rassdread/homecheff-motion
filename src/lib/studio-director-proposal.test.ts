@@ -8,6 +8,7 @@ import {
   buildProposalShotPlanForEmptyStory,
   extractProposalTopic,
   scoreAssetMatch,
+  selectCharactersNamedInText,
   tokenizeForAssetMatch,
 } from "@/lib/studio-director-proposal-builder";
 import {
@@ -264,6 +265,44 @@ describe("studio-director-proposal", () => {
     const patch = proposalToStoryboardPatch(proposal!, "text");
     assert.ok(patch?.voiceNarrationScript?.trim());
     assert.equal(proposalToStoryboardPatch(proposal!, "assets"), null);
+  });
+
+  it("keeps every character named in the request, and ignores the shared series name", () => {
+    const characters = [
+      studioCharacterListItem({ id: "a", name: "Northwind - The Journey - CHEFF" }),
+      studioCharacterListItem({ id: "b", name: "Northwind - The Journey - Rasta Entrepreneur" }),
+      studioCharacterListItem({ id: "c", name: "Northwind - The Journey - DESIGNER" }),
+      studioCharacterListItem({ id: "d", name: "Northwind - The Journey - Sergio" }),
+    ];
+    const selected = selectCharactersNamedInText(
+      characters,
+      "Sergio walks with CHEFF and the Rasta Entrepreneur along the river."
+    );
+    assert.deepEqual(selected.map((character) => character.id), ["a", "b", "d"]);
+  });
+
+  it("attaches the named cast to every proposed scene", () => {
+    const characters = [
+      studioCharacterListItem({ id: "a", name: "Northwind - The Journey - CHEFF" }),
+      studioCharacterListItem({ id: "b", name: "Northwind - The Journey - Rasta Entrepreneur" }),
+      studioCharacterListItem({ id: "d", name: "Northwind - The Journey - Sergio" }),
+    ];
+    const proposal = buildDirectorProposal({
+      idea: "Sergio walks with CHEFF and the Rasta Entrepreneur along the river in a 9:16 film.",
+      storyboard: emptyStoryboard(),
+      characters,
+      locations: [],
+      props: [],
+      targetSceneCount: 4,
+      t: tEn,
+    });
+    assert.ok(proposal);
+    for (const scene of proposal!.scenes) {
+      assert.deepEqual(
+        scene.characterRefs.map((ref) => ref.existingId).sort(),
+        ["a", "b", "d"]
+      );
+    }
   });
 
   it("enriches scenes with per-scene audio cues", () => {

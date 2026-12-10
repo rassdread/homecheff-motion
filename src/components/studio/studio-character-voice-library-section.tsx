@@ -3,6 +3,7 @@
 import {
   memo,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -19,6 +20,7 @@ import { StudioVoiceFavoriteButton } from "@/components/studio/studio-voice-favo
 import { useOptionalUserVoiceLibrary } from "@/components/studio/studio-user-voice-library-provider";
 import { useOptionalVoiceLibrary } from "@/components/studio/studio-voice-library-provider";
 import { useActiveTranslator } from "@/i18n/client";
+import type { VoiceLibraryCatalog } from "@/lib/studio-voice-library-catalog";
 import {
   buildVoiceLibraryStats,
   voiceCategoryBadgeLabelKey,
@@ -1186,12 +1188,50 @@ function VoiceLibraryBrowsePanel({
   );
   const appliedSearchQuery = resolveMarketplaceSearchQuery(debouncedSearch);
   const filterKey = JSON.stringify(appliedFilters);
+  const [searchedCatalog, setSearchedCatalog] = useState<VoiceLibraryCatalog | null>(null);
+  const [searchedQuery, setSearchedQuery] = useState("");
+
+  useEffect(() => {
+    if (!appliedSearchQuery) {
+      return;
+    }
+    const controller = new AbortController();
+    const query = appliedSearchQuery;
+    void fetch(`/api/studio/voice-library?q=${encodeURIComponent(query)}`, {
+      signal: controller.signal,
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          return null;
+        }
+        return (await response.json()) as { catalog?: VoiceLibraryCatalog };
+      })
+      .then((body) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        setSearchedQuery(query);
+        setSearchedCatalog(body?.catalog?.voices.length ? body.catalog : null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setSearchedQuery(query);
+          setSearchedCatalog(null);
+        }
+      });
+    return () => controller.abort();
+  }, [appliedSearchQuery]);
 
   const clones = userVoiceLibrary?.library?.voices ?? [];
+  const catalogForEntries =
+    appliedSearchQuery && searchedQuery === appliedSearchQuery && searchedCatalog
+      ? searchedCatalog
+      : payload.catalog;
 
   const allEntries = useMemo(
-    () => buildMarketplaceEntries(payload.catalog, clones),
-    [payload.catalog, clones]
+    () => buildMarketplaceEntries(catalogForEntries, clones),
+    [catalogForEntries, clones]
   );
 
   const facetedFilterOptions = useMemo(

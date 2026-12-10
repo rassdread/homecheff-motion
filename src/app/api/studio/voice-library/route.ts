@@ -14,10 +14,12 @@ export async function GET(request: Request) {
     return user;
   }
 
-  const summaryOnly = new URL(request.url).searchParams.get("summary") === "1";
+  const url = new URL(request.url);
+  const summaryOnly = url.searchParams.get("summary") === "1";
+  const search = url.searchParams.get("q")?.trim() ?? "";
 
   try {
-    const catalog = await buildVoiceLibraryCatalog();
+    const catalog = await buildVoiceLibraryCatalog(search ? { search } : undefined);
     const filterOptions = buildVoiceLibraryFilterOptions(catalog);
     const personaPresets = buildVoicePersonaPresets(catalog);
     const stats = buildVoiceLibraryStats({ catalog, filterOptions, personaPresets });

@@ -165,6 +165,45 @@ describe("studio-voice-shared-catalog", () => {
     assert.equal(result.paginationLimited, true);
   });
 
+  it("sends the search text and keeps voices already fetched when a later page fails", async () => {
+    const urls: string[] = [];
+    const fetchFn = async (url: string | URL | Request) => {
+      const href = typeof url === "string" ? url : url.toString();
+      urls.push(href);
+      if (href.includes("page=1")) {
+        throw new Error("network");
+      }
+      return new Response(
+        JSON.stringify({
+          voices: [
+            {
+              voice_id: "french-1",
+              name: "Hugo",
+              accent: "parisian",
+              language: "fr",
+              gender: "male",
+              category: "professional",
+            },
+          ],
+          has_more: true,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    };
+
+    const result = await fetchElevenLabsSharedVoices("test-key", {
+      maxVoices: 100,
+      pageSize: 1,
+      search: "french male",
+      fetchFn,
+    });
+
+    assert.equal(result.fetched, 1);
+    assert.equal(result.paginationLimited, true);
+    assert.match(urls[0] ?? "", /search=french\+male|search=french%20male/);
+    assert.equal(result.voices[0]?.name, "Hugo");
+  });
+
   it("matches persona presets to shared british and jamaican voices", () => {
     const catalog = {
       version: 1 as const,

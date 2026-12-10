@@ -40,6 +40,7 @@ export type VoiceLibraryIngestionMeta = {
 export type SharedVoicesFetchOptions = {
   maxVoices?: number;
   pageSize?: number;
+  search?: string;
   fetchFn?: typeof fetch;
 };
 
@@ -280,6 +281,7 @@ export async function fetchElevenLabsSharedVoices(
   const fetchFn = options?.fetchFn ?? fetch;
   const sharedVoicesLimit = options?.maxVoices ?? resolveSharedVoicesLimit();
   const pageSize = Math.min(options?.pageSize ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
+  const search = options?.search?.trim().slice(0, 80) ?? "";
   const voices: VoiceLibraryEntry[] = [];
   let page = 0;
   let paginationLimited = false;
@@ -288,12 +290,30 @@ export async function fetchElevenLabsSharedVoices(
     const remaining =
       sharedVoicesLimit === null ? pageSize : sharedVoicesLimit - voices.length;
     const requestSize = Math.min(pageSize, remaining);
-    const url = `https://api.elevenlabs.io/v1/shared-voices?page_size=${requestSize}&page=${page}`;
-    const res = await fetchFn(url, {
-      headers: { "xi-api-key": apiKey },
-      next: { revalidate: 3600 },
-    });
+    const url = new URL("https://api.elevenlabs.io/v1/shared-voices");
+    url.searchParams.set("page_size", String(requestSize));
+    url.searchParams.set("page", String(page));
+    if (search) {
+      url.searchParams.set("search", search);
+    }
+    let res: Response;
+    try {
+      res = await fetchFn(url, {
+        headers: { "xi-api-key": apiKey },
+        cache: "no-store",
+      });
+    } catch {
+      if (voices.length === 0) {
+        throw new Error("ElevenLabs shared voice list failed.");
+      }
+      paginationLimited = true;
+      break;
+    }
     if (!res.ok) {
+      if (voices.length > 0) {
+        paginationLimited = true;
+        break;
+      }
       const detail = await res.text().catch(() => "");
       throw new Error(
         `ElevenLabs shared voice list failed (${res.status}): ${detail.slice(0, 200) || res.statusText}`

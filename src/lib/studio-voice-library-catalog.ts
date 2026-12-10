@@ -413,7 +413,9 @@ async function fetchElevenLabsAccountVoices(
   return accountVoices;
 }
 
-async function fetchElevenLabsVoiceCatalog(): Promise<VoiceLibraryCatalog> {
+async function fetchElevenLabsVoiceCatalog(options?: {
+  search?: string;
+}): Promise<VoiceLibraryCatalog> {
   const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
   if (!apiKey) {
     return mockVoiceLibraryCatalog();
@@ -426,12 +428,15 @@ async function fetchElevenLabsVoiceCatalog(): Promise<VoiceLibraryCatalog> {
   let paginationLimited = false;
   let sharedVoicesLimit = 0;
   const sources: VoiceLibraryIngestionMeta["sources"] = ["account"];
-  const { fetchElevenLabsSharedVoices, mergeAccountAndSharedVoices } = await import(
-    "@/lib/studio-voice-shared-catalog"
-  );
+  const { fetchElevenLabsSharedVoices, mergeAccountAndSharedVoices, resolveSharedVoicesLimit } =
+    await import("@/lib/studio-voice-shared-catalog");
 
   try {
-    const sharedResult = await fetchElevenLabsSharedVoices(apiKey);
+    const configuredLimit = resolveSharedVoicesLimit();
+    const sharedResult = await fetchElevenLabsSharedVoices(apiKey, {
+      maxVoices: Math.min(configuredLimit ?? 100, 100),
+      search: options?.search,
+    });
     sharedVoices = sharedResult.voices;
     sharedFetched = sharedResult.fetched;
     paginationLimited = sharedResult.paginationLimited;
@@ -473,7 +478,13 @@ async function fetchElevenLabsVoiceCatalog(): Promise<VoiceLibraryCatalog> {
 /** Build (and cache) the ElevenLabs voice library catalog. */
 export async function buildVoiceLibraryCatalog(options?: {
   forceRefresh?: boolean;
+  search?: string;
 }): Promise<VoiceLibraryCatalog> {
+  const search = options?.search?.trim();
+  if (search) {
+    return fetchElevenLabsVoiceCatalog({ search });
+  }
+
   const now = Date.now();
   if (!options?.forceRefresh && cachedCatalog && now < cacheExpiresAt) {
     return cachedCatalog;

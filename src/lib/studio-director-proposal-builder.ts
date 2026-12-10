@@ -223,9 +223,6 @@ export function tokenizeForAssetMatch(text: string): string[] {
     .map((t) => t.trim())
     .filter((t) => t.length >= 3);
   const extras: string[] = [];
-  if (/home\s*cheff|homecheff/i.test(lower)) {
-    extras.push("homecheff", "chef", "garden", "tuin");
-  }
   if (/pixar|animatie|animated/i.test(lower)) {
     extras.push("mascot", "character", "chef");
   }
@@ -239,6 +236,54 @@ export function tokenizeForAssetMatch(text: string): string[] {
     extras.push("product", "brand", "hero");
   }
   return [...new Set([...tokens, ...extras])];
+}
+
+const CAST_NAME_STOP_WORDS = new Set([
+  "the",
+  "and",
+  "with",
+  "from",
+  "voor",
+  "met",
+  "van",
+  "een",
+  "het",
+  "this",
+  "that",
+  "your",
+  "video",
+  "story",
+]);
+
+/** Characters whose own name is written in the request, ignoring words shared by the whole library. */
+export function selectCharactersNamedInText<T extends { id: string; name: string }>(
+  characters: T[],
+  text: string
+): T[] {
+  const tokenPattern = /[\p{L}\p{N}]{4,}/gu;
+  const tokensOf = (value: string) =>
+    [...value.toLowerCase().matchAll(tokenPattern)]
+      .map((match) => match[0])
+      .filter((token) => !CAST_NAME_STOP_WORDS.has(token));
+  const nameTokens = characters.map((character) => tokensOf(character.name));
+  const shared = new Set<string>();
+  if (nameTokens.length > 1) {
+    const [first, ...rest] = nameTokens;
+    for (const token of first ?? []) {
+      if (rest.every((list) => list.includes(token))) {
+        shared.add(token);
+      }
+    }
+  }
+  const requested = new Set(tokensOf(text));
+  const selected: T[] = [];
+  for (let index = 0; index < characters.length; index += 1) {
+    const distinctive = nameTokens[index].filter((token) => !shared.has(token));
+    if (distinctive.some((token) => requested.has(token))) {
+      selected.push(characters[index]);
+    }
+  }
+  return selected.slice(0, 4);
 }
 
 export function scoreAssetMatch(
@@ -703,8 +748,14 @@ function assignAssetsToScene(params: {
       (p) => scorePropMatch(p, params.promptTokens)
     );
 
+  const namedCast = selectCharactersNamedInText(params.characters, params.idea);
   const characterRefs: ProposedAssetRef[] = [];
-  for (const character of [primaryCharacter, secondaryCharacter]) {
+  if (namedCast.length > 0) {
+    for (const character of namedCast) {
+      characterRefs.push(toCharacterAssetRef(character));
+    }
+  }
+  for (const character of namedCast.length > 0 ? [] : [primaryCharacter, secondaryCharacter]) {
     if (!character) {
       continue;
     }
