@@ -115,6 +115,27 @@ describe("orchestrator composition and text handoff", () => {
     assert.equal(texts.some((text) => /filmische|Action:/.test(text.subtitle ?? "")), false);
   });
 
+  it("does not promote an internal scene title or a bracket label", () => {
+    const texts = selectOrchestratorSceneTexts({
+      scenes: [
+        {
+          sceneId: "scene-1",
+          order: 0,
+          title: "Eerste ontmoeting",
+          description: "[HomeCheff - The Journey - CHEFF]",
+          action: "",
+          emotion: "",
+        },
+      ],
+      narrationScript: "Ontdek lokaal talent, hier in Rotterdam.",
+      brandName: "HomeCheff",
+    });
+    assert.equal(texts[0]?.heroText, "");
+    assert.equal(texts[0]?.subtitle, "Ontdek lokaal talent, hier in Rotterdam.");
+    assert.equal(JSON.stringify(texts).includes("Eerste ontmoeting"), false);
+    assert.equal(JSON.stringify(texts).includes("[HomeCheff"), false);
+  });
+
   it("refuses a text burn when the worker image lacks libass or is a different commit", () => {
     const stale = assessProductionWorkerOverlay({
       appCommit: "c67dc3809f7631ce8953693ec6788f31294f1c13",

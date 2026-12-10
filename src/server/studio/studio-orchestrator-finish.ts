@@ -2,6 +2,17 @@ import { applyStorySceneTextOverlay } from "@/server/animation-export/story-text
 import { buildStudioTextBeats, type StudioTextBeatSourceScene } from "@/lib/build-studio-text-beats";
 import { buildStudioDirectorAudioSuggestions } from "@/lib/studio-director-audio-suggestions";
 import { viewerFacingOverlayText } from "@/lib/studio-visible-overlay-text";
+import {
+  buildMotionSubtitleHandoff,
+  buildMotionVoiceMetadata,
+  type StoryboardSubtitleRow,
+  type StoryboardVoiceRow,
+} from "@/lib/attach-voice-handoff";
+import {
+  buildMotionStudioAudioExportFromHandoff,
+  mergeMotionAudioExportIntoHandoffStorage,
+  readMotionAudioExportFromHandoffJson,
+} from "@/lib/motion-voice-export";
 import { planCompositionRecovery } from "@/lib/studio-composition-recovery";
 import { getActionCost } from "@/server/studio-account/studio-action-cost-registry";
 import { prisma } from "@/lib/prisma";
@@ -76,11 +87,12 @@ export function selectOrchestratorSceneTexts(input: {
   const brand = viewerFacingOverlayText(input.brandName ?? "");
   return input.scenes.flatMap((scene, sceneIndex) => {
     const beats = buildStudioTextBeats({ scene, sceneIndex, sceneCount });
-    const heroText = viewerFacingOverlayText(scene.title);
-    const subtitle =
-      beats.subtitleBeats[0] ||
-      spoken[sceneIndex] ||
-      viewerFacingOverlayText(scene.description);
+    const title = viewerFacingOverlayText(scene.title);
+    const spokenLine = spoken[sceneIndex] ?? "";
+    const titleIsSpoken =
+      title.length > 0 && spoken.some((line) => line === title || line.startsWith(title));
+    const heroText = titleIsSpoken ? title : "";
+    const subtitle = spokenLine && spokenLine !== heroText ? spokenLine : "";
     if (!heroText && !subtitle) {
       return [];
     }
@@ -91,6 +103,57 @@ export function selectOrchestratorSceneTexts(input: {
       finaleFooter: sceneIndex === sceneCount - 1 && brand ? brand : undefined,
     }];
   });
+}
+
+/**
+ * A text rebuild must keep the storyboard narration that already exists.
+ * Writes the canonical voice onto the project handoff the merge already muxes.
+ * Does not generate speech.
+ */
+export async function attachExistingNarrationExport(input: {
+  projectId: string;
+  studioHandoffJson: unknown;
+  storyboard: Pick<
+    StudioStoryboardDetail,
+    "voiceEnabled" | "voiceLanguage" | "voiceProfile" | "voiceStyle"
+  >;
+  voice: StoryboardVoiceRow | null;
+  subtitle: StoryboardSubtitleRow | null;
+}): Promise<boolean> {
+  const existing = readMotionAudioExportFromHandoffJson(input.studioHandoffJson);
+  if (existing?.voiceAudioUrl?.trim()) {
+    return false;
+  }
+  const voiceMetadata = buildMotionVoiceMetadata(
+    {
+      ...input.storyboard,
+      voiceEnabled: input.storyboard.voiceEnabled || input.voice?.status === "completed",
+    },
+    input.voice
+  );
+  if (!voiceMetadata.audioUrl) {
+    return false;
+  }
+  const subtitleTrack = buildMotionSubtitleHandoff(input.subtitle);
+  const settings = buildMotionStudioAudioExportFromHandoff({
+    voiceMetadata,
+    subtitleTrack: subtitleTrack ?? undefined,
+    subtitleAvailability: false,
+  });
+  settings.subtitleMode = "metadata_only";
+  const base =
+    input.studioHandoffJson &&
+    typeof input.studioHandoffJson === "object" &&
+    !Array.isArray(input.studioHandoffJson)
+      ? (input.studioHandoffJson as Record<string, unknown>)
+      : {};
+  await prisma.animationProject.update({
+    where: { id: input.projectId },
+    data: {
+      studioHandoffJson: mergeMotionAudioExportIntoHandoffStorage(base, settings) as object,
+    },
+  });
+  return true;
 }
 
 export async function prepareOrchestratorProjectFinish(input: {
@@ -107,7 +170,7 @@ export async function prepareOrchestratorProjectFinish(input: {
   const services = ["selectOrchestratorSceneTexts"];
   const project = await prisma.animationProject.findFirst({
     where: { id: input.projectId, ownerId: input.ownerId },
-    select: { id: true, studioSourceStoryboardId: true },
+    select: { id: true, studioSourceStoryboardId: true, studioHandoffJson: true },
   });
   if (!project) {
     return {
@@ -165,6 +228,36 @@ export async function prepareOrchestratorProjectFinish(input: {
           where: { id: storyboard.id },
           data: notes,
         });
+      }
+      const preferredVoice = storyboard.voiceLanguage
+        ? await prisma.studioStoryboardVoice.findFirst({
+            where: {
+              storyboardId: storyboard.id,
+              status: "completed",
+              language: storyboard.voiceLanguage,
+            },
+          })
+        : null;
+      const voice =
+        preferredVoice ??
+        (await prisma.studioStoryboardVoice.findFirst({
+          where: { storyboardId: storyboard.id, status: "completed" },
+          orderBy: { updatedAt: "desc" },
+        }));
+      const subtitle = voice
+        ? await prisma.studioStoryboardSubtitleTrack.findFirst({
+            where: { storyboardId: storyboard.id, language: voice.language },
+          })
+        : null;
+      const attached = await attachExistingNarrationExport({
+        projectId: project.id,
+        studioHandoffJson: project.studioHandoffJson,
+        storyboard,
+        voice,
+        subtitle,
+      });
+      if (attached) {
+        services.push("attachExistingNarrationExport");
       }
     }
   }

@@ -46,6 +46,7 @@ import {
 import { getAnimationProjectById } from "@/server/animation-projects/queries";
 import {
   createPendingTextRerenderVersion,
+  failEmptyGeneratingRenderVersions,
   sealDefaultRenderVersion,
 } from "@/server/instant-premium/render-version-service";
 import { resolveVersionNameAgainstBundle } from "@/server/instant-premium/resolve-bundle-version-name";
@@ -472,6 +473,10 @@ export async function rebuildInstantPremiumFinalVideo(
         : staleRaw.message;
       console.warn("[rebuild-final-video]", { projectId, code: STALE_PLAYBACK_URL, playbackUrl });
     }
+  }
+
+  if (ok) {
+    await failEmptyGeneratingRenderVersions(projectId).catch(() => undefined);
   }
 
   logRebuildFinalVideo({

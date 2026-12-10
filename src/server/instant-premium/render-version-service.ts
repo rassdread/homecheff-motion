@@ -490,6 +490,35 @@ export async function persistFinalRenderVersionAfterExport(params: {
     return { id: row.id, renderVersionNumber: row.renderVersionNumber };
   }
 
+  const open = await prisma.projectRenderVersion.findFirst({
+    where: {
+      projectId: params.project.id,
+      kind,
+      status: "generating",
+      OR: [{ finalVideoUrl: null }, { finalVideoUrl: "" }],
+    },
+    orderBy: { renderVersionNumber: "desc" },
+    select: { id: true, renderVersionNumber: true },
+  });
+  if (open) {
+    await prisma.projectRenderVersion.updateMany({
+      where: {
+        projectId: params.project.id,
+        isDefault: true,
+        id: { not: open.id },
+      },
+      data: { isDefault: false },
+    });
+    await completePendingFullRerenderVersion({
+      projectId: params.project.id,
+      renderVersionId: open.id,
+      finalVideoUrl: finalUrl,
+      cleanVideoUrl: cleanUrl,
+      exportId: params.exportId,
+    });
+    return { id: open.id, renderVersionNumber: open.renderVersionNumber };
+  }
+
   await sealDefaultRenderVersion({
     project: params.project,
     finalVideoUrl: params.previousFinalUrl?.trim() || null,
@@ -516,6 +545,23 @@ export async function persistFinalRenderVersionAfterExport(params: {
   });
 
   return pending;
+}
+
+/** A finished export must not leave an empty generating row beside the completed file. */
+export async function failEmptyGeneratingRenderVersions(projectId: string): Promise<number> {
+  const result = await prisma.projectRenderVersion.updateMany({
+    where: {
+      projectId,
+      status: "generating",
+      OR: [{ finalVideoUrl: null }, { finalVideoUrl: "" }],
+    },
+    data: {
+      status: "failed",
+      errorMessage: "Superseded: the render finished on another version and this row has no file.",
+      completedAt: new Date(),
+    },
+  });
+  return result.count;
 }
 
 export async function failPendingFullRerenderVersion(params: {

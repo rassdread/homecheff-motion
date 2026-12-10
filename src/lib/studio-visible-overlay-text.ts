@@ -8,7 +8,9 @@ const INTERNAL_LINE =
 
 export function isInternalProductionText(value: string): boolean {
   const text = value.replace(/\s+/g, " ").trim();
-  return text.length > 0 && INTERNAL_LINE.test(text);
+  if (!text) return false;
+  if (/^\[[^\]]+\]$/.test(text)) return true;
+  return INTERNAL_LINE.test(text);
 }
 
 export function viewerFacingOverlayText(value: string): string {
