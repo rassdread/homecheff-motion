@@ -22,9 +22,10 @@ describe("buildStoryOverlayAss", () => {
     const title = ass.split("\n").find((line) => line.includes("THE SYSTEM"));
     const subtitle = ass.split("\n").find((line) => line.includes("Line one"));
     assert.ok(title && subtitle);
-    const titleParts = title.split(",");
-    const subtitleParts = subtitle.split(",");
-    assert.equal(titleParts[2], subtitleParts[1]);
+    const titleY = title.match(/\\pos\(\d+,(\d+)\)/)?.[1];
+    const subtitleY = subtitle.match(/\\pos\(\d+,(\d+)\)/)?.[1];
+    assert.ok(titleY && subtitleY);
+    assert.notEqual(titleY, subtitleY);
   });
 
   it("language rerender path uses the same staged scene timing", () => {
@@ -37,7 +38,10 @@ describe("buildStoryOverlayAss", () => {
     const title = ass.split("\n").find((line) => line.includes("HEADLINE"));
     const subtitle = ass.split("\n").find((line) => line.includes("Subtitle copy"));
     assert.ok(title && subtitle);
-    assert.notEqual(title.split(",")[1], subtitle.split(",")[1]);
+    const titleY = title.match(/\\pos\(\d+,(\d+)\)/)?.[1];
+    const subtitleY = subtitle.match(/\\pos\(\d+,(\d+)\)/)?.[1];
+    assert.ok(titleY && subtitleY);
+    assert.notEqual(titleY, subtitleY);
   });
 
   it("applies collision resolver so resolved drafts never overlap", () => {

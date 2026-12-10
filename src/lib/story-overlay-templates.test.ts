@@ -106,17 +106,19 @@ describe("story-overlay-templates", () => {
     assert.ok(slots.headline && slots.title && slots.subtitle);
     assert.equal(slots.headline.revealStart, 0.15);
     assert.equal(slots.headline.visibleEnd, slots.title.revealStart);
-    assert.equal(slots.title.visibleEnd, slots.subtitle.revealStart);
+    assert.equal(slots.title.visibleEnd, 4.85);
+    assert.equal(slots.subtitle.revealStart, 0.15);
     assert.equal(slots.subtitle.visibleEnd, 4.85);
-    assert.ok(slots.headline.visibleEnd <= slots.title.revealStart);
+    assert.ok(slots.headline.visibleEnd < slots.subtitle.visibleEnd);
   });
 
-  it("buildSceneFieldRevealSlots gives title and subtitle separate windows", () => {
+  it("buildSceneFieldRevealSlots keeps subtitles across the scene", () => {
     const slots = buildSceneFieldRevealSlots(0.15, 4.85, { title: true, subtitle: true });
     assert.ok(slots.title);
     assert.ok(slots.subtitle);
     assert.equal(slots.title!.revealStart, 0.15);
-    assert.equal(slots.title!.visibleEnd, slots.subtitle!.revealStart);
+    assert.equal(slots.title!.visibleEnd, 4.85);
+    assert.equal(slots.subtitle!.revealStart, 0.15);
     assert.equal(slots.subtitle!.visibleEnd, 4.85);
   });
 
@@ -345,9 +347,10 @@ describe("buildStoryOverlayAss V2", () => {
     const subtitleLine = dialogues.find((line) => line.includes("Line one"));
     assert.ok(titleLine);
     assert.ok(subtitleLine);
-    const titleStart = titleLine!.split(",")[1]!;
-    const subtitleStart = subtitleLine!.split(",")[1]!;
-    assert.notEqual(titleStart, subtitleStart);
+    const titleY = titleLine!.match(/\\pos\(\d+,(\d+)\)/)?.[1];
+    const subtitleY = subtitleLine!.match(/\\pos\(\d+,(\d+)\)/)?.[1];
+    assert.ok(titleY && subtitleY);
+    assert.notEqual(titleY, subtitleY);
   });
 
   it("three-frame story creates three overlay timing windows", () => {

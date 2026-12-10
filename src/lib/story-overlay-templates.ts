@@ -596,10 +596,14 @@ export function buildSceneLayeredRevealSlots(
     );
   }
 
+  if (out.subtitle) {
+    out.subtitle.revealStart = sceneStart;
+    out.subtitle.visibleEnd = sceneEnd;
+  }
+
   const ordered: StagedRevealSlot[] = [];
   if (out.headline) ordered.push(out.headline);
   if (out.title) ordered.push(out.title);
-  if (out.subtitle) ordered.push(out.subtitle);
   for (const slot of out.extraLines ?? []) ordered.push(slot);
   if (out.finaleFooter) ordered.push(out.finaleFooter);
   if (ordered.length > 1) {

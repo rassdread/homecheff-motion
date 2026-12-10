@@ -30,7 +30,8 @@ describe("story overlay v3 timing", () => {
     });
     assert.equal(slots.headline!.revealStart, 0);
     assert.equal(slots.headline!.visibleEnd, slots.title!.revealStart);
-    assert.equal(slots.title!.visibleEnd, slots.subtitle!.revealStart);
+    assert.equal(slots.title!.visibleEnd, 5);
+    assert.equal(slots.subtitle!.revealStart, 0);
     assert.equal(slots.subtitle!.visibleEnd, 5);
     assert.ok(slots.headline!.visibleEnd < slots.subtitle!.visibleEnd);
   });

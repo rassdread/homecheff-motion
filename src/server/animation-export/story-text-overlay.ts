@@ -1253,13 +1253,18 @@ function collectSceneDialogueDrafts(
   let headlineY =
     layerPositions?.headline?.clampedY ??
     headlinePlacement?.anchorY ??
-    Math.round(height * (SAFE_AREA_MARGIN_V + 0.1));
+    Math.round(height * SAFE_AREA_MARGIN_V);
   const titleX = layerPositions?.title?.clampedX ?? titlePlacement?.anchorX ?? Math.round(width / 2);
   let titleY = layerPositions?.title?.clampedY ?? titlePlacement?.anchorY ?? Math.round(height * 0.52);
   const subtitleX = layerPositions?.subtitle?.clampedX ?? titleX;
+  const lowerSubtitleY = Math.round(
+    height * (1 - SAFE_AREA_MARGIN_V) - adjustedSubtitleSize * 0.6
+  );
   let subtitleY =
     layerPositions?.subtitle?.clampedY ??
-    (titleLines.length > 0 ? titleY + adjustedTitleSize + STORY_ASS_SUBTITLE_GAP_PX : subtitlePlacement?.anchorY ?? titleY + adjustedTitleSize + STORY_ASS_SUBTITLE_GAP_PX);
+    (titleLines.length > 0
+      ? titleY + adjustedTitleSize + STORY_ASS_SUBTITLE_GAP_PX
+      : subtitlePlacement?.anchorY ?? lowerSubtitleY);
 
   headlineY = yForPositionPreference(layerStyles?.headline?.position, headlineY, height);
   titleY = yForPositionPreference(layerStyles?.title?.position, titleY, height);
@@ -1619,6 +1624,24 @@ export function buildStoryOverlayAss(input: BuildStoryOverlayAssInput): string {
       safeZone,
       sceneIndex: index,
     });
+    if (!safeZone) {
+      const headline = getSceneHeadline(scene);
+      if (headline) {
+        const top = Math.round(height * SAFE_AREA_MARGIN_V);
+        const topLimit = Math.round(height * 0.17);
+        const maxWidth = width * 0.82;
+        let size = sizes.headline;
+        while (size > 28) {
+          const perLine = Math.max(1, Math.floor(maxWidth / (size * 0.62)));
+          const lines = Math.max(1, Math.ceil(headline.length / perLine));
+          if (top + lines * size * 1.15 <= topLimit) {
+            break;
+          }
+          size -= 2;
+        }
+        sizes.headline = size;
+      }
+    }
     heroTypographyByScene.set(index, heroTypography);
     const theme = resolveSceneTheme(
       themeByIndex,

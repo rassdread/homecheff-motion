@@ -113,9 +113,10 @@ describe("extra line overlay placement", () => {
     assert.ok(reveal.headline && reveal.title && reveal.subtitle);
     assert.equal(reveal.extraLines?.length, 2);
     assert.ok(reveal.headline.revealStart < reveal.title.revealStart);
-    assert.ok(reveal.title.revealStart < reveal.subtitle!.revealStart);
-    assert.ok(reveal.subtitle!.revealStart < reveal.extraLines![0]!.revealStart);
+    assert.ok(reveal.title.revealStart < reveal.extraLines![0]!.revealStart);
     assert.ok(reveal.extraLines![0]!.revealStart < reveal.extraLines![1]!.revealStart);
+    assert.equal(reveal.subtitle!.revealStart, 0.15);
+    assert.equal(reveal.subtitle!.visibleEnd, 5);
   });
 
   it("resolveExtraLinePositions uses zones outside title group", () => {
