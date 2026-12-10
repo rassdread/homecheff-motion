@@ -12,24 +12,36 @@ describe("production output contract", () => {
     assert.equal(snapSceneDurationToInstantTransition(8), 8);
   });
 
-  it("rejects the Journey plan as 9:16 and as 24 seconds", () => {
+  it("plans 30 seconds as three start-end clips and keeps the 9:16 crop unpaid", () => {
     const contract = assessProductionOutputContract({
       sceneDurationsSeconds: [6, 6, 6, 6],
       requestedAspect: "9:16",
+      requestedDurationSeconds: 30,
     });
     assert.equal(contract.plannedTotalSeconds, 24);
-    assert.equal(contract.requestedSegmentSeconds, 5);
-    assert.equal(contract.requestedTotalSeconds, 15);
+    assert.equal(contract.playableSeconds, 18);
+    assert.equal(contract.endpointSeconds, 6);
     assert.equal(contract.maximumTotalSeconds, 21);
-    assert.equal(contract.providerStillSize, "1024x1536");
+    assert.equal(contract.compositeMaxSeconds, 48);
+    assert.equal(contract.motion.operation, "start_end");
+    assert.deepEqual(contract.motion.segmentSeconds, [10, 10, 10]);
+    assert.equal(contract.durationAchievable, true);
     assert.equal(contract.providerStillAspect, "2:3");
-    assert.equal(contract.viduMultiframeSendsAspect, false);
-    assert.equal(contract.aspectAchievable, false);
+    assert.equal(contract.verticalCrop?.cropWidth, 864);
+    assert.equal(contract.verticalCrop?.sideLossPx, 80);
+    assert.equal(contract.paidRenderAllowed, false);
+    assert.ok(contract.blockers.includes("ASPECT_REQUIRES_SAFE_CROP"));
+  });
+
+  it("blocks a request longer than the stitched provider maximum", () => {
+    const contract = assessProductionOutputContract({
+      sceneDurationsSeconds: [6, 6, 6, 6],
+      requestedAspect: "16:9",
+      requestedDurationSeconds: 50,
+    });
     assert.equal(contract.durationAchievable, false);
-    assert.equal(contract.achievable, false);
-    assert.ok(contract.blockers.includes("ASPECT_FOLLOWS_STILL"));
-    assert.ok(contract.blockers.includes("DURATION_EXCEEDS_VIDU_MULTIFRAME"));
-    assert.ok(contract.blockers.includes("SCENE_DURATION_SNAPPED"));
+    assert.equal(contract.compositeMaxSeconds, 48);
+    assert.ok(contract.blockers.includes("DURATION_EXCEEDS_COMPOSITE"));
   });
 
   it("accepts four 5 second scenes when the request is already 16:9", () => {

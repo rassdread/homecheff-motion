@@ -197,9 +197,9 @@ describe("legacy handoff without studioTextBeats", () => {
     assert.equal(legacyScene.studioTextBeats, undefined);
 
     const mapped = mapHandoffSceneToPersistedText(legacyScene, 5);
-    assert.equal(mapped.title, "Chef cooking");
-    assert.equal(mapped.subtitle, "Kitchen scene");
-    assert.equal(mapped.heroText, "Action: cooking");
+    assert.equal(mapped.title, "");
+    assert.equal(mapped.subtitle, "");
+    assert.equal(mapped.heroText, "");
     assert.equal(mapped.headlineBeats?.length ?? 0, 0);
     assert.equal(mapped.template, "scene");
   });
@@ -208,7 +208,7 @@ describe("legacy handoff without studioTextBeats", () => {
     const scene = handoffScene({ studioTextBeats: undefined });
     const mapped = mapHandoffSceneToPersistedText(scene, 5);
 
-    assert.equal(mapped.heroText, "Action: cooking");
+    assert.equal(mapped.heroText, "");
     assert.deepEqual(mapped.extraLines, []);
     assert.equal(mapped.headlineBeats?.length ?? 0, 0);
   });

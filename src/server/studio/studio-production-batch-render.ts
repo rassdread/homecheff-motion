@@ -7,6 +7,8 @@ import { mapStudioContinuityToWizardStrength, mapStudioStyleProfileToWizardPrese
 import { resolveMotionHandoffExecutionPrefill } from "@/lib/motion-handoff-execution-prefill";
 import { filterMotionHandoffBySceneIndices } from "@/lib/studio-production-handoff-filter";
 import { resolveInstantPremiumOutputPlan } from "@/lib/instant-premium-output-plan";
+import { assessProductionOutputContract } from "@/lib/studio-production-output-contract";
+import type { ProductionOutputContract } from "@/lib/studio-production-output-contract";
 import { buildMinimalProductionStudioImport } from "@/lib/studio-project-metadata";
 import {
   logProductionPayloadReport,
@@ -83,7 +85,13 @@ export async function renderProductionBatch(params: {
   batchIndex: number;
 }): Promise<
   | { ok: true; projectId: string; warnings?: string[] }
-  | { ok: false; error: string; code: string; httpStatus: number }
+  | {
+      ok: false;
+      error: string;
+      code: string;
+      httpStatus: number;
+      outputContract?: ProductionOutputContract;
+    }
 > {
   const handoffResult = await createMotionHandoffPayload(params.storyboardId, params.viewer);
   if ("error" in handoffResult) {
@@ -101,6 +109,23 @@ export async function renderProductionBatch(params: {
   }
 
   const createPayload = buildCreatePayloadFromHandoff(filtered);
+  const outputContract = assessProductionOutputContract({
+    sceneDurationsSeconds: filtered.scenes.map((scene) => scene.durationSeconds),
+    requestedAspect: createPayload.aspectRatio,
+  });
+  if (!outputContract.paidRenderAllowed) {
+    return {
+      ok: false,
+      error: "The production plan is not ready for a paid render.",
+      code: "OUTPUT_CONTRACT_UNACHIEVABLE",
+      httpStatus: 409,
+      outputContract,
+    };
+  }
+  if (outputContract.motion.operation === "start_end") {
+    createPayload.instantMode = "transition";
+    createPayload.segmentDurationSeconds = outputContract.requestedSegmentSeconds;
+  }
   const sizeReport = measureProductionPayloadReport(
     `batch-${params.storyboardId}-${params.batchIndex}`,
     createPayload

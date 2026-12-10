@@ -199,7 +199,7 @@ describe("studio motion handoff import", () => {
 
   it("keeps legacy text mapping when studioTextBeats absent", () => {
     const mapped = mapHandoffSceneToPersistedText(payload.scenes[0]!, 5);
-    assert.equal(mapped.heroText, "Action: cooking");
-    assert.equal(mapped.subtitle, "Kitchen");
+    assert.equal(mapped.heroText, "");
+    assert.equal(mapped.subtitle, "");
   });
 });

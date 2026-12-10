@@ -45,6 +45,7 @@ export type ResolveInstantPremiumOutputPlanInput = {
   instantMode?: InstantMode | string | null;
   transitionSeconds?: InstantTransitionSeconds | number | null;
   sceneTexts?: InstantSceneText[] | NormalizedSceneText[] | null;
+  segmentDurationSeconds?: number | null;
 };
 
 /** Total target length from image count and per-transition seconds. */
@@ -71,6 +72,7 @@ function buildPlanFields(params: {
   transitionSeconds: InstantTransitionSeconds;
   transitionCount: number;
   sceneTexts: InstantSceneText[] | NormalizedSceneText[];
+  segmentDurationSeconds?: number | null;
 }): Pick<
   InstantPremiumOutputPlan,
   | "storyboardDurationSeconds"
@@ -107,7 +109,11 @@ function buildPlanFields(params: {
       providerDurationSeconds = viduMultiframeTotalDurationSeconds(safeCount, transitionSeconds);
     }
   } else {
-    viduSegmentDurationSeconds = Math.max(1, Math.min(16, transitionSeconds));
+    const requested = params.segmentDurationSeconds;
+    viduSegmentDurationSeconds =
+      typeof requested === "number" && Number.isFinite(requested)
+        ? Math.max(1, Math.min(16, Math.floor(requested)))
+        : Math.max(1, Math.min(16, transitionSeconds));
     providerDurationSeconds = providerSegmentCount * viduSegmentDurationSeconds;
   }
 
@@ -145,6 +151,7 @@ export function resolveInstantPremiumOutputPlan(
     transitionSeconds,
     transitionCount,
     sceneTexts,
+    segmentDurationSeconds: params.segmentDurationSeconds,
   });
 
   const base = {

@@ -6,6 +6,10 @@ import {
   resolveTextBeats,
 } from "@/lib/story-text-beats";
 import { sanitizeOverlayLayerStyles } from "@/lib/story-overlay-layer-styles";
+import {
+  viewerFacingLines,
+  viewerFacingOverlayText,
+} from "@/lib/studio-visible-overlay-text";
 
 export { MAX_LAYER_BEATS, parseTextBeats, resolveTextBeats } from "@/lib/story-text-beats";
 import type { AnimationSceneEmotionId, SceneActingIntensity, SceneEmotionMode } from "@/lib/animation-scene-emotions";
@@ -337,24 +341,28 @@ export function normalizeSceneText(scene: InstantSceneText | null | undefined): 
     autoEmotion: scene?.autoEmotion,
   });
 
+  const visibleLines = lines
+    .map((line) => ({ ...line, text: viewerFacingOverlayText(line.text) }))
+    .filter((line) => line.text.length > 0);
+
   return {
     template,
-    heroText,
-    title,
-    subtitle,
-    extraLines,
+    heroText: viewerFacingOverlayText(heroText),
+    title: viewerFacingOverlayText(title),
+    subtitle: viewerFacingOverlayText(subtitle),
+    extraLines: viewerFacingLines(extraLines),
     accentWords,
     templatePosition,
-    lines,
+    lines: visibleLines,
     heroFinale,
-    heroFinaleText,
-    finaleFooter,
-    footerLines,
-    headlineBeats,
-    titleBeats,
-    subtitleBeats,
-    heroTextBeats,
-    finaleTextBeats,
+    heroFinaleText: viewerFacingOverlayText(heroFinaleText),
+    finaleFooter: viewerFacingOverlayText(finaleFooter),
+    footerLines: viewerFacingLines(footerLines),
+    headlineBeats: viewerFacingLines(headlineBeats),
+    titleBeats: viewerFacingLines(titleBeats),
+    subtitleBeats: viewerFacingLines(subtitleBeats),
+    heroTextBeats: viewerFacingLines(heroTextBeats),
+    finaleTextBeats: viewerFacingLines(finaleTextBeats),
     transitionDurationSeconds,
     durationSeconds,
     ...emotionFields,
@@ -586,6 +594,22 @@ export function buildSceneLayeredRevealSlots(
       lastStaggerIndex,
       fields.headline
     );
+  }
+
+  const ordered: StagedRevealSlot[] = [];
+  if (out.headline) ordered.push(out.headline);
+  if (out.title) ordered.push(out.title);
+  if (out.subtitle) ordered.push(out.subtitle);
+  for (const slot of out.extraLines ?? []) ordered.push(slot);
+  if (out.finaleFooter) ordered.push(out.finaleFooter);
+  if (ordered.length > 1) {
+    const span = Math.max(0, sceneEnd - sceneStart);
+    const slice = span / ordered.length;
+    ordered.forEach((slot, index) => {
+      slot.revealStart = sceneStart + slice * index;
+      slot.visibleEnd =
+        index === ordered.length - 1 ? sceneEnd : sceneStart + slice * (index + 1);
+    });
   }
 
   return out;

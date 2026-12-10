@@ -19,7 +19,12 @@ describe("buildStoryOverlayAss", () => {
     assert.match(ass, /THE SYSTEM/);
     assert.match(ass, /Line one/);
     assert.match(ass, /END/);
-    assert.match(ass, /0:00:00\.80,0:00:02\.85/);
+    const title = ass.split("\n").find((line) => line.includes("THE SYSTEM"));
+    const subtitle = ass.split("\n").find((line) => line.includes("Line one"));
+    assert.ok(title && subtitle);
+    const titleParts = title.split(",");
+    const subtitleParts = subtitle.split(",");
+    assert.equal(titleParts[2], subtitleParts[1]);
   });
 
   it("language rerender path uses the same staged scene timing", () => {

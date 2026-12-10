@@ -145,7 +145,7 @@ describe("resolveSceneDialogueCollisions", () => {
 });
 
 describe("buildStoryOverlayAss collision integration", () => {
-  it("multiple scene layers remain visible until scene end", () => {
+  it("scene layers take separate time windows and the last one ends with the scene", () => {
     const results = collectCollisionResults({
       sceneTexts: [
         {
@@ -164,9 +164,9 @@ describe("buildStoryOverlayAss collision integration", () => {
     assert.ok(drafts.some((d) => d.kind === "headline"));
     assert.ok(drafts.some((d) => d.kind === "title"));
     assert.ok(drafts.some((d) => d.kind === "subtitle"));
-    for (const draft of drafts) {
-      assert.equal(draft.end, 5, `${draft.kind} should stay until scene end`);
-    }
+    const ends = new Set(drafts.map((draft) => draft.end));
+    assert.ok(ends.size > 1);
+    assert.ok(drafts.some((draft) => draft.end === 5));
     const overlap = assertNoDialogueOverlap(drafts);
     assert.equal(overlap.ok, true, overlap.ok ? "" : overlap.pairs.join(","));
   });

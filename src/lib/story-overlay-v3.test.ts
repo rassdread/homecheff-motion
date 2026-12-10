@@ -5,7 +5,6 @@ import {
   getSceneTimingWindows,
   normalizeSceneText,
   resolveSceneOverlayVisibleEnd,
-  STAGED_REVEAL_STEP_SEC,
 } from "@/lib/story-overlay-templates";
 import { instantSceneTextFromDraft } from "@/lib/instant-scene-text-draft";
 import { emptySceneTextDraft } from "@/components/instant/instant-mode-panel";
@@ -23,18 +22,17 @@ import {
 } from "@/components/ui/video-preview";
 
 describe("story overlay v3 timing", () => {
-  it("headline/title/subtitle stagger in but stay visible until scene end", () => {
+  it("headline, title and subtitle do not share one end time", () => {
     const slots = buildSceneLayeredRevealSlots(0, 5, {
       headline: true,
       title: true,
       subtitle: true,
     });
     assert.equal(slots.headline!.revealStart, 0);
-    assert.equal(slots.headline!.visibleEnd, 5);
-    assert.equal(slots.title!.revealStart, STAGED_REVEAL_STEP_SEC);
-    assert.equal(slots.title!.visibleEnd, 5);
-    assert.equal(slots.subtitle!.revealStart, STAGED_REVEAL_STEP_SEC * 2);
+    assert.equal(slots.headline!.visibleEnd, slots.title!.revealStart);
+    assert.equal(slots.title!.visibleEnd, slots.subtitle!.revealStart);
     assert.equal(slots.subtitle!.visibleEnd, 5);
+    assert.ok(slots.headline!.visibleEnd < slots.subtitle!.visibleEnd);
   });
 
   it("resolveSceneOverlayVisibleEnd extends final scene to video end", () => {

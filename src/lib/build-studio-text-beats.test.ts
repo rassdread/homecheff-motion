@@ -100,48 +100,31 @@ function studioDetail(overrides: Partial<StudioSceneDetail> = {}): StudioSceneDe
 }
 
 describe("buildStudioTextBeats", () => {
-  it("maps scene title to headline on opening scene", () => {
+  it("does not turn a scene title into a visible headline", () => {
     const result = buildStudioTextBeats({
       scene: studioSceneDetailToBeatSource(studioDetail({ title: "Fresh Pasta" })),
       sceneIndex: 0,
       sceneCount: 3,
       storyboardTitle: "Kitchen Story",
     });
-    assert.equal(result.headlineBeats[0], "FRESH PASTA");
-    assert.equal(result.titleBeats[0], "Fresh Pasta");
+    assert.equal(result.headlineBeats.length, 0);
+    assert.equal(result.titleBeats.length, 0);
+    assert.ok(result.ignoredFields.includes("title"));
   });
 
-  it("maps description to subheadline", () => {
+  it("does not turn a scene description or emotion into a subtitle", () => {
     const result = buildStudioTextBeats({
       scene: studioSceneDetailToBeatSource(
-        studioDetail({ description: "Steam rises from the pan." })
+        studioDetail({ description: "Steam rises from the pan.", emotion: "proud" })
       ),
       sceneIndex: 1,
       sceneCount: 3,
     });
-    assert.match(result.subtitleBeats[0]!, /Steam rises from the pan/);
+    assert.equal(result.subtitleBeats.length, 0);
+    assert.ok(result.ignoredFields.includes("emotion"));
   });
 
-  it("emotion influences subtitle wording", () => {
-    const proud = buildStudioTextBeats({
-      scene: studioSceneDetailToBeatSource(
-        studioDetail({ description: "The dish is ready.", emotion: "proud" })
-      ),
-      sceneIndex: 1,
-      sceneCount: 3,
-    });
-    const neutral = buildStudioTextBeats({
-      scene: studioSceneDetailToBeatSource(
-        studioDetail({ description: "The dish is ready.", emotion: "" })
-      ),
-      sceneIndex: 1,
-      sceneCount: 3,
-    });
-    assert.match(proud.subtitleBeats[0]!, /proud/i);
-    assert.equal(neutral.subtitleBeats[0], "The dish is ready.");
-  });
-
-  it("derives hero text from action", () => {
+  it("does not turn an action instruction into hero text", () => {
     const result = buildStudioTextBeats({
       scene: studioSceneDetailToBeatSource(
         studioDetail({ action: "Plates the signature dish." })
@@ -149,11 +132,11 @@ describe("buildStudioTextBeats", () => {
       sceneIndex: 1,
       sceneCount: 3,
     });
-    assert.equal(result.heroText, "Plates the signature dish.");
-    assert.deepEqual(result.heroTextBeats, ["Plates the signature dish."]);
+    assert.equal(result.heroText, "");
+    assert.deepEqual(result.heroTextBeats, []);
   });
 
-  it("generates finale text on last scene", () => {
+  it("does not turn director notes into finale text", () => {
     const result = buildStudioTextBeats({
       scene: studioSceneDetailToBeatSource(
         studioDetail({
@@ -168,8 +151,8 @@ describe("buildStudioTextBeats", () => {
       storyboardDescription: "A day in our restaurant.",
       aiDirectorNotes: "Keep it warm and inviting.",
     });
-    assert.ok(result.heroFinaleText.length > 0);
-    assert.ok(hasStudioTextBeatsContent(result));
+    assert.equal(result.heroFinaleText, "");
+    assert.equal(hasStudioTextBeatsContent(result), false);
   });
 
   it("attachTextBeatsToHandoffPayload adds studioTextBeats per scene", () => {
@@ -222,9 +205,8 @@ describe("buildStudioTextBeats", () => {
     };
 
     const enriched = attachTextBeatsToHandoffPayload(payload);
-    assert.ok(enriched.scenes[0]?.studioTextBeats);
-    assert.equal(enriched.scenes[0]?.studioTextBeats?.source, "studio_auto");
-    assert.ok(enriched.scenes[1]?.studioTextBeats?.heroFinaleText);
+    assert.equal(enriched.scenes[0]?.studioTextBeats, undefined);
+    assert.equal(enriched.scenes[1]?.studioTextBeats, undefined);
   });
 
   it("buildStudioTextBeatsForHandoffScene uses voice segment text when present", () => {
@@ -279,8 +261,8 @@ describe("buildStudioTextBeats", () => {
   it("mapHandoffSceneToPersistedText falls back to legacy mapping without studioTextBeats", () => {
     const scene = baseScene();
     const mapped = mapHandoffSceneToPersistedText(scene, 5);
-    assert.equal(mapped.heroText, "Action: Chef tosses pasta with confidence.");
-    assert.equal(mapped.subtitle, "Golden strands twirl in sunlight.");
+    assert.equal(mapped.heroText, "");
+    assert.equal(mapped.subtitle, "");
     assert.equal(mapped.headlineBeats?.length ?? 0, 0);
   });
 

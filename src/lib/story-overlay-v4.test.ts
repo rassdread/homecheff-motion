@@ -108,7 +108,7 @@ describe("story overlay v4 timing", () => {
     assert.equal(dialogueTimes(footer!).end, "0:00:10.00", "homecheff.eu");
     const lastSub = ass.split("\n").find((row) => row.startsWith("Dialogue:") && row.includes("LAST SUB"));
     assert.ok(lastSub);
-    assert.equal(dialogueTimes(lastSub!).end, "0:00:10.00", "subtitle stays visible until video end");
+    assert.equal(dialogueTimes(lastSub!).end, dialogueTimes(footer!).start);
   });
 
   it("final frame keeps text visible with no fade-out tags", () => {

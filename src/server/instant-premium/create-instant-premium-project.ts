@@ -92,6 +92,8 @@ export type InstantPremiumCreatePayload = {
   title?: string | null;
   instantMode?: InstantMode;
   instantTransitionSeconds?: InstantTransitionSeconds;
+  /** Start-end clip length in seconds. Vidu accepts 1–16. Story multiframe still clamps to 2–7. */
+  segmentDurationSeconds?: number;
   instantSceneTexts?: InstantSceneText[];
   stylePreset: string;
   duration: number;
@@ -251,11 +253,30 @@ export function validateInstantPremiumCreatePayload(raw: unknown): ValidateInsta
     return { ok: false, error: "Invalid style preset.", status: 400 };
   }
 
+  const segmentRaw = o.segmentDurationSeconds;
+  let segmentDurationSeconds: number | undefined;
+  if (segmentRaw !== undefined && segmentRaw !== null) {
+    if (
+      typeof segmentRaw !== "number" ||
+      !Number.isInteger(segmentRaw) ||
+      segmentRaw < 1 ||
+      segmentRaw > 16
+    ) {
+      return {
+        ok: false,
+        error: "segmentDurationSeconds must be an integer from 1 to 16.",
+        status: 400,
+      };
+    }
+    segmentDurationSeconds = segmentRaw;
+  }
+
   const outputPlan = resolveInstantPremiumOutputPlan({
     imageCount: images.length,
     instantMode,
     transitionSeconds: instantTransitionSeconds,
     sceneTexts: instantSceneTexts,
+    segmentDurationSeconds,
   });
   const duration = outputPlan.providerDurationSeconds;
 
@@ -371,6 +392,7 @@ export function validateInstantPremiumCreatePayload(raw: unknown): ValidateInsta
     ...(title ? { title } : {}),
     instantMode,
     instantTransitionSeconds,
+    ...(segmentDurationSeconds !== undefined ? { segmentDurationSeconds } : {}),
     instantSceneTexts,
     stylePreset,
     duration,
@@ -570,6 +592,7 @@ export async function createInstantPremiumAnimationProject(
     instantMode,
     transitionSeconds: instantTransitionSeconds,
     sceneTexts: instantSceneTexts,
+    segmentDurationSeconds: validated.data.segmentDurationSeconds,
   });
   const durationResolved: InstantPremiumDurationSeconds = outputPlan.providerDurationSeconds;
 

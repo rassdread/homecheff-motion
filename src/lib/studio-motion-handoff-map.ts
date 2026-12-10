@@ -36,6 +36,7 @@ import {
   mapStudioStyleProfileToWizardPreset,
 } from "@/lib/studio-motion-handoff-style-map";
 import { sanitizeMotionHandoffForStorage } from "@/lib/studio-motion-handoff-storage";
+import { viewerFacingLines, viewerFacingOverlayText } from "@/lib/studio-visible-overlay-text";
 import type { MotionHandoffPayload } from "@/types/motion-handoff-payload";
 import type { StudioSceneContextMetadata } from "@/types/studio-scene-context";
 import type { StudioSceneImageReference } from "@/types/studio-scene-image-reference";
@@ -79,10 +80,10 @@ function legacyMapHandoffSceneToPersistedText(
     template: "scene",
     transitionDurationSeconds: duration,
     durationSeconds: duration,
-    title: scene.title.trim() || base.title,
-    subtitle: scene.description.trim(),
-    heroText: scene.action.trim() ? `Action: ${scene.action.trim()}` : "",
-    extraLines: scene.notes?.trim() ? [scene.notes.trim()] : [],
+    title: "",
+    subtitle: "",
+    heroText: "",
+    extraLines: [],
     ...emotionPatch,
   };
 }
@@ -104,20 +105,12 @@ export function mapHandoffSceneToPersistedText(
   );
   const emotionPatch = mapStudioEmotionToMotion(scene.emotion);
 
-  const title = syncLegacyFieldFromBeats(beats.titleBeats) || scene.title.trim();
-  const subtitle =
-    syncLegacyFieldFromBeats(beats.subtitleBeats) || scene.description.trim();
-  const heroText =
-    beats.heroText.trim() ||
-    syncLegacyFieldFromBeats(beats.heroTextBeats) ||
-    (scene.action.trim() ? scene.action.trim() : "");
-
-  const extraLines =
-    beats.beatLines.length > 0
-      ? beats.beatLines
-      : scene.notes?.trim()
-        ? [scene.notes.trim()]
-        : [];
+  const title = viewerFacingOverlayText(syncLegacyFieldFromBeats(beats.titleBeats));
+  const subtitle = viewerFacingOverlayText(syncLegacyFieldFromBeats(beats.subtitleBeats));
+  const heroText = viewerFacingOverlayText(
+    beats.heroText.trim() || syncLegacyFieldFromBeats(beats.heroTextBeats)
+  );
+  const extraLines = viewerFacingLines(beats.beatLines);
 
   return {
     ...base,
@@ -127,12 +120,12 @@ export function mapHandoffSceneToPersistedText(
     title,
     subtitle,
     heroText,
-    headlineBeats: beats.headlineBeats,
-    titleBeats: beats.titleBeats,
-    subtitleBeats: beats.subtitleBeats,
-    heroTextBeats: beats.heroTextBeats,
-    finaleTextBeats: beats.finaleTextBeats,
-    heroFinaleText: beats.heroFinaleText,
+    headlineBeats: viewerFacingLines(beats.headlineBeats),
+    titleBeats: viewerFacingLines(beats.titleBeats),
+    subtitleBeats: viewerFacingLines(beats.subtitleBeats),
+    heroTextBeats: viewerFacingLines(beats.heroTextBeats),
+    finaleTextBeats: viewerFacingLines(beats.finaleTextBeats),
+    heroFinaleText: viewerFacingOverlayText(beats.heroFinaleText),
     heroFinale: beats.finaleTextBeats.length > 0 || Boolean(beats.heroFinaleText.trim()),
     extraLines,
     ...emotionPatch,

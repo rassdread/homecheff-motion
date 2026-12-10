@@ -115,8 +115,8 @@ describe("buildStoryOverlayAss text beats", () => {
     const headlineDrafts = drafts.filter((d) => d.kind === "headline");
     assert.equal(titleDrafts.length, 2);
     assert.equal(headlineDrafts.length, 2);
-    assert.equal(titleDrafts[0]!.end, 6);
-    assert.equal(titleDrafts[1]!.end, 6);
+    assert.equal(titleDrafts[0]!.end, titleDrafts[1]!.end);
+    assert.ok(titleDrafts[0]!.end < 6);
     const overlap = assertNoDialogueOverlap(drafts);
     assert.equal(overlap.ok, true, overlap.ok ? "" : overlap.pairs.join(","));
   });

@@ -124,9 +124,9 @@ describe("studio motion handoff map", () => {
 
   it("maps scene title and description to motion text fields", () => {
     const text = mapHandoffSceneToPersistedText(samplePayload.scenes[0]!, 5);
-    assert.equal(text.title, "Chef cooking");
-    assert.equal(text.subtitle, "Kitchen scene");
-    assert.equal(text.heroText, "Action: cooking");
+    assert.equal(text.title, "");
+    assert.equal(text.subtitle, "");
+    assert.equal(text.heroText, "");
     assert.equal(text.headlineBeats?.length ?? 0, 0);
   });
 

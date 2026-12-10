@@ -2,7 +2,8 @@
  * Studio V46 — generate Motion text beats from scene storytelling fields.
  */
 
-import { syncLegacyFieldFromBeats, trimBeats, MAX_LAYER_BEATS } from "@/lib/story-text-beats";
+import { trimBeats } from "@/lib/story-text-beats";
+import { viewerFacingOverlayText } from "@/lib/studio-visible-overlay-text";
 import { detectArcPhaseForIndex } from "@/lib/studio-story-arc";
 import type { SceneOverlayTemplate } from "@/lib/story-overlay-templates";
 import type {
@@ -45,67 +46,6 @@ function clean(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-function splitNarrativeBeats(...parts: string[]): string[] {
-  const raw = parts.map(clean).filter(Boolean).join(". ");
-  if (!raw) {
-    return [];
-  }
-  return raw
-    .split(/[.!?;\n]+/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 2)
-    .slice(0, MAX_LAYER_BEATS);
-}
-
-function emotionFlavor(emotion: string): string {
-  const e = emotion.trim().toLowerCase();
-  if (!e) {
-    return "";
-  }
-  const map: Record<string, string> = {
-    happy: "warm and uplifting",
-    proud: "proud and confident",
-    excited: "energetic and exciting",
-    focused: "focused and purposeful",
-    curious: "curious and inviting",
-    serious: "clear and serious",
-    celebrating: "celebratory and joyful",
-    warm: "warm and welcoming",
-  };
-  for (const [key, phrase] of Object.entries(map)) {
-    if (e.includes(key)) {
-      return phrase;
-    }
-  }
-  return e.replace(/_/g, " ");
-}
-
-function withEmotionWording(base: string, emotion: string): string {
-  const trimmed = clean(base);
-  if (!trimmed) {
-    return "";
-  }
-  const flavor = emotionFlavor(emotion);
-  if (!flavor || trimmed.toLowerCase().includes(flavor.split(" ")[0]!)) {
-    return trimmed;
-  }
-  return `${trimmed} — ${flavor}`;
-}
-
-function pickHeadline(title: string, sceneIndex: number, storyboardTitle: string): string[] {
-  const t = clean(title);
-  if (!t) {
-    if (sceneIndex === 0 && storyboardTitle.trim()) {
-      return [clean(storyboardTitle).toUpperCase()];
-    }
-    return [];
-  }
-  if (t.length <= 48 || sceneIndex === 0) {
-    return [t.toUpperCase()];
-  }
-  return [];
-}
-
 function pickTemplate(params: {
   sceneIndex: number;
   sceneCount: number;
@@ -120,41 +60,6 @@ function pickTemplate(params: {
     return "hero";
   }
   return "scene";
-}
-
-function buildFinaleText(params: {
-  scene: StudioTextBeatSourceScene;
-  storyboardTitle: string;
-  storyboardDescription: string;
-  aiDirectorNotes: string;
-  arcPhase: string;
-}): { heroFinaleText: string; finaleTextBeats: string[] } {
-  const parts: string[] = [];
-  const desc = clean(params.scene.description);
-  const action = clean(params.scene.action);
-  const boardTitle = clean(params.storyboardTitle);
-
-  if (params.arcPhase === "resolution" || params.arcPhase === "outro") {
-    if (desc) {
-      parts.push(desc);
-    } else if (action) {
-      parts.push(action);
-    }
-  }
-  if (parts.length === 0 && boardTitle) {
-    parts.push(boardTitle);
-  }
-  const note = clean(params.aiDirectorNotes);
-  if (note && parts.length === 0) {
-    parts.push(note.split(/[.!?]/)[0]?.trim() ?? note);
-  }
-
-  const finaleBeats = trimBeats(parts);
-  const heroFinale = finaleBeats[0] ?? "";
-  return {
-    heroFinaleText: heroFinale,
-    finaleTextBeats: finaleBeats.length > 1 ? finaleBeats : heroFinale ? [heroFinale] : [],
-  };
 }
 
 export function studioSceneDetailToBeatSource(scene: StudioSceneDetail): StudioTextBeatSourceScene {
@@ -188,86 +93,37 @@ export function motionHandoffSceneToBeatSource(scene: MotionHandoffScene): Studi
 export function buildStudioTextBeats(input: BuildStudioTextBeatsInput): StudioTextBeatBuildResult {
   const { scene, sceneIndex, sceneCount } = input;
   const usedFields: string[] = [];
-  const ignoredFields: string[] = [...AUDIO_ONLY_IGNORED];
+  const ignoredFields: string[] = [
+    ...AUDIO_ONLY_IGNORED,
+    "title",
+    "description",
+    "action",
+    "emotion",
+    "aiDirectorNotes",
+    "storyboardTitle",
+    "storyboardDescription",
+  ];
 
   const title = clean(scene.title);
-  const description = clean(scene.description);
   const action = clean(scene.action);
-  const emotion = clean(scene.emotion);
-  const storyboardTitle = clean(input.storyboardTitle ?? "");
-  const storyboardDescription = clean(input.storyboardDescription ?? "");
-  const aiDirectorNotes = clean(input.aiDirectorNotes ?? "");
   const arcPhase = detectArcPhaseForIndex(sceneIndex, sceneCount);
-  const isLast = sceneIndex === sceneCount - 1;
 
-  if (title) {
-    usedFields.push("title");
-  }
-  if (description) {
-    usedFields.push("description");
-  }
-  if (action) {
-    usedFields.push("action");
-  }
-  if (emotion) {
-    usedFields.push("emotion");
-  }
-  if (sceneIndex === 0 && aiDirectorNotes) {
-    usedFields.push("aiDirectorNotes");
-  } else if (aiDirectorNotes) {
-    ignoredFields.push("aiDirectorNotes");
-  }
-  if (sceneIndex === 0 && storyboardTitle) {
-    usedFields.push("storyboardTitle");
-  }
-  if (isLast && (storyboardDescription || storyboardTitle)) {
-    usedFields.push("storyboardDescription");
-  }
-
-  const voiceLine = clean(scene.voiceSegmentText ?? "");
+  const voiceLine = viewerFacingOverlayText(clean(scene.voiceSegmentText ?? ""));
   if (voiceLine) {
     usedFields.push("voiceSegment");
-    ignoredFields.splice(ignoredFields.indexOf("voiceSegment"), 1);
-  }
-
-  const headlineBeats = trimBeats(pickHeadline(title, sceneIndex, storyboardTitle));
-  const titleBeats = trimBeats(title ? [title] : []);
-  const subtitleRaw = description || withEmotionWording(action, emotion);
-  const subtitleBeats = trimBeats(
-    subtitleRaw ? [withEmotionWording(subtitleRaw, emotion)] : []
-  );
-
-  const narrativeBeats = splitNarrativeBeats(action, description, voiceLine);
-  const beatLines = trimBeats(
-    narrativeBeats.filter(
-      (line) =>
-        line.toLowerCase() !== title.toLowerCase() &&
-        line.toLowerCase() !== description.toLowerCase()
-    )
-  );
-
-  let heroTextBeats = trimBeats(action ? [action] : beatLines.slice(0, 1));
-  if (heroTextBeats.length === 0 && beatLines.length > 0) {
-    heroTextBeats = [beatLines[0]!];
-  }
-  const heroText = syncLegacyFieldFromBeats(heroTextBeats);
-
-  let heroFinaleText = "";
-  let finaleTextBeats: string[] = [];
-  if (isLast) {
-    const finale = buildFinaleText({
-      scene,
-      storyboardTitle,
-      storyboardDescription,
-      aiDirectorNotes,
-      arcPhase,
-    });
-    heroFinaleText = finale.heroFinaleText;
-    finaleTextBeats = finale.finaleTextBeats;
-    if (heroFinaleText) {
-      usedFields.push("finale");
+    const voiceIndex = ignoredFields.indexOf("voiceSegment");
+    if (voiceIndex >= 0) {
+      ignoredFields.splice(voiceIndex, 1);
     }
   }
+  const headlineBeats: string[] = [];
+  const titleBeats: string[] = [];
+  const subtitleBeats = trimBeats(voiceLine ? [voiceLine] : []);
+  const beatLines = subtitleBeats;
+  const heroTextBeats: string[] = [];
+  const heroText = "";
+  const heroFinaleText = "";
+  const finaleTextBeats: string[] = [];
 
   if (arcPhase !== "opening") {
     usedFields.push("storyIntelligence");

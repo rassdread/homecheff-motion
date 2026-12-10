@@ -97,30 +97,41 @@ describe("story-overlay-templates", () => {
     assert.equal(slots[3]!.end, 4.9);
   });
 
-  it("buildSceneLayeredRevealSlots staggers headline → title → subtitle but keeps all visible until scene end", () => {
+  it("buildSceneLayeredRevealSlots gives each text its own window", () => {
     const slots = buildSceneLayeredRevealSlots(0.15, 4.85, {
       headline: true,
       title: true,
       subtitle: true,
     });
-    assert.ok(slots.headline);
-    assert.ok(slots.title);
-    assert.ok(slots.subtitle);
-    assert.equal(slots.headline!.revealStart, 0.15);
-    assert.equal(slots.headline!.visibleEnd, 4.85);
-    assert.equal(slots.title!.visibleEnd, 4.85);
-    assert.equal(slots.subtitle!.visibleEnd, 4.85);
-    assert.equal(slots.title!.revealStart, 0.15 + STAGED_REVEAL_STEP_SEC);
-    assert.equal(slots.subtitle!.revealStart, 0.15 + STAGED_REVEAL_STEP_SEC * 2);
+    assert.ok(slots.headline && slots.title && slots.subtitle);
+    assert.equal(slots.headline.revealStart, 0.15);
+    assert.equal(slots.headline.visibleEnd, slots.title.revealStart);
+    assert.equal(slots.title.visibleEnd, slots.subtitle.revealStart);
+    assert.equal(slots.subtitle.visibleEnd, 4.85);
+    assert.ok(slots.headline.visibleEnd <= slots.title.revealStart);
   });
 
-  it("buildSceneFieldRevealSlots staggers title before subtitle on a 5s window", () => {
+  it("buildSceneFieldRevealSlots gives title and subtitle separate windows", () => {
     const slots = buildSceneFieldRevealSlots(0.15, 4.85, { title: true, subtitle: true });
     assert.ok(slots.title);
     assert.ok(slots.subtitle);
     assert.equal(slots.title!.revealStart, 0.15);
-    assert.equal(slots.subtitle!.revealStart, 0.15 + STAGED_REVEAL_STEP_SEC);
-    assert.notEqual(slots.title!.revealStart, slots.subtitle!.revealStart);
+    assert.equal(slots.title!.visibleEnd, slots.subtitle!.revealStart);
+    assert.equal(slots.subtitle!.visibleEnd, 4.85);
+  });
+
+  it("drops production instructions before they can be burned in", () => {
+    const scene = normalizeSceneText({
+      template: "scene",
+      title: "Maak een verticale 9:16 filmische promotievideo",
+      subtitle: "WARM AND UPLIFTING",
+      heroText: "Action: pan the camera",
+      extraLines: ["Ontdek lokaal talent"],
+    });
+    assert.equal(scene.title, "");
+    assert.equal(scene.subtitle, "");
+    assert.equal(scene.heroText, "");
+    assert.deepEqual(scene.extraLines, ["Ontdek lokaal talent"]);
   });
 
   it("auto chooses scene when koptekst + title + subtitle are filled", () => {
