@@ -3,6 +3,7 @@ import { requireActiveUser } from "@/server/auth/permissions";
 import { PRODUCTION_TRANSACTION_HEADER } from "@/lib/studio-production-transaction";
 import { renderProductionBatch } from "@/server/studio/studio-production-batch-render";
 import { validateStudioRenderPrerequisites } from "@/server/studio-generation/render-input-validation";
+import { assessProductionOutputContract } from "@/lib/studio-production-output-contract";
 import { prisma } from "@/lib/prisma";
 
 export async function POST(request: Request) {
@@ -37,8 +38,11 @@ export async function POST(request: Request) {
     select: {
       id: true,
       scenes: {
+        orderBy: { order: "asc" },
         select: {
           id: true,
+          order: true,
+          durationSeconds: true,
           sceneImages: { select: { imageUrl: true, status: true }, take: 3 },
         },
       },
@@ -76,6 +80,25 @@ export async function POST(request: Request) {
     body.productionTransactionId?.trim() ||
     request.headers.get(PRODUCTION_TRANSACTION_HEADER)?.trim() ||
     "";
+
+  const selectedScenes = sceneIndices
+    .filter((index) => Number.isInteger(index) && index >= 0)
+    .map((index) => storyboard.scenes[index])
+    .filter((scene): scene is (typeof storyboard.scenes)[number] => Boolean(scene));
+  const outputContract = assessProductionOutputContract({
+    sceneDurationsSeconds: selectedScenes.map((scene) => scene.durationSeconds),
+    requestedAspect: "9:16",
+  });
+  if (!outputContract.achievable) {
+    return NextResponse.json(
+      {
+        error: "The existing providers cannot produce this duration and aspect.",
+        code: "OUTPUT_CONTRACT_UNACHIEVABLE",
+        outputContract,
+      },
+      { status: 409 }
+    );
+  }
 
   const result = await renderProductionBatch({
     viewer: user,
