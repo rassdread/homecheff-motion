@@ -41,6 +41,12 @@ function handoffImages(payload: MotionHandoffPayload): CreateAnimationProjectIma
   return images;
 }
 
+/** Motion create accepts a short user intent. Longer storyboard briefs are clipped, not rejected. */
+export function clipMotionUserIntent(value: string, maxLength = 500): string | null {
+  const clipped = value.trim().slice(0, maxLength);
+  return clipped.length > 0 ? clipped : null;
+}
+
 function buildCreatePayloadFromHandoff(payload: MotionHandoffPayload): InstantPremiumCreatePayload {
   const prefill = resolveMotionHandoffExecutionPrefill(payload);
   const images = handoffImages(payload);
@@ -62,7 +68,7 @@ function buildCreatePayloadFromHandoff(payload: MotionHandoffPayload): InstantPr
     stylePreset: mapStudioStyleProfileToWizardPreset(payload.promptStyleProfile),
     duration: plan.providerDurationSeconds,
     aspectRatio: "9:16",
-    userIntent: payload.description.trim() || payload.title.trim() || null,
+    userIntent: clipMotionUserIntent(payload.description.trim() || payload.title.trim()),
     continuityStrength: mapStudioContinuityToWizardStrength(payload.continuityStrength),
     lockedTextMode: true,
     lockedTextLayers: [],
