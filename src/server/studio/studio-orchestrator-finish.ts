@@ -15,6 +15,33 @@ export const ORCHESTRATOR_OVERLAY_SERVICES = [
   "burnStoryTextOverlay",
 ] as const;
 
+export type WorkerOverlayReadiness =
+  | { ok: true }
+  | { ok: false; code: "WORKER_LIBASS_MISSING" | "WORKER_IMAGE_STALE" };
+
+/**
+ * A production text burn is allowed only when the running worker image matches
+ * this app commit and reports the subtitle filters. A health payload without
+ * those filters is the older image and must not receive a merge.
+ */
+export function assessProductionWorkerOverlay(input: {
+  appCommit: string | null;
+  workerCommit: string | null;
+  hasSubtitles?: boolean | null;
+  hasAss?: boolean | null;
+  fontReadable?: boolean | null;
+}): WorkerOverlayReadiness {
+  if (input.hasSubtitles !== true || input.hasAss !== true || input.fontReadable !== true) {
+    return { ok: false, code: "WORKER_LIBASS_MISSING" };
+  }
+  const appCommit = input.appCommit?.trim() ?? "";
+  const workerCommit = input.workerCommit?.trim() ?? "";
+  if (!appCommit || !workerCommit || appCommit !== workerCommit) {
+    return { ok: false, code: "WORKER_IMAGE_STALE" };
+  }
+  return { ok: true };
+}
+
 export type OrchestratorOverlayFinishResult = {
   ok: boolean;
   services: string[];

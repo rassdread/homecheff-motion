@@ -16,6 +16,7 @@ export type WorkerVisionDetectResponse = ObjectDetectionResult & {
 
 export type WorkerHealthResponse = VideoHealthResponse & {
   service?: string;
+  sourceCommitSha?: string | null;
 };
 
 export type WorkerJobResponse = {

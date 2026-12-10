@@ -17,11 +17,15 @@ import path from "node:path";
 import os from "node:os";
 import { mkdir, readFile } from "node:fs/promises";
 import { isVideoRenderWorkerMode } from "@/lib/video-render-mode";
-import { requestWorkerRetryOverlay } from "@/lib/video-worker-client";
+import { fetchWorkerVideoHealth } from "@/lib/video-worker-client";
+import { rebuildInstantPremiumFinalVideo } from "@/server/instant-premium/rebuild-final-video";
 import {
+  assessProductionWorkerOverlay,
   finishOrchestratorWithExistingOverlay,
   prepareOrchestratorProjectFinish,
 } from "@/server/studio/studio-orchestrator-finish";
+
+export const maxDuration = 300;
 import type { InstantSceneText } from "@/lib/story-overlay-templates";
 
 export async function POST(request: Request) {
@@ -67,22 +71,46 @@ export async function POST(request: Request) {
       if (!prepared.ok) {
         return NextResponse.json(prepared, { status: 422 });
       }
-      const worker = await requestWorkerRetryOverlay(projectId);
+      const health = await fetchWorkerVideoHealth();
+      const readiness = assessProductionWorkerOverlay({
+        appCommit: process.env.VERCEL_GIT_COMMIT_SHA?.trim() ?? null,
+        workerCommit: health?.sourceCommitSha?.trim() ?? null,
+        hasSubtitles: health?.hasSubtitles,
+        hasAss: health?.hasAss,
+        fontReadable: health?.fontReadable,
+      });
+      if (!readiness.ok) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: readiness.code,
+            services: prepared.services,
+            sceneTexts: prepared.sceneTexts,
+            workerCommit: health?.sourceCommitSha ?? null,
+            hasSubtitles: health?.hasSubtitles ?? null,
+            hasAss: health?.hasAss ?? null,
+          },
+          { status: 409 }
+        );
+      }
+      const rebuild = await rebuildInstantPremiumFinalVideo(projectId);
       return NextResponse.json(
         {
-          ok: worker.ok,
+          ok: rebuild.ok,
           services: [
             ...prepared.services,
-            "requestWorkerRetryOverlay",
-            ...(worker.ok
+            "rebuildInstantPremiumFinalVideo",
+            "createPendingTextRerenderVersion",
+            ...(rebuild.ok
               ? ["executeInstantPremiumMerge", "applyStorySceneTextOverlay", "buildStoryOverlayAss", "burnStoryTextOverlay"]
               : []),
           ],
           sceneTexts: prepared.sceneTexts,
           directorSuggestionCount: prepared.directorSuggestionCount,
-          worker,
+          finalVideoUrl: rebuild.finalVideoUrl ?? null,
+          code: rebuild.code ?? null,
         },
-        { status: worker.ok ? 200 : 502 }
+        { status: rebuild.ok ? 200 : 502 }
       );
     }
     const tmpRoot = os.tmpdir();

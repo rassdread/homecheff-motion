@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildScenePrompt } from "@/lib/studio-prompt-builder";
 import { compositionSafeFrameNote } from "@/lib/studio-composition-recovery";
-import { planPricedCompositionRecovery } from "@/server/studio/studio-orchestrator-finish";
+import {
+  assessProductionWorkerOverlay,
+  planPricedCompositionRecovery,
+  selectOrchestratorSceneTexts,
+} from "@/server/studio/studio-orchestrator-finish";
 import { getActionCost } from "@/server/studio-account/studio-action-cost-registry";
-import { selectOrchestratorSceneTexts } from "@/server/studio/studio-orchestrator-finish";
 import { resolveTextPlacementTwoPass } from "@/server/animation-export/text-placement-reservation";
 import type { TextAvoidZone } from "@/types/text-avoid-zone";
 
@@ -110,5 +113,36 @@ describe("orchestrator composition and text handoff", () => {
     assert.equal(texts[0]?.subtitle, "Ontdek lokaal talent, hier in Rotterdam.");
     assert.equal(texts[0]?.finaleFooter, "HomeCheff");
     assert.equal(texts.some((text) => /filmische|Action:/.test(text.subtitle ?? "")), false);
+  });
+
+  it("refuses a text burn when the worker image lacks libass or is a different commit", () => {
+    const stale = assessProductionWorkerOverlay({
+      appCommit: "c67dc3809f7631ce8953693ec6788f31294f1c13",
+      workerCommit: "7c2d36c74c447ad64e0d65565ae821e142204a45",
+      hasSubtitles: null,
+      hasAss: null,
+      fontReadable: true,
+    });
+    assert.equal(stale.ok, false);
+    if (!stale.ok) assert.equal(stale.code, "WORKER_LIBASS_MISSING");
+
+    const mismatch = assessProductionWorkerOverlay({
+      appCommit: "abc",
+      workerCommit: "def",
+      hasSubtitles: true,
+      hasAss: true,
+      fontReadable: true,
+    });
+    assert.equal(mismatch.ok, false);
+    if (!mismatch.ok) assert.equal(mismatch.code, "WORKER_IMAGE_STALE");
+
+    const ready = assessProductionWorkerOverlay({
+      appCommit: "abc",
+      workerCommit: "abc",
+      hasSubtitles: true,
+      hasAss: true,
+      fontReadable: true,
+    });
+    assert.equal(ready.ok, true);
   });
 });
