@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  ffmpegFiltersOutputIncludesAss,
   ffmpegFiltersOutputIncludesDrawtext,
+  ffmpegFiltersOutputIncludesSubtitles,
   payloadRequiresLockedTextOverlay,
   resolveFfmpegCandidatePaths,
   sanitizeOverlayError,
@@ -17,6 +19,10 @@ describe("video-ffmpeg-capability", () => {
     const sample = `Filters:\n T. drawtext          V->V       Draw text on top of video frames\n T. scale             V->V       Scale the input video\n`;
     assert.equal(ffmpegFiltersOutputIncludesDrawtext(sample), true);
     assert.equal(ffmpegFiltersOutputIncludesDrawtext("no text filters here"), false);
+    const overlay = " . subtitles V->V Render text subtitles\n . ass V->V Render ASS\n";
+    assert.equal(ffmpegFiltersOutputIncludesSubtitles(overlay), true);
+    assert.equal(ffmpegFiltersOutputIncludesAss(overlay), true);
+    assert.equal(ffmpegFiltersOutputIncludesSubtitles("drawtext only"), false);
   });
 
   it("orders ffmpeg candidates with env path first", () => {

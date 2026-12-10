@@ -18,6 +18,7 @@ import {
   recommendationsToPromptPatches,
 } from "@/lib/build-corrected-prompt";
 import { buildScenePromptIdentitySection } from "@/lib/studio-identity-prompt-context";
+import { compositionSafeFrameNote } from "@/lib/studio-composition-recovery";
 import { sceneSnapshotToPromptInput } from "@/lib/studio-scene-to-prompt-input";
 import type { SceneMemoryBundle } from "@/types/studio-memory-snapshots";
 import {
@@ -141,6 +142,8 @@ export type ScenePromptDirectorOptions = {
   shotType?: string;
   cameraMovement?: string;
   sceneEnergy?: string;
+  /** Final delivery aspect, for example "9:16". The prompt keeps subjects inside the export window. */
+  exportAspectRatio?: string;
 };
 
 export function buildScenePrompt(
@@ -160,5 +163,21 @@ export function buildScenePrompt(
       : input.directorProfile,
     ...(memoryBundle ? { memoryBundle } : {}),
   };
-  return buildScenePromptFromInput(withDirector);
+  const built = buildScenePromptFromInput(withDirector);
+  const composition = director?.exportAspectRatio
+    ? compositionSafeFrameNote({
+        aspect: director.exportAspectRatio,
+        stillWidth: 1024,
+        stillHeight: 1536,
+      })
+    : "";
+  if (!composition) {
+    return built;
+  }
+  const prompt = `${built.prompt}\n\n${composition}`;
+  return {
+    ...built,
+    prompt,
+    metadata: { ...built.metadata, generatedPrompt: prompt },
+  };
 }

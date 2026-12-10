@@ -16,6 +16,13 @@ import { assertStoryboardSceneImagesReady } from "@/server/studio/studio-scene-i
 import path from "node:path";
 import os from "node:os";
 import { mkdir, readFile } from "node:fs/promises";
+import { isVideoRenderWorkerMode } from "@/lib/video-render-mode";
+import { requestWorkerRetryOverlay } from "@/lib/video-worker-client";
+import {
+  finishOrchestratorWithExistingOverlay,
+  prepareOrchestratorProjectFinish,
+} from "@/server/studio/studio-orchestrator-finish";
+import type { InstantSceneText } from "@/lib/story-overlay-templates";
 
 export async function POST(request: Request) {
   const user = await requireActiveUser();
@@ -24,8 +31,16 @@ export async function POST(request: Request) {
   }
 
   let body: {
-    action?: "advance" | "merge" | "complete";
+    action?: "advance" | "merge" | "complete" | "finish-overlay";
     orchestrator?: HcOrchestratorState;
+    sceneTexts?: InstantSceneText[];
+    inputVideoPath?: string;
+    outputVideoPath?: string;
+    durationSeconds?: number;
+    width?: number;
+    height?: number;
+    workDir?: string;
+    aspectRatio?: string;
     hcProjectId?: string;
     batchSegmentUrl?: string;
     batchIndex?: number;
@@ -36,6 +51,62 @@ export async function POST(request: Request) {
     body = (await request.json()) as typeof body;
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+
+  if (body.action === "finish-overlay") {
+    if (isVideoRenderWorkerMode()) {
+      const projectId = body.hcProjectId?.trim() ?? "";
+      if (!projectId) {
+        return NextResponse.json({ ok: false, error: "PROJECT_REQUIRED" }, { status: 400 });
+      }
+      const prepared = await prepareOrchestratorProjectFinish({
+        projectId,
+        ownerId: user.id,
+        sceneTexts: body.sceneTexts,
+      });
+      if (!prepared.ok) {
+        return NextResponse.json(prepared, { status: 422 });
+      }
+      const worker = await requestWorkerRetryOverlay(projectId);
+      return NextResponse.json(
+        {
+          ok: worker.ok,
+          services: [
+            ...prepared.services,
+            "requestWorkerRetryOverlay",
+            ...(worker.ok
+              ? ["executeInstantPremiumMerge", "applyStorySceneTextOverlay", "buildStoryOverlayAss", "burnStoryTextOverlay"]
+              : []),
+          ],
+          sceneTexts: prepared.sceneTexts,
+          directorSuggestionCount: prepared.directorSuggestionCount,
+          worker,
+        },
+        { status: worker.ok ? 200 : 502 }
+      );
+    }
+    const tmpRoot = os.tmpdir();
+    const inputVideoPath = body.inputVideoPath ?? "";
+    const outputVideoPath = body.outputVideoPath ?? "";
+    const workDir = body.workDir ?? "";
+    const pathsAreLocal = [inputVideoPath, outputVideoPath, workDir].every((value) =>
+      value.startsWith(tmpRoot)
+    );
+    if (!pathsAreLocal || !body.sceneTexts?.length || !body.durationSeconds || !body.width || !body.height) {
+      return NextResponse.json({ ok: false, error: "Overlay finish needs a local video and viewer text." }, { status: 400 });
+    }
+    const finished = await finishOrchestratorWithExistingOverlay({
+      inputVideoPath,
+      outputVideoPath,
+      sceneTexts: body.sceneTexts,
+      durationSeconds: body.durationSeconds,
+      width: body.width,
+      height: body.height,
+      workDir,
+      aspectRatio: body.aspectRatio,
+      projectId: body.hcProjectId,
+    });
+    return NextResponse.json(finished, { status: finished.ok ? 200 : 422 });
   }
 
   const orchestrator = body.orchestrator;

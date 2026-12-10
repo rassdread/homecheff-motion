@@ -498,9 +498,10 @@ function assStyleLine(
 ): string {
   const borderStyle = theme.useBackdrop ? 3 : 1;
   const backColour = theme.useBackdrop ? theme.backdropColorAss : "&H00000000";
+  const outlineColour = theme.useBackdrop ? theme.backdropColorAss : theme.outlineColorAss;
   return (
     `Style: ${name},${font},${size},${theme.primaryColorAss},&H000000FF,` +
-    `${theme.outlineColorAss},${backColour},-1,0,0,0,100,100,0,0,${borderStyle},` +
+    `${outlineColour},${backColour},-1,0,0,0,100,100,0,0,${borderStyle},` +
     `${theme.outline},${theme.shadow},${alignment},${marginH},${marginH},${marginV},1`
   );
 }
@@ -531,6 +532,9 @@ function resolveSceneTheme(
   }
   const placement = resolvePlacementForTemplate(safeZone, template, width, height);
   let theme = enhanceThemeForZonePlacement(base, placement.zoneScore);
+  if (placement.zoneScore >= 50) {
+    theme = { ...theme, useBackdrop: false, backdropOpacity: 0 };
+  }
   if ("useStrongBackdrop" in safeZone && safeZone.useStrongBackdrop) {
     theme = {
       ...theme,
@@ -1253,18 +1257,15 @@ function collectSceneDialogueDrafts(
   let headlineY =
     layerPositions?.headline?.clampedY ??
     headlinePlacement?.anchorY ??
-    Math.round(height * SAFE_AREA_MARGIN_V);
+    Math.round(height * (SAFE_AREA_MARGIN_V + 0.1));
   const titleX = layerPositions?.title?.clampedX ?? titlePlacement?.anchorX ?? Math.round(width / 2);
   let titleY = layerPositions?.title?.clampedY ?? titlePlacement?.anchorY ?? Math.round(height * 0.52);
   const subtitleX = layerPositions?.subtitle?.clampedX ?? titleX;
-  const lowerSubtitleY = Math.round(
-    height * (1 - SAFE_AREA_MARGIN_V) - adjustedSubtitleSize * 0.6
-  );
   let subtitleY =
     layerPositions?.subtitle?.clampedY ??
     (titleLines.length > 0
       ? titleY + adjustedTitleSize + STORY_ASS_SUBTITLE_GAP_PX
-      : subtitlePlacement?.anchorY ?? lowerSubtitleY);
+      : subtitlePlacement?.anchorY ?? titleY + adjustedTitleSize + STORY_ASS_SUBTITLE_GAP_PX);
 
   headlineY = yForPositionPreference(layerStyles?.headline?.position, headlineY, height);
   titleY = yForPositionPreference(layerStyles?.title?.position, titleY, height);
@@ -1624,24 +1625,6 @@ export function buildStoryOverlayAss(input: BuildStoryOverlayAssInput): string {
       safeZone,
       sceneIndex: index,
     });
-    if (!safeZone) {
-      const headline = getSceneHeadline(scene);
-      if (headline) {
-        const top = Math.round(height * SAFE_AREA_MARGIN_V);
-        const topLimit = Math.round(height * 0.17);
-        const maxWidth = width * 0.82;
-        let size = sizes.headline;
-        while (size > 28) {
-          const perLine = Math.max(1, Math.floor(maxWidth / (size * 0.62)));
-          const lines = Math.max(1, Math.ceil(headline.length / perLine));
-          if (top + lines * size * 1.15 <= topLimit) {
-            break;
-          }
-          size -= 2;
-        }
-        sizes.headline = size;
-      }
-    }
     heroTypographyByScene.set(index, heroTypography);
     const theme = resolveSceneTheme(
       themeByIndex,
@@ -1768,7 +1751,36 @@ export function buildStoryOverlayAss(input: BuildStoryOverlayAssInput): string {
     events.push(...finalized.events);
   }
 
-  return [...header, ...events].join("\n");
+  return restyleLinesOnOpenSky([...header, ...events].join("\n"), height);
+}
+
+function restyleLinesOnOpenSky(ass: string, height: number): string {
+  const skyStyles = new Set<string>();
+  for (const line of ass.split("\n")) {
+    if (!line.startsWith("Dialogue:")) continue;
+    const pos = line.match(/\\pos\(\d+,(\d+)\)/);
+    const style = line.split(",")[3];
+    if (pos && style && Number(pos[1]) < height * 0.28) {
+      skyStyles.add(style);
+    }
+  }
+  if (skyStyles.size === 0) return ass;
+  return ass
+    .split("\n")
+    .map((line) => {
+      if (!line.startsWith("Style:")) return line;
+      const name = line.slice("Style: ".length).split(",")[0];
+      if (!name || !skyStyles.has(name)) return line;
+      const parts = line.split(",");
+      parts[3] = "&H00111111";
+      parts[5] = "&H00FFFFFF";
+      parts[6] = "&H00000000";
+      parts[15] = "1";
+      parts[16] = "3";
+      parts[17] = "2";
+      return parts.join(",");
+    })
+    .join("\n");
 }
 
 function escapeFilterPath(filePath: string): string {

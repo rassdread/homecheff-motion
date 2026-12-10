@@ -23,6 +23,36 @@ export type NormalizedTextBox = {
   bottom: number;
 };
 
+/** Extend a face or person box down the body column so side bands cannot sit on the torso. */
+export function expandSubjectColumns(zones: TextAvoidZone[]): TextAvoidZone[] {
+  const bodyBottom = 0.93;
+  return zones
+    .filter((zone) => !(zone.source === "color_heuristic" && zone.y < 0.25))
+    .map((zone) => {
+    const subject =
+      zone.type === "face" ||
+      zone.type === "person" ||
+      zone.type === "mascot" ||
+      zone.type === "primary_subject";
+    if (!subject) {
+      return zone;
+    }
+    const measured = zone.source === "mediapipe" || zone.source === "rtdetr";
+    const pad = measured && zone.type === "face" ? Math.max(zone.width * 0.65, 0.04) : 0.02;
+    const x = Math.max(0, zone.x - pad);
+    const right = Math.min(1, zone.x + zone.width + pad);
+    const bottom = measured
+      ? Math.min(0.9, Math.max(zone.y + zone.height, bodyBottom))
+      : zone.y + zone.height;
+    return {
+      ...zone,
+      x,
+      width: Math.max(0.01, right - x),
+      height: Math.max(zone.height, bottom - zone.y),
+    };
+  });
+}
+
 export function isTextBoxUnsafeForZones(
   box: NormalizedTextBox,
   zones: TextAvoidZone[],

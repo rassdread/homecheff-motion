@@ -4,11 +4,11 @@ import type { TextAvoidZone } from "@/types/text-avoid-zone";
 export function buildPortraitSubjectHeuristicZones(
   aspectRatio: string | null | undefined
 ): TextAvoidZone[] {
+  const [ratioW, ratioH] = (aspectRatio ?? "").split(":").map((part) => Number(part));
   const isPortrait =
-    aspectRatio === "9:16" ||
-    aspectRatio === "3:4" ||
     aspectRatio == null ||
-    aspectRatio === "";
+    aspectRatio === "" ||
+    (ratioW > 0 && ratioH > 0 && ratioH >= ratioW);
 
   if (!isPortrait) {
     return buildLandscapeSubjectHeuristicZones();

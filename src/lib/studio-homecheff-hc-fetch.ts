@@ -27,9 +27,13 @@ function baseHeaders(centralUserId: string): Record<string, string> {
 function growthHcApiOrigin(): string {
   const explicit = process.env.HOMECHEFF_GROWTH_ORIGIN?.trim();
   if (explicit) return explicit.replace(/\/$/, "");
-  const identity = homecheffIdentityOrigin();
-  // SSO identity may live on Marketplace; HC ledger APIs are on Growth.
-  if (/growth\.homecheff\.eu/i.test(identity)) return identity;
+  try {
+    const identity = homecheffIdentityOrigin();
+    // SSO identity may live on Marketplace; HC ledger APIs are on Growth.
+    if (/growth\.homecheff\.eu/i.test(identity)) return identity;
+  } catch {
+    // HOMECHEFF_IDENTITY_ORIGIN is the SSO issuer. The ledger fallback below is the existing Growth origin.
+  }
   return "https://growth.homecheff.eu";
 }
 

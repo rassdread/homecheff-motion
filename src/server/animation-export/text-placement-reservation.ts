@@ -6,6 +6,7 @@ import {
 } from "@/server/animation-export/text-placement-spec";
 import {
   estimateTextBoxNormalized,
+  expandSubjectColumns,
   isTextBoxUnsafeForZones,
   RELOCATION_BANDS,
   SUBJECT_OVERLAP_SOFT_THRESHOLD,
@@ -52,6 +53,9 @@ export function isPlacementValid(input: {
   zones: TextAvoidZone[];
   placed: PlacedTextBox[];
 }): { valid: boolean; reason?: "subject_overlap" | "text_overlap" } {
+  if (input.box.left < -0.01 || input.box.right > 1.01 || input.box.top < -0.01 || input.box.bottom > 1.01) {
+    return { valid: false, reason: "subject_overlap" };
+  }
   if (
     input.zones.length > 0 &&
     isTextBoxUnsafeForZones(input.box, input.zones, SUBJECT_OVERLAP_SOFT_THRESHOLD)
@@ -260,6 +264,35 @@ function resolveTightSpaceWarning(input: {
 /**
  * Two-pass placement: Pass 1 subject-safe, Pass 2 text-safe against reservations.
  */
+function clampPlacementToFrame(input: {
+  x: number;
+  y: number;
+  fontSize: number;
+  alignment: number;
+  lines: string[];
+  frameW: number;
+  frameH: number;
+}): { x: number; y: number } {
+  let x = input.x;
+  let y = input.y;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const box = estimateTextBoxNormalized({ ...input, x, y });
+    if (box.bottom > 0.97) {
+      y -= Math.ceil((box.bottom - 0.95) * input.frameH);
+    }
+    if (box.top < 0.03) {
+      y += Math.ceil((0.05 - box.top) * input.frameH);
+    }
+    if (box.right > 0.97) {
+      x -= Math.ceil((box.right - 0.95) * input.frameW);
+    }
+    if (box.left < 0.03) {
+      x += Math.ceil((0.05 - box.left) * input.frameW);
+    }
+  }
+  return { x, y };
+}
+
 export function resolveTextPlacementTwoPass(input: {
   layerId: string;
   x: number;
@@ -273,23 +306,34 @@ export function resolveTextPlacementTwoPass(input: {
   placedReservations: PlacedTextBox[];
   shrinkSteps?: number[];
 }): TextPlacementResolution {
+  const zones = expandSubjectColumns(input.zones);
   const originalBox = estimateTextBoxNormalized(input);
   const rejected: Array<{ reason: string; band?: string; score: number }> = [];
 
   const originalValid = isPlacementValid({
     box: originalBox,
-    zones: input.zones,
+    zones,
     placed: input.placedReservations,
   });
+  const sideAlignment = input.alignment === 1 || input.alignment === 3;
 
-  if (originalValid.valid) {
-    return {
+  if (originalValid.valid && !sideAlignment) {
+    const clamped = clampPlacementToFrame({
       x: input.x,
       y: input.y,
       fontSize: input.fontSize,
       alignment: input.alignment,
+      lines: input.lines,
+      frameW: input.frameW,
+      frameH: input.frameH,
+    });
+    return {
+      x: clamped.x,
+      y: clamped.y,
+      fontSize: input.fontSize,
+      alignment: input.alignment,
       action: "kept",
-      box: originalBox,
+      box: estimateTextBoxNormalized({ ...input, x: clamped.x, y: clamped.y }),
       rejected,
     };
   }
@@ -311,7 +355,7 @@ export function resolveTextPlacementTwoPass(input: {
     frameW: input.frameW,
     frameH: input.frameH,
     placed: input.placedReservations,
-    zones: input.zones,
+    zones,
     shrinkSteps: input.shrinkSteps,
   });
 
@@ -326,10 +370,7 @@ export function resolveTextPlacementTwoPass(input: {
       lines: candidate.lines,
       alignment: candidate.alignment,
     });
-    if (
-      input.zones.length === 0 ||
-      !isTextBoxUnsafeForZones(box, input.zones, SUBJECT_OVERLAP_SOFT_THRESHOLD)
-    ) {
+    if (isPlacementValid({ box, zones, placed: [] }).valid) {
       subjectSafe.push(candidate);
     } else {
       rejected.push({ reason: "subject_overlap", band: candidate.band, score: 0 });
@@ -354,7 +395,7 @@ export function resolveTextPlacementTwoPass(input: {
         candidate,
         frameW: input.frameW,
         frameH: input.frameH,
-        avoidZones: input.zones,
+        avoidZones: zones,
         placedBoxes: input.placedReservations,
       });
       rejected.push({
@@ -366,17 +407,29 @@ export function resolveTextPlacementTwoPass(input: {
   }
 
   if (textSafe.length > 0) {
+    const centered = textSafe.filter(
+      (candidate) => candidate.alignment !== 1 && candidate.alignment !== 3,
+    );
     const best = pickBestPlacementCandidate({
-      candidates: textSafe,
+      candidates: centered.length > 0 ? centered : textSafe,
       frameW: input.frameW,
       frameH: input.frameH,
-      avoidZones: input.zones,
+      avoidZones: zones,
       placedBoxes: input.placedReservations,
     });
     if (best) {
-      const box = estimateTextBoxNormalized({
+      const clamped = clampPlacementToFrame({
         x: best.candidate.x,
         y: best.candidate.y,
+        fontSize: best.candidate.fontSize,
+        alignment: best.candidate.alignment,
+        lines: best.candidate.lines,
+        frameW: input.frameW,
+        frameH: input.frameH,
+      });
+      const box = estimateTextBoxNormalized({
+        x: clamped.x,
+        y: clamped.y,
         fontSize: best.candidate.fontSize,
         frameW: input.frameW,
         frameH: input.frameH,
@@ -385,8 +438,8 @@ export function resolveTextPlacementTwoPass(input: {
       });
       const action = `two_pass_${best.candidate.band ?? "scored"}`;
       return {
-        x: best.candidate.x,
-        y: best.candidate.y,
+        x: clamped.x,
+        y: clamped.y,
         fontSize: best.candidate.fontSize,
         alignment: best.candidate.alignment,
         action,
@@ -420,7 +473,7 @@ export function resolveTextPlacementTwoPass(input: {
     });
     const check = isPlacementValid({
       box,
-      zones: input.zones,
+      zones,
       placed: input.placedReservations,
     });
     if (check.valid) {

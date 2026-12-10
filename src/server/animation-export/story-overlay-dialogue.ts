@@ -20,6 +20,7 @@ import {
 import { isStoryModeDebugEnabled } from "@/lib/story-mode-debug";
 import type { TextAvoidZone } from "@/types/text-avoid-zone";
 import {
+  expandSubjectColumns,
   isTextBoxUnsafeForZones,
 } from "@/server/animation-export/text-subject-collision";
 import { logTextSubjectSafetyDebug } from "@/server/animation-export/text-avoid-zone-debug";
@@ -204,6 +205,7 @@ export function resolveSceneDialogueCollisions(params: {
   const actions: DialogueCollisionAction[] = [];
   const placed: OverlayCollisionCandidate[] = [];
   const minGap = params.minVerticalGapPx ?? 24;
+  const avoidZones = expandSubjectColumns(params.avoidZones ?? []);
 
   for (const draft of sorted) {
     if (!draft.assText.trim() || draft.lines.every((l) => !l.trim())) {
@@ -217,7 +219,7 @@ export function resolveSceneDialogueCollisions(params: {
       inferLayoutBand(working.y, params.frameHeight),
     ]);
 
-    const hasAvoidZones = (params.avoidZones?.length ?? 0) > 0;
+    const hasAvoidZones = avoidZones.length > 0;
     const placedReservations = reservationsFromPlaced(placed, params.frameWidth, params.frameHeight);
     // Two-pass relocation is for subject/no-go zones only; text-on-text uses band shifts below.
     const needsTwoPass = hasAvoidZones;
@@ -232,7 +234,7 @@ export function resolveSceneDialogueCollisions(params: {
         lines: working.lines,
         frameW: params.frameWidth,
         frameH: params.frameHeight,
-        zones: params.avoidZones ?? [],
+        zones: avoidZones,
         placedReservations,
       });
       if (twoPass.action !== "kept") {
@@ -249,7 +251,7 @@ export function resolveSceneDialogueCollisions(params: {
       if (twoPass.rejected.length > 0 || twoPass.action !== "kept") {
         logTextSubjectSafetyDebug({
           layerId: draft.id,
-          avoidZones: params.avoidZones ?? [],
+          avoidZones: avoidZones,
           proposedBox: normalizedBoxFromCandidate(candidateFromDraft(draft), params.frameWidth, params.frameHeight),
           chosenBox: twoPass.box,
           rejected: twoPass.rejected,
@@ -283,11 +285,10 @@ export function resolveSceneDialogueCollisions(params: {
       }
 
       const subjectUnsafe =
-        params.avoidZones &&
-        params.avoidZones.length > 0 &&
+        avoidZones.length > 0 &&
         isTextBoxUnsafeForZones(
           normalizedBoxFromCandidate(working, params.frameWidth, params.frameHeight),
-          params.avoidZones
+          avoidZones
         );
 
       if (!hit && !subjectUnsafe) {
@@ -304,7 +305,7 @@ export function resolveSceneDialogueCollisions(params: {
           lines: working.lines,
           frameW: params.frameWidth,
           frameH: params.frameHeight,
-          zones: params.avoidZones!,
+          zones: avoidZones,
           placedReservations: reservationsFromPlaced(placed, params.frameWidth, params.frameHeight),
         });
         working = {
@@ -329,7 +330,7 @@ export function resolveSceneDialogueCollisions(params: {
           lines: working.lines,
           frameW: params.frameWidth,
           frameH: params.frameHeight,
-          zones: params.avoidZones ?? [],
+          zones: avoidZones,
           placedReservations: reservationsFromPlaced(placed, params.frameWidth, params.frameHeight),
         });
         const retryNorm = retry.box;
@@ -437,7 +438,7 @@ export function resolveSceneDialogueCollisions(params: {
           lines: working.lines,
           frameW: params.frameWidth,
           frameH: params.frameHeight,
-          zones: params.avoidZones ?? [],
+          zones: avoidZones,
           placedReservations: reservationsFromPlaced(placed, params.frameWidth, params.frameHeight),
         });
         working = {
@@ -534,10 +535,11 @@ function motionTagsForDraft(draft: StoryDialogueDraft): string {
   const fadeInMs = draft.motionInstant ? 0 : 220;
   const fadeOutMs = draft.motionFinaleHold ? 0 : 220;
   const scalePulse = `{\\t(0,480,\\fscx102\\fscy102)`;
+  const sizeTag = `\\fs${Math.round(draft.fontSize)}`;
   if (draft.motionInstant) {
-    return `{\\fad(${fadeInMs},${fadeOutMs})${scalePulse}\\pos(${draft.x},${draft.y})}`;
+    return `{\\fad(${fadeInMs},${fadeOutMs})${sizeTag}${scalePulse}\\pos(${draft.x},${draft.y})}`;
   }
-  return `{\\fad(${fadeInMs},${fadeOutMs})\\move(${draft.x},${yFrom},${draft.x},${draft.y},0,420)${scalePulse}\\pos(${draft.x},${draft.y})}`;
+  return `{\\fad(${fadeInMs},${fadeOutMs})${sizeTag}\\move(${draft.x},${yFrom},${draft.x},${draft.y},0,420)${scalePulse}\\pos(${draft.x},${draft.y})}`;
 }
 
 export function makeDialogueDraft(params: {
