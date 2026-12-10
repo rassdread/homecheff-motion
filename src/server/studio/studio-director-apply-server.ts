@@ -2,12 +2,13 @@
  * Server-side director proposal apply (no client fetch).
  */
 
-import type { TranslationKey } from "@/i18n";
+import type { Locale } from "@/i18n";
 import {
   proposedSceneToCreateInput,
   proposedSceneToUpdateInput,
   proposalToStoryboardPatch,
 } from "@/lib/studio-director-proposal-apply";
+import { createProposalCopyResolver } from "@/lib/studio-proposal-copy";
 import {
   createStudioScene,
   updateStudioScene,
@@ -17,15 +18,7 @@ import type { SessionUser } from "@/server/auth/session";
 import type { StudioSceneDetail } from "@/types/studio-api";
 import type { DirectorProposalApplyMode, StudioDirectorProposal } from "@/types/studio-director-proposal";
 
-const serverProposalT = (
-  key: TranslationKey,
-  params?: Record<string, string>
-): string => {
-  if (params?.title) return params.title;
-  if (params?.description) return params.description;
-  if (params?.action) return params.action;
-  return key;
-};
+const serverProposalT = createProposalCopyResolver("en");
 
 export async function applyDirectorProposalServer(params: {
   storyboardId: string;
@@ -33,8 +26,10 @@ export async function applyDirectorProposalServer(params: {
   viewer: Pick<SessionUser, "id" | "role">;
   mode?: DirectorProposalApplyMode;
   existingScenes?: StudioSceneDetail[];
+  locale?: Locale;
 }): Promise<{ ok: true; sceneCount: number } | { ok: false; errors: string[] }> {
   const mode = params.mode ?? "all";
+  const copy = params.locale ? createProposalCopyResolver(params.locale) : serverProposalT;
   const errors: string[] = [];
   let sceneCount = 0;
   const existingByOrder = [...(params.existingScenes ?? [])].sort((a, b) => a.order - b.order);
@@ -49,7 +44,7 @@ export async function applyDirectorProposalServer(params: {
 
   if (mode === "assets" || mode === "all" || mode === "scenes") {
     for (const proposed of params.proposal.scenes) {
-      const updateBody = proposedSceneToUpdateInput(proposed, mode, serverProposalT);
+      const updateBody = proposedSceneToUpdateInput(proposed, mode, copy);
       const targetId = proposed.existingSceneId ?? existingByOrder[proposed.order]?.id ?? null;
 
       if (targetId) {
@@ -71,7 +66,7 @@ export async function applyDirectorProposalServer(params: {
         continue;
       }
 
-      const input = proposedSceneToCreateInput(proposed, serverProposalT);
+      const input = proposedSceneToCreateInput(proposed, copy);
       const created = await createStudioScene(params.storyboardId, params.viewer, input);
       if ("error" in created) {
         errors.push(created.error.message);

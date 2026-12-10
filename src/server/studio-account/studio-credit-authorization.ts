@@ -410,6 +410,7 @@ export async function authorizeStudioAction(input: {
         idempotencyKey,
         overrideHc: Math.floor(policy.requiredCredits),
         legacyStudioCredits: 0,
+        ttlMs: hcAction === "studio_orchestrator_production" ? 2 * 60 * 60 * 1000 : undefined,
       });
 
       if (

@@ -17,7 +17,6 @@ import {
 } from "@/lib/openai-image-generation";
 import {
   meterAssetDerivation,
-  meterOpenAiSceneImage,
   type StudioMeteringContext,
 } from "@/server/provider-cost/studio-cost-metering";
 import type { AssetIdentityGenerationAudit } from "@/types/studio-asset-identity-generation-audit";
@@ -242,24 +241,9 @@ export async function generateAssetReference(
         promptSummary: summary.slice(0, 240),
         assetKind: input.kind,
       });
-    } else {
-      meterOpenAiSceneImage({
-        ctx: meteringCtx,
-        status: "completed",
-        model: buffers.model,
-        size: buffers.size,
-        imageRecordId: generationId,
-        providerId: buffers.provider,
-        extraMetadata: {
-          assetKind: input.kind,
-          promptSummary: summary.slice(0, 240),
-          sourceAssetName: sourceRef?.name,
-          referenceImageUrl: uploaded.referenceImageUrl,
-          referenceStorageKey: uploaded.referenceStorageKey,
-          thumbnailUrl: uploaded.thumbnailUrl,
-        },
-      });
     }
+    // The credit gate writes the single ProviderCostEvent for this image request.
+    // A second meter here duplicated the same $0.04 estimate.
 
     return {
       data: {
@@ -282,13 +266,6 @@ export async function generateAssetReference(
         targetKind: input.kind,
         sourceAssetId: input.derivation.sourceAssetId,
         sourceAssetName: input.derivation.sourceName,
-      });
-    } else {
-      meterOpenAiSceneImage({
-        ctx: meteringCtx,
-        status: "failed",
-        imageRecordId: generationId,
-        providerId,
       });
     }
     const message = e instanceof Error ? e.message : "Asset reference generation failed.";

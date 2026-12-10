@@ -11,6 +11,7 @@ import {
   buildSceneImageReferenceAssets,
 } from "@/lib/studio-scene-image-prompt";
 import { pickReferenceUrlsForStillAdapter } from "@/lib/studio-production-prompt-orchestrator";
+import { assessProviderPrompt, resolveRequestedAspectRatio } from "@/lib/studio-provider-prompt-guard";
 import { isSceneContextStale } from "@/lib/studio-unified-production-context";
 import { buildProductionSpineTrace, redactProductionTraceForLog } from "@/lib/studio-production-spine-trace";
 import { collectWorldsFromWorldProfilePicks, type WorldProfilePick } from "@/lib/studio-prompt-source-entities";
@@ -220,6 +221,9 @@ async function runSceneImageGeneration(params: {
         memoryBundle,
       });
   const fullPrompt = params.overrides?.fullPrompt ?? defaultFullPrompt;
+  const productionIntent = (
+    params.scene.storyboard.aiDirectorPrompt || params.scene.storyboard.description || ""
+  ).trim();
   const generationVersion = await nextGenerationVersion(params.scene.id);
   const correction = params.overrides?.correction;
   const referenceImages = production ? pickReferenceUrlsForStillAdapter(production) : [];
@@ -382,6 +386,10 @@ async function runSceneImageGeneration(params: {
     }
   }
 
+  if (productionIntent && !providerPrompt.includes(productionIntent.slice(0, 120))) {
+    providerPrompt = `${providerPrompt}\n\nProduction intent:\n${productionIntent.slice(0, 1800)}`;
+  }
+
   const settings: StudioSceneImageGenerationSettings = {
     styleProfile,
     promptVersion: PROMPT_BUILDER_VERSION,
@@ -442,6 +450,21 @@ async function runSceneImageGeneration(params: {
     },
   });
 
+  const promptAssessment = assessProviderPrompt(providerPrompt);
+  if (!promptAssessment.ok) {
+    await prisma.studioSceneImage.update({
+      where: { id: params.imageRowId },
+      data: { status: "failed", generatedPrompt: providerPrompt },
+    });
+    return {
+      error: serviceError(promptAssessment.code, promptAssessment.reason, 422),
+    };
+  }
+
+  const requestedAspect = resolveRequestedAspectRatio(
+    `${productionIntent}\n${params.scene.storyboard.description ?? ""}`
+  );
+
   try {
     const provider = getSceneImageProvider();
     const costFeature = params.costFeature ?? "scene_image_generate";
@@ -460,6 +483,7 @@ async function runSceneImageGeneration(params: {
       referenceImages,
       sourceImageUrl,
       generationIntent,
+      aspectRatio: requestedAspect ?? undefined,
       identityLockLevel: generationIntent === "TRANSFORM_EXISTING_ASSET" ? 2 : undefined,
       logRoute: "/api/studio/storyboards/scenes/images",
     });

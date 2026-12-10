@@ -19,6 +19,8 @@ export type SceneImageGenerateInput = {
     role: string;
     exactness?: "MUST_PRESERVE" | "SHOULD_MATCH" | "STYLE_REFERENCE_ONLY";
   }>;
+  /** Customer-requested frame. OpenAI stills use the nearest supported size. */
+  aspectRatio?: "9:16" | "16:9";
 };
 
 export type SceneImageGenerateResult = {

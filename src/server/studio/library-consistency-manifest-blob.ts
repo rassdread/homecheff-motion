@@ -28,12 +28,20 @@ export function invalidateLibraryConsistencyManifestCache(ownerId?: string): voi
   manifestCache.clear();
 }
 
+function cloneManifest(data: LibraryConsistencyManifest): LibraryConsistencyManifest {
+  return {
+    ...data,
+    records: data.records.map((record) => ({ ...record })),
+  };
+}
+
 export async function readLibraryConsistencyManifest(
-  ownerId: string
+  ownerId: string,
+  options?: { fresh?: boolean }
 ): Promise<LibraryConsistencyManifest> {
   const cached = manifestCache.get(ownerId);
-  if (cached && Date.now() - cached.at < MANIFEST_CACHE_TTL_MS) {
-    return cached.data;
+  if (!options?.fresh && cached && Date.now() - cached.at < MANIFEST_CACHE_TTL_MS) {
+    return cloneManifest(cached.data);
   }
 
   const pathname = manifestPathname(ownerId);
@@ -71,7 +79,7 @@ export async function readLibraryConsistencyManifest(
         })),
     };
     manifestCache.set(ownerId, { at: Date.now(), data });
-    return data;
+    return cloneManifest(data);
   } catch {
     const empty = emptyManifest(ownerId);
     manifestCache.set(ownerId, { at: Date.now(), data: empty });
@@ -100,7 +108,7 @@ export async function upsertLibraryConsistencyRecord(
     createdAt?: string;
   }
 ): Promise<LibraryConsistencyRecord> {
-  const manifest = await readLibraryConsistencyManifest(record.ownerId);
+  const manifest = await readLibraryConsistencyManifest(record.ownerId, { fresh: true });
   const existingIdx = manifest.records.findIndex(
     (r) => r.storageKey === record.storageKey || r.backingId === record.backingId
   );

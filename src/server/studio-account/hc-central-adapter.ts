@@ -55,6 +55,7 @@ export async function reserveCentralHc(input: {
   legacyStudioCredits?: number;
   /** Studio-authoritative HC amount (keeps local quote / overrideCredits). */
   overrideHc?: number;
+  ttlMs?: number;
 }) {
   if (!isHcCentralAdapterReady()) throw new HcCentralAdapterNotReadyError();
   const res = await reserveHcOnGrowth(input);

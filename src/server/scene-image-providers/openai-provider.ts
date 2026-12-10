@@ -55,6 +55,14 @@ function shouldUseImageEdit(input: SceneImageGenerateInput): boolean {
   );
 }
 
+function resolveSceneStillSize(input: SceneImageGenerateInput): string {
+  const configured = process.env.STUDIO_SCENE_IMAGE_SIZE?.trim();
+  if (configured) return configured;
+  if (input.aspectRatio === "9:16") return "1024x1536";
+  if (input.aspectRatio === "16:9") return "1536x1024";
+  return "1024x1024";
+}
+
 function shouldUseReferenceEdit(input: SceneImageGenerateInput): boolean {
   if (shouldUseImageEdit(input)) {
     return false;
@@ -72,7 +80,7 @@ export class OpenAiSceneImageProvider implements SceneImageProvider {
       throw new Error("OPENAI_API_KEY is not configured.");
     }
 
-    const size = process.env.STUDIO_SCENE_IMAGE_SIZE?.trim() || "1024x1024";
+    const size = resolveSceneStillSize(input);
 
     if (shouldUseImageEdit(input)) {
       return this.generateFromSourceEdit(input, apiKey, size);

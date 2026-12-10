@@ -15,6 +15,8 @@ import { listStudioWorldProfiles } from "@/server/studio/studio-world-profile-se
 import type { SessionUser } from "@/server/auth/session";
 import type { HcOrchestratorState } from "@/types/studio-video-production";
 import { resolveApprovedSceneCount, validatePlanStoryboardParity } from "@/lib/studio-orchestrator-approved-plan";
+import { resolveProductionCopyLocale } from "@/lib/studio-production-copy-locale";
+import { createProposalCopyResolver } from "@/lib/studio-proposal-copy";
 
 export type OrchestratorBootstrapResult =
   | {
@@ -94,6 +96,8 @@ export async function bootstrapStoryboardFromOrchestrator(params: {
   }
 
   const targetSceneCount = resolveApprovedSceneCount(orchestrator);
+  const copyLocale = resolveProductionCopyLocale(brief.idea);
+  const copy = createProposalCopyResolver(copyLocale);
 
   const proposal = buildDirectorProposal({
     idea: brief.idea,
@@ -106,7 +110,7 @@ export async function bootstrapStoryboardFromOrchestrator(params: {
     assetDecisionRegistry: registry,
     styleStrength: brief.targetStyle.styleStrength,
     targetSceneCount,
-    t: (key, p) => p?.title ?? p?.description ?? String(key),
+    t: copy,
   });
 
   if (!proposal) {
@@ -120,6 +124,7 @@ export async function bootstrapStoryboardFromOrchestrator(params: {
     viewer: params.viewer,
     mode: "all",
     existingScenes: [],
+    locale: copyLocale,
   });
 
   if (!applied.ok) {

@@ -4,6 +4,7 @@ import {
   isAssetReferenceGenerationAvailable,
 } from "@/server/studio/studio-asset-reference-service";
 import { requireActiveUser } from "@/server/auth/permissions";
+import { defaultProviderCostSpec } from "@/server/studio-account/studio-action-cost-mapping";
 import {
   mapAssetKindToActionType,
   withStudioCreditGate,
@@ -88,11 +89,32 @@ export async function POST(request: Request) {
     })
   );
 
+  const actionType = mapAssetKindToActionType(kind);
   const gated = await withStudioCreditGate({
     storage: { kind: "none" },
     user,
-    actionType: mapAssetKindToActionType(kind),
+    actionType,
+    relatedJobId: body.generationId,
     confirmed: body.confirmed,
+    buildCostEvent: (result) => {
+      if ("error" in result) return null;
+      const spec = defaultProviderCostSpec({
+        actionType,
+        userId: user.id,
+        relatedJobId: body.generationId,
+      });
+      if (!spec) return null;
+      return {
+        ...spec,
+        metadataJson: {
+          ...spec.metadataJson,
+          provider: result.data.provider,
+          generationMode: result.data.generationMode,
+          referenceStorageKey: result.data.referenceStorageKey,
+          singleProviderRequest: true,
+        },
+      };
+    },
     execute: () =>
       generateAssetReference(user, {
         kind,

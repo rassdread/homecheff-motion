@@ -84,6 +84,8 @@ export async function reserveHcOnGrowth(input: {
   idempotencyKey: string;
   legacyStudioCredits?: number;
   overrideHc?: number;
+  /** Capped by Growth. Absent keeps the existing 30-minute hold. */
+  ttlMs?: number;
 }) {
   return growthFetch("/api/internal/studio/hc/reserve", {
     method: "POST",
