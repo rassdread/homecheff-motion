@@ -69,4 +69,18 @@ describe("production output contract", () => {
     assert.deepEqual(contract.continuityBlockedJoinIndexes, [0]);
     assert.ok(contract.blockers.includes("CONTINUITY_REQUIRES_CUT"));
   });
+
+  it("does not treat an unknown shared character position as a safe interpolation", () => {
+    const joins = buildCastContinuityJoins([
+      [{ characterId: "cmxgs7euv001fkw08764lu15b" }],
+      [{ characterId: "cmxgs7euv001fkw08764lu15b" }],
+    ]);
+    const contract = assessProductionOutputContract({
+      sceneDurationsSeconds: [5, 5],
+      requestedAspect: "16:9",
+      castContinuity: joins,
+    });
+    assert.equal(contract.paidRenderAllowed, false);
+    assert.ok(contract.blockers.includes("CONTINUITY_POSITION_UNKNOWN"));
+  });
 });

@@ -5,7 +5,7 @@
  */
 
 import {
-  interpolationBlockedByCast,
+  assessCastJoin,
   type CastContinuityJoin,
 } from "@/lib/exact-frame-continuity";
 
@@ -215,7 +215,12 @@ export function assessProductionOutputContract(input: {
     stillHeight: stillHeight ?? 0,
   });
   const aspectAchievable = still.aspect === input.requestedAspect;
-  const continuityBlockedJoinIndexes = interpolationBlockedByCast(input.castContinuity ?? []);
+  const continuityAssessments = (input.castContinuity ?? []).map((join) =>
+    join ? assessCastJoin(join) : null
+  );
+  const continuityBlockedJoinIndexes = continuityAssessments.flatMap((assessment, index) =>
+    assessment?.blocked ? [index] : []
+  );
   const blockers: string[] = [];
   if (!motion.durationAchievable) {
     blockers.push("DURATION_EXCEEDS_COMPOSITE");
@@ -223,8 +228,11 @@ export function assessProductionOutputContract(input: {
   if (!aspectAchievable) {
     blockers.push(verticalCrop ? "ASPECT_REQUIRES_SAFE_CROP" : "ASPECT_FOLLOWS_STILL");
   }
-  if (continuityBlockedJoinIndexes.length > 0) {
+  if (continuityAssessments.some((assessment) => assessment?.reason === "unexplained_reposition")) {
     blockers.push("CONTINUITY_REQUIRES_CUT");
+  }
+  if (continuityAssessments.some((assessment) => assessment?.reason === "unknown_position")) {
+    blockers.push("CONTINUITY_POSITION_UNKNOWN");
   }
   const paidRenderAllowed =
     motion.durationAchievable &&

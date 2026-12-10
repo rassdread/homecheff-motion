@@ -22,6 +22,8 @@ describe("Studio NL B2C technical blocker closeout (motion)", () => {
     assert.equal(STUDIO_NL_TARGET_CATALOG.studio.grossConsumerPriceEur, 79);
     assert.equal(STUDIO_NL_TARGET_CATALOG.creator.monthlyHcGrant, 900);
     assert.equal(STUDIO_NL_HC_ACTION_TARGETS.motion_render_5s_720p_turbo, 80);
+    assert.equal(STUDIO_NL_HC_ACTION_TARGETS.voice_generation, 8);
+    assert.equal("image_edit" in STUDIO_NL_HC_ACTION_TARGETS, false);
     assert.equal(PREMIUM_VISION_ANALYSIS_HC_TARGET, 8);
   });
 

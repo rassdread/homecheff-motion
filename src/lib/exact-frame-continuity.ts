@@ -149,10 +149,16 @@ export type CastPresence = {
   region?: "left" | "center" | "right";
 };
 
+/** A planned move from the existing director text. It does not invent a coordinate. */
+export type PlannedCastMotion = "walk" | "turn" | "camera" | "occlusion" | "intentional_reposition";
+
 export type CastContinuityJoin = {
   before: CastPresence[];
   after: CastPresence[];
   intentionalCloneIds?: string[];
+  /** Same character is listed on both sides, but at least one side has no measured region. */
+  unmeasuredCharacterIds?: string[];
+  plannedMotion?: PlannedCastMotion | null;
   expectedCharacterCount?: number | null;
   positionConfidence?: "known" | "unknown";
   screenDirection?: string | null;
@@ -161,6 +167,19 @@ export type CastContinuityJoin = {
   exit?: string | null;
   occlusion?: string | null;
   cameraDirection?: string | null;
+};
+
+export type CastJoinAssessment = {
+  blocked: boolean;
+  transition: "continuous_motion" | "straight_cut";
+  reason:
+    | "hold"
+    | "entry_exit"
+    | "planned_motion"
+    | "intentional_clone"
+    | "no_shared_character"
+    | "unexplained_reposition"
+    | "unknown_position";
 };
 
 /** A region is usable only when a detector or a reviewed frame supplied it. */
@@ -219,46 +238,158 @@ function movementFromRegions(before: CastPresence[], after: CastPresence[]): str
   return moves.length > 0 ? moves.join("; ") : null;
 }
 
+export type CastContinuityScene = {
+  members: ObservedCastMember[];
+  /** Existing scene action or camera text. Used only to recognise a planned move. */
+  directionText?: string;
+};
+
+const PLANNED_MOTIONS = new Set<PlannedCastMotion>([
+  "walk",
+  "turn",
+  "camera",
+  "occlusion",
+  "intentional_reposition",
+]);
+
+export function movementIntentFromDirection(text: string): PlannedCastMotion | null {
+  const value = text.toLowerCase();
+  if (/occlud|behind|hidden|verborgen|gedeeltelijk/.test(value)) return "occlusion";
+  if (/camera|pan\b|dolly|tracking|close-up|close up|over-the-shoulder|shot\/reverse/.test(value)) {
+    return "camera";
+  }
+  if (/\bturn\b|draai/.test(value)) return "turn";
+  if (/walk|stroll|\bloop\b|wandel/.test(value)) return "walk";
+  return null;
+}
+
+function sceneInput(scene: ObservedCastMember[] | CastContinuityScene | undefined): CastContinuityScene {
+  if (!scene) return { members: [] };
+  if (Array.isArray(scene)) return { members: scene };
+  return { members: scene.members ?? [], directionText: scene.directionText };
+}
+
+function splitObservations(members: ObservedCastMember[]): {
+  measured: CastPresence[];
+  unmeasuredIds: string[];
+} {
+  const measured: CastPresence[] = [];
+  const unmeasuredIds: string[] = [];
+  for (const member of members) {
+    const characterId = member.characterId.trim();
+    if (!characterId) continue;
+    const presence = castPresenceFromObservation(member);
+    if (presence?.present && presence.region) {
+      measured.push(presence);
+      continue;
+    }
+    if (presence && !presence.present) {
+      measured.push(presence);
+      continue;
+    }
+    unmeasuredIds.push(characterId);
+  }
+  return { measured, unmeasuredIds };
+}
+
 export function buildCastContinuityJoins(
-  scenes: ObservedCastMember[][]
+  scenes: Array<ObservedCastMember[] | CastContinuityScene>
 ): Array<CastContinuityJoin | null> {
   const joins: Array<CastContinuityJoin | null> = [];
   for (let index = 0; index < scenes.length - 1; index += 1) {
-    const before = (scenes[index] ?? [])
-      .map(castPresenceFromObservation)
-      .filter((slot): slot is CastPresence => slot !== null);
-    const after = (scenes[index + 1] ?? [])
-      .map(castPresenceFromObservation)
-      .filter((slot): slot is CastPresence => slot !== null);
-    const positioned =
-      before.some((slot) => slot.present && slot.region) &&
-      after.some((slot) => slot.present && slot.region);
+    const beforeScene = sceneInput(scenes[index]);
+    const afterScene = sceneInput(scenes[index + 1]);
+    const beforeSplit = splitObservations(beforeScene.members);
+    const afterSplit = splitObservations(afterScene.members);
+    const before = beforeSplit.measured;
+    const after = afterSplit.measured;
+    const beforeListed = new Set([
+      ...before.filter((slot) => slot.present).map((slot) => slot.characterId),
+      ...beforeSplit.unmeasuredIds,
+    ]);
+    const afterListed = new Set([
+      ...after.filter((slot) => slot.present).map((slot) => slot.characterId),
+      ...afterSplit.unmeasuredIds,
+    ]);
+    const shared = [...beforeListed].filter((id) => afterListed.has(id));
+    const unmeasuredCharacterIds = shared.filter((id) => {
+      const start = before.find((slot) => slot.characterId === id);
+      const end = after.find((slot) => slot.characterId === id);
+      return !start?.region || !end?.region;
+    });
+    const positioned = shared.length > 0 && unmeasuredCharacterIds.length === 0;
     const beforeIds = new Set(presentIds(before));
     const afterIds = new Set(presentIds(after));
-    const entry = [...afterIds].filter((id) => !beforeIds.has(id));
-    const exit = [...beforeIds].filter((id) => !afterIds.has(id));
+    const entry = [...afterIds].filter((id) => !beforeListed.has(id));
+    const exit = [...beforeIds].filter((id) => !afterListed.has(id));
+    const plannedMotion = movementIntentFromDirection(
+      `${beforeScene.directionText ?? ""} ${afterScene.directionText ?? ""}`
+    );
     joins.push({
       before,
       after,
-      expectedCharacterCount: positioned ? Math.max(beforeIds.size, afterIds.size) : null,
+      unmeasuredCharacterIds,
+      plannedMotion,
+      expectedCharacterCount: shared.length > 0 ? shared.length : null,
       positionConfidence: positioned ? "known" : "unknown",
       screenDirection: null,
       movementDirection: movementFromRegions(before, after),
       entry: entry.length > 0 ? entry.join(",") : null,
       exit: exit.length > 0 ? exit.join(",") : null,
-      occlusion: null,
-      cameraDirection: null,
+      occlusion: plannedMotion === "occlusion" ? shared.join(",") || null : null,
+      cameraDirection: plannedMotion === "camera" ? "planned" : null,
     });
   }
   return joins;
 }
 
+function regionChanged(join: CastContinuityJoin, characterId: string): boolean {
+  const before = join.before.find((slot) => slot.characterId === characterId);
+  const after = join.after.find((slot) => slot.characterId === characterId);
+  return Boolean(
+    before?.present &&
+      before.region &&
+      after?.present &&
+      after.region &&
+      after.region !== before.region
+  );
+}
+
+export function assessCastJoin(join: CastContinuityJoin): CastJoinAssessment {
+  const clones = new Set(join.intentionalCloneIds ?? []);
+  const unmeasured = (join.unmeasuredCharacterIds ?? []).filter((id) => !clones.has(id));
+  if (unmeasured.length > 0) {
+    return { blocked: true, transition: "straight_cut", reason: "unknown_position" };
+  }
+  const movedIds = [
+    ...new Set([...join.before, ...join.after].map((slot) => slot.characterId)),
+  ].filter((id) => regionChanged(join, id));
+  const unexplained = movedIds.filter((id) => !clones.has(id));
+  if (unexplained.length > 0 && join.plannedMotion && PLANNED_MOTIONS.has(join.plannedMotion)) {
+    return { blocked: false, transition: "continuous_motion", reason: "planned_motion" };
+  }
+  if (unexplained.length > 0) {
+    return { blocked: true, transition: "straight_cut", reason: "unexplained_reposition" };
+  }
+  if (movedIds.length > 0) {
+    return { blocked: false, transition: "continuous_motion", reason: "intentional_clone" };
+  }
+  const beforeIds = new Set(presentIds(join.before));
+  const afterIds = new Set(presentIds(join.after));
+  const shared = [...beforeIds].filter((id) => afterIds.has(id));
+  if (shared.length === 0 && (beforeIds.size > 0 || afterIds.size > 0)) {
+    return { blocked: false, transition: "continuous_motion", reason: "entry_exit" };
+  }
+  if (shared.length === 0) {
+    return { blocked: false, transition: "continuous_motion", reason: "no_shared_character" };
+  }
+  return { blocked: false, transition: "continuous_motion", reason: "hold" };
+}
+
 export function interpolationBlockedByCast(
   joins: Array<CastContinuityJoin | null>
 ): number[] {
-  return joins.flatMap((join, index) =>
-    join && sameCharacterWouldDuplicate(join) ? [index] : []
-  );
+  return joins.flatMap((join, index) => (join && assessCastJoin(join).blocked ? [index] : []));
 }
 
 /**
@@ -324,6 +455,13 @@ export function readCastContinuityFromHandoff(
       expectedCharacterCount:
         typeof record.expectedCharacterCount === "number" ? record.expectedCharacterCount : null,
       positionConfidence: record.positionConfidence === "known" ? "known" : "unknown",
+      unmeasuredCharacterIds: Array.isArray(record.unmeasuredCharacterIds)
+        ? record.unmeasuredCharacterIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+        : [],
+      plannedMotion:
+        typeof record.plannedMotion === "string" && PLANNED_MOTIONS.has(record.plannedMotion as PlannedCastMotion)
+          ? (record.plannedMotion as PlannedCastMotion)
+          : null,
       screenDirection: textOrNull(record.screenDirection),
       movementDirection: textOrNull(record.movementDirection),
       entry: textOrNull(record.entry),
@@ -367,8 +505,10 @@ export function chooseContinuityTransition(input: {
   before: CastPresence[];
   after: CastPresence[];
   intentionalCloneIds?: string[];
+  unmeasuredCharacterIds?: string[];
+  plannedMotion?: PlannedCastMotion | null;
 }): "straight_cut" | "continuous_motion" {
-  return sameCharacterWouldDuplicate(input) ? "straight_cut" : "continuous_motion";
+  return assessCastJoin(input).transition;
 }
 
 export function buildSegmentJoinPlan(params: {
@@ -391,7 +531,7 @@ export function buildSegmentJoinPlan(params: {
   const transitionSec = transitionSecondsForJoinMode(baseTransitionSec, joinMode, fps);
   const exposureDelta = score.exposureDelta;
   const repositioned = params.castContinuity
-    ? sameCharacterWouldDuplicate(params.castContinuity)
+    ? assessCastJoin(params.castContinuity).blocked
     : false;
   if (repositioned) {
     return {

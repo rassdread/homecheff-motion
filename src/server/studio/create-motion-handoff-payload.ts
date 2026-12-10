@@ -526,7 +526,14 @@ export async function createMotionHandoffPayload(
 
   payload = {
     ...payload,
-    castContinuityJoins: buildCastContinuityJoins(payload.scenes.map(() => [])),
+    castContinuityJoins: buildCastContinuityJoins(
+      payload.scenes.map((scene) => ({
+        members: scene.characters.map((character) => ({ characterId: character.id })),
+        directionText: [scene.action, scene.camera, scene.cameraMovement, scene.description]
+          .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
+          .join(" "),
+      }))
+    ),
   };
 
   return { payload };

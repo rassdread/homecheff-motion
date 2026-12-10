@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildExactFrameContinuationPromptLine,
+  assessCastJoin,
   buildCastContinuityJoins,
   buildSegmentJoinPlan,
   chooseContinuityTransition,
@@ -147,7 +148,7 @@ describe("exact frame continuity", () => {
     assert.equal(readCastContinuityFromHandoff({}).length, 0);
   });
 
-  it("keeps an unmeasured character position unknown", () => {
+  it("blocks a generative blend when the same character has no measured position", () => {
     const rasta = "cmxgs7euv001fkw08764lu15b";
     const joins = buildCastContinuityJoins([
       [{ characterId: rasta, centerX: 0.86, confidence: 1 }],
@@ -155,7 +156,40 @@ describe("exact frame continuity", () => {
     ]);
     assert.equal(joins[0]?.positionConfidence, "unknown");
     assert.equal(joins[0]?.movementDirection, null);
-    assert.deepEqual(interpolationBlockedByCast(joins), []);
+    assert.equal(assessCastJoin(joins[0]!).reason, "unknown_position");
+    assert.deepEqual(interpolationBlockedByCast(joins), [0]);
+  });
+
+  it("allows a planned walk, camera move, or occlusion and still blocks an unexplained swap", () => {
+    const rasta = "cmxgs7euv001fkw08764lu15b";
+    const measured = (centerX: number) => ({
+      characterId: rasta,
+      centerX,
+      confidence: 0.9,
+      source: "observed_frame" as const,
+    });
+    const walk = buildCastContinuityJoins([
+      { members: [measured(0.2)], directionText: "Rasta walks across the garden" },
+      { members: [measured(0.82)] },
+    ]);
+    assert.equal(assessCastJoin(walk[0]!).reason, "planned_motion");
+    assert.equal(assessCastJoin(walk[0]!).blocked, false);
+    const camera = buildCastContinuityJoins([
+      { members: [measured(0.2)], directionText: "camera pans to a close-up" },
+      { members: [measured(0.8)] },
+    ]);
+    assert.equal(assessCastJoin(camera[0]!).reason, "planned_motion");
+    const hidden = buildCastContinuityJoins([
+      { members: [measured(0.2)], directionText: "Rasta is hidden behind the basket" },
+      { members: [measured(0.8)] },
+    ]);
+    assert.equal(assessCastJoin(hidden[0]!).reason, "planned_motion");
+    const entry = buildCastContinuityJoins([
+      [{ characterId: rasta, present: false }],
+      [measured(0.5)],
+    ]);
+    assert.equal(assessCastJoin(entry[0]!).reason, "entry_exit");
+    assert.equal(assessCastJoin(entry[0]!).blocked, false);
   });
 
   it("refuses a generative blend when the reviewed Rasta moves from right to left", () => {

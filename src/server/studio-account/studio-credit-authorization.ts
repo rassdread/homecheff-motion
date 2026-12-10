@@ -188,15 +188,17 @@ async function buildPolicyEvaluation(input: {
   const registry = getActionCost(input.actionType);
   const studioCreditCost = Math.max(0, Math.floor(resolved?.creditCost ?? 0));
   const legacyAvailable = Math.max(0, Math.floor(wallet.balance - wallet.reservedBalance));
-  const legacyCoversOriginalPrice = legacyStudioBalanceCoversOriginalPrice(
-    legacyAvailable,
-    studioCreditCost,
-  );
-
-  // When central spend is on, only motion/vision use Growth catalog HC targets.
-  // voice/lipsync keep Studio registry / overrideCredits (≈15 + 100) — do not rewrite prices.
-  // A legacy balance that covers the original Studio credit price keeps that price.
   const hcAction = studioActionToCentralHcAction(String(input.actionType));
+  const centralVoice =
+    isStudioCentralHcSpendEnabled() &&
+    isHcCentralAdapterReady() &&
+    hcAction === "voice_generation";
+  const legacyCoversOriginalPrice = centralVoice
+    ? false
+    : legacyStudioBalanceCoversOriginalPrice(legacyAvailable, studioCreditCost);
+
+  // Motion, vision, and voice use the existing Growth catalog HC amounts.
+  // Voice does not fall back to the 15-credit registry while central spend is on.
   let resolvedCreditCost = resolved?.creditCost;
   if (
     isStudioCentralHcSpendEnabled() &&
@@ -204,7 +206,11 @@ async function buildPolicyEvaluation(input: {
     hcAction &&
     !legacyCoversOriginalPrice
   ) {
-    if (hcAction === "motion_render_5s_720p_turbo" || hcAction === "premium_vision_analysis") {
+    if (
+      hcAction === "motion_render_5s_720p_turbo" ||
+      hcAction === "premium_vision_analysis" ||
+      hcAction === "voice_generation"
+    ) {
       const catalogHc = resolveAuthoritativeHcForAction(hcAction);
       if (catalogHc != null) resolvedCreditCost = catalogHc;
     }
