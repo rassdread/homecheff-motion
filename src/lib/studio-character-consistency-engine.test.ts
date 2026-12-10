@@ -236,6 +236,37 @@ describe("studio character consistency engine V17", () => {
       },
     ]);
     assert.ok(lines.some((l) => /Strictly preserve Chef/i.test(l)));
+    assert.equal(lines.some((l) => /white chef hat, branded apron/i.test(l)), false);
+  });
+
+  it("does not put a chef costume on every character whose brand name contains chef", () => {
+    const lines = buildCharacterIdentityDriftPromptLines([
+      {
+        characterId: "human-1",
+        name: "HomeCheff - The Journey - Sergio",
+        role: "human",
+        entries: timelineEntries([90, 60]),
+        averageScore: 75,
+        worstScore: 60,
+        worstSceneOrder: 0,
+        warningCount: 1,
+      },
+      {
+        characterId: "rasta-1",
+        name: "HomeCheff - The Journey - Rasta Entrepreneur",
+        role: "mascot",
+        entries: timelineEntries([90, 60]),
+        averageScore: 75,
+        worstScore: 60,
+        worstSceneOrder: 0,
+        warningCount: 1,
+      },
+    ]);
+    const joined = lines.join("\n");
+    assert.equal(/white chef hat|branded apron/i.test(joined), false);
+    assert.match(joined, /photorealistic person/);
+    assert.match(joined, /Do not copy clothing/);
+    assert.equal(/Sergio mascot identity/i.test(joined), false);
   });
 
   it("buildCombinedCorrectionRecommendations merges character drift", () => {

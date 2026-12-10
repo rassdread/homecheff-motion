@@ -11,17 +11,19 @@ function average(nums: number[]): number | null {
 }
 
 function classifyDriftWarning(
-  characterName: string,
+  character: CharacterMemorySnapshot,
   warning: string,
   otherNames: string[]
 ): string | null {
+  const characterName = character.name;
   const lower = warning.toLowerCase();
-  const nameLower = characterName.toLowerCase();
 
   if (/not clearly present|not detected|missing|not visible/i.test(lower)) {
     return `${characterName} appears missing or unclear in this scene.`;
   }
-  if (/hat/i.test(lower) && (nameLower.includes("chef") || /chef/i.test(lower))) {
+  const ownWardrobe = `${character.defaultAccessories ?? ""} ${character.defaultClothing ?? ""} ${character.appearanceMemory ?? ""}`.toLowerCase();
+  const ownChefHat = /chef hat|toque|koksmuts/.test(ownWardrobe);
+  if (/hat/i.test(lower) && ownChefHat) {
     return `${characterName} appears without chef hat.`;
   }
   if (/apron/i.test(lower)) {
@@ -54,7 +56,7 @@ function classifyDriftWarning(
     }
   }
   for (const other of otherNames) {
-    if (other !== characterName && lower.includes(other.toLowerCase()) && lower.includes(nameLower)) {
+    if (other !== characterName && lower.includes(other.toLowerCase()) && lower.includes(characterName.toLowerCase())) {
       return `${characterName} may be confused with ${other}.`;
     }
   }
@@ -83,7 +85,7 @@ export function detectCharacterDrift(params: {
 
   for (const entry of timeline) {
     for (const raw of entry.warnings) {
-      const normalized = classifyDriftWarning(character.name, raw, others);
+      const normalized = classifyDriftWarning(character, raw, others);
       if (normalized && !driftWarnings.includes(normalized)) {
         driftWarnings.push(normalized);
       }

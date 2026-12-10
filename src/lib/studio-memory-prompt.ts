@@ -275,6 +275,14 @@ export function buildSceneMemoryPromptChunks(
 ): PrioritizedMemoryChunk[] {
   return [
     ...buildWorldMemoryPromptChunks(params.world),
+    ...(params.characters.length > 1
+      ? [
+          {
+            priority: "high" as const,
+            text: "Each person keeps the face, hair, clothing and accessories from their own reference. Do not exchange outfits, hats, aprons or faces between them.",
+          },
+        ]
+      : []),
     ...buildCharacterMemoryPromptChunks(params.characters),
     ...buildLocationMemoryPromptChunks(params.location),
     ...buildPropMemoryPromptChunks(params.props, options),
@@ -288,6 +296,11 @@ export function buildSceneMemoryContinuityPrompt(
   const characterNamesById = new Map(bundle.characters.map((c) => [c.id, c.name]));
   const parts = [
     ...buildWorldMemoryPromptLines(bundle.world),
+    ...(bundle.characters.length > 1
+      ? [
+          "Each person keeps the face, hair, clothing and accessories from their own reference. Do not exchange outfits, hats, aprons or faces between them.",
+        ]
+      : []),
     ...buildCharacterMemoryPromptLines(bundle.characters),
     ...buildLocationMemoryPromptLines(bundle.location),
     ...buildPropMemoryPromptLines(bundle.props, { characterNamesById }),

@@ -46,4 +46,49 @@ describe("studio-memory-prompt", () => {
     assert.match(prompt, /HomeCheff Universe/i);
     assert.match(prompt, /clean, professional, approachable/i);
   });
+
+  it("keeps each character's clothing when several people share a scene", () => {
+    const person = {
+      role: "human" as const,
+      appearanceMemory: "",
+      personalityMemory: "",
+      continuityNotes: "",
+      defaultAccessories: "",
+      visualKeywords: "",
+      primaryReferenceImageId: "",
+      referenceNotes: "",
+      identityStrength: "strong",
+      continuityStrength: "strong",
+      worldProfileId: null,
+      worldProfileName: null,
+    };
+    const bundle: SceneMemoryBundle = {
+      characters: [
+        {
+          ...person,
+          id: "human",
+          name: "HomeCheff - Sergio",
+          defaultClothing: "white polo",
+          referenceImageUrl: "https://example.com/sergio.png",
+        },
+        {
+          ...person,
+          id: "rasta",
+          name: "HomeCheff - Rasta",
+          role: "mascot",
+          defaultClothing: "olive shirt",
+          referenceImageUrl: "https://example.com/rasta.png",
+        },
+      ],
+      location: null,
+      props: [],
+      world: null,
+      continuityStrength: "strong",
+    };
+    const prompt = buildSceneMemoryContinuityPrompt(bundle);
+    assert.match(prompt, /Do not exchange outfits/);
+    assert.match(prompt, /Clothing: white polo/);
+    assert.match(prompt, /Clothing: olive shirt/);
+    assert.equal(/white chef hat, branded apron/i.test(prompt), false);
+  });
 });

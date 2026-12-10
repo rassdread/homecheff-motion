@@ -17,13 +17,13 @@ export function buildCharacterIdentityDriftPromptLines(
       continue;
     }
 
-    lines.push(
-      `Strictly preserve ${timeline.name} mascot identity from previous scenes.`
-    );
-
-    if (timeline.name.toLowerCase().includes("chef") || timeline.role === "mascot") {
+    if (timeline.role === "human") {
       lines.push(
-        `Ensure ${timeline.name} clearly wears signature accessories (white chef hat, branded apron).`
+        `Strictly preserve ${timeline.name} as the same photorealistic person. Keep their own face, hair, body and clothing. Do not dress them as a mascot or copy another character's outfit.`
+      );
+    } else {
+      lines.push(
+        `Strictly preserve ${timeline.name}'s own face, body, clothing and accessories. Do not copy clothing, hats or accessories from other characters.`
       );
     }
 
