@@ -26,6 +26,8 @@ export function buildStudioAudioMixFilterComplex(params: {
   hasSound: boolean;
 }): { filterComplex: string; outputLabel: string; discreteInputCount: number } {
   const dur = Math.max(0.5, params.plan.totalDurationSeconds);
+  // Worker FFmpeg 5.1 does not align mono speech with stereo music inside amix.
+  const matchChannels = "aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo";
   const fi = Math.max(0, params.plan.musicFadeInSeconds);
   const fo = Math.max(0, params.plan.musicFadeOutSeconds);
   const fadeOutStart = Math.max(0, dur - fo);
@@ -41,14 +43,14 @@ export function buildStudioAudioMixFilterComplex(params: {
     // Pad/trim voice to full plan duration so amix cannot truncate music/SFX
     // that land after the spoken take (duration=first + short VO was a cert P1).
     chains.push(
-      `[${inputIndex}:a]volume=${params.plan.voiceVolume.toFixed(3)},apad,atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS[a${inputIndex}]`
+      `[${inputIndex}:a]${matchChannels},volume=${params.plan.voiceVolume.toFixed(3)},apad,atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS[a${inputIndex}]`
     );
     labels.push(`[a${inputIndex}]`);
     inputIndex++;
   }
 
   if (params.hasMusic) {
-    let musicChain = `[${inputIndex}:a]aloop=loop=-1:size=2e+09,atrim=${sourceOffset.toFixed(3)}:${(sourceOffset + dur).toFixed(3)},asetpts=PTS-STARTPTS`;
+    let musicChain = `[${inputIndex}:a]${matchChannels},aloop=loop=-1:size=2e+09,atrim=${sourceOffset.toFixed(3)}:${(sourceOffset + dur).toFixed(3)},asetpts=PTS-STARTPTS`;
     if (fi > 0) {
       musicChain += `,afade=t=in:st=0:d=${fi.toFixed(3)}`;
     }
@@ -75,7 +77,7 @@ export function buildStudioAudioMixFilterComplex(params: {
       envelopes: envelopes.some((e) => e.ambienceGain < 0.99) ? envelopes : [],
       gainKey: "ambienceGain",
     });
-    const soundChain = `[${inputIndex}:a]aloop=loop=-1:size=2e+09,atrim=0:${dur.toFixed(3)},${soundVol}[a${inputIndex}]`;
+    const soundChain = `[${inputIndex}:a]${matchChannels},aloop=loop=-1:size=2e+09,atrim=0:${dur.toFixed(3)},${soundVol}[a${inputIndex}]`;
     chains.push(soundChain);
     labels.push(`[a${inputIndex}]`);
     inputIndex++;
@@ -84,7 +86,7 @@ export function buildStudioAudioMixFilterComplex(params: {
   for (const cue of discrete) {
     const delayMs = Math.max(0, Math.round(cue.startSeconds * 1000));
     const cueDur = Math.max(0.05, cue.durationSeconds);
-    const chain = `[${inputIndex}:a]atrim=0:${cueDur.toFixed(3)},asetpts=PTS-STARTPTS,volume=${cue.volume.toFixed(3)},adelay=${delayMs}|${delayMs},apad,atrim=0:${dur.toFixed(3)}[a${inputIndex}]`;
+    const chain = `[${inputIndex}:a]${matchChannels},atrim=0:${cueDur.toFixed(3)},asetpts=PTS-STARTPTS,volume=${cue.volume.toFixed(3)},adelay=${delayMs}|${delayMs},apad,atrim=0:${dur.toFixed(3)}[a${inputIndex}]`;
     chains.push(chain);
     labels.push(`[a${inputIndex}]`);
     inputIndex++;

@@ -206,7 +206,8 @@ export async function executeReuseMediaProduction(input: {
       musicVolume: settings.musicVolume,
     });
     if ((voiceUrl || musicUrl) && !mixed.audioMixed) {
-      throw new Error("AUDIO_MIX_FAILED");
+      const detail = mixed.warnings.find((warning) => warning.trim());
+      throw new Error(detail ? `AUDIO_MIX_FAILED: ${detail.slice(0, 280)}` : "AUDIO_MIX_FAILED");
     }
     if (settings.subtitleText && !mixed.subtitleBurned) {
       throw new Error("SUBTITLES_MISSING");
