@@ -149,6 +149,29 @@ export async function requestWorkerInstantPremiumProcess(
   });
 }
 
+export async function requestWorkerReuseMedia(
+  body: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  const res = await fetch(`${workerBaseUrl()}/jobs/reuse-media/process`, {
+    method: "POST",
+    headers: workerHeaders(),
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(180_000),
+  });
+  const payload = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (res.status === 404) {
+    return { ok: false, code: "WORKER_TIMELINE_NOT_DEPLOYED" };
+  }
+  if (!res.ok) {
+    return {
+      ok: false,
+      code: typeof payload.code === "string" ? payload.code : "WORKER_REUSE_FAILED",
+      error: typeof payload.error === "string" ? payload.error : `Worker request failed (${res.status})`,
+    };
+  }
+  return payload;
+}
+
 export async function requestWorkerRetryOverlay(projectId: string): Promise<WorkerJobResponse> {
   return postWorkerJob(
     `/jobs/instant-premium/${encodeURIComponent(projectId)}/retry-overlay`,

@@ -38,6 +38,8 @@ export type StudioIntentPlanAttachment = {
   id: string;
   name: string;
   url?: string | null;
+  /** Local file role. The server only accepts an owned storage key, never this URL. */
+  mediaRole?: "image" | "video" | "voice" | "music";
 };
 
 export type StudioIntentPlanConfidence = "high" | "medium" | "low";
@@ -71,6 +73,8 @@ export type StudioIntentPlan = {
   missingRequired: string[];
   missingQuestionKey?: string | null;
   handoffHref: string;
+  /** Existing photos, voice, and music only. No new provider media. */
+  reuseExistingMedia?: boolean;
   keepCharacterConsistent: boolean;
   inspirationId?: string | null;
 };

@@ -9,6 +9,10 @@ import {
   runInstantPremiumWorkerProcess,
   runInstantPremiumWorkerRetryOverlay,
 } from "../src/server/instant-premium/worker-job";
+import {
+  executeReuseMediaProduction,
+  type ReuseMediaSettings,
+} from "../src/server/studio/reuse-media-production";
 import { runLanguageExportWorkerRender } from "../src/server/instant-premium/language-export-worker-job";
 import { installWorkerFfmpegPaths } from "../src/worker/video-tools/resolve-worker-ffmpeg";
 import {
@@ -217,6 +221,35 @@ app.post(
     }
   }
 );
+
+app.post("/jobs/reuse-media/process", requireWorkerAuth, async (req, res) => {
+  const userId = String(req.body?.userId ?? "").trim();
+  const prompt = String(req.body?.prompt ?? "").trim();
+  const projectId = String(req.body?.projectId ?? "").trim() || null;
+  const settings = req.body?.settings as ReuseMediaSettings | undefined;
+  if (!userId || !prompt || !settings || !Array.isArray(settings.imageKeys)) {
+    res.status(400).json({ ok: false, code: "MALFORMED" });
+    return;
+  }
+  const jobKey = `reuse:${userId}:${projectId ?? "new"}`;
+  if (RUNNING.has(jobKey)) {
+    res.status(200).json({ ok: true, status: "running" });
+    return;
+  }
+  RUNNING.add(jobKey);
+  try {
+    const result = await executeReuseMediaProduction({ userId, prompt, projectId, settings });
+    res.status(200).json(result);
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "REUSE_FAILED";
+    res.status(code === "ASSET_NOT_OWNED" || code === "PROJECT_NOT_FOUND" ? 403 : 500).json({
+      ok: false,
+      code,
+    });
+  } finally {
+    RUNNING.delete(jobKey);
+  }
+});
 
 app.post(
   "/jobs/language-export/:exportId/render",

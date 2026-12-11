@@ -4,6 +4,7 @@
  */
 
 import { getAssistantAction, type AssistantActionId } from "@/lib/assistant-action-registry";
+import { requestsExistingMediaOnly } from "@/lib/studio-reuse-media-request";
 import { buildAssistantActionRoute } from "@/lib/assistant-route-builder";
 import { matchAssistantIntent } from "@/lib/assistant-intent-router";
 import { detectStudioVideoIntent, buildStudioStartHref } from "@/lib/studio-video-intents";
@@ -531,6 +532,17 @@ export function buildStudioAiHomeIntentPlan(
     }
   }
 
+  const reuseExistingMedia = requestsExistingMediaOnly(prompt);
+  if (reuseExistingMedia) {
+    pipeline = "photo_video";
+    actionId = "unknown";
+    purpose = "create";
+    target = "video";
+    videoIntent = null;
+    billingActionType = null;
+    free = true;
+  }
+
   const durationSeconds = detectDurationSeconds(text);
   const aspectRatio =
     detectAspectRatio(text) ??
@@ -612,6 +624,7 @@ export function buildStudioAiHomeIntentPlan(
     missingRequired,
     missingQuestionKey,
     handoffHref,
+    reuseExistingMedia,
     keepCharacterConsistent: characters.length > 0,
     inspirationId: input.inspirationId ?? null,
   };

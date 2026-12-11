@@ -543,6 +543,15 @@ export type AnimationProjectDetailResponse = ProjectSnapshotResponse & {
   studioIntelligenceStatus?: ProjectStudioExportMetadata["studioIntelligenceStatus"];
   /** V32: Studio voice + subtitle export settings (when imported from Studio). */
   studioAudioExport?: import("@/types/motion-voice-export").MotionStudioAudioExportResponse | null;
+  /** Existing-media montage settings stored on the project. */
+  reuseMedia?: {
+    musicVolume: number;
+    endCardSeconds: number;
+    endCardText: string | null;
+    subtitleText: string | null;
+    hasVoice: boolean;
+    hasMusic: boolean;
+  } | null;
   /** V22.7 — merged bundle catalog (all members, same grouping as My Projects). */
   bundleCatalog?: ProjectBundleListItemResponse["catalog"];
   bundleKeyResolved?: string;

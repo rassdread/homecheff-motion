@@ -190,6 +190,20 @@ export default function VideoEditVersionPage() {
         <p className="mt-8 text-sm text-zinc-600">{t("instant.fullRerender.failed")}</p>
       : (
         <div className="mt-6 space-y-4">
+          {detail.reuseMedia ?
+            <section className="rounded-xl border border-zinc-200 bg-white p-3" data-testid="studio-reuse-settings">
+              <p className="text-sm font-semibold text-zinc-900">{t("studio.reuse.settings")}</p>
+              <p className="text-sm text-zinc-700">
+                {t("studio.reuse.music", { volume: detail.reuseMedia.musicVolume.toFixed(2) })}
+              </p>
+              <p className="text-sm text-zinc-700">
+                {t("studio.reuse.endCard", { seconds: String(detail.reuseMedia.endCardSeconds) })}
+              </p>
+              {detail.reuseMedia.hasVoice ?
+                <p className="text-sm text-zinc-700">{t("studio.reuse.voiceKept")}</p>
+              : null}
+            </section>
+          : null}
           <FullRerenderEditor
             draftLineage={detail.draftLineage ?? null}
             bundleCatalog={detail.bundleCatalog ?? null}

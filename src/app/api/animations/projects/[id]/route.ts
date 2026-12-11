@@ -28,6 +28,7 @@ import {
 } from "@/lib/studio-project-metadata";
 import { buildDetailBundleCatalog } from "@/server/animation-projects/build-detail-bundle-catalog";
 import { loadProjectVideoCostSummary } from "@/server/billing/project-video-cost-summary";
+import { readReuseMediaSettings } from "@/server/studio/reuse-media-production";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -128,6 +129,18 @@ function mapToDetailResponse(
     instantFinalRebuildCount: project.instantFinalRebuildCount,
     instantFinalRebuiltAt: project.instantFinalRebuiltAt?.toISOString() ?? null,
     instantPreviousFinalVideoUrl: project.instantPreviousFinalVideoUrl,
+    reuseMedia: (() => {
+      const stored = readReuseMediaSettings(project.studioHandoffJson);
+      if (!stored) return null;
+      return {
+        musicVolume: stored.musicVolume,
+        endCardSeconds: stored.endCardSeconds,
+        endCardText: stored.endCardText,
+        subtitleText: stored.subtitleText,
+        hasVoice: Boolean(stored.voiceKey),
+        hasMusic: Boolean(stored.musicKey),
+      };
+    })(),
     instantFinalRebuildAuditJson: project.instantFinalRebuildAuditJson,
     instantTextVersionNotesJson: project.instantTextVersionNotesJson,
     latestExportId: latestExportRow?.id ?? null,

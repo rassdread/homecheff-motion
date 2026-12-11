@@ -1043,6 +1043,24 @@ export default function VideoDetailPage() {
         </div>
       : null}
 
+      {detail?.reuseMedia ?
+        <section className="mt-6 rounded-xl border border-zinc-200 bg-white p-3" data-testid="studio-reuse-settings">
+          <p className="text-sm font-semibold text-zinc-900">{t("studio.reuse.settings")}</p>
+          <p className="text-sm text-zinc-700">
+            {t("studio.reuse.music", { volume: detail.reuseMedia.musicVolume.toFixed(2) })}
+          </p>
+          <p className="text-sm text-zinc-700">
+            {t("studio.reuse.endCard", { seconds: String(detail.reuseMedia.endCardSeconds) })}
+          </p>
+          {detail.reuseMedia.hasVoice ?
+            <p className="text-sm text-zinc-700">{t("studio.reuse.voiceKept")}</p>
+          : null}
+          {detail.reuseMedia.subtitleText ?
+            <p className="text-sm text-zinc-600">{detail.reuseMedia.subtitleText}</p>
+          : null}
+        </section>
+      : null}
+
       {detail?.costSummary ?
         <ProjectDetailSection
           id="command-cost"

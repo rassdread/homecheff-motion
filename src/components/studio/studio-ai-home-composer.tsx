@@ -46,6 +46,8 @@ export function StudioAiHomeComposer() {
   const router = useRouter();
   const promptId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileRoleRef = useRef<"image" | "video" | "voice" | "music">("image");
+  const filesRef = useRef(new Map<string, File>());
 
   const [prompt, setPrompt] = useState("");
   const [attachments, setAttachments] = useState<StudioIntentPlanAttachment[]>([]);
@@ -62,6 +64,13 @@ export function StudioAiHomeComposer() {
   const [allowed, setAllowed] = useState(true);
   const [balanceAfter, setBalanceAfter] = useState<number | null>(null);
   const [showAllInspiration, setShowAllInspiration] = useState(false);
+  const [reuseProjectId, setReuseProjectId] = useState<string | null>(null);
+  const [reuseResult, setReuseResult] = useState<{
+    exportUrl: string;
+    playbackHref: string;
+    editorHref: string;
+    version: number;
+  } | null>(null);
 
   const selectedCharacterIds = new Set(
     attachments.filter((a) => a.kind === "character").map((a) => a.id)
@@ -155,6 +164,7 @@ export function StudioAiHomeComposer() {
   }, []);
 
   const removeAttachment = useCallback((kind: StudioIntentPlanAttachment["kind"], id: string) => {
+    filesRef.current.delete(id);
     setAttachments((prev) => prev.filter((a) => !(a.kind === kind && a.id === id)));
     setPlan(null);
   }, []);
@@ -174,11 +184,21 @@ export function StudioAiHomeComposer() {
     const file = files[0];
     if (!file) return;
     const url = URL.createObjectURL(file);
+    const role = file.type.startsWith("audio/")
+      ? fileRoleRef.current === "music"
+        ? "music"
+        : "voice"
+      : file.type.startsWith("video/")
+        ? "video"
+        : "image";
+    const id = `local-${role}-${file.name}-${file.size}-${file.lastModified}`;
+    filesRef.current.set(id, file);
     upsertAttachment({
       kind: "media",
-      id: `local-${file.name}-${file.size}`,
+      id,
       name: file.name,
       url,
+      mediaRole: role,
     });
     setPicker(null);
     trackAiHomeEvent("studio_ai_home_attach_media");
@@ -253,8 +273,86 @@ export function StudioAiHomeComposer() {
     }
   };
 
+  const runReuseProduction = async (current: StudioIntentPlan) => {
+    setBusy(true);
+    setError(null);
+    setReuseResult(null);
+    try {
+      const upload = async (file: File, kind: "photo" | "video" | "voice" | "music") => {
+        const form = new FormData();
+        form.set("file", file);
+        form.set("kind", kind);
+        const res = await fetch("/api/studio/orchestrator/upload-asset", { method: "POST", body: form });
+        const data = (await res.json()) as { asset?: { storageKey?: string } };
+        const storageKey = data.asset?.storageKey?.trim();
+        if (!res.ok || !storageKey) {
+          throw new Error("upload");
+        }
+        return storageKey;
+      };
+      const imageKeys: string[] = [];
+      let voiceKey: string | null = null;
+      let musicKey: string | null = null;
+      if (!reuseProjectId) {
+        for (const attachment of current.attachments) {
+          if (attachment.kind !== "media") continue;
+          const file = filesRef.current.get(attachment.id);
+          if (!file) continue;
+          const role = attachment.mediaRole ?? "image";
+          if (role === "voice") voiceKey = await upload(file, "voice");
+          else if (role === "music") musicKey = await upload(file, "music");
+          else if (role === "video") imageKeys.push(await upload(file, "video"));
+          else imageKeys.push(await upload(file, "photo"));
+        }
+      }
+      const res = await fetch("/api/studio/orchestrator/reuse-media", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: current.originalPrompt,
+          projectId: reuseProjectId,
+          imageKeys,
+          voiceKey,
+          musicKey,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        code?: string;
+        exportUrl?: string;
+        playbackHref?: string;
+        editorHref?: string;
+        version?: number;
+        projectId?: string;
+      };
+      if (!res.ok || !data.ok || !data.exportUrl || !data.playbackHref || !data.editorHref || !data.projectId) {
+        setError(
+          data.code === "WORKER_TIMELINE_NOT_DEPLOYED"
+            ? t("studio.aiHome.reuse.blocked")
+            : t("studio.aiHome.error.generic")
+        );
+        return;
+      }
+      setReuseProjectId(data.projectId);
+      setReuseResult({
+        exportUrl: data.exportUrl,
+        playbackHref: data.playbackHref,
+        editorHref: data.editorHref,
+        version: data.version ?? 1,
+      });
+    } catch {
+      setError(t("studio.aiHome.error.generic"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const onConfirmMake = () => {
     if (!plan) return;
+    if (plan.reuseExistingMedia) {
+      void runReuseProduction(plan);
+      return;
+    }
     if (!plan.free && !allowed) return;
     if (!auth.user && !plan.free) {
       try {
@@ -359,6 +457,7 @@ export function StudioAiHomeComposer() {
                 data-testid={`studio-ai-home-attach-${kind}`}
                 onClick={() => {
                   if (kind === "media") {
+                    fileRoleRef.current = "image";
                     fileInputRef.current?.click();
                     return;
                   }
@@ -385,11 +484,25 @@ export function StudioAiHomeComposer() {
                 + {t(key)}
               </button>
             ))}
+            {(["voice", "music"] as const).map((role) => (
+              <button
+                key={role}
+                type="button"
+                data-testid={`studio-ai-home-attach-${role}`}
+                onClick={() => {
+                  fileRoleRef.current = role;
+                  fileInputRef.current?.click();
+                }}
+                className="min-h-[44px] rounded-full border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 hover:border-zinc-300"
+              >
+                + {t(role === "voice" ? "studio.aiHome.attach.voice" : "studio.aiHome.attach.music")}
+              </button>
+            ))}
           </div>
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*,video/*"
+            accept="image/*,video/*,audio/*"
             className="hidden"
             data-testid="studio-ai-home-media-input"
             onChange={(e) => onMediaFiles(e.target.files)}
@@ -508,6 +621,11 @@ export function StudioAiHomeComposer() {
           {error}
         </p>
       : null}
+      {busy && plan?.reuseExistingMedia ?
+        <p className="text-sm text-zinc-700" data-testid="studio-ai-home-reuse-progress">
+          {t("studio.aiHome.reuse.working")}
+        </p>
+      : null}
 
       {plan ?
         <StudioAiHomeConfirmPanel
@@ -526,6 +644,27 @@ export function StudioAiHomeComposer() {
             router.push(plan.handoffHref);
           }}
         />
+      : null}
+
+      {reuseResult ?
+        <section className="space-y-2 rounded-xl border border-zinc-200 bg-white p-3" data-testid="studio-ai-home-reuse-result">
+          <p className="text-sm font-semibold text-zinc-900">{t("studio.aiHome.reuse.ready")}</p>
+          <video
+            src={reuseResult.exportUrl}
+            controls
+            playsInline
+            className="max-h-80 w-full rounded-lg bg-black"
+            data-testid="studio-ai-home-reuse-player"
+          />
+          <div className="flex flex-wrap gap-3 text-sm">
+            <Link href={reuseResult.playbackHref} className="font-semibold text-[#006D52] underline">
+              {t("studio.aiHome.reuse.play")}
+            </Link>
+            <Link href={reuseResult.editorHref} className="font-semibold text-[#006D52] underline">
+              {t("studio.aiHome.reuse.editor")}
+            </Link>
+          </div>
+        </section>
       : null}
 
       <section className="space-y-2" data-testid="studio-ai-home-inspiration">

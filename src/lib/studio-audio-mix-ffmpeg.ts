@@ -169,7 +169,13 @@ export async function mixStudioAudioLayers(params: {
     ...discretePaths,
   ].filter((p): p is string => Boolean(p));
 
-  if (inputPaths.length === 1 && discretePaths.length === 0) {
+  const needsMixGraph =
+    inputPaths.length > 1 ||
+    discretePaths.length > 0 ||
+    (params.plan.duckingEnvelopes?.length ?? 0) > 0 ||
+    params.plan.musicFadeInSeconds > 0 ||
+    params.plan.musicFadeOutSeconds > 0;
+  if (!needsMixGraph && inputPaths.length === 1) {
     const ffmpeg = await resolveFfmpegForTextOverlay();
     const dur = Math.max(0.1, params.plan.totalDurationSeconds);
     const args = [
