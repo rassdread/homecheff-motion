@@ -4814,6 +4814,7 @@ export const nl = {
   "studio.aiHome.reuse.play": "Afspelen",
   "studio.aiHome.reuse.editor": "Open in de editor",
   "studio.aiHome.reuse.blocked": "De worker heeft deze montage nog niet. De opdracht is niet als geslaagd opgeslagen.",
+  "studio.aiHome.reuse.subtitlesNeedText": "Ondertiteling heeft nog tekst of een bestaand transcript nodig. Er is geen transcriptie gestart.",
   "studio.reuse.settings": "Montage",
   "studio.reuse.music": "Muziekvolume {volume}",
   "studio.reuse.endCard": "Eindkaart {seconds} s",

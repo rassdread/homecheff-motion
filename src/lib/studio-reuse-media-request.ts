@@ -11,14 +11,14 @@ import {
 } from "@/lib/studio-shared-timeline-render";
 import type { SubtitleTrackEntry } from "@/types/studio-voice-execution";
 
-const DEFAULT_MUSIC_VOLUME = 0.34;
-const SOFTER_MUSIC_VOLUME = 0.17;
-const DEFAULT_END_CARD_SECONDS = 2;
+export const REUSE_DEFAULT_MUSIC_VOLUME = 0.34;
+export const REUSE_DEFAULT_END_CARD_SECONDS = 2;
 const SLIDE_SECONDS = 3;
 
+/** Only the fields the follow-up actually asks to change. */
 export type ReuseMediaAdjustment = {
-  musicVolume: number;
-  endCardSeconds: number;
+  musicVolume?: number;
+  endCardSeconds?: number;
 };
 
 export function requestsExistingMediaOnly(text: string): boolean {
@@ -52,34 +52,112 @@ export function requestsExistingMediaOnly(text: string): boolean {
   );
 }
 
-export function readReuseMediaAdjustment(
-  text: string,
-  current?: Partial<ReuseMediaAdjustment> | null
-): ReuseMediaAdjustment {
-  const value = text.toLowerCase();
-  const duckingOnly =
+function mentionsDucking(value: string): boolean {
+  return (
     value.includes("tijdens het spreken") ||
     value.includes("tijdens spreken") ||
     value.includes("tijdens spraak") ||
     value.includes("during speech") ||
     value.includes("while speaking") ||
-    value.includes("during the voice");
-  const softer =
-    !duckingOnly &&
-    (value.includes("muziek zachter") ||
-      value.includes("music quieter") ||
-      value.includes("softer") ||
-      (value.includes("zachter") && value.includes("muziek")));
-  const mentionsCard = value.includes("eindkaart") || value.includes("end card");
-  const numbered = value.match(/(\d+)\s*(seconde|second)/);
-  const oneWord = value.includes("één seconde") || value.includes("een seconde") || value.includes("one second");
-  const extra = mentionsCard ? (numbered ? Number(numbered[1]) : oneWord || value.includes("langer") || value.includes("longer") ? 1 : 0) : 0;
-  const baseVolume = current?.musicVolume ?? DEFAULT_MUSIC_VOLUME;
-  const baseCard = current?.endCardSeconds ?? DEFAULT_END_CARD_SECONDS;
+    value.includes("during the voice")
+  );
+}
+
+/** Drop a "softer during speech" phrase so it is not also read as a bed-volume change. */
+function withoutDuckingClause(value: string): string {
+  return value.replace(
+    /(?:muziek|music)\s+(?:zachter|softer|quieter)\s+(?:tijdens (?:het )?spreken|tijdens spraak|during speech|while speaking|during the voice)/g,
+    " "
+  );
+}
+
+function asksSofterMusic(value: string): boolean {
+  const bed = withoutDuckingClause(value);
+  return (
+    bed.includes("muziek zachter") ||
+    bed.includes("music quieter") ||
+    bed.includes("music softer") ||
+    (bed.includes("zachter") && bed.includes("muziek")) ||
+    (bed.includes("quieter") && bed.includes("music")) ||
+    (bed.includes("softer") && bed.includes("music"))
+  );
+}
+
+function endCardExtraSeconds(value: string): number | null {
+  if (!value.includes("eindkaart") && !value.includes("end card")) return null;
+  const numbered = value.match(/(\d+)\s*(?:seconde|second)/);
+  const asksLonger =
+    Boolean(numbered) ||
+    value.includes("langer") ||
+    value.includes("longer") ||
+    value.includes("één seconde") ||
+    value.includes("een seconde") ||
+    value.includes("one second");
+  if (!asksLonger) return null;
+  if (numbered) return Number(numbered[1]);
+  return 1;
+}
+
+export function readReuseMediaAdjustment(
+  text: string,
+  current?: { musicVolume?: number; endCardSeconds?: number } | null
+): ReuseMediaAdjustment {
+  const value = text.toLowerCase();
+  const change: ReuseMediaAdjustment = {};
+  if (asksSofterMusic(value)) {
+    const base = current?.musicVolume ?? REUSE_DEFAULT_MUSIC_VOLUME;
+    change.musicVolume = Math.max(0.04, Math.round(base * 0.5 * 100) / 100);
+  }
+  const extra = endCardExtraSeconds(value);
+  if (extra !== null && Number.isFinite(extra)) {
+    const base = current?.endCardSeconds ?? REUSE_DEFAULT_END_CARD_SECONDS;
+    change.endCardSeconds = base + extra;
+  }
+  return change;
+}
+
+export function applyReuseFieldChanges<T extends { musicVolume: number; endCardSeconds: number }>(
+  settings: T,
+  change: ReuseMediaAdjustment
+): T {
   return {
-    musicVolume: softer ? Math.min(baseVolume, SOFTER_MUSIC_VOLUME) : baseVolume,
-    endCardSeconds: baseCard + (Number.isFinite(extra) ? extra : 0),
+    ...settings,
+    ...(change.musicVolume !== undefined ? { musicVolume: change.musicVolume } : {}),
+    ...(change.endCardSeconds !== undefined ? { endCardSeconds: change.endCardSeconds } : {}),
   };
+}
+
+/** A follow-up on an existing reuse project: volume, end-card duration, or ducking. */
+export function isReuseFollowUp(text: string): boolean {
+  const change = readReuseMediaAdjustment(text);
+  return change.musicVolume !== undefined || change.endCardSeconds !== undefined || mentionsDucking(text.toLowerCase());
+}
+
+/**
+ * Subtitles use text the customer supplied or a transcript already stored on the project.
+ * No speech-to-text provider is called. A paid transcript belongs on the existing cost preview.
+ */
+export function resolveReuseSubtitleText(input: {
+  prompt: string;
+  suppliedText?: string | null;
+}): { text: string | null; source: "stored_text" | "none" } {
+  const supplied = input.suppliedText?.trim() || reuseSubtitleText(input.prompt);
+  if (supplied) return { text: supplied, source: "stored_text" };
+  if (reuseRequestsSubtitles(input.prompt)) {
+    throw new Error("SUBTITLES_NEED_TEXT");
+  }
+  return { text: null, source: "none" };
+}
+
+export function reuseRouteError(code: string): { ok: false; code: string; error?: string } {
+  if (code === "SUBTITLES_NEED_TEXT") {
+    return {
+      ok: false,
+      code,
+      error: "Subtitles still need text or an existing transcript. No transcription was started.",
+    };
+  }
+  return { ok: false, code };
 }
 
 /** Blob path written by the existing orchestrator upload for this user. */

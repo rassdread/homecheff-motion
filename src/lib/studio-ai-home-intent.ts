@@ -4,7 +4,7 @@
  */
 
 import { getAssistantAction, type AssistantActionId } from "@/lib/assistant-action-registry";
-import { requestsExistingMediaOnly } from "@/lib/studio-reuse-media-request";
+import { isReuseFollowUp, requestsExistingMediaOnly } from "@/lib/studio-reuse-media-request";
 import { buildAssistantActionRoute } from "@/lib/assistant-route-builder";
 import { matchAssistantIntent } from "@/lib/assistant-intent-router";
 import { detectStudioVideoIntent, buildStudioStartHref } from "@/lib/studio-video-intents";
@@ -31,6 +31,8 @@ export type BuildStudioAiHomeIntentInput = {
   inspirationId?: StudioAiHomeInspirationId | null;
   interpretation?: AssistantInterpretation | null;
   locale?: "nl" | "en";
+  /** Follow-up in a chat that already assembled existing media. */
+  activeReuseProject?: boolean;
 };
 
 function includesAny(hay: string, needles: string[]): boolean {
@@ -532,7 +534,9 @@ export function buildStudioAiHomeIntentPlan(
     }
   }
 
-  const reuseExistingMedia = requestsExistingMediaOnly(prompt);
+  const reuseExistingMedia =
+    requestsExistingMediaOnly(prompt) ||
+    (input.activeReuseProject === true && isReuseFollowUp(prompt));
   if (reuseExistingMedia) {
     pipeline = "photo_video";
     actionId = "unknown";

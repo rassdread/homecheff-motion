@@ -9,6 +9,7 @@ import {
   runInstantPremiumWorkerProcess,
   runInstantPremiumWorkerRetryOverlay,
 } from "../src/server/instant-premium/worker-job";
+import { reuseRouteError } from "../src/lib/studio-reuse-media-request";
 import {
   executeReuseMediaProduction,
   type ReuseMediaSettings,
@@ -242,10 +243,13 @@ app.post("/jobs/reuse-media/process", requireWorkerAuth, async (req, res) => {
     res.status(200).json(result);
   } catch (error) {
     const code = error instanceof Error ? error.message : "REUSE_FAILED";
-    res.status(code === "ASSET_NOT_OWNED" || code === "PROJECT_NOT_FOUND" ? 403 : 500).json({
-      ok: false,
-      code,
-    });
+    const status =
+      code === "ASSET_NOT_OWNED" || code === "PROJECT_NOT_FOUND"
+        ? 403
+        : code === "SUBTITLES_NEED_TEXT" || code === "SUBTITLES_MISSING"
+          ? 422
+          : 500;
+    res.status(status).json(reuseRouteError(code));
   } finally {
     RUNNING.delete(jobKey);
   }

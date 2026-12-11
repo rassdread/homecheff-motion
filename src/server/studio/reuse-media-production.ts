@@ -11,15 +11,12 @@ import path from "node:path";
 import { prisma } from "@/lib/prisma";
 import { resolvePublicBlobUrlByPathname } from "@/lib/vercel-blob-config";
 import {
+  applyReuseFieldChanges,
   buildReuseMediaTimeline,
   productionKeyOwnedBy,
-  reuseRequestsSubtitles,
+  resolveReuseSubtitleText,
   type ReuseMediaAdjustment,
 } from "@/lib/studio-reuse-media-request";
-import { buildSubtitleEntriesFromTranscriptWords } from "@/lib/studio-subtitle-track";
-import { selectSttProvider } from "@/server/studio/speech/stt-provider";
-import { meterElevenLabsStt } from "@/server/provider-cost/studio-cost-metering";
-import type { SubtitleTrackEntry } from "@/types/studio-voice-execution";
 import { resolveFfmpegForTextOverlay, runFfmpegCapture } from "@/lib/video-ffmpeg-capability";
 import { applySharedTimelineToMergedVideo } from "@/server/instant-premium/apply-shared-timeline";
 import { renderSlideshowVideo } from "@/server/publish/publish-story-render";
@@ -49,7 +46,7 @@ export type ReuseMediaProductionResult = {
   previousExportUrl: string | null;
   creditsConsumed: 0;
   providerCalls: number;
-  subtitleSource: "stored_text" | "existing_stt" | "none";
+  subtitleSource: "stored_text" | "none";
   voiceReused: boolean;
   musicVolume: number;
   endCardSeconds: number;
@@ -95,56 +92,19 @@ async function resolveOwnedUrl(userId: string, storageKey: string): Promise<stri
   return url;
 }
 
-async function resolveReuseSubtitles(input: {
-  userId: string;
+function resolveReuseSubtitles(input: {
   prompt: string;
-  voiceUrl: string | null;
   subtitleText: string | null;
-}): Promise<{
-  entries: SubtitleTrackEntry[] | null;
+}): {
   text: string | null;
-  source: "stored_text" | "existing_stt" | "none";
-  providerCalls: number;
-}> {
-  const stored = input.subtitleText?.trim() || null;
-  if (stored) {
-    return { entries: null, text: stored, source: "stored_text", providerCalls: 0 };
-  }
-  if (!reuseRequestsSubtitles(input.prompt) || !input.voiceUrl) {
-    return { entries: null, text: null, source: "none", providerCalls: 0 };
-  }
-  const provider = selectSttProvider();
-  if (provider.id !== "elevenlabs") {
-    throw new Error("SUBTITLES_UNAVAILABLE");
-  }
-  const transcript = await provider.transcribe({
-    audioUrl: input.voiceUrl,
-    languageCode: "nl",
+  source: "stored_text" | "none";
+  providerCalls: 0;
+} {
+  const decided = resolveReuseSubtitleText({
+    prompt: input.prompt,
+    suppliedText: input.subtitleText,
   });
-  meterElevenLabsStt({
-    ctx: { userId: input.userId, feature: "voice_transcribe" },
-    status: "completed",
-    providerId: provider.id,
-    durationSeconds: transcript.durationSeconds,
-    modelId: transcript.modelId,
-  });
-  const entries = buildSubtitleEntriesFromTranscriptWords(transcript.words);
-  if (entries.length === 0 && transcript.text.trim()) {
-    entries.push({
-      start: 0,
-      end: Math.max(0.5, transcript.durationSeconds),
-      text: transcript.text.trim(),
-    });
-  }
-  if (entries.length === 0) {
-    throw new Error("SUBTITLES_MISSING");
-  }
-  return {
-    entries,
-    text: entries.map((entry) => entry.text).join(" "),
-    source: "existing_stt",
-    providerCalls: 1,
-  };
+  return { text: decided.text, source: decided.source, providerCalls: 0 };
 }
 
 export async function executeReuseMediaProduction(input: {
@@ -170,6 +130,10 @@ export async function executeReuseMediaProduction(input: {
   if (photoKeys.length > 0 && clipKeys.length > 0) {
     throw new Error("MIXED_VISUALS");
   }
+  const spoken = resolveReuseSubtitles({
+    prompt: input.prompt,
+    subtitleText: input.settings.subtitleText,
+  });
   const imageUrls: string[] = [];
   for (const key of photoKeys) {
     imageUrls.push(await resolveOwnedUrl(input.userId, key));
@@ -184,12 +148,6 @@ export async function executeReuseMediaProduction(input: {
   const musicUrl = input.settings.musicKey
     ? await resolveOwnedUrl(input.userId, input.settings.musicKey)
     : null;
-  const spoken = await resolveReuseSubtitles({
-    userId: input.userId,
-    prompt: input.prompt,
-    voiceUrl,
-    subtitleText: input.settings.subtitleText,
-  });
   const settings: ReuseMediaSettings = {
     ...input.settings,
     subtitleText: spoken.text ?? input.settings.subtitleText,
@@ -199,7 +157,6 @@ export async function executeReuseMediaProduction(input: {
     voiceUrl,
     musicUrl,
     subtitleText: settings.subtitleText,
-    subtitleEntries: spoken.entries,
     endCardText: settings.endCardText,
     musicVolume: settings.musicVolume,
     endCardSeconds: settings.endCardSeconds,
@@ -358,9 +315,5 @@ export function applyReuseAdjustment(
   settings: ReuseMediaSettings,
   adjustment: ReuseMediaAdjustment
 ): ReuseMediaSettings {
-  return {
-    ...settings,
-    musicVolume: adjustment.musicVolume,
-    endCardSeconds: adjustment.endCardSeconds,
-  };
+  return applyReuseFieldChanges(settings, adjustment);
 }

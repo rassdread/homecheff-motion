@@ -230,6 +230,7 @@ export function StudioAiHomeComposer() {
         inspirationId,
         interpretation,
         locale: locale === "en" ? "en" : "nl",
+        activeReuseProject: Boolean(reuseProjectId),
       });
 
       if (nextPlan.missingRequired.length > 0 && nextPlan.missingQuestionKey) {
@@ -327,9 +328,11 @@ export function StudioAiHomeComposer() {
       };
       if (!res.ok || !data.ok || !data.exportUrl || !data.playbackHref || !data.editorHref || !data.projectId) {
         setError(
-          data.code === "WORKER_TIMELINE_NOT_DEPLOYED"
-            ? t("studio.aiHome.reuse.blocked")
-            : t("studio.aiHome.error.generic")
+          data.code === "SUBTITLES_NEED_TEXT"
+            ? t("studio.aiHome.reuse.subtitlesNeedText")
+            : data.code === "WORKER_TIMELINE_NOT_DEPLOYED"
+              ? t("studio.aiHome.reuse.blocked")
+              : t("studio.aiHome.error.generic")
         );
         return;
       }

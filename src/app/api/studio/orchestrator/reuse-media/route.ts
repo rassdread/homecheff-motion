@@ -3,10 +3,14 @@ import { requireActiveUser } from "@/server/auth/permissions";
 import { isVideoRenderWorkerMode } from "@/lib/video-render-mode";
 import { requestWorkerReuseMedia } from "@/lib/video-worker-client";
 import {
+  isReuseFollowUp,
   productionKeyOwnedBy,
   readReuseMediaAdjustment,
+  REUSE_DEFAULT_END_CARD_SECONDS,
+  REUSE_DEFAULT_MUSIC_VOLUME,
   requestsExistingMediaOnly,
   reuseEndCardText,
+  reuseRouteError,
   reuseSubtitleText,
 } from "@/lib/studio-reuse-media-request";
 import {
@@ -36,7 +40,8 @@ function statusFor(code: string): number {
     code === "MISSING_VOICE" ||
     code === "MISSING_MUSIC" ||
     code === "MIXED_VISUALS" ||
-    code === "SUBTITLES_MISSING"
+    code === "SUBTITLES_MISSING" ||
+    code === "SUBTITLES_NEED_TEXT"
   ) {
     return 422;
   }
@@ -56,14 +61,15 @@ export async function POST(request: Request) {
   }
 
   const prompt = body.prompt?.trim() ?? "";
-  if (!prompt || !requestsExistingMediaOnly(prompt)) {
+  const projectId = body.projectId?.trim() || null;
+  const followUp = Boolean(projectId) && (requestsExistingMediaOnly(prompt) || isReuseFollowUp(prompt));
+  if (!prompt || (!requestsExistingMediaOnly(prompt) && !followUp)) {
     return NextResponse.json(
       { ok: false, code: "NOT_REUSE", error: "This route only assembles existing media." },
       { status: 422 }
     );
   }
 
-  const projectId = body.projectId?.trim() || null;
   let settings: ReuseMediaSettings | null = null;
   if (projectId) {
     const project = await prisma.animationProject.findFirst({
@@ -99,8 +105,8 @@ export async function POST(request: Request) {
       musicKey,
       subtitleText: body.subtitleText?.trim() || reuseSubtitleText(prompt),
       endCardText: reuseEndCardText(prompt),
-      musicVolume: adjustment.musicVolume,
-      endCardSeconds: adjustment.endCardSeconds,
+      musicVolume: adjustment.musicVolume ?? REUSE_DEFAULT_MUSIC_VOLUME,
+      endCardSeconds: adjustment.endCardSeconds ?? REUSE_DEFAULT_END_CARD_SECONDS,
     };
   }
 
@@ -135,6 +141,6 @@ export async function POST(request: Request) {
     return NextResponse.json(result);
   } catch (error) {
     const code = error instanceof Error ? error.message : "REUSE_FAILED";
-    return NextResponse.json({ ok: false, code }, { status: statusFor(code) });
+    return NextResponse.json(reuseRouteError(code), { status: statusFor(code) });
   }
 }

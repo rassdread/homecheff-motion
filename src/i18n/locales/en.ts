@@ -4820,6 +4820,7 @@ export const en: LocaleSchema = {
   "studio.aiHome.reuse.play": "Play",
   "studio.aiHome.reuse.editor": "Open in the editor",
   "studio.aiHome.reuse.blocked": "The worker does not have this assembly yet. The request was not stored as finished.",
+  "studio.aiHome.reuse.subtitlesNeedText": "Subtitles still need text or an existing transcript. No transcription was started.",
   "studio.reuse.settings": "Assembly",
   "studio.reuse.music": "Music volume {volume}",
   "studio.reuse.endCard": "End card {seconds} s",
