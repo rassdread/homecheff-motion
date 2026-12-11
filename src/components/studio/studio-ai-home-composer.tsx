@@ -940,6 +940,20 @@ export function StudioAiHomeComposer() {
               >
                 Genereer dit beeld · {comedySources.offer.hcEach} HC · nog niet gestart
               </button>
+              {slot === "cheff" && comedySources.slots.cheff ? (
+                <button
+                  type="button"
+                  className="rounded-lg border border-zinc-300 px-3 py-1 text-sm"
+                  disabled={busy}
+                  onClick={() =>
+                    void sendComedySource({
+                      confirmStill: { slot, hc: comedySources.offer.hcEach, replace: true },
+                    })
+                  }
+                >
+                  Zelfde tuin opnieuw · {comedySources.offer.hcEach} HC
+                </button>
+              ) : null}
             </div>
           ))}
           <button

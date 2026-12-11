@@ -178,8 +178,9 @@ async function confirmComedyStill(input: {
   state: ComedyRunState;
   slot: "garden" | "basket" | "cheff";
   hc: number;
+  replace?: boolean;
 }): Promise<{ ok: true } | { ok: false; code: string; summary: string }> {
-  if (input.state.plates?.[input.slot]) return { ok: true };
+  if (input.state.plates?.[input.slot] && !input.replace) return { ok: true };
   if (input.slot !== "garden" && !input.state.plates?.garden) {
     return {
       ok: false,
@@ -307,7 +308,7 @@ export async function runCustomerComedyStep(input: {
   quoteId: string;
   projectId?: string | null;
   assignPlates?: ComedyPlateAssignment | null;
-  confirmStill?: { slot: "garden" | "basket" | "cheff"; hc: number } | null;
+  confirmStill?: { slot: "garden" | "basket" | "cheff"; hc: number; replace?: boolean } | null;
 }): Promise<ComedyStepResponse> {
   if (input.user.role === "admin") {
     return {
@@ -423,6 +424,7 @@ export async function runCustomerComedyStep(input: {
       state,
       slot: input.confirmStill.slot,
       hc: input.confirmStill.hc,
+      replace: input.confirmStill.replace === true && input.confirmStill.slot === "cheff",
     });
     if (!confirmed.ok) {
       return {
@@ -451,16 +453,10 @@ export async function runCustomerComedyStep(input: {
   }
 
   if (!(await probeWorkerComedyMontage())) {
+    const panel = await needsSources(input.user.id, projectId, state);
     return {
-      ok: false,
+      ...panel,
       code: "WORKER_TIMELINE_NOT_DEPLOYED",
-      providerCalls: 0,
-      creditsConsumed: 0,
-      spentHc: state.spentHc,
-      maxHc: state.maxHc,
-      quoteId: state.quoteId,
-      projectId,
-      stillHc: state.stillHc ?? 0,
       customerSummary:
         "De gekozen beelden staan op dit project. De montageroute op de worker is nog niet live. Er is niets van de 990 HC afgeschreven.",
     };

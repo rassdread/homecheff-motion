@@ -32,7 +32,7 @@ export const COMEDY_CHEFF_DESCRIPTION =
   "Verticaal 9:16. CHEFF, het goedgekeurde personage, staat in dezelfde zonnige tuin, met dezelfde belichting en stijl. Gezicht en kleding blijven zoals zijn portret. Zijn gezicht is groot en goed zichtbaar voor de gesproken close-ups. Geen tekst, logo of watermerk.";
 
 export const COMEDY_CHEFF_PROVIDER_PROMPT =
-  "Vertical 9:16 image. Use the supplied approved CHEFF portrait as the character reference. Place that same character in the same sunny garden, with the same lighting and visual style. Keep his face, clothing, accessories and the style of the reference. Do not turn him photorealistic. His face stays large and clearly visible for a speaking close-up. No text, logos, or watermarks. No extra characters.";
+  "Vertical 9:16 image. Use the supplied approved CHEFF portrait as the character reference. Place that same character in the garden that is already established: a sunny lawn, a brown wooden fence, and two or three botanically realistic cannabis plants with recognizable leaves beside him. Keep that garden. Do not replace it with flowers, roses, a white picket fence, or a different yard. Keep his face, white chef toque, green apron, clothing and the 3D style of the portrait. Do not turn him photorealistic. His face stays large and clearly visible for a speaking close-up. No text, logos, or watermarks. No extra characters.";
 
 export const COMEDY_STILL_CONTINUITY_NOTE =
   "Rasta's spreekshots gebruiken het tuin- en mandbeeld. CHEFFs drie zinnen gebruiken het CHEFF-tuinbeeld. De bestaande lipsync snijdt het gezicht uit dat beeld.";

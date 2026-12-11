@@ -32,7 +32,7 @@ type Body = {
   quoteId?: string;
   projectId?: string;
   assignPlates?: ComedyPlateAssignment;
-  confirmStill?: { slot?: "garden" | "basket" | "cheff"; hc?: number };
+  confirmStill?: { slot?: "garden" | "basket" | "cheff"; hc?: number; replace?: boolean };
 };
 
 /**
@@ -115,7 +115,11 @@ export async function POST(request: Request) {
       body.confirmStill?.slot === "garden" ||
       body.confirmStill?.slot === "basket" ||
       body.confirmStill?.slot === "cheff"
-        ? { slot: body.confirmStill.slot, hc: Number(body.confirmStill.hc) }
+        ? {
+            slot: body.confirmStill.slot,
+            hc: Number(body.confirmStill.hc),
+            replace: body.confirmStill.replace === true,
+          }
         : null;
     const step = await runCustomerComedyStep({
       user,
