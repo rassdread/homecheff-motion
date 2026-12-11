@@ -6,11 +6,12 @@
 import { prisma } from "@/lib/prisma";
 import {
   COMEDY_BASKET_PROVIDER_PROMPT,
+  COMEDY_CHEFF_PROVIDER_PROMPT,
   COMEDY_GARDEN_PROVIDER_PROMPT,
   type ComedyStillKind,
   parseComedyStillId,
 } from "@/lib/studio-comedy-sources";
-import { RASTA_CHARACTER_ID } from "@/lib/studio-approved-character-voices";
+import { CHEFF_CHARACTER_ID, RASTA_CHARACTER_ID } from "@/lib/studio-approved-character-voices";
 import { getSceneImageProvider, getSelectedSceneImageProviderId } from "@/server/scene-image-providers";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 
@@ -150,18 +151,18 @@ export async function resolveOwnedComedyPlate(ownerId: string, stillId: string):
 export async function renderComedyPlateStill(input: {
   ownerId: string;
   projectId: string;
-  slot: "garden" | "basket";
+  slot: "garden" | "basket" | "cheff";
   continuityUrl?: string;
 }): Promise<{ ok: true; url: string; model: string } | { ok: false; code: string }> {
   if (getSelectedSceneImageProviderId() !== "openai") {
     return { ok: false, code: "IMAGE_PROVIDER_NOT_LIVE" };
   }
-  const rasta = await prisma.studioCharacter.findFirst({
-    where: { id: RASTA_CHARACTER_ID, ownerId: input.ownerId },
+  const character = await prisma.studioCharacter.findFirst({
+    where: { id: input.slot === "cheff" ? CHEFF_CHARACTER_ID : RASTA_CHARACTER_ID, ownerId: input.ownerId },
     select: { id: true, referenceImageUrl: true },
   });
-  const rastaUrl = httpUrl(rasta?.referenceImageUrl);
-  if (!rasta || !rastaUrl) return { ok: false, code: "CHARACTER_REFERENCE_MISSING" };
+  const characterUrl = httpUrl(character?.referenceImageUrl);
+  if (!character || !characterUrl) return { ok: false, code: "CHARACTER_REFERENCE_MISSING" };
   const continuityUrl = httpUrl(input.continuityUrl);
   const references: Array<{
     url: string;
@@ -169,23 +170,36 @@ export async function renderComedyPlateStill(input: {
     role: string;
     exactness: "MUST_PRESERVE" | "SHOULD_MATCH" | "STYLE_REFERENCE_ONLY";
   }> = [];
-  if (continuityUrl) {
+  if (input.slot === "cheff") {
+    references.push({ url: characterUrl, entityId: character.id, role: "character", exactness: "MUST_PRESERVE" });
+    if (continuityUrl) {
+      references.push({
+        url: continuityUrl,
+        entityId: `${input.projectId}-garden`,
+        role: "scene",
+        exactness: "SHOULD_MATCH",
+      });
+    }
+  } else if (continuityUrl) {
     references.push({
       url: continuityUrl,
       entityId: `${input.projectId}-garden`,
       role: "scene",
       exactness: "MUST_PRESERVE",
     });
+    references.push({ url: characterUrl, entityId: character.id, role: "character", exactness: "SHOULD_MATCH" });
+  } else {
+    references.push({ url: characterUrl, entityId: character.id, role: "character", exactness: "MUST_PRESERVE" });
   }
-  references.push({
-    url: rastaUrl,
-    entityId: rasta.id,
-    role: "character",
-    exactness: continuityUrl ? "SHOULD_MATCH" : "MUST_PRESERVE",
-  });
+  const prompt =
+    input.slot === "garden"
+      ? COMEDY_GARDEN_PROVIDER_PROMPT
+      : input.slot === "basket"
+        ? COMEDY_BASKET_PROVIDER_PROMPT
+        : COMEDY_CHEFF_PROVIDER_PROMPT;
   const provider = getSceneImageProvider();
   const generated = await provider.generate({
-    prompt: input.slot === "garden" ? COMEDY_GARDEN_PROVIDER_PROMPT : COMEDY_BASKET_PROVIDER_PROMPT,
+    prompt,
     sceneId: `comedy-${input.slot}`,
     imageRecordId: `${input.projectId}-${input.slot}`,
     ownerId: input.ownerId,

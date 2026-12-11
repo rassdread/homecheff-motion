@@ -78,7 +78,7 @@ export type ComedyStepResponse = {
   stillHc?: number;
   sources?: {
     stills: ComedyPlateChoice[];
-    slots: { garden: boolean; basket: boolean };
+    slots: { garden: boolean; basket: boolean; cheff: boolean };
     offer: ComedyStillOffer;
   };
 };
@@ -117,12 +117,13 @@ async function ensureProject(userId: string, prompt: string, state: ComedyRunSta
 async function applyPlateAssignment(
   userId: string,
   assignment: ComedyPlateAssignment | null | undefined
-): Promise<{ garden?: string; basket?: string } | "rejected"> {
+): Promise<{ garden?: string; basket?: string; cheff?: string } | "rejected"> {
   if (!assignment) return {};
   const garden = await plateUrl(userId, assignment.gardenStillId, assignment.gardenUpload);
   const basket = await plateUrl(userId, assignment.basketStillId, assignment.basketUpload);
-  if (garden === "rejected" || basket === "rejected") return "rejected";
-  return { garden: garden ?? undefined, basket: basket ?? undefined };
+  const cheff = await plateUrl(userId, assignment.cheffStillId, assignment.cheffUpload);
+  if (garden === "rejected" || basket === "rejected" || cheff === "rejected") return "rejected";
+  return { garden: garden ?? undefined, basket: basket ?? undefined, cheff: cheff ?? undefined };
 }
 
 async function plateUrl(
@@ -143,7 +144,11 @@ async function plateUrl(
 
 async function needsSources(ownerId: string, projectId: string, state: ComedyRunState): Promise<ComedyStepResponse> {
   const stills = await listComedyPlateChoices(ownerId);
-  const missing = [state.plates?.garden ? "" : "tuin", state.plates?.basket ? "" : "mand"].filter(Boolean);
+  const missing = [
+    state.plates?.garden ? "" : "tuin",
+    state.plates?.basket ? "" : "mand",
+    state.plates?.cheff ? "" : "CHEFF",
+  ].filter(Boolean);
   return {
     ok: false,
     code: "NEEDS_SOURCES",
@@ -157,7 +162,11 @@ async function needsSources(ownerId: string, projectId: string, state: ComedyRun
     customerSummary: `Kies een bestaand beeld, upload er een, of keur het extra beeldwerk goed. Ontbreekt: ${missing.join(" en ")}. De comedy blijft ${state.maxHc} HC. Er is niets van die offerte afgeschreven.`,
     sources: {
       stills,
-      slots: { garden: Boolean(state.plates?.garden), basket: Boolean(state.plates?.basket) },
+      slots: {
+        garden: Boolean(state.plates?.garden),
+        basket: Boolean(state.plates?.basket),
+        cheff: Boolean(state.plates?.cheff),
+      },
       offer: buildComedyStillOffer(),
     },
   };
@@ -167,15 +176,15 @@ async function confirmComedyStill(input: {
   user: Customer;
   projectId: string;
   state: ComedyRunState;
-  slot: "garden" | "basket";
+  slot: "garden" | "basket" | "cheff";
   hc: number;
 }): Promise<{ ok: true } | { ok: false; code: string; summary: string }> {
   if (input.state.plates?.[input.slot]) return { ok: true };
-  if (input.slot === "basket" && !input.state.plates?.garden) {
+  if (input.slot !== "garden" && !input.state.plates?.garden) {
     return {
       ok: false,
       code: "GARDEN_STILL_FIRST",
-      summary: "Maak eerst het tuinbeeld. De mand gebruikt dat beeld als continuïteit. Er is niets afgeschreven.",
+      summary: "Maak eerst het tuinbeeld. De mand en CHEFF gebruiken dat beeld als continuïteit. Er is niets afgeschreven.",
     };
   }
   if (input.hc !== COMEDY_STILL_HC) {
@@ -192,7 +201,7 @@ async function confirmComedyStill(input: {
         ownerId: input.user.id,
         projectId: input.projectId,
         slot: input.slot,
-        continuityUrl: input.slot === "basket" ? input.state.plates?.garden : undefined,
+        continuityUrl: input.slot === "garden" ? undefined : input.state.plates?.garden,
       }),
   });
   if (!gated.ok) return { ok: false, code: gated.code, summary: "Het extra beeld is niet gestart." };
@@ -286,8 +295,10 @@ async function mirrorVideo(ownerId: string, projectId: string, sourceUrl: string
 export type ComedyPlateAssignment = {
   gardenStillId?: string;
   basketStillId?: string;
+  cheffStillId?: string;
   gardenUpload?: { storageKey: string; url: string };
   basketUpload?: { storageKey: string; url: string };
+  cheffUpload?: { storageKey: string; url: string };
 };
 
 export async function runCustomerComedyStep(input: {
@@ -296,7 +307,7 @@ export async function runCustomerComedyStep(input: {
   quoteId: string;
   projectId?: string | null;
   assignPlates?: ComedyPlateAssignment | null;
-  confirmStill?: { slot: "garden" | "basket"; hc: number } | null;
+  confirmStill?: { slot: "garden" | "basket" | "cheff"; hc: number } | null;
 }): Promise<ComedyStepResponse> {
   if (input.user.role === "admin") {
     return {
@@ -383,6 +394,7 @@ export async function runCustomerComedyStep(input: {
   state.plates = {
     garden: state.plates?.garden || lookedUp.garden || undefined,
     basket: state.plates?.basket || lookedUp.basket || undefined,
+    cheff: state.plates?.cheff || undefined,
   };
 
   const assigned = await applyPlateAssignment(input.user.id, input.assignPlates);
@@ -402,6 +414,7 @@ export async function runCustomerComedyStep(input: {
   }
   if (assigned.garden) state.plates.garden = assigned.garden;
   if (assigned.basket) state.plates.basket = assigned.basket;
+  if (assigned.cheff) state.plates.cheff = assigned.cheff;
 
   if (input.confirmStill) {
     const confirmed = await confirmComedyStill({
@@ -431,8 +444,9 @@ export async function runCustomerComedyStep(input: {
   const plates = {
     garden: state.plates.garden ?? null,
     basket: state.plates.basket ?? null,
+    cheff: state.plates.cheff ?? null,
   };
-  if (!plates.garden || !plates.basket) {
+  if (!plates.garden || !plates.basket || !plates.cheff) {
     return needsSources(input.user.id, projectId, state);
   }
 
@@ -691,7 +705,7 @@ async function performStep(input: {
   step: GenerativeExecutionStep;
   line: GenerativeQuoteLine | undefined;
   state: ComedyRunState;
-  plates: { garden: string | null; basket: string | null };
+  plates: { garden: string | null; basket: string | null; cheff: string | null };
 }): Promise<
   | { ok: true; record: ComedyStepRecord; chargedHc: number; providerCalls: number; providerUsd?: number }
   | { ok: false; code: string; providerStarted: boolean; providerCalls?: number }
@@ -811,6 +825,7 @@ async function performStep(input: {
       portraitUrl,
       gardenUrl: input.plates.garden,
       basketUrl: input.plates.basket,
+      cheffUrl: input.plates.cheff,
     });
     const gated = await chargeStep({
       user: input.user,

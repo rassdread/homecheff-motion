@@ -40,9 +40,27 @@ function trackAiHomeEvent(event: string, detail?: Record<string, unknown>) {
 
 type PickerKind = "media" | "character" | "product" | "brand" | null;
 
+const COMEDY_PROJECT_KEY = "hc-comedy-project-653920f734ec8c81";
+
+function rememberedComedyProject(): string | null {
+  try {
+    return sessionStorage.getItem(COMEDY_PROJECT_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function rememberComedyProject(id: string) {
+  try {
+    sessionStorage.setItem(COMEDY_PROJECT_KEY, id);
+  } catch {
+    /* ignore */
+  }
+}
+
 type ComedySourcePanel = {
   stills: Array<{ id: string; title: string; kind: string; note: string }>;
-  slots: { garden: boolean; basket: boolean };
+  slots: { garden: boolean; basket: boolean; cheff: boolean };
   offer: {
     model: string;
     provider: string;
@@ -57,6 +75,7 @@ type ComedySourcePanel = {
     continuityNote?: string;
     garden: { description: string; action: string };
     basket: { description: string; action: string };
+    cheff?: { description: string; action: string };
   };
 };
 
@@ -92,6 +111,7 @@ export function StudioAiHomeComposer() {
   const [comedySources, setComedySources] = useState<ComedySourcePanel | null>(null);
   const [gardenStillId, setGardenStillId] = useState("");
   const [basketStillId, setBasketStillId] = useState("");
+  const [cheffStillId, setCheffStillId] = useState("");
   const [reuseResult, setReuseResult] = useState<{
     exportUrl: string;
     playbackHref: string;
@@ -453,7 +473,7 @@ export function StudioAiHomeComposer() {
         setBusy(true);
         setError(null);
         try {
-          let projectId = generativeProjectId;
+          let projectId = generativeProjectId ?? rememberedComedyProject();
           for (let attempt = 0; attempt < 80; attempt += 1) {
             const res = await fetch("/api/studio/orchestrator/generative-production", {
               method: "POST",
@@ -481,6 +501,7 @@ export function StudioAiHomeComposer() {
             if (data.projectId) {
               projectId = data.projectId;
               setGenerativeProjectId(data.projectId);
+              rememberComedyProject(data.projectId);
             }
             setComedySources(data.sources ?? null);
             setGenerativeStatus(
@@ -544,7 +565,7 @@ export function StudioAiHomeComposer() {
           prompt: plan.originalPrompt,
           language: locale === "en" ? "en" : "nl",
           quoteId: generativeQuoteId,
-          projectId: generativeProjectId,
+          projectId: generativeProjectId ?? rememberedComedyProject(),
           ...body,
         }),
       });
@@ -554,7 +575,10 @@ export function StudioAiHomeComposer() {
         sources?: ComedySourcePanel;
         code?: string;
       };
-      if (data.projectId) setGenerativeProjectId(data.projectId);
+      if (data.projectId) {
+        setGenerativeProjectId(data.projectId);
+        rememberComedyProject(data.projectId);
+      }
       setComedySources(data.sources ?? null);
       setGenerativeStatus(data.customerSummary ?? data.code ?? "");
     } catch {
@@ -564,7 +588,7 @@ export function StudioAiHomeComposer() {
     }
   };
 
-  const uploadComedyPlate = async (slot: "garden" | "basket", file: File | null) => {
+  const uploadComedyPlate = async (slot: "garden" | "basket" | "cheff", file: File | null) => {
     if (!file) return;
     setBusy(true);
     setError(null);
@@ -581,7 +605,12 @@ export function StudioAiHomeComposer() {
         return;
       }
       await sendComedySource({
-        assignPlates: slot === "garden" ? { gardenUpload: { storageKey, url } } : { basketUpload: { storageKey, url } },
+        assignPlates:
+          slot === "garden"
+            ? { gardenUpload: { storageKey, url } }
+            : slot === "basket"
+              ? { basketUpload: { storageKey, url } }
+              : { cheffUpload: { storageKey, url } },
       });
     } catch {
       setError(t("studio.aiHome.error.generic"));
@@ -848,6 +877,9 @@ export function StudioAiHomeComposer() {
             {comedySources.offer.garden.description}
           </p>
           <p className="text-sm text-zinc-800">{comedySources.offer.basket.description}</p>
+          {comedySources.offer.cheff ?
+            <p className="text-sm text-zinc-800">{comedySources.offer.cheff.description}</p>
+          : null}
           {comedySources.offer.continuityNote ?
             <p className="text-sm text-zinc-700">{comedySources.offer.continuityNote}</p>
           : null}
@@ -855,19 +887,23 @@ export function StudioAiHomeComposer() {
             {comedySources.offer.provider} · {comedySources.offer.model} · {comedySources.offer.route} ·{" "}
             {comedySources.offer.hcEach} HC per beeld · ${comedySources.offer.providerUsdEach.toFixed(2)} per beeld · extra{" "}
             {comedySources.offer.extraHc} HC · comedy blijft {comedySources.offer.unchangedHc} HC · samen{" "}
-            {comedySources.offer.combinedHc} HC als dit extra beeldwerk apart wordt goedgekeurd. Nog niet gestart.
+            {comedySources.offer.combinedHc} HC. Elke generatieknop schrijft {comedySources.offer.hcEach} HC af.
           </p>
-          {(["garden", "basket"] as const).map((slot) => (
+          {(["garden", "basket", "cheff"] as const).map((slot) => (
             <div key={slot} className="space-y-2">
               <p className="text-sm font-medium text-zinc-900">
-                {slot === "garden" ? "Tuin / opening" : "Mand met toegestane groenten"}
+                {slot === "garden" ? "Tuin / opening" : slot === "basket" ? "Mand met toegestane groenten" : "CHEFF in dezelfde tuin"}
                 {comedySources.slots[slot] ? " · staat op deze scène" : ""}
               </p>
               <select
                 className="w-full rounded-lg border border-zinc-300 px-2 py-1 text-sm"
-                value={slot === "garden" ? gardenStillId : basketStillId}
+                value={slot === "garden" ? gardenStillId : slot === "basket" ? basketStillId : cheffStillId}
                 onChange={(event) =>
-                  slot === "garden" ? setGardenStillId(event.target.value) : setBasketStillId(event.target.value)
+                  slot === "garden"
+                    ? setGardenStillId(event.target.value)
+                    : slot === "basket"
+                      ? setBasketStillId(event.target.value)
+                      : setCheffStillId(event.target.value)
                 }
                 data-testid={`studio-comedy-still-${slot}`}
               >
@@ -895,7 +931,7 @@ export function StudioAiHomeComposer() {
               <button
                 type="button"
                 className="rounded-lg border border-zinc-300 px-3 py-1 text-sm"
-                disabled={busy || comedySources.slots[slot] || (slot === "basket" && !comedySources.slots.garden)}
+                disabled={busy || comedySources.slots[slot] || (slot !== "garden" && !comedySources.slots.garden)}
                 onClick={() =>
                   void sendComedySource({
                     confirmStill: { slot, hc: comedySources.offer.hcEach },
@@ -909,12 +945,13 @@ export function StudioAiHomeComposer() {
           <button
             type="button"
             className="rounded-lg bg-zinc-900 px-3 py-1 text-sm text-white"
-            disabled={busy || (!gardenStillId && !basketStillId)}
+            disabled={busy || (!gardenStillId && !basketStillId && !cheffStillId)}
             onClick={() =>
               void sendComedySource({
                 assignPlates: {
                   gardenStillId: gardenStillId || undefined,
                   basketStillId: basketStillId || undefined,
+                  cheffStillId: cheffStillId || undefined,
                 },
               })
             }

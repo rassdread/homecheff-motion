@@ -26,21 +26,23 @@ test("the extra still offer uses the locked image catalog and leaves the comedy 
     assert.equal(offer.hcEach, 12);
     assert.equal(COMEDY_STILL_HC, 12);
     assert.equal(offer.providerUsdEach, getActionCost("image_generation")?.reservedCostUsd);
-    assert.equal(offer.extraHc, 24);
+    assert.equal(offer.count, 3);
+    assert.equal(offer.extraHc, 36);
     assert.equal(offer.unchangedHc, 990);
-    assert.equal(offer.combinedHc, 1014);
+    assert.equal(offer.combinedHc, 1026);
     assert.equal(offer.started, false);
     assert.match(offer.garden.description, /cannabisplanten/);
     assert.match(offer.garden.providerPrompt, /approved Rasta portrait/);
     assert.match(offer.basket.description, /mand/);
-    assert.match(offer.continuityNote, /CHEFF/);
+    assert.match(offer.cheff.description, /CHEFF/);
+    assert.match(offer.cheff.providerPrompt, /approved CHEFF portrait/);
   } finally {
     if (previous == null) delete process.env.OPENAI_IMAGE_MODEL;
     else process.env.OPENAI_IMAGE_MODEL = previous;
   }
 });
 
-test("Rasta's speaking shots use the garden or basket still and CHEFF keeps the portrait", () => {
+test("speaking shots use the garden stills instead of the grey portraits", () => {
   assert.equal(
     comedyLipsyncPlate({
       stepId: "nl-lipsync-rasta-discovery",
@@ -65,8 +67,9 @@ test("Rasta's speaking shots use the garden or basket still and CHEFF keeps the 
       portraitUrl: "https://portrait/cheff.png",
       gardenUrl: "https://plate/garden.png",
       basketUrl: "https://plate/basket.png",
+      cheffUrl: "https://plate/cheff.png",
     }),
-    "https://portrait/cheff.png"
+    "https://plate/cheff.png"
   );
 });
 

@@ -28,8 +28,14 @@ export const COMEDY_GARDEN_PROVIDER_PROMPT =
 export const COMEDY_BASKET_PROVIDER_PROMPT =
   "Vertical 9:16 image. Keep the same garden, the same Rasta, the same clothing, lighting and visual style as the supplied reference. He holds a basket of ripe tomatoes, bell peppers and chillies. The basket and vegetables are clearly visible. His face stays large and clearly visible. No text, logos, or burned-in subtitles. No extra characters.";
 
+export const COMEDY_CHEFF_DESCRIPTION =
+  "Verticaal 9:16. CHEFF, het goedgekeurde personage, staat in dezelfde zonnige tuin, met dezelfde belichting en stijl. Gezicht en kleding blijven zoals zijn portret. Zijn gezicht is groot en goed zichtbaar voor de gesproken close-ups. Geen tekst, logo of watermerk.";
+
+export const COMEDY_CHEFF_PROVIDER_PROMPT =
+  "Vertical 9:16 image. Use the supplied approved CHEFF portrait as the character reference. Place that same character in the same sunny garden, with the same lighting and visual style. Keep his face, clothing, accessories and the style of the reference. Do not turn him photorealistic. His face stays large and clearly visible for a speaking close-up. No text, logos, or watermarks. No extra characters.";
+
 export const COMEDY_STILL_CONTINUITY_NOTE =
-  "Rasta's drie spreekshots gebruiken deze twee beelden. De bestaande lipsync snijdt zijn gezicht uit dat beeld. CHEFFs drie zinnen blijven op zijn goedgekeurde portret. Een extra CHEFF-tuinbeeld zit niet in deze 24 HC.";
+  "Rasta's spreekshots gebruiken het tuin- en mandbeeld. CHEFFs drie zinnen gebruiken het CHEFF-tuinbeeld. De bestaande lipsync snijdt het gezicht uit dat beeld.";
 
 export type ComedyStillOffer = {
   action: typeof COMEDY_STILL_ACTION;
@@ -47,12 +53,13 @@ export type ComedyStillOffer = {
   continuityNote: string;
   garden: { description: string; providerPrompt: string; action: string };
   basket: { description: string; providerPrompt: string; action: string };
+  cheff: { description: string; providerPrompt: string; action: string };
 };
 
 export function buildComedyStillOffer(): ComedyStillOffer {
   const model = resolveOpenAiImageModel();
   const edits = openAiImageModelSupportsEdit(model);
-  const extraHc = COMEDY_STILL_HC * 2;
+  const extraHc = COMEDY_STILL_HC * 3;
   return {
     action: COMEDY_STILL_ACTION,
     provider: "openai",
@@ -60,12 +67,12 @@ export function buildComedyStillOffer(): ComedyStillOffer {
     route: edits ? "/v1/images/edits" : "/v1/images/generations",
     hcEach: COMEDY_STILL_HC,
     providerUsdEach: COMEDY_STILL_PROVIDER_USD,
-    count: 2,
+    count: 3,
     extraHc,
     unchangedHc: COMEDY_UNCHANGED_HC,
     combinedHc: COMEDY_UNCHANGED_HC + extraHc,
     started: false,
-    references: ["Rasta, goedgekeurd portret"],
+    references: ["Rasta, goedgekeurd portret", "CHEFF, goedgekeurd portret"],
     continuityNote: COMEDY_STILL_CONTINUITY_NOTE,
     garden: {
       description: COMEDY_GARDEN_DESCRIPTION,
@@ -77,16 +84,23 @@ export function buildComedyStillOffer(): ComedyStillOffer {
       providerPrompt: COMEDY_BASKET_PROVIDER_PROMPT,
       action: "Referentiebewerking vanuit het tuinbeeld, met het Rasta-portret als identiteit",
     },
+    cheff: {
+      description: COMEDY_CHEFF_DESCRIPTION,
+      providerPrompt: COMEDY_CHEFF_PROVIDER_PROMPT,
+      action: "Referentiebewerking vanuit het goedgekeurde CHEFF-portret, in dezelfde tuin",
+    },
   };
 }
 
-/** Rasta's lines use the garden or basket still. CHEFF stays on the approved portrait. */
+/** Speaking shots use the garden stills. The grey portrait is only the fallback. */
 export function comedyLipsyncPlate(input: {
   stepId: string;
   portraitUrl: string;
   gardenUrl?: string | null;
   basketUrl?: string | null;
+  cheffUrl?: string | null;
 }): string {
+  if (input.stepId.includes("cheff") && input.cheffUrl) return input.cheffUrl;
   if (input.stepId.includes("rasta-basket") && input.basketUrl) return input.basketUrl;
   if (input.stepId.includes("rasta") && input.gardenUrl) return input.gardenUrl;
   return input.portraitUrl;

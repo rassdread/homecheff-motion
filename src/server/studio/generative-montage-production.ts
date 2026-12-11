@@ -52,7 +52,7 @@ export type ComedyRunState = {
   playbackHref?: string;
   editorHref?: string;
   version?: number;
-  plates?: { garden?: string; basket?: string };
+  plates?: { garden?: string; basket?: string; cheff?: string };
   /** Extra stills, outside the 990 HC comedy ceiling. */
   stillHc?: number;
 };
