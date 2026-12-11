@@ -172,6 +172,29 @@ export async function requestWorkerReuseMedia(
   return payload;
 }
 
+export async function requestWorkerComedyMontage(body: {
+  userId: string;
+  projectId: string;
+}): Promise<Record<string, unknown>> {
+  const res = await fetch(`${workerBaseUrl()}/jobs/comedy-montage/process`, {
+    method: "POST",
+    headers: workerHeaders(),
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(180_000),
+  });
+  const payload = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (res.status === 404) {
+    return { ok: false, code: "WORKER_TIMELINE_NOT_DEPLOYED" };
+  }
+  if (!res.ok) {
+    return {
+      ok: false,
+      code: typeof payload.code === "string" ? payload.code : "MONTAGE_FAILED",
+    };
+  }
+  return payload;
+}
+
 export async function requestWorkerRetryOverlay(projectId: string): Promise<WorkerJobResponse> {
   return postWorkerJob(
     `/jobs/instant-premium/${encodeURIComponent(projectId)}/retry-overlay`,

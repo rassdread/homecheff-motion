@@ -15,15 +15,21 @@ import {
   isComedyPreparationPrompt,
   requestsGenerativeProduction,
 } from "@/lib/studio-generative-request";
+import { isReuseFollowUp } from "@/lib/studio-reuse-media-request";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { getCentralHcWallet, isHcCentralAdapterReady } from "@/server/studio-account/hc-central-adapter";
+import {
+  runComedyMontageFollowUp,
+  runCustomerComedyStep,
+} from "@/server/studio/generative-production-run";
 
-export const maxDuration = 30;
+export const maxDuration = 300;
 
 type Body = {
   prompt?: string;
   language?: "nl" | "en";
   quoteId?: string;
+  projectId?: string;
 };
 
 /**
@@ -42,6 +48,14 @@ export async function POST(request: Request) {
   }
 
   const prompt = body.prompt?.trim() ?? "";
+  if (body.projectId && prompt && isReuseFollowUp(prompt)) {
+    const followUp = await runComedyMontageFollowUp({
+      user,
+      projectId: body.projectId,
+      prompt,
+    });
+    return NextResponse.json(followUp, { status: followUp.ok ? 200 : 409 });
+  }
   if (!prompt || !requestsGenerativeProduction(prompt)) {
     return NextResponse.json(
       {
@@ -91,6 +105,16 @@ export async function POST(request: Request) {
       { ok: false, code: "QUOTE_MISMATCH", providerCalls: 0, creditsConsumed: 0 },
       { status: 409 }
     );
+  }
+
+  if (body.quoteId) {
+    const step = await runCustomerComedyStep({
+      user,
+      prompt,
+      quoteId: body.quoteId,
+      projectId: body.projectId,
+    });
+    return NextResponse.json(step, { status: step.ok ? 200 : 409 });
   }
 
   const steps = buildGenerativeExecutionSteps(quote.lines);

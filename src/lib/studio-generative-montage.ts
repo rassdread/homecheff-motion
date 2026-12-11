@@ -6,6 +6,7 @@
 
 import type { GenerativeQuoteLine } from "@/lib/studio-generative-chat";
 import { COMEDY_QUOTE_MAX_HC } from "@/lib/studio-generative-chat";
+import type { SharedTimelineConsumption, SharedTimelineCue } from "@/lib/studio-shared-timeline-render";
 
 export { COMEDY_QUOTE_MAX_HC };
 
@@ -149,5 +150,82 @@ export function assembleComedyMontage(input: {
         }
       : null,
     unusedPricedIds: pricedIds.filter((id) => !used.has(id)),
+  };
+}
+
+/** The shared mixer merges ducks that sit within 0.25s. This gap keeps the stop from swallowing the lines beside it. */
+const MUSIC_STOP_INSET_SECONDS = 0.3;
+
+function cue(
+  kind: SharedTimelineCue["kind"],
+  startSeconds: number,
+  durationSeconds: number,
+  label: string,
+  assetUrl?: string | null
+): SharedTimelineCue {
+  return {
+    kind,
+    sceneId: null,
+    characterId: null,
+    startSeconds,
+    durationSeconds,
+    label,
+    assetUrl: assetUrl ?? null,
+  };
+}
+
+export function buildComedySharedTimeline(input: {
+  plan: ComedyMontagePlan;
+  spokenByVoiceId: Record<string, string>;
+  endCardText: string;
+  endCardSeconds: number;
+}): SharedTimelineConsumption {
+  const last = input.plan.picture.at(-1);
+  const storySeconds = last ? last.startSeconds + last.durationSeconds : 0;
+  const endSeconds = Math.max(0.5, input.endCardSeconds);
+  const durationSeconds = storySeconds + endSeconds;
+  const stopStart = (input.plan.music?.stopStartSeconds ?? 0) + MUSIC_STOP_INSET_SECONDS;
+  const stopEnd = Math.max(stopStart + 0.05, (input.plan.music?.stopEndSeconds ?? stopStart) - MUSIC_STOP_INSET_SECONDS);
+  return {
+    durationSeconds,
+    video: [],
+    dialogue: input.plan.dialogue.map((row) =>
+      cue("dialogue", row.startSeconds, row.durationSeconds, input.spokenByVoiceId[row.id] ?? row.id, row.audioUrl)
+    ),
+    narration: [],
+    lipsync: [],
+    music: input.plan.music?.audioUrl
+      ? [
+          cue("music", 0, durationSeconds, "instrumental-reggae-dub", input.plan.music.audioUrl),
+          cue("music", stopStart, Math.max(0.05, stopEnd - stopStart), "stop"),
+        ]
+      : [],
+    sfx: [],
+    ambient: [],
+    subtitle: input.plan.dialogue.flatMap((row) => {
+      const text = input.spokenByVoiceId[row.id]?.trim();
+      if (!text) return [];
+      return [cue("subtitle", row.startSeconds, row.durationSeconds, text)];
+    }),
+    endCard: input.endCardText.trim()
+      ? [cue("end_card", storySeconds, endSeconds, input.endCardText.trim())]
+      : [],
+    joins: [],
+  };
+}
+
+export function selectComedyMotionPlates(input: {
+  locations: Array<{ name: string; category: string; referenceImageUrl: string }>;
+  props: Array<{ name: string; category: string; referenceImageUrl: string }>;
+}): { garden: string | null; basket: string | null } {
+  const garden = input.locations.find(
+    (row) => row.category === "garden" || /\b(tuin|garden)\b/i.test(row.name)
+  );
+  const basket = input.props.find((row) =>
+    /\b(tomaat|tomato|mand|basket|paprika|pepper|peper)\b/i.test(`${row.name} ${row.category}`)
+  );
+  return {
+    garden: garden?.referenceImageUrl?.trim() || null,
+    basket: basket?.referenceImageUrl?.trim() || null,
   };
 }

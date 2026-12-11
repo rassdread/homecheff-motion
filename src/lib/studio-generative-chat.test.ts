@@ -18,7 +18,13 @@ import {
 } from "@/lib/studio-generative-request";
 import { buildStudioAiHomeIntentPlan } from "@/lib/studio-ai-home-intent";
 import { APPROVED_TTS_MODEL } from "@/lib/studio-approved-character-voices";
-import { COMEDY_PICTURE_ORDER, allowPaidStep, assembleComedyMontage } from "@/lib/studio-generative-montage";
+import {
+  COMEDY_PICTURE_ORDER,
+  allowPaidStep,
+  assembleComedyMontage,
+  buildComedySharedTimeline,
+  selectComedyMotionPlates,
+} from "@/lib/studio-generative-montage";
 import { GENERATIVE_PROVIDER_EXECUTION_OPEN } from "@/lib/studio-generative-execution";
 
 const DUTCH_TEXT = [
@@ -148,6 +154,33 @@ describe("generative customer chat", () => {
     assert.ok((montage.music?.stopEndSeconds ?? 0) > (montage.music?.stopStartSeconds ?? 0));
     assert.equal(allowPaidStep({ spentHc: 990, stepHc: 8, alreadyRequested: false }).code, "QUOTE_CAP_EXCEEDED");
     assert.equal(allowPaidStep({ spentHc: 982, stepHc: 8, alreadyRequested: true }).code, "ALREADY_REQUESTED");
+    const timeline = buildComedySharedTimeline({
+      plan: montage,
+      spokenByVoiceId: Object.fromEntries(
+        dutch.lines
+          .filter((line) => line.action === "voice_generation" && line.spokenText)
+          .map((line) => [line.id, line.spokenText as string])
+      ),
+      endCardText: dutch.endCard,
+      endCardSeconds: 2,
+    });
+    const discovery = timeline.dialogue[0];
+    const stop = timeline.music.find((cue) => cue.label === "stop");
+    const reveal = timeline.dialogue[4];
+    assert.ok(discovery && stop && reveal);
+    assert.ok(stop.startSeconds >= discovery.startSeconds + discovery.durationSeconds + 0.26);
+    assert.ok(reveal.startSeconds >= stop.startSeconds + stop.durationSeconds + 0.26);
+    assert.equal(timeline.subtitle.length, 6);
+    assert.equal(timeline.endCard[0]?.label, "Niet alles wat groeit, mag erop.");
+    assert.equal(selectComedyMotionPlates({ locations: [], props: [] }).garden, null);
+    assert.equal(selectComedyMotionPlates({ locations: [], props: [] }).basket, null);
+    assert.equal(
+      selectComedyMotionPlates({
+        locations: [{ name: "Moestuin", category: "garden", referenceImageUrl: "https://garden.example/a.png" }],
+        props: [{ name: "Tomaat mand", category: "food", referenceImageUrl: "https://basket.example/b.png" }],
+      }).basket,
+      "https://basket.example/b.png"
+    );
   });
 
   it("starts stubbed services only after the matching approval and keeps voice ahead of lipsync", async () => {

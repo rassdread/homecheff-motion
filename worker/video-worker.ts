@@ -14,6 +14,7 @@ import {
   executeReuseMediaProduction,
   type ReuseMediaSettings,
 } from "../src/server/studio/reuse-media-production";
+import { finishComedyMontage } from "../src/server/studio/generative-montage-production";
 import { runLanguageExportWorkerRender } from "../src/server/instant-premium/language-export-worker-job";
 import { installWorkerFfmpegPaths } from "../src/worker/video-tools/resolve-worker-ffmpeg";
 import {
@@ -250,6 +251,30 @@ app.post("/jobs/reuse-media/process", requireWorkerAuth, async (req, res) => {
           ? 422
           : 500;
     res.status(status).json(reuseRouteError(code));
+  } finally {
+    RUNNING.delete(jobKey);
+  }
+});
+
+app.post("/jobs/comedy-montage/process", requireWorkerAuth, async (req, res) => {
+  const userId = String(req.body?.userId ?? "").trim();
+  const projectId = String(req.body?.projectId ?? "").trim();
+  if (!userId || !projectId) {
+    res.status(400).json({ ok: false, code: "MALFORMED" });
+    return;
+  }
+  const jobKey = `comedy:${projectId}`;
+  if (RUNNING.has(jobKey)) {
+    res.status(200).json({ ok: true, status: "running" });
+    return;
+  }
+  RUNNING.add(jobKey);
+  try {
+    const result = await finishComedyMontage({ userId, projectId });
+    res.status(200).json({ ok: true, ...result });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "MONTAGE_FAILED";
+    res.status(500).json({ ok: false, code });
   } finally {
     RUNNING.delete(jobKey);
   }

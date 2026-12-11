@@ -1,0 +1,872 @@
+/**
+ * One customer-chat step of the approved Dutch comedy.
+ * A stored URL is reused. A failed provider call is not sent again.
+ */
+
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { buildVoiceRequest, synthesizeElevenLabsSpeech } from "@/lib/elevenlabs-voice";
+import { generateElevenLabsMusic } from "@/lib/elevenlabs-music-sfx";
+import {
+  buildComedyProductionQuote,
+  DUTCH_COMEDY_LINES,
+  quoteIdFor,
+  type GenerativeQuoteLine,
+} from "@/lib/studio-generative-chat";
+import {
+  buildGenerativeExecutionSteps,
+  type GenerativeExecutionStep,
+} from "@/lib/studio-generative-execution";
+import { selectComedyMotionPlates } from "@/lib/studio-generative-montage";
+import { approvedVoiceForCharacter } from "@/lib/studio-approved-character-voices";
+import { formatLibraryVoiceProfileRef } from "@/lib/studio-voice-profile-ref";
+import { getVoiceProfilePreset } from "@/lib/studio-voice-profiles";
+import { isReuseFollowUp, readReuseMediaAdjustment, REUSE_DEFAULT_END_CARD_SECONDS, REUSE_DEFAULT_MUSIC_VOLUME } from "@/lib/studio-reuse-media-request";
+import { isVideoRenderWorkerMode } from "@/lib/video-render-mode";
+import { requestWorkerComedyMontage } from "@/lib/video-worker-client";
+import { executeLipSync } from "@/server/lipsync/execute-lipsync";
+import { uploadStoryboardVoiceAudio } from "@/server/studio/studio-voice-blob";
+import { previewStudioCreditAuthorization } from "@/server/studio-account/studio-credit-authorization";
+import { withStudioCreditGate } from "@/server/studio-account/with-studio-credit-gate";
+import { ViduVideoProvider } from "@/server/video-providers/vidu";
+import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
+import type { SessionUser } from "@/server/auth/session";
+import {
+  finishComedyMontage,
+  readComedyRunState,
+  type ComedyRunState,
+  type ComedyStepRecord,
+} from "@/server/studio/generative-montage-production";
+
+export const APPROVED_COMEDY_QUOTE_ID = "653920f734ec8c81";
+
+const MOTION_SECONDS = 10;
+const MOTION_UNIT_HC = 80;
+const RUNNING_WINDOW_MS = 8 * 60_000;
+
+type Customer = Pick<SessionUser, "id" | "email" | "role">;
+
+export type ComedyStepResponse = {
+  ok: boolean;
+  code: string;
+  providerCalls: number;
+  creditsConsumed: number;
+  spentHc: number;
+  maxHc: number;
+  quoteId: string;
+  projectId?: string;
+  stepId?: string;
+  customerSummary: string;
+  exportUrl?: string;
+  playbackHref?: string;
+  editorHref?: string;
+  version?: number;
+};
+
+function summary(state: ComedyRunState, text: string): string {
+  return `${text} · ${state.spentHc}/${state.maxHc} HC · offerte ${state.quoteId}`;
+}
+
+async function saveState(projectId: string, state: ComedyRunState): Promise<void> {
+  await prisma.animationProject.update({
+    where: { id: projectId },
+    data: {
+      estimatedCredits: state.spentHc,
+      status: state.exportUrl ? "completed" : "rendering",
+      studioHandoffJson: { generativeComedy: state } as Prisma.InputJsonValue,
+    },
+  });
+}
+
+async function ensureProject(userId: string, prompt: string, state: ComedyRunState): Promise<string> {
+  const project = await prisma.animationProject.create({
+    data: {
+      ownerId: userId,
+      title: "Nederlandse comedy",
+      status: "rendering",
+      projectType: "instant_premium",
+      aspectRatio: "9:16",
+      estimatedCredits: 0,
+      userPrompt: prompt.slice(0, 2000),
+      studioHandoffJson: { generativeComedy: state } as Prisma.InputJsonValue,
+    },
+  });
+  return project.id;
+}
+
+async function platesFor(ownerId: string): Promise<{ garden: string | null; basket: string | null }> {
+  const [locations, props] = await Promise.all([
+    prisma.studioLocation.findMany({
+      where: { ownerId },
+      select: { name: true, category: true, referenceImageUrl: true },
+    }),
+    prisma.studioProp.findMany({
+      where: { ownerId },
+      select: { name: true, category: true, referenceImageUrl: true },
+    }),
+  ]);
+  return selectComedyMotionPlates({ locations, props });
+}
+
+function nextStep(steps: GenerativeExecutionStep[], state: ComedyRunState): GenerativeExecutionStep | null {
+  return (
+    steps.find((step) => {
+      const row = state.steps[step.id];
+      if (row?.status === "done") return false;
+      return step.dependsOn.every((id) => state.steps[id]?.status === "done");
+    }) ?? null
+  );
+}
+
+async function chargeStep<T>(input: {
+  user: Customer;
+  projectId: string;
+  actionType: string;
+  expectedHc: number;
+  execute: () => Promise<T>;
+  isFailure: (result: T) => boolean;
+}): Promise<{ ok: true; result: T; hc: number } | { ok: false; code: string }> {
+  const preview = await previewStudioCreditAuthorization({
+    user: input.user,
+    actionType: input.actionType,
+    projectId: input.projectId,
+    overrideCredits: input.expectedHc,
+  });
+  if (preview.requiredCredits !== input.expectedHc) {
+    return { ok: false, code: "PRICE_CHANGED" };
+  }
+  if (!preview.allowed) {
+    return { ok: false, code: preview.reason ?? "CREDIT_BLOCKED" };
+  }
+  const gated = await withStudioCreditGate({
+    storage: { kind: "none" },
+    user: input.user,
+    actionType: input.actionType,
+    projectId: input.projectId,
+    confirmed: true,
+    overrideCredits: input.expectedHc,
+    execute: input.execute,
+    isFailure: input.isFailure,
+  });
+  if ("blocked" in gated) return { ok: false, code: "CREDIT_BLOCKED" };
+  if ((gated.estimatedCredits ?? input.expectedHc) !== input.expectedHc) {
+    return { ok: false, code: "PRICE_CHANGED" };
+  }
+  return { ok: true, result: gated.result, hc: input.expectedHc };
+}
+
+function lineFor(lines: GenerativeQuoteLine[], id: string): GenerativeQuoteLine | undefined {
+  return lines.find((line) => line.id === id);
+}
+
+async function mirrorVideo(ownerId: string, projectId: string, sourceUrl: string, name: string): Promise<string> {
+  const response = await fetch(sourceUrl);
+  if (!response.ok) throw new Error("MOTION_MIRROR_FAILED");
+  const body = Buffer.from(await response.arrayBuffer());
+  const uploaded = await persistQuotaCheckedBlob(ownerId, {
+    pathname: `studio/${ownerId}/comedy/${projectId}/${name}.mp4`,
+    body,
+    contentType: "video/mp4",
+    allowOverwrite: true,
+    context: { projectId, uploadTarget: name, provider: "vidu" },
+  });
+  return uploaded.url;
+}
+
+export async function runCustomerComedyStep(input: {
+  user: Customer;
+  prompt: string;
+  quoteId: string;
+  projectId?: string | null;
+}): Promise<ComedyStepResponse> {
+  if (input.user.role === "admin") {
+    return {
+      ok: false,
+      code: "CUSTOMER_REQUIRED",
+      providerCalls: 0,
+      creditsConsumed: 0,
+      spentHc: 0,
+      maxHc: 990,
+      quoteId: input.quoteId,
+      customerSummary: "De uitvoering hoort bij een gewone klant.",
+    };
+  }
+  const quote = buildComedyProductionQuote("nl");
+  const liveQuoteId = quoteIdFor(quote.lines);
+  if (input.quoteId !== liveQuoteId || input.quoteId !== APPROVED_COMEDY_QUOTE_ID || quote.totalHc !== 990) {
+    return {
+      ok: false,
+      code: "QUOTE_MISMATCH",
+      providerCalls: 0,
+      creditsConsumed: 0,
+      spentHc: 0,
+      maxHc: 990,
+      quoteId: liveQuoteId,
+      customerSummary: "De offerte komt niet overeen met het akkoord. Dit deel is niet gestart.",
+    };
+  }
+
+  let projectId = input.projectId?.trim() || null;
+  let state: ComedyRunState | null = null;
+  if (projectId) {
+    const project = await prisma.animationProject.findFirst({
+      where: { id: projectId, ownerId: input.user.id },
+      select: { studioHandoffJson: true },
+    });
+    state = project ? readComedyRunState(project.studioHandoffJson) : null;
+    if (!state || state.quoteId !== APPROVED_COMEDY_QUOTE_ID) {
+      return {
+        ok: false,
+        code: "PROJECT_NOT_FOUND",
+        providerCalls: 0,
+        creditsConsumed: 0,
+        spentHc: 0,
+        maxHc: 990,
+        quoteId: liveQuoteId,
+        customerSummary: "Dit project hoort niet bij de goedgekeurde offerte.",
+      };
+    }
+  }
+
+  if (state?.exportUrl && !isReuseFollowUp(input.prompt)) {
+    return {
+      ok: true,
+      code: "EXPORT_READY",
+      providerCalls: 0,
+      creditsConsumed: 0,
+      spentHc: state.spentHc,
+      maxHc: state.maxHc,
+      quoteId: state.quoteId,
+      projectId: projectId ?? undefined,
+      customerSummary: summary(state, "De eerdere export blijft staan"),
+      exportUrl: state.exportUrl,
+      playbackHref: state.playbackHref,
+      editorHref: state.editorHref,
+      version: state.version,
+    };
+  }
+
+  const plates = await platesFor(input.user.id);
+  if (!plates.garden || !plates.basket) {
+    return {
+      ok: false,
+      code: "MOTION_PLATE_MISSING",
+      providerCalls: 0,
+      creditsConsumed: 0,
+      spentHc: state?.spentHc ?? 0,
+      maxHc: 990,
+      quoteId: liveQuoteId,
+      projectId: projectId ?? undefined,
+      customerSummary:
+        "De tuin- en mandbeelden ontbreken in dit account. De offerte rekent geen nieuw beeld. Er is niets afgeschreven.",
+    };
+  }
+
+  if (!state || !projectId) {
+    state = {
+      quoteId: liveQuoteId,
+      maxHc: 990,
+      spentHc: 0,
+      providerUsd: 0,
+      steps: {},
+      musicVolume: REUSE_DEFAULT_MUSIC_VOLUME,
+      endCardSeconds: REUSE_DEFAULT_END_CARD_SECONDS,
+      prompt: input.prompt,
+    };
+    projectId = await ensureProject(input.user.id, input.prompt, state);
+  }
+
+  const steps = buildGenerativeExecutionSteps(quote.lines);
+  const step = nextStep(steps, state);
+  if (!step) {
+    return {
+      ok: true,
+      code: "EXPORT_READY",
+      providerCalls: 0,
+      creditsConsumed: 0,
+      spentHc: state.spentHc,
+      maxHc: state.maxHc,
+      quoteId: state.quoteId,
+      projectId,
+      customerSummary: summary(state, "Klaar"),
+      exportUrl: state.exportUrl,
+      playbackHref: state.playbackHref,
+      editorHref: state.editorHref,
+      version: state.version,
+    };
+  }
+
+  const current = state.steps[step.id];
+  if (
+    step.kind !== "motion" &&
+    current?.status === "running" &&
+    current.startedAt &&
+    Date.now() - current.startedAt < RUNNING_WINDOW_MS
+  ) {
+    return {
+      ok: true,
+      code: "RUNNING",
+      providerCalls: 0,
+      creditsConsumed: 0,
+      spentHc: state.spentHc,
+      maxHc: state.maxHc,
+      quoteId: state.quoteId,
+      projectId,
+      stepId: step.id,
+      customerSummary: summary(state, `${step.id} loopt nog`),
+    };
+  }
+  if (current?.status === "failed" && current.providerStarted) {
+    return {
+      ok: false,
+      code: "STEP_FAILED",
+      providerCalls: 0,
+      creditsConsumed: 0,
+      spentHc: state.spentHc,
+      maxHc: state.maxHc,
+      quoteId: state.quoteId,
+      projectId,
+      stepId: step.id,
+      customerSummary: summary(state, `${step.id} is niet opnieuw verstuurd`),
+    };
+  }
+
+  if (step.kind === "timeline" || step.kind === "montage" || step.kind === "export" || step.kind === "editor") {
+    const finished = await runMontage(input.user.id, projectId);
+    if (!finished.ok) {
+      return {
+        ok: false,
+        code: finished.code,
+        providerCalls: 0,
+        creditsConsumed: 0,
+        spentHc: state.spentHc,
+        maxHc: state.maxHc,
+        quoteId: state.quoteId,
+        projectId,
+        stepId: step.id,
+        customerSummary: summary(state, finished.code),
+      };
+    }
+    for (const id of ["timeline", "montage", "export", "editor"]) {
+      state.steps[id] = { status: "done", hc: 0 };
+    }
+    state.exportUrl = finished.exportUrl;
+    state.playbackHref = finished.playbackHref;
+    state.editorHref = finished.editorHref;
+    state.version = finished.version;
+    await saveState(projectId, state);
+    return {
+      ok: true,
+      code: "EXPORT_READY",
+      providerCalls: 0,
+      creditsConsumed: 0,
+      spentHc: state.spentHc,
+      maxHc: state.maxHc,
+      quoteId: state.quoteId,
+      projectId,
+      customerSummary: summary(state, `Export v${finished.version}`),
+      exportUrl: finished.exportUrl,
+      playbackHref: finished.playbackHref,
+      editorHref: finished.editorHref,
+      version: finished.version,
+    };
+  }
+
+  const expected =
+    step.kind === "motion" ? MOTION_UNIT_HC : step.hc;
+  if (state.spentHc + expected > state.maxHc) {
+    return {
+      ok: false,
+      code: "QUOTE_CAP_EXCEEDED",
+      providerCalls: 0,
+      creditsConsumed: 0,
+      spentHc: state.spentHc,
+      maxHc: state.maxHc,
+      quoteId: state.quoteId,
+      projectId,
+      stepId: step.id,
+      customerSummary: summary(state, "Het plafond van 990 HC is bereikt"),
+    };
+  }
+
+  state.steps[step.id] = {
+    ...(current ?? { hc: 0 }),
+    status: "running",
+    startedAt: Date.now(),
+    hc: current?.hc ?? 0,
+  };
+  await saveState(projectId, state);
+
+  try {
+    const outcome = await performStep({
+      user: input.user,
+      projectId,
+      step,
+      line: lineFor(quote.lines, step.id),
+      state,
+      plates,
+    });
+    if (!outcome.ok && outcome.code === "RUNNING") {
+      return {
+        ok: true,
+        code: "RUNNING",
+        providerCalls: outcome.providerCalls ?? 0,
+        creditsConsumed: 0,
+        spentHc: state.spentHc,
+        maxHc: state.maxHc,
+        quoteId: state.quoteId,
+        projectId,
+        stepId: step.id,
+        customerSummary: summary(state, `${step.id} wordt opgehaald`),
+      };
+    }
+    if (!outcome.ok) {
+      const kept = state.steps[step.id];
+      if (outcome.code === "MOTION_FAILED" || outcome.code === "LIPSYNC_FAILED") {
+        state.steps[step.id] = {
+          ...(kept ?? { hc: 0 }),
+          status: "failed",
+          providerStarted: true,
+          error: outcome.code,
+        };
+      } else if (!outcome.providerStarted && !kept?.providerJobId && !kept?.videoUrl) {
+        delete state.steps[step.id];
+      } else if (kept) {
+        state.steps[step.id] = { ...kept, status: "running", error: outcome.code };
+      }
+      await saveState(projectId, state);
+      return {
+        ok: false,
+        code: outcome.code,
+        providerCalls: 0,
+        creditsConsumed: 0,
+        spentHc: state.spentHc,
+        maxHc: state.maxHc,
+        quoteId: state.quoteId,
+        projectId,
+        stepId: step.id,
+        customerSummary: summary(state, outcome.code),
+      };
+    }
+    state.steps[step.id] = outcome.record;
+    if (outcome.chargedHc > 0) {
+      state.spentHc += outcome.chargedHc;
+      state.providerUsd = Math.round((state.providerUsd + (outcome.providerUsd ?? 0)) * 10000) / 10000;
+    }
+    await saveState(projectId, state);
+    const more = nextStep(steps, state);
+    return {
+      ok: true,
+      code: more ? "STEP_SAVED" : "EXPORT_READY",
+      providerCalls: outcome.providerCalls,
+      creditsConsumed: outcome.chargedHc,
+      spentHc: state.spentHc,
+      maxHc: state.maxHc,
+      quoteId: state.quoteId,
+      projectId,
+      stepId: step.id,
+      customerSummary: summary(state, `${step.id} opgeslagen`),
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "STEP_FAILED";
+    const previous = state.steps[step.id];
+    if (previous?.providerJobId) {
+      state.steps[step.id] = { ...previous, status: "running", error: message.slice(0, 180) };
+      await saveState(projectId, state);
+      return {
+        ok: true,
+        code: "RUNNING",
+        providerCalls: 0,
+        creditsConsumed: 0,
+        spentHc: state.spentHc,
+        maxHc: state.maxHc,
+        quoteId: state.quoteId,
+        projectId,
+        stepId: step.id,
+        customerSummary: summary(state, "Het beeld wordt opnieuw opgehaald"),
+      };
+    }
+    const paidAttempt = !message.includes("MUSIC_MOCK") && !message.includes("VOICE_MODEL");
+    state.steps[step.id] = {
+      status: "failed",
+      providerStarted: paidAttempt,
+      error: message.slice(0, 180),
+      hc: previous?.hc ?? 0,
+    };
+    await saveState(projectId, state);
+    return {
+      ok: false,
+      code: "STEP_FAILED",
+      providerCalls: 0,
+      creditsConsumed: 0,
+      spentHc: state.spentHc,
+      maxHc: state.maxHc,
+      quoteId: state.quoteId,
+      projectId,
+      stepId: step.id,
+      customerSummary: summary(state, message.slice(0, 120)),
+    };
+  }
+}
+
+async function performStep(input: {
+  user: Customer;
+  projectId: string;
+  step: GenerativeExecutionStep;
+  line: GenerativeQuoteLine | undefined;
+  state: ComedyRunState;
+  plates: { garden: string | null; basket: string | null };
+}): Promise<
+  | { ok: true; record: ComedyStepRecord; chargedHc: number; providerCalls: number; providerUsd?: number }
+  | { ok: false; code: string; providerStarted: boolean; providerCalls?: number }
+> {
+  if (input.step.kind === "voice") {
+    const scriptLine = DUTCH_COMEDY_LINES.find((line) => line.id === input.step.id.replace("nl-voice-", ""));
+    const voice = scriptLine ? approvedVoiceForCharacter(scriptLine.characterId) : null;
+    const spoken = input.line?.requestText || input.line?.spokenText;
+    if (!voice || !spoken) return { ok: false, code: "VOICE_NOT_APPROVED", providerStarted: false };
+    const request = buildVoiceRequest({
+      script: spoken,
+      voiceProfile: "warm_narrator",
+      voiceLanguage: "nl",
+      narrationMode: "dialogue",
+      preset: getVoiceProfilePreset("warm_narrator"),
+    });
+    if (request.model_id !== "eleven_multilingual_v2") {
+      return { ok: false, code: "VOICE_MODEL_NOT_V2", providerStarted: false };
+    }
+    const gated = await chargeStep({
+      user: input.user,
+      projectId: input.projectId,
+      actionType: "voice_generation",
+      expectedHc: input.step.hc,
+      isFailure: () => false,
+      execute: async () => {
+        const audio = await synthesizeElevenLabsSpeech({
+          request,
+          voiceProfile: formatLibraryVoiceProfileRef(voice.voiceId),
+        });
+        if (audio.providerModelId !== "eleven_multilingual_v2") {
+          throw new Error("VOICE_MODEL_NOT_V2");
+        }
+        const stored = await uploadStoryboardVoiceAudio({
+          ownerId: input.user.id,
+          storyboardId: input.projectId,
+          language: "nl",
+          voiceAssetId: input.step.id,
+          audioBuffer: audio.audioBuffer,
+          contentType: "audio/mpeg",
+        });
+        return { url: stored.audioUrl, durationSeconds: audio.durationSeconds };
+      },
+    });
+    if (!gated.ok) return { ok: false, code: gated.code, providerStarted: false };
+    return {
+      ok: true,
+      chargedHc: gated.hc,
+      providerCalls: 1,
+      providerUsd: input.line?.providerUsd ?? undefined,
+      record: {
+        status: "done",
+        audioUrl: gated.result.url,
+        durationSeconds: gated.result.durationSeconds,
+        hc: gated.hc,
+        providerUsd: input.line?.providerUsd ?? undefined,
+        providerStarted: true,
+      },
+    };
+  }
+
+  if (input.step.kind === "music") {
+    const seconds = Math.max(5, Math.round(input.line?.durationSeconds ?? 14));
+    const gated = await chargeStep({
+      user: input.user,
+      projectId: input.projectId,
+      actionType: "music_generation",
+      expectedHc: input.step.hc,
+      isFailure: () => false,
+      execute: async () => {
+        const audio = await generateElevenLabsMusic({
+          prompt: "Instrumental reggae dub, no vocals, warm bass, sunny and playful, short comedy bed",
+          durationSeconds: seconds,
+          instrumental: true,
+        });
+        if (audio.provider === "mock") throw new Error("MUSIC_MOCK_REFUSED");
+        const stored = await uploadStoryboardVoiceAudio({
+          ownerId: input.user.id,
+          storyboardId: input.projectId,
+          language: "music",
+          voiceAssetId: input.step.id,
+          audioBuffer: audio.audioBuffer,
+          contentType: "audio/mpeg",
+        });
+        return { url: stored.audioUrl, durationSeconds: audio.durationSeconds, provider: audio.provider };
+      },
+    });
+    if (!gated.ok) return { ok: false, code: gated.code, providerStarted: false };
+    return {
+      ok: true,
+      chargedHc: gated.hc,
+      providerCalls: 1,
+      providerUsd: input.line?.providerUsd ?? undefined,
+      record: {
+        status: "done",
+        audioUrl: gated.result.url,
+        durationSeconds: gated.result.durationSeconds,
+        hc: gated.hc,
+        providerStarted: true,
+      },
+    };
+  }
+
+  if (input.step.kind === "lipsync") {
+    const voiceId = input.step.id.replace("-lipsync-", "-voice-");
+    const audioUrl = input.state.steps[voiceId]?.audioUrl;
+    const scriptLine = DUTCH_COMEDY_LINES.find((line) => line.id === input.step.id.replace("nl-lipsync-", ""));
+    if (!audioUrl || !scriptLine) return { ok: false, code: "LIPSYNC_WITHOUT_VOICE", providerStarted: false };
+    const character = await prisma.studioCharacter.findFirst({
+      where: { id: scriptLine.characterId, ownerId: input.user.id },
+      select: { referenceImageUrl: true },
+    });
+    const imageUrl = character?.referenceImageUrl ?? "";
+    if (!imageUrl.startsWith("http")) return { ok: false, code: "CHARACTER_STILL_MISSING", providerStarted: false };
+    const gated = await chargeStep({
+      user: input.user,
+      projectId: input.projectId,
+      actionType: "lipsync_talking_avatar",
+      expectedHc: input.step.hc,
+      isFailure: (result) => !result.ok,
+      execute: () =>
+        executeLipSync({
+          ownerId: input.user.id,
+          projectId: input.projectId,
+          imageUrl,
+          audioUrl,
+          aspectRatio: "9:16",
+          locale: "nl",
+        }),
+    });
+    if (!gated.ok) return { ok: false, code: gated.code, providerStarted: false };
+    if (!gated.result.ok || !gated.result.videoUrl) {
+      return { ok: false, code: "LIPSYNC_FAILED", providerStarted: true };
+    }
+    return {
+      ok: true,
+      chargedHc: gated.hc,
+      providerCalls: 1,
+      providerUsd: input.line?.providerUsd ?? undefined,
+      record: {
+        status: "done",
+        videoUrl: gated.result.videoUrl,
+        durationSeconds: gated.result.durationSeconds ?? input.state.steps[voiceId]?.durationSeconds,
+        hc: gated.hc,
+        providerStarted: true,
+      },
+    };
+  }
+
+  if (input.step.kind === "motion") {
+    const plate = input.step.id.includes("basket") ? input.plates.basket : input.plates.garden;
+    if (!plate) return { ok: false, code: "MOTION_PLATE_MISSING", providerStarted: false };
+    const existing = input.state.steps[input.step.id];
+    let providerJobId = existing?.providerJobId;
+    if (!providerJobId) {
+      const provider = new ViduVideoProvider();
+      const created = await provider.createStartEndVideoJob({
+        transitionId: input.step.id,
+        projectId: input.projectId,
+        startImageUrl: plate,
+        endImageUrl: plate,
+        prompt: input.step.id.includes("basket")
+          ? "A basket of ripe tomatoes, bell peppers and chillies, gentle move closer, no text, vertical"
+          : "A sunny home vegetable garden with tomato, bell pepper and chili plants, gentle camera move, no text, vertical",
+        durationSeconds: MOTION_SECONDS,
+        aspectRatio: "9:16",
+        stylePreset: "cinematic",
+        providerModel: "viduq3-turbo",
+        providerResolution: "720p",
+        providerDurationSeconds: MOTION_SECONDS,
+      });
+      providerJobId = created.providerJobId;
+      input.state.steps[input.step.id] = {
+        status: "running",
+        providerJobId,
+        providerStarted: true,
+        unitsCharged: 0,
+        hc: existing?.hc ?? 0,
+        startedAt: Date.now(),
+      };
+      await saveState(input.projectId, input.state);
+    }
+    const createdThisCall = !existing?.providerJobId;
+    const provider = new ViduVideoProvider();
+    const polled = await provider.getVideoJobStatus(providerJobId);
+    if (polled.status === "failed") {
+      return { ok: false, code: "MOTION_FAILED", providerStarted: true, providerCalls: createdThisCall ? 1 : 0 };
+    }
+    if (polled.status !== "completed" || !polled.outputVideoUrl) {
+      input.state.steps[input.step.id] = {
+        status: "running",
+        providerJobId,
+        providerStarted: true,
+        unitsCharged: existing?.unitsCharged ?? 0,
+        hc: existing?.hc ?? 0,
+        startedAt: Date.now(),
+      };
+      await saveState(input.projectId, input.state);
+      return { ok: false, code: "RUNNING", providerStarted: true, providerCalls: createdThisCall ? 1 : 0 };
+    }
+    const videoUrl =
+      existing?.videoUrl ??
+      (await mirrorVideo(input.user.id, input.projectId, polled.outputVideoUrl, input.step.id));
+    const unitsCharged = existing?.unitsCharged ?? 0;
+    if (unitsCharged >= 2 && videoUrl) {
+      return {
+        ok: true,
+        chargedHc: 0,
+        providerCalls: 0,
+        record: {
+          status: "done",
+          videoUrl,
+          durationSeconds: MOTION_SECONDS,
+          providerJobId,
+          unitsCharged: 2,
+          hc: existing?.hc ?? MOTION_UNIT_HC * 2,
+          providerStarted: true,
+        },
+      };
+    }
+    const gated = await chargeStep({
+      user: input.user,
+      projectId: input.projectId,
+      actionType: "motion_render",
+      expectedHc: MOTION_UNIT_HC,
+      isFailure: () => false,
+      execute: async () => ({ videoUrl }),
+    });
+    if (!gated.ok) {
+      input.state.steps[input.step.id] = {
+        status: "running",
+        videoUrl,
+        providerJobId,
+        providerStarted: true,
+        unitsCharged,
+        hc: existing?.hc ?? 0,
+      };
+      await saveState(input.projectId, input.state);
+      return { ok: false, code: gated.code, providerStarted: false };
+    }
+    const nextUnits = unitsCharged + 1;
+    return {
+      ok: true,
+      chargedHc: gated.hc,
+      providerCalls: unitsCharged === 0 ? 1 : 0,
+      providerUsd: nextUnits === 1 ? input.line?.providerUsd ?? undefined : 0,
+      record: {
+        status: nextUnits >= 2 ? "done" : "running",
+        videoUrl,
+        durationSeconds: MOTION_SECONDS,
+        providerJobId,
+        unitsCharged: nextUnits,
+        hc: (existing?.hc ?? 0) + gated.hc,
+        providerStarted: true,
+        startedAt: Date.now(),
+      },
+    };
+  }
+
+  return { ok: false, code: "STEP_UNSUPPORTED", providerStarted: false };
+}
+
+async function runMontage(
+  userId: string,
+  projectId: string
+): Promise<
+  | { ok: true; exportUrl: string; playbackHref: string; editorHref: string; version: number }
+  | { ok: false; code: string }
+> {
+  if (isVideoRenderWorkerMode()) {
+    const result = await requestWorkerComedyMontage({ userId, projectId });
+    if (result.ok !== true || typeof result.exportUrl !== "string") {
+      return { ok: false, code: typeof result.code === "string" ? result.code : "MONTAGE_FAILED" };
+    }
+    return {
+      ok: true,
+      exportUrl: result.exportUrl,
+      playbackHref: String(result.playbackHref ?? `/videos/${projectId}`),
+      editorHref: String(result.editorHref ?? `/videos/${projectId}/edit-version`),
+      version: typeof result.version === "number" ? result.version : 1,
+    };
+  }
+  try {
+    const saved = await finishComedyMontage({ userId, projectId });
+    return { ok: true, ...saved };
+  } catch (error) {
+    return { ok: false, code: error instanceof Error ? error.message : "MONTAGE_FAILED" };
+  }
+}
+
+export async function runComedyMontageFollowUp(input: {
+  user: Customer;
+  projectId: string;
+  prompt: string;
+}): Promise<ComedyStepResponse> {
+  const project = await prisma.animationProject.findFirst({
+    where: { id: input.projectId, ownerId: input.user.id },
+    select: { studioHandoffJson: true },
+  });
+  const state = project ? readComedyRunState(project.studioHandoffJson) : null;
+  if (!state?.exportUrl) {
+    return {
+      ok: false,
+      code: "NOT_READY",
+      providerCalls: 0,
+      creditsConsumed: 0,
+      spentHc: state?.spentHc ?? 0,
+      maxHc: state?.maxHc ?? 990,
+      quoteId: state?.quoteId ?? APPROVED_COMEDY_QUOTE_ID,
+      customerSummary: "Er is nog geen export om lokaal aan te passen.",
+    };
+  }
+  const change = readReuseMediaAdjustment(input.prompt, {
+    musicVolume: state.musicVolume,
+    endCardSeconds: state.endCardSeconds,
+  });
+  state.musicVolume = change.musicVolume ?? state.musicVolume;
+  state.endCardSeconds = change.endCardSeconds ?? state.endCardSeconds;
+  await saveState(input.projectId, state);
+  const finished = await runMontage(input.user.id, input.projectId);
+  if (!finished.ok) {
+    return {
+      ok: false,
+      code: finished.code,
+      providerCalls: 0,
+      creditsConsumed: 0,
+      spentHc: state.spentHc,
+      maxHc: state.maxHc,
+      quoteId: state.quoteId,
+      projectId: input.projectId,
+      customerSummary: summary(state, finished.code),
+    };
+  }
+  state.exportUrl = finished.exportUrl;
+  state.playbackHref = finished.playbackHref;
+  state.editorHref = finished.editorHref;
+  state.version = finished.version;
+  await saveState(input.projectId, state);
+  return {
+    ok: true,
+    code: "EXPORT_READY",
+    providerCalls: 0,
+    creditsConsumed: 0,
+    spentHc: state.spentHc,
+    maxHc: state.maxHc,
+    quoteId: state.quoteId,
+    projectId: input.projectId,
+    customerSummary: summary(state, `Montage v${finished.version} · eerdere export blijft bewaard`),
+    exportUrl: finished.exportUrl,
+    playbackHref: finished.playbackHref,
+    editorHref: finished.editorHref,
+    version: finished.version,
+  };
+}

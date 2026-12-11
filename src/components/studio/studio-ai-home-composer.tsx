@@ -14,6 +14,7 @@ import {
   buildStudioAiHomeIntentPlan,
   storeStudioAiHomeIntentPlan,
 } from "@/lib/studio-ai-home-intent";
+import { isReuseFollowUp } from "@/lib/studio-reuse-media-request";
 import {
   STUDIO_AI_HOME_INSPIRATION,
   STUDIO_AI_HOME_INSPIRATION_PRIMARY_COUNT,
@@ -66,6 +67,7 @@ export function StudioAiHomeComposer() {
   const [showAllInspiration, setShowAllInspiration] = useState(false);
   const [reuseProjectId, setReuseProjectId] = useState<string | null>(null);
   const [generativeQuoteId, setGenerativeQuoteId] = useState<string | null>(null);
+  const [generativeProjectId, setGenerativeProjectId] = useState<string | null>(null);
   const [generativeStatus, setGenerativeStatus] = useState<string | null>(null);
   const [reuseResult, setReuseResult] = useState<{
     exportUrl: string;
@@ -212,6 +214,40 @@ export function StudioAiHomeComposer() {
     const trimmed = prompt.trim();
     if (!trimmed && !inspirationId) {
       setMissingHint(t("studio.aiHome.missing.prompt"));
+      return;
+    }
+
+    if (generativeProjectId && isReuseFollowUp(trimmed)) {
+      setBusy(true);
+      try {
+        const res = await fetch("/api/studio/orchestrator/generative-production", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: trimmed, projectId: generativeProjectId }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          customerSummary?: string;
+          exportUrl?: string;
+          playbackHref?: string;
+          editorHref?: string;
+          version?: number;
+          projectId?: string;
+        };
+        if (data.customerSummary) setGenerativeStatus(data.customerSummary);
+        if (data.ok && data.exportUrl && data.playbackHref && data.editorHref) {
+          setReuseResult({
+            exportUrl: data.exportUrl,
+            playbackHref: data.playbackHref,
+            editorHref: data.editorHref,
+            version: data.version ?? 1,
+          });
+        }
+      } catch {
+        setError(t("studio.aiHome.error.generic"));
+      } finally {
+        setBusy(false);
+      }
       return;
     }
 
@@ -394,25 +430,53 @@ export function StudioAiHomeComposer() {
         setBusy(true);
         setError(null);
         try {
-          const res = await fetch("/api/studio/orchestrator/generative-production", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              prompt: plan.originalPrompt,
-              language: locale === "en" ? "en" : "nl",
-              quoteId: generativeQuoteId,
-            }),
-          });
-          const data = (await res.json()) as {
-            code?: string;
-            providerCalls?: number;
-            creditsConsumed?: number;
-            customerSummary?: string;
-          };
-          setGenerativeStatus(
-            data.customerSummary ??
-              `${data.code ?? "HELD"} · providerCalls ${data.providerCalls ?? 0} · HC ${data.creditsConsumed ?? 0}`
-          );
+          let projectId = generativeProjectId;
+          for (let attempt = 0; attempt < 80; attempt += 1) {
+            const res = await fetch("/api/studio/orchestrator/generative-production", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                prompt: plan.originalPrompt,
+                language: locale === "en" ? "en" : "nl",
+                quoteId: generativeQuoteId,
+                projectId,
+              }),
+            });
+            const data = (await res.json()) as {
+              code?: string;
+              providerCalls?: number;
+              creditsConsumed?: number;
+              spentHc?: number;
+              customerSummary?: string;
+              projectId?: string;
+              exportUrl?: string;
+              playbackHref?: string;
+              editorHref?: string;
+              version?: number;
+            };
+            if (data.projectId) {
+              projectId = data.projectId;
+              setGenerativeProjectId(data.projectId);
+            }
+            setGenerativeStatus(
+              data.customerSummary ??
+                `${data.code ?? "HELD"} · providerCalls ${data.providerCalls ?? 0} · HC ${data.creditsConsumed ?? 0}`
+            );
+            if (data.exportUrl && data.playbackHref && data.editorHref) {
+              setReuseResult({
+                exportUrl: data.exportUrl,
+                playbackHref: data.playbackHref,
+                editorHref: data.editorHref,
+                version: data.version ?? 1,
+              });
+              break;
+            }
+            if (data.code === "RUNNING") {
+              await new Promise((resolve) => setTimeout(resolve, 4000));
+              continue;
+            }
+            if (data.code !== "STEP_SAVED") break;
+          }
         } catch {
           setError(t("studio.aiHome.error.generic"));
         } finally {
