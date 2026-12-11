@@ -74,6 +74,8 @@ export async function applySharedTimelineToMergedVideo(params: {
     };
   }
 
+  await fs.mkdir(params.workDir, { recursive: true });
+
   if (!params.skipAudio && (plan.musicUrl || plan.ambientUrl || plan.dialogue.length || plan.sfx.length)) {
     try {
       const musicPath = plan.musicUrl
