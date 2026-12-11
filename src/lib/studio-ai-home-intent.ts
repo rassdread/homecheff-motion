@@ -4,6 +4,7 @@
  */
 
 import { getAssistantAction, type AssistantActionId } from "@/lib/assistant-action-registry";
+import { requestsGenerativeProduction } from "@/lib/studio-generative-request";
 import { isReuseFollowUp, requestsExistingMediaOnly } from "@/lib/studio-reuse-media-request";
 import { buildAssistantActionRoute } from "@/lib/assistant-route-builder";
 import { matchAssistantIntent } from "@/lib/assistant-intent-router";
@@ -537,6 +538,7 @@ export function buildStudioAiHomeIntentPlan(
   const reuseExistingMedia =
     requestsExistingMediaOnly(prompt) ||
     (input.activeReuseProject === true && isReuseFollowUp(prompt));
+  let generativeProduction = false;
   if (reuseExistingMedia) {
     pipeline = "photo_video";
     actionId = "unknown";
@@ -545,6 +547,14 @@ export function buildStudioAiHomeIntentPlan(
     videoIntent = null;
     billingActionType = null;
     free = true;
+  } else if (requestsGenerativeProduction(prompt)) {
+    pipeline = "motion";
+    actionId = "create_motion_video";
+    purpose = "animation";
+    target = "video";
+    billingActionType = null;
+    free = false;
+    generativeProduction = true;
   }
 
   const durationSeconds = detectDurationSeconds(text);
@@ -629,6 +639,7 @@ export function buildStudioAiHomeIntentPlan(
     missingQuestionKey,
     handoffHref,
     reuseExistingMedia,
+    generativeProduction,
     keepCharacterConsistent: characters.length > 0,
     inspirationId: input.inspirationId ?? null,
   };

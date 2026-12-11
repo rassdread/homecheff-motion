@@ -65,6 +65,8 @@ export function StudioAiHomeComposer() {
   const [balanceAfter, setBalanceAfter] = useState<number | null>(null);
   const [showAllInspiration, setShowAllInspiration] = useState(false);
   const [reuseProjectId, setReuseProjectId] = useState<string | null>(null);
+  const [generativeQuoteId, setGenerativeQuoteId] = useState<string | null>(null);
+  const [generativeStatus, setGenerativeStatus] = useState<string | null>(null);
   const [reuseResult, setReuseResult] = useState<{
     exportUrl: string;
     playbackHref: string;
@@ -262,6 +264,37 @@ export function StudioAiHomeComposer() {
       setEstimatedCredits(credits);
       setAllowed(nextPlan.free || canProceed);
       setBalanceAfter(after);
+      setGenerativeStatus(null);
+      setGenerativeQuoteId(null);
+      if (nextPlan.generativeProduction && auth.user) {
+        const preview = await fetch("/api/studio/orchestrator/generative-production", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: trimmed, language: locale === "en" ? "en" : "nl" }),
+        });
+        const data = (await preview.json()) as {
+          ok?: boolean;
+          code?: string;
+          quoteId?: string;
+          customerSummary?: string;
+          quote?: { totalHc?: number | null; pricedHc?: number; maxHc?: number };
+          walletCovers?: boolean;
+          availableHc?: number | null;
+        };
+        if (data.quoteId) setGenerativeQuoteId(data.quoteId);
+        if (data.customerSummary) setGenerativeStatus(data.customerSummary);
+        if (data.quote && typeof data.quote.totalHc === "number") {
+          credits = data.quote.totalHc;
+          setEstimatedCredits(credits);
+          setAllowed(data.walletCovers === true);
+          if (typeof data.availableHc === "number") {
+            setBalanceAfter(data.availableHc - data.quote.totalHc);
+          }
+        } else {
+          setAllowed(false);
+          setGenerativeStatus(data.code ?? "NEEDS_SCENE_PLAN");
+        }
+      }
       setPlan({ ...nextPlan, estimatedCredits: credits });
       trackAiHomeEvent("studio_ai_home_plan", {
         pipeline: nextPlan.recommendedPipeline,
@@ -354,6 +387,38 @@ export function StudioAiHomeComposer() {
     if (!plan) return;
     if (plan.reuseExistingMedia) {
       void runReuseProduction(plan);
+      return;
+    }
+    if (plan.generativeProduction) {
+      void (async () => {
+        setBusy(true);
+        setError(null);
+        try {
+          const res = await fetch("/api/studio/orchestrator/generative-production", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              prompt: plan.originalPrompt,
+              language: locale === "en" ? "en" : "nl",
+              quoteId: generativeQuoteId,
+            }),
+          });
+          const data = (await res.json()) as {
+            code?: string;
+            providerCalls?: number;
+            creditsConsumed?: number;
+            customerSummary?: string;
+          };
+          setGenerativeStatus(
+            data.customerSummary ??
+              `${data.code ?? "HELD"} · providerCalls ${data.providerCalls ?? 0} · HC ${data.creditsConsumed ?? 0}`
+          );
+        } catch {
+          setError(t("studio.aiHome.error.generic"));
+        } finally {
+          setBusy(false);
+        }
+      })();
       return;
     }
     if (!plan.free && !allowed) return;
@@ -622,6 +687,11 @@ export function StudioAiHomeComposer() {
       {error ?
         <p className="text-sm text-red-700" data-testid="studio-ai-home-error">
           {error}
+        </p>
+      : null}
+      {generativeStatus ?
+        <p className="text-sm text-zinc-800" data-testid="studio-ai-home-generative-status">
+          {generativeStatus}
         </p>
       : null}
       {busy && plan?.reuseExistingMedia ?

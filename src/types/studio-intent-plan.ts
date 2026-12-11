@@ -75,6 +75,8 @@ export type StudioIntentPlan = {
   handoffHref: string;
   /** Existing photos, voice, and music only. No new provider media. */
   reuseExistingMedia?: boolean;
+  /** New voice, motion, or lipsync. Never a free slideshow. */
+  generativeProduction?: boolean;
   keepCharacterConsistent: boolean;
   inspirationId?: string | null;
 };
