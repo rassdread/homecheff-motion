@@ -52,6 +52,9 @@ export type ComedyRunState = {
   playbackHref?: string;
   editorHref?: string;
   version?: number;
+  plates?: { garden?: string; basket?: string };
+  /** Extra stills, outside the 990 HC comedy ceiling. */
+  stillHc?: number;
 };
 
 export function readComedyRunState(value: unknown): ComedyRunState | null {
@@ -71,6 +74,42 @@ async function materialize(source: string, dest: string): Promise<void> {
     return;
   }
   await copyFile(source, dest);
+}
+
+/** Vidu clips can have no audio. ffmpeg 5.1 concat fails when only some inputs have a stream. */
+async function ensureStereoPicture(ffmpeg: string, source: string, dest: string): Promise<void> {
+  const result = await runFfmpegCapture(
+    ffmpeg,
+    [
+      "-y",
+      "-i",
+      source,
+      "-f",
+      "lavfi",
+      "-i",
+      "anullsrc=r=44100:cl=stereo",
+      "-filter_complex",
+      `[0:v]scale=${PORTRAIT_W}:${PORTRAIT_H}:force_original_aspect_ratio=decrease,pad=${PORTRAIT_W}:${PORTRAIT_H}:(ow-iw)/2:(oh-ih)/2,fps=30[v];[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,atrim=0:600[a]`,
+      "-map",
+      "[v]",
+      "-map",
+      "[a]",
+      "-shortest",
+      "-c:v",
+      "libx264",
+      "-pix_fmt",
+      "yuv420p",
+      "-c:a",
+      "aac",
+      "-ar",
+      "44100",
+      "-ac",
+      "2",
+      dest,
+    ],
+    { timeoutMs: 120_000 }
+  );
+  if (result.code !== 0) throw new Error("PICTURE_AUDIO_NORMALIZE_FAILED");
 }
 
 async function freezeFrame(input: {
@@ -132,18 +171,18 @@ export async function renderComedyMontageFile(input: {
   const workDir = input.workDir ?? path.join(os.tmpdir(), `hc-comedy-${randomUUID()}`);
   await mkdir(workDir, { recursive: true });
   const ffmpeg = await resolveFfmpegForTextOverlay();
-  const local: Record<string, string> = {};
   for (const shot of COMEDY_PICTURE_ORDER) {
     const url = input.results[shot.id]?.videoUrl;
     if (!url) throw new Error(`PICTURE_MISSING:${shot.id}`);
     const dest = path.join(workDir, `${shot.id}.mp4`);
+    const normalized = path.join(workDir, `${shot.id}.norm.mp4`);
     await materialize(url, dest);
-    const probed = await probeVideoSegment(dest);
+    await ensureStereoPicture(ffmpeg, dest, normalized);
+    const probed = await probeVideoSegment(normalized);
     if (!probed || probed.durationSec <= 0) throw new Error(`PICTURE_UNREADABLE:${shot.id}`);
-    local[shot.id] = dest;
     input.results[shot.id] = {
       ...input.results[shot.id],
-      videoUrl: dest,
+      videoUrl: normalized,
       durationSeconds: probed.durationSec,
     };
   }

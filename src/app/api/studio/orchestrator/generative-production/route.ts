@@ -21,6 +21,7 @@ import { getCentralHcWallet, isHcCentralAdapterReady } from "@/server/studio-acc
 import {
   runComedyMontageFollowUp,
   runCustomerComedyStep,
+  type ComedyPlateAssignment,
 } from "@/server/studio/generative-production-run";
 
 export const maxDuration = 300;
@@ -30,6 +31,8 @@ type Body = {
   language?: "nl" | "en";
   quoteId?: string;
   projectId?: string;
+  assignPlates?: ComedyPlateAssignment;
+  confirmStill?: { slot?: "garden" | "basket"; hc?: number };
 };
 
 /**
@@ -108,11 +111,17 @@ export async function POST(request: Request) {
   }
 
   if (body.quoteId) {
+    const confirmStill =
+      body.confirmStill?.slot === "garden" || body.confirmStill?.slot === "basket"
+        ? { slot: body.confirmStill.slot, hc: Number(body.confirmStill.hc) }
+        : null;
     const step = await runCustomerComedyStep({
       user,
       prompt,
       quoteId: body.quoteId,
       projectId: body.projectId,
+      assignPlates: body.assignPlates ?? null,
+      confirmStill,
     });
     return NextResponse.json(step, { status: step.ok ? 200 : 409 });
   }

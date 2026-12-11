@@ -18,6 +18,19 @@ import {
   type GenerativeExecutionStep,
 } from "@/lib/studio-generative-execution";
 import { selectComedyMotionPlates } from "@/lib/studio-generative-montage";
+import {
+  buildComedyStillOffer,
+  COMEDY_STILL_HC,
+  ownedProductionUpload,
+  type ComedyStillOffer,
+} from "@/lib/studio-comedy-sources";
+import {
+  listComedyPlateChoices,
+  renderComedyPlateStill,
+  resolveOwnedComedyPlate,
+  type ComedyPlateChoice,
+} from "@/server/studio/comedy-plate-sources";
+import { probeWorkerComedyMontage } from "@/lib/video-worker-client";
 import { approvedVoiceForCharacter } from "@/lib/studio-approved-character-voices";
 import { formatLibraryVoiceProfileRef } from "@/lib/studio-voice-profile-ref";
 import { getVoiceProfilePreset } from "@/lib/studio-voice-profiles";
@@ -61,6 +74,12 @@ export type ComedyStepResponse = {
   playbackHref?: string;
   editorHref?: string;
   version?: number;
+  stillHc?: number;
+  sources?: {
+    stills: ComedyPlateChoice[];
+    slots: { garden: boolean; basket: boolean };
+    offer: ComedyStillOffer;
+  };
 };
 
 function summary(state: ComedyRunState, text: string): string {
@@ -92,6 +111,88 @@ async function ensureProject(userId: string, prompt: string, state: ComedyRunSta
     },
   });
   return project.id;
+}
+
+async function applyPlateAssignment(
+  userId: string,
+  assignment: ComedyPlateAssignment | null | undefined
+): Promise<{ garden?: string; basket?: string } | "rejected"> {
+  if (!assignment) return {};
+  const garden = await plateUrl(userId, assignment.gardenStillId, assignment.gardenUpload);
+  const basket = await plateUrl(userId, assignment.basketStillId, assignment.basketUpload);
+  if (garden === "rejected" || basket === "rejected") return "rejected";
+  return { garden: garden ?? undefined, basket: basket ?? undefined };
+}
+
+async function plateUrl(
+  userId: string,
+  stillId: string | undefined,
+  upload: { storageKey: string; url: string } | undefined
+): Promise<string | null | "rejected"> {
+  if (upload?.storageKey || upload?.url) {
+    if (!upload.storageKey || !upload.url || !ownedProductionUpload(userId, upload.storageKey, upload.url)) {
+      return "rejected";
+    }
+    return upload.url;
+  }
+  if (!stillId?.trim()) return null;
+  const url = await resolveOwnedComedyPlate(userId, stillId);
+  return url ?? "rejected";
+}
+
+async function needsSources(ownerId: string, projectId: string, state: ComedyRunState): Promise<ComedyStepResponse> {
+  const stills = await listComedyPlateChoices(ownerId);
+  const missing = [state.plates?.garden ? "" : "tuin", state.plates?.basket ? "" : "mand"].filter(Boolean);
+  return {
+    ok: false,
+    code: "NEEDS_SOURCES",
+    providerCalls: 0,
+    creditsConsumed: 0,
+    spentHc: state.spentHc,
+    maxHc: state.maxHc,
+    quoteId: state.quoteId,
+    projectId,
+    stillHc: state.stillHc ?? 0,
+    customerSummary: `Kies een bestaand beeld, upload er een, of keur het extra beeldwerk goed. Ontbreekt: ${missing.join(" en ")}. De comedy blijft ${state.maxHc} HC. Er is niets van die offerte afgeschreven.`,
+    sources: {
+      stills,
+      slots: { garden: Boolean(state.plates?.garden), basket: Boolean(state.plates?.basket) },
+      offer: buildComedyStillOffer(),
+    },
+  };
+}
+
+async function confirmComedyStill(input: {
+  user: Customer;
+  projectId: string;
+  state: ComedyRunState;
+  slot: "garden" | "basket";
+  hc: number;
+}): Promise<{ ok: true } | { ok: false; code: string; summary: string }> {
+  if (input.state.plates?.[input.slot]) return { ok: true };
+  if (input.hc !== COMEDY_STILL_HC) {
+    return { ok: false, code: "PRICE_CHANGED", summary: "Het beeldtarief komt niet overeen. Er is niets afgeschreven." };
+  }
+  const gated = await chargeStep({
+    user: input.user,
+    projectId: input.projectId,
+    actionType: "image_generation",
+    expectedHc: COMEDY_STILL_HC,
+    isFailure: (result) => !result.ok,
+    execute: () =>
+      renderComedyPlateStill({
+        ownerId: input.user.id,
+        projectId: input.projectId,
+        slot: input.slot,
+      }),
+  });
+  if (!gated.ok) return { ok: false, code: gated.code, summary: "Het extra beeld is niet gestart." };
+  if (!gated.result.ok) {
+    return { ok: false, code: gated.result.code, summary: "Het extra beeld is niet gelukt. De comedy is niet gestart." };
+  }
+  input.state.plates = { ...input.state.plates, [input.slot]: gated.result.url };
+  input.state.stillHc = (input.state.stillHc ?? 0) + gated.hc;
+  return { ok: true };
 }
 
 async function platesFor(ownerId: string): Promise<{ garden: string | null; basket: string | null }> {
@@ -173,11 +274,20 @@ async function mirrorVideo(ownerId: string, projectId: string, sourceUrl: string
   return uploaded.url;
 }
 
+export type ComedyPlateAssignment = {
+  gardenStillId?: string;
+  basketStillId?: string;
+  gardenUpload?: { storageKey: string; url: string };
+  basketUpload?: { storageKey: string; url: string };
+};
+
 export async function runCustomerComedyStep(input: {
   user: Customer;
   prompt: string;
   quoteId: string;
   projectId?: string | null;
+  assignPlates?: ComedyPlateAssignment | null;
+  confirmStill?: { slot: "garden" | "basket"; hc: number } | null;
 }): Promise<ComedyStepResponse> {
   if (input.user.role === "admin") {
     return {
@@ -246,22 +356,7 @@ export async function runCustomerComedyStep(input: {
     };
   }
 
-  const plates = await platesFor(input.user.id);
-  if (!plates.garden || !plates.basket) {
-    return {
-      ok: false,
-      code: "MOTION_PLATE_MISSING",
-      providerCalls: 0,
-      creditsConsumed: 0,
-      spentHc: state?.spentHc ?? 0,
-      maxHc: 990,
-      quoteId: liveQuoteId,
-      projectId: projectId ?? undefined,
-      customerSummary:
-        "De tuin- en mandbeelden ontbreken in dit account. De offerte rekent geen nieuw beeld. Er is niets afgeschreven.",
-    };
-  }
-
+  const lookedUp = await platesFor(input.user.id);
   if (!state || !projectId) {
     state = {
       quoteId: liveQuoteId,
@@ -272,8 +367,80 @@ export async function runCustomerComedyStep(input: {
       musicVolume: REUSE_DEFAULT_MUSIC_VOLUME,
       endCardSeconds: REUSE_DEFAULT_END_CARD_SECONDS,
       prompt: input.prompt,
+      plates: {},
     };
     projectId = await ensureProject(input.user.id, input.prompt, state);
+  }
+  state.plates = {
+    garden: state.plates?.garden || lookedUp.garden || undefined,
+    basket: state.plates?.basket || lookedUp.basket || undefined,
+  };
+
+  const assigned = await applyPlateAssignment(input.user.id, input.assignPlates);
+  if (assigned === "rejected") {
+    return {
+      ok: false,
+      code: "PLATE_NOT_OWNED",
+      providerCalls: 0,
+      creditsConsumed: 0,
+      spentHc: state.spentHc,
+      maxHc: state.maxHc,
+      quoteId: state.quoteId,
+      projectId,
+      stillHc: state.stillHc ?? 0,
+      customerSummary: "Dat beeld hoort niet bij dit account. Er is niets afgeschreven.",
+    };
+  }
+  if (assigned.garden) state.plates.garden = assigned.garden;
+  if (assigned.basket) state.plates.basket = assigned.basket;
+
+  if (input.confirmStill) {
+    const confirmed = await confirmComedyStill({
+      user: input.user,
+      projectId,
+      state,
+      slot: input.confirmStill.slot,
+      hc: input.confirmStill.hc,
+    });
+    if (!confirmed.ok) {
+      return {
+        ok: false,
+        code: confirmed.code,
+        providerCalls: 0,
+        creditsConsumed: 0,
+        spentHc: state.spentHc,
+        maxHc: state.maxHc,
+        quoteId: state.quoteId,
+        projectId,
+        stillHc: state.stillHc ?? 0,
+        customerSummary: summary(state, confirmed.summary),
+      };
+    }
+  }
+  await saveState(projectId, state);
+
+  const plates = {
+    garden: state.plates.garden ?? null,
+    basket: state.plates.basket ?? null,
+  };
+  if (!plates.garden || !plates.basket) {
+    return needsSources(input.user.id, projectId, state);
+  }
+
+  if (!(await probeWorkerComedyMontage())) {
+    return {
+      ok: false,
+      code: "WORKER_TIMELINE_NOT_DEPLOYED",
+      providerCalls: 0,
+      creditsConsumed: 0,
+      spentHc: state.spentHc,
+      maxHc: state.maxHc,
+      quoteId: state.quoteId,
+      projectId,
+      stillHc: state.stillHc ?? 0,
+      customerSummary:
+        "De gekozen beelden staan op dit project. De montageroute op de worker is nog niet live. Er is niets van de 990 HC afgeschreven.",
+    };
   }
 
   const steps = buildGenerativeExecutionSteps(quote.lines);

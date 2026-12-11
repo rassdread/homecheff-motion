@@ -86,25 +86,43 @@ test("motion and lipsync pictures survive the comedy montage", async (t) => {
     for (let index = 0; index < COMEDY_PICTURE_ORDER.length; index += 1) {
       const shot = COMEDY_PICTURE_ORDER[index]!;
       const file = path.join(dir, `${shot.id}.mp4`);
-      await run(FFMPEG, [
-        "-y",
-        "-f",
-        "lavfi",
-        "-i",
-        `color=c=${colors[index]}:s=320x568:d=0.6`,
-        "-f",
-        "lavfi",
-        "-i",
-        "anullsrc=r=44100:cl=stereo",
-        "-shortest",
-        "-c:v",
-        "libx264",
-        "-pix_fmt",
-        "yuv420p",
-        "-c:a",
-        "aac",
-        file,
-      ]);
+      const silent = index === 0;
+      await run(
+        FFMPEG,
+        silent
+          ? [
+              "-y",
+              "-f",
+              "lavfi",
+              "-i",
+              `color=c=${colors[index]}:s=320x568:d=0.6`,
+              "-c:v",
+              "libx264",
+              "-pix_fmt",
+              "yuv420p",
+              "-an",
+              file,
+            ]
+          : [
+              "-y",
+              "-f",
+              "lavfi",
+              "-i",
+              `color=c=${colors[index]}:s=320x568:d=0.6`,
+              "-f",
+              "lavfi",
+              "-i",
+              "anullsrc=r=44100:cl=stereo",
+              "-shortest",
+              "-c:v",
+              "libx264",
+              "-pix_fmt",
+              "yuv420p",
+              "-c:a",
+              "aac",
+              file,
+            ]
+      );
       results[shot.id] = { videoUrl: file, durationSeconds: 0.6 };
     }
     let tone = 220;

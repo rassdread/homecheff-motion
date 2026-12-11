@@ -172,6 +172,22 @@ export async function requestWorkerReuseMedia(
   return payload;
 }
 
+/** Empty body is MALFORMED on the live route and 404 when that route is not deployed. */
+export async function probeWorkerComedyMontage(): Promise<boolean> {
+  if (!isVideoRenderWorkerMode()) return true;
+  try {
+    const res = await fetch(`${workerBaseUrl()}/jobs/comedy-montage/process`, {
+      method: "POST",
+      headers: workerHeaders(),
+      body: "{}",
+      signal: AbortSignal.timeout(8_000),
+    });
+    return res.status !== 404;
+  } catch {
+    return false;
+  }
+}
+
 export async function requestWorkerComedyMontage(body: {
   userId: string;
   projectId: string;
@@ -180,7 +196,7 @@ export async function requestWorkerComedyMontage(body: {
     method: "POST",
     headers: workerHeaders(),
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(180_000),
+    signal: AbortSignal.timeout(240_000),
   });
   const payload = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (res.status === 404) {

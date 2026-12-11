@@ -40,6 +40,25 @@ function trackAiHomeEvent(event: string, detail?: Record<string, unknown>) {
 
 type PickerKind = "media" | "character" | "product" | "brand" | null;
 
+type ComedySourcePanel = {
+  stills: Array<{ id: string; title: string; kind: string; note: string }>;
+  slots: { garden: boolean; basket: boolean };
+  offer: {
+    model: string;
+    provider: string;
+    route: string;
+    hcEach: number;
+    providerUsdEach: number;
+    extraHc: number;
+    unchangedHc: number;
+    combinedHc: number;
+    started: boolean;
+    references: string[];
+    garden: { description: string; action: string };
+    basket: { description: string; action: string };
+  };
+};
+
 export function StudioAiHomeComposer() {
   const t = useActiveTranslator();
   const [locale] = useLocale();
@@ -69,6 +88,9 @@ export function StudioAiHomeComposer() {
   const [generativeQuoteId, setGenerativeQuoteId] = useState<string | null>(null);
   const [generativeProjectId, setGenerativeProjectId] = useState<string | null>(null);
   const [generativeStatus, setGenerativeStatus] = useState<string | null>(null);
+  const [comedySources, setComedySources] = useState<ComedySourcePanel | null>(null);
+  const [gardenStillId, setGardenStillId] = useState("");
+  const [basketStillId, setBasketStillId] = useState("");
   const [reuseResult, setReuseResult] = useState<{
     exportUrl: string;
     playbackHref: string;
@@ -453,15 +475,18 @@ export function StudioAiHomeComposer() {
               playbackHref?: string;
               editorHref?: string;
               version?: number;
+              sources?: ComedySourcePanel;
             };
             if (data.projectId) {
               projectId = data.projectId;
               setGenerativeProjectId(data.projectId);
             }
+            setComedySources(data.sources ?? null);
             setGenerativeStatus(
               data.customerSummary ??
                 `${data.code ?? "HELD"} · providerCalls ${data.providerCalls ?? 0} · HC ${data.creditsConsumed ?? 0}`
             );
+            if (data.code === "NEEDS_SOURCES") break;
             if (data.exportUrl && data.playbackHref && data.editorHref) {
               setReuseResult({
                 exportUrl: data.exportUrl,
@@ -504,6 +529,64 @@ export function StudioAiHomeComposer() {
       href: plan.handoffHref,
     });
     router.push(plan.handoffHref);
+  };
+
+  const sendComedySource = async (body: Record<string, unknown>) => {
+    if (!plan || !generativeQuoteId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/studio/orchestrator/generative-production", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: plan.originalPrompt,
+          language: locale === "en" ? "en" : "nl",
+          quoteId: generativeQuoteId,
+          projectId: generativeProjectId,
+          ...body,
+        }),
+      });
+      const data = (await res.json()) as {
+        customerSummary?: string;
+        projectId?: string;
+        sources?: ComedySourcePanel;
+        code?: string;
+      };
+      if (data.projectId) setGenerativeProjectId(data.projectId);
+      setComedySources(data.sources ?? null);
+      setGenerativeStatus(data.customerSummary ?? data.code ?? "");
+    } catch {
+      setError(t("studio.aiHome.error.generic"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const uploadComedyPlate = async (slot: "garden" | "basket", file: File | null) => {
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const form = new FormData();
+      form.set("file", file);
+      form.set("kind", "photo");
+      const uploaded = await fetch("/api/studio/orchestrator/upload-asset", { method: "POST", body: form });
+      const payload = (await uploaded.json()) as { asset?: { storageKey?: string; url?: string } };
+      const storageKey = payload.asset?.storageKey;
+      const url = payload.asset?.url;
+      if (!uploaded.ok || !storageKey || !url) {
+        setError(t("studio.aiHome.error.generic"));
+        return;
+      }
+      await sendComedySource({
+        assignPlates: slot === "garden" ? { gardenUpload: { storageKey, url } } : { basketUpload: { storageKey, url } },
+      });
+    } catch {
+      setError(t("studio.aiHome.error.generic"));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const productProps = props.filter((p) =>
@@ -757,6 +840,84 @@ export function StudioAiHomeComposer() {
         <p className="text-sm text-zinc-800" data-testid="studio-ai-home-generative-status">
           {generativeStatus}
         </p>
+      : null}
+      {comedySources ?
+        <div className="space-y-3 rounded-xl border border-zinc-200 p-3" data-testid="studio-ai-home-comedy-sources">
+          <p className="text-sm text-zinc-800">
+            {comedySources.offer.garden.description}
+          </p>
+          <p className="text-sm text-zinc-800">{comedySources.offer.basket.description}</p>
+          <p className="text-sm text-zinc-700">
+            {comedySources.offer.provider} · {comedySources.offer.model} · {comedySources.offer.route} ·{" "}
+            {comedySources.offer.hcEach} HC per beeld · ${comedySources.offer.providerUsdEach.toFixed(2)} per beeld · extra{" "}
+            {comedySources.offer.extraHc} HC · comedy blijft {comedySources.offer.unchangedHc} HC · samen{" "}
+            {comedySources.offer.combinedHc} HC als dit extra beeldwerk apart wordt goedgekeurd. Nog niet gestart.
+          </p>
+          {(["garden", "basket"] as const).map((slot) => (
+            <div key={slot} className="space-y-2">
+              <p className="text-sm font-medium text-zinc-900">
+                {slot === "garden" ? "Tuin / opening" : "Mand met toegestane groenten"}
+                {comedySources.slots[slot] ? " · staat op deze scène" : ""}
+              </p>
+              <select
+                className="w-full rounded-lg border border-zinc-300 px-2 py-1 text-sm"
+                value={slot === "garden" ? gardenStillId : basketStillId}
+                onChange={(event) =>
+                  slot === "garden" ? setGardenStillId(event.target.value) : setBasketStillId(event.target.value)
+                }
+                data-testid={`studio-comedy-still-${slot}`}
+              >
+                <option value="">Bestaand beeld van dit account</option>
+                {comedySources.stills.map((still) => (
+                  <option key={still.id} value={still.id}>
+                    {still.title} — {still.note}
+                  </option>
+                ))}
+              </select>
+              <label className="block text-sm text-zinc-700">
+                Zelf uploaden
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="mt-1 block text-sm"
+                  disabled={busy}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0] ?? null;
+                    event.target.value = "";
+                    void uploadComedyPlate(slot, file);
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                className="rounded-lg border border-zinc-300 px-3 py-1 text-sm"
+                disabled={busy || comedySources.slots[slot]}
+                onClick={() =>
+                  void sendComedySource({
+                    confirmStill: { slot, hc: comedySources.offer.hcEach },
+                  })
+                }
+              >
+                Genereer dit beeld · {comedySources.offer.hcEach} HC · nog niet gestart
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="rounded-lg bg-zinc-900 px-3 py-1 text-sm text-white"
+            disabled={busy || (!gardenStillId && !basketStillId)}
+            onClick={() =>
+              void sendComedySource({
+                assignPlates: {
+                  gardenStillId: gardenStillId || undefined,
+                  basketStillId: basketStillId || undefined,
+                },
+              })
+            }
+          >
+            Zet de gekozen beelden op deze scène
+          </button>
+        </div>
       : null}
       {busy && plan?.reuseExistingMedia ?
         <p className="text-sm text-zinc-700" data-testid="studio-ai-home-reuse-progress">
