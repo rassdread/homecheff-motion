@@ -3,6 +3,7 @@ import test from "node:test";
 import { buildComedyProductionQuote, quoteIdFor } from "@/lib/studio-generative-chat";
 import {
   buildComedyStillOffer,
+  comedyLipsyncPlate,
   COMEDY_STILL_HC,
   ownedProductionUpload,
   parseComedyStillId,
@@ -29,12 +30,44 @@ test("the extra still offer uses the locked image catalog and leaves the comedy 
     assert.equal(offer.unchangedHc, 990);
     assert.equal(offer.combinedHc, 1014);
     assert.equal(offer.started, false);
-    assert.match(offer.garden.description, /moestuin/);
+    assert.match(offer.garden.description, /cannabisplanten/);
+    assert.match(offer.garden.providerPrompt, /approved Rasta portrait/);
     assert.match(offer.basket.description, /mand/);
+    assert.match(offer.continuityNote, /CHEFF/);
   } finally {
     if (previous == null) delete process.env.OPENAI_IMAGE_MODEL;
     else process.env.OPENAI_IMAGE_MODEL = previous;
   }
+});
+
+test("Rasta's speaking shots use the garden or basket still and CHEFF keeps the portrait", () => {
+  assert.equal(
+    comedyLipsyncPlate({
+      stepId: "nl-lipsync-rasta-discovery",
+      portraitUrl: "https://portrait/rasta.png",
+      gardenUrl: "https://plate/garden.png",
+      basketUrl: "https://plate/basket.png",
+    }),
+    "https://plate/garden.png"
+  );
+  assert.equal(
+    comedyLipsyncPlate({
+      stepId: "nl-lipsync-rasta-basket",
+      portraitUrl: "https://portrait/rasta.png",
+      gardenUrl: "https://plate/garden.png",
+      basketUrl: "https://plate/basket.png",
+    }),
+    "https://plate/basket.png"
+  );
+  assert.equal(
+    comedyLipsyncPlate({
+      stepId: "nl-lipsync-cheff-punchline",
+      portraitUrl: "https://portrait/cheff.png",
+      gardenUrl: "https://plate/garden.png",
+      basketUrl: "https://plate/basket.png",
+    }),
+    "https://portrait/cheff.png"
+  );
 });
 
 test("a plate choice only accepts an owned still id or this account's upload", () => {

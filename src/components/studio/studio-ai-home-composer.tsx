@@ -54,6 +54,7 @@ type ComedySourcePanel = {
     combinedHc: number;
     started: boolean;
     references: string[];
+    continuityNote?: string;
     garden: { description: string; action: string };
     basket: { description: string; action: string };
   };
@@ -847,6 +848,9 @@ export function StudioAiHomeComposer() {
             {comedySources.offer.garden.description}
           </p>
           <p className="text-sm text-zinc-800">{comedySources.offer.basket.description}</p>
+          {comedySources.offer.continuityNote ?
+            <p className="text-sm text-zinc-700">{comedySources.offer.continuityNote}</p>
+          : null}
           <p className="text-sm text-zinc-700">
             {comedySources.offer.provider} · {comedySources.offer.model} · {comedySources.offer.route} ·{" "}
             {comedySources.offer.hcEach} HC per beeld · ${comedySources.offer.providerUsdEach.toFixed(2)} per beeld · extra{" "}
@@ -891,7 +895,7 @@ export function StudioAiHomeComposer() {
               <button
                 type="button"
                 className="rounded-lg border border-zinc-300 px-3 py-1 text-sm"
-                disabled={busy || comedySources.slots[slot]}
+                disabled={busy || comedySources.slots[slot] || (slot === "basket" && !comedySources.slots.garden)}
                 onClick={() =>
                   void sendComedySource({
                     confirmStill: { slot, hc: comedySources.offer.hcEach },

@@ -20,6 +20,7 @@ import {
 import { selectComedyMotionPlates } from "@/lib/studio-generative-montage";
 import {
   buildComedyStillOffer,
+  comedyLipsyncPlate,
   COMEDY_STILL_HC,
   ownedProductionUpload,
   type ComedyStillOffer,
@@ -170,6 +171,13 @@ async function confirmComedyStill(input: {
   hc: number;
 }): Promise<{ ok: true } | { ok: false; code: string; summary: string }> {
   if (input.state.plates?.[input.slot]) return { ok: true };
+  if (input.slot === "basket" && !input.state.plates?.garden) {
+    return {
+      ok: false,
+      code: "GARDEN_STILL_FIRST",
+      summary: "Maak eerst het tuinbeeld. De mand gebruikt dat beeld als continuïteit. Er is niets afgeschreven.",
+    };
+  }
   if (input.hc !== COMEDY_STILL_HC) {
     return { ok: false, code: "PRICE_CHANGED", summary: "Het beeldtarief komt niet overeen. Er is niets afgeschreven." };
   }
@@ -184,6 +192,7 @@ async function confirmComedyStill(input: {
         ownerId: input.user.id,
         projectId: input.projectId,
         slot: input.slot,
+        continuityUrl: input.slot === "basket" ? input.state.plates?.garden : undefined,
       }),
   });
   if (!gated.ok) return { ok: false, code: gated.code, summary: "Het extra beeld is niet gestart." };
@@ -795,8 +804,14 @@ async function performStep(input: {
       where: { id: scriptLine.characterId, ownerId: input.user.id },
       select: { referenceImageUrl: true },
     });
-    const imageUrl = character?.referenceImageUrl ?? "";
-    if (!imageUrl.startsWith("http")) return { ok: false, code: "CHARACTER_STILL_MISSING", providerStarted: false };
+    const portraitUrl = character?.referenceImageUrl ?? "";
+    if (!portraitUrl.startsWith("http")) return { ok: false, code: "CHARACTER_STILL_MISSING", providerStarted: false };
+    const imageUrl = comedyLipsyncPlate({
+      stepId: input.step.id,
+      portraitUrl,
+      gardenUrl: input.plates.garden,
+      basketUrl: input.plates.basket,
+    });
     const gated = await chargeStep({
       user: input.user,
       projectId: input.projectId,
@@ -845,8 +860,8 @@ async function performStep(input: {
         startImageUrl: plate,
         endImageUrl: plate,
         prompt: input.step.id.includes("basket")
-          ? "A basket of ripe tomatoes, bell peppers and chillies, gentle move closer, no text, vertical"
-          : "A sunny home vegetable garden with tomato, bell pepper and chili plants, gentle camera move, no text, vertical",
+          ? "Gentle push in on the same character holding a basket of ripe tomatoes, bell peppers and chillies. Keep his face visible. No text, vertical"
+          : "Gentle push in on the same character in the garden. Keep his face and the plants recognizable. No text, vertical",
         durationSeconds: MOTION_SECONDS,
         aspectRatio: "9:16",
         stylePreset: "cinematic",
