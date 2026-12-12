@@ -485,7 +485,7 @@ export async function runCustomerComedyStep(input: {
     };
   }
 
-  const current = state.steps[step.id];
+  let current = state.steps[step.id];
   if (
     step.kind !== "motion" &&
     step.kind !== "lipsync" &&
@@ -508,6 +508,7 @@ export async function runCustomerComedyStep(input: {
   }
   if (comedyUnpaidFailureShouldClear(current)) {
     delete state.steps[step.id];
+    current = undefined;
   } else if (current?.status === "failed" && current.providerStarted) {
     return {
       ok: false,
