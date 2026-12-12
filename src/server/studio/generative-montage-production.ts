@@ -4,7 +4,7 @@
  * No provider call.
  */
 
-import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -120,13 +120,22 @@ async function freezeFrame(input: {
   dest: string;
   workDir: string;
 }): Promise<void> {
-  const frame = path.join(input.workDir, `${path.basename(input.dest)}.png`);
+  const frame = path.join(input.workDir, `${path.basename(input.dest, path.extname(input.dest))}.png`);
   const grab =
     input.at === "end"
-      ? ["-y", "-sseof", "-0.08", "-i", input.source, "-frames:v", "1", frame]
-      : ["-y", "-ss", "0", "-i", input.source, "-frames:v", "1", frame];
+      ? ["-y", "-sseof", "-0.08", "-i", input.source, "-frames:v", "1", "-update", "1", frame]
+      : ["-y", "-ss", "0", "-i", input.source, "-frames:v", "1", "-update", "1", frame];
   const grabbed = await runFfmpegCapture(input.ffmpeg, grab, { timeoutMs: 60_000 });
-  if (grabbed.code !== 0) throw new Error("HOLD_FRAME_FAILED");
+  let frameBytes = 0;
+  try {
+    frameBytes = (await stat(frame)).size;
+  } catch {
+    frameBytes = 0;
+  }
+  if (grabbed.code !== 0 || frameBytes < 32) {
+    const detail = (grabbed.output || grabbed.spawnError || "").replace(/\s+/g, " ").slice(-160);
+    throw new Error(detail ? `HOLD_FRAME_FAILED ${detail}` : "HOLD_FRAME_FAILED");
+  }
   const seconds = input.seconds.toFixed(3);
   const clip = await runFfmpegCapture(
     input.ffmpeg,
