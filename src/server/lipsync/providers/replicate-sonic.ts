@@ -16,11 +16,14 @@ let cachedVersionId: { id: string; at: number } | null = null;
 
 export function talkingHeadCropRect(
   width: number,
-  height: number
+  height: number,
+  focus: "upper" | "face" = "upper"
 ): { left: number; top: number; size: number } {
-  const size = Math.min(width, height, Math.round(width * 0.625));
+  const fraction = focus === "face" ? 0.36 : 0.625;
+  const topFraction = focus === "face" ? 0.12 : 0.013;
+  const size = Math.min(width, height, Math.round(width * fraction));
   const left = Math.max(0, Math.round((width - size) / 2));
-  const top = Math.max(0, Math.min(height - size, Math.round(height * 0.013)));
+  const top = Math.max(0, Math.min(height - size, Math.round(height * topFraction)));
   return { left, top, size };
 }
 
@@ -41,7 +44,10 @@ async function resolveSonicVersionId(): Promise<string | null> {
   return id;
 }
 
-export async function cropTalkingHeadStill(imageUrl: string): Promise<Buffer> {
+export async function cropTalkingHeadStill(
+  imageUrl: string,
+  focus: "upper" | "face" = "upper"
+): Promise<Buffer> {
   const response = await fetch(imageUrl);
   if (!response.ok) throw new Error("LIPSYNC_IMAGE_FETCH_FAILED");
   const source = Buffer.from(await response.arrayBuffer());
@@ -49,7 +55,7 @@ export async function cropTalkingHeadStill(imageUrl: string): Promise<Buffer> {
   const width = meta.width ?? 0;
   const height = meta.height ?? 0;
   if (width < 64 || height < 64) throw new Error("LIPSYNC_IMAGE_TOO_SMALL");
-  const rect = talkingHeadCropRect(width, height);
+  const rect = talkingHeadCropRect(width, height, focus);
   return sharp(source)
     .extract({ left: rect.left, top: rect.top, width: rect.size, height: rect.size })
     .png()
@@ -71,7 +77,8 @@ export async function startReplicateSonicLipsync(input: {
     if (!version) {
       return { ok: false, code: "SONIC_VERSION_UNAVAILABLE", message: "Could not resolve the Sonic model version." };
     }
-    const head = await cropTalkingHeadStill(input.imageUrl);
+    const focus = input.name.includes("cheff") ? "face" : "upper";
+    const head = await cropTalkingHeadStill(input.imageUrl, focus);
     const storedHead = await persistQuotaCheckedBlob(input.ownerId, {
       pathname: `studio/${input.ownerId}/comedy/${input.projectId}/${input.name}-head.png`,
       body: head,

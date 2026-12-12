@@ -10,19 +10,25 @@ test("an unpaid lipsync failure without a provider job can be sent again", () =>
     true
   );
   assert.equal(
-    comedyUnpaidFailureShouldClear({ status: "failed", hc: 0, providerJobId: "yp4npwzmb1rna0d2cybts4z7sr" }),
-    false
+    comedyUnpaidFailureShouldClear({ status: "failed", hc: 0, videoUrl: "" }),
+    true
   );
   assert.equal(
-    comedyUnpaidFailureShouldClear({ status: "failed", hc: 100, providerJobId: "job" }),
+    comedyUnpaidFailureShouldClear({
+      status: "failed",
+      hc: 0,
+      videoUrl: "https://example.test/lipsync.mp4",
+    }),
     false
   );
+  assert.equal(comedyUnpaidFailureShouldClear({ status: "failed", hc: 100 }), false);
   assert.equal(comedyUnpaidFailureShouldClear({ status: "done", hc: 0 }), false);
 });
 
 test("the talking-head crop keeps the upper face square", async () => {
   const rect = talkingHeadCropRect(1024, 1536);
   assert.deepEqual(rect, { left: 192, top: 20, size: 640 });
+  assert.deepEqual(talkingHeadCropRect(1024, 1536, "face"), { left: 328, top: 184, size: 369 });
   const source = await sharp({
     create: { width: 1024, height: 1536, channels: 3, background: { r: 20, g: 120, b: 40 } },
   })

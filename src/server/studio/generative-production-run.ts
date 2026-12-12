@@ -1,7 +1,7 @@
 /**
  * One customer-chat step of the approved Dutch comedy.
  * A stored URL is reused. A failed attempt that captured HC is not sent again.
- * An unpaid failure with no provider job may be sent once more.
+ * An unpaid failure with no stored video may be sent once more.
  */
 
 import { Prisma } from "@prisma/client";
