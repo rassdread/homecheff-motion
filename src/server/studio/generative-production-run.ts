@@ -485,7 +485,7 @@ export async function runCustomerComedyStep(input: {
     };
   }
 
-  let current = state.steps[step.id];
+  let current: ComedyStepRecord | undefined = state.steps[step.id];
   if (
     step.kind !== "motion" &&
     step.kind !== "lipsync" &&
