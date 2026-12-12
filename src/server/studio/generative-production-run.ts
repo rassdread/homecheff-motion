@@ -1,6 +1,7 @@
 /**
  * One customer-chat step of the approved Dutch comedy.
- * A stored URL is reused. A failed provider call is not sent again.
+ * A stored URL is reused. A failed attempt that captured HC is not sent again.
+ * An unpaid failure with no provider job may be sent once more.
  */
 
 import { Prisma } from "@prisma/client";
@@ -38,7 +39,9 @@ import { getVoiceProfilePreset } from "@/lib/studio-voice-profiles";
 import { isReuseFollowUp, readReuseMediaAdjustment, REUSE_DEFAULT_END_CARD_SECONDS, REUSE_DEFAULT_MUSIC_VOLUME } from "@/lib/studio-reuse-media-request";
 import { isVideoRenderWorkerMode } from "@/lib/video-render-mode";
 import { requestWorkerComedyMontage } from "@/lib/video-worker-client";
-import { executeLipSync } from "@/server/lipsync/execute-lipsync";
+import { comedyUnpaidFailureShouldClear } from "@/lib/studio-comedy-step-guard";
+import { getReplicatePrediction } from "@/server/admin/replicate-client";
+import { startReplicateSonicLipsync } from "@/server/lipsync/providers/replicate-sonic";
 import { uploadStoryboardVoiceAudio } from "@/server/studio/studio-voice-blob";
 import { previewStudioCreditAuthorization } from "@/server/studio-account/studio-credit-authorization";
 import { withStudioCreditGate } from "@/server/studio-account/with-studio-credit-gate";
@@ -485,6 +488,7 @@ export async function runCustomerComedyStep(input: {
   const current = state.steps[step.id];
   if (
     step.kind !== "motion" &&
+    step.kind !== "lipsync" &&
     current?.status === "running" &&
     current.startedAt &&
     Date.now() - current.startedAt < RUNNING_WINDOW_MS
@@ -502,7 +506,9 @@ export async function runCustomerComedyStep(input: {
       customerSummary: summary(state, `${step.id} loopt nog`),
     };
   }
-  if (current?.status === "failed" && current.providerStarted) {
+  if (comedyUnpaidFailureShouldClear(current)) {
+    delete state.steps[step.id];
+  } else if (current?.status === "failed" && current.providerStarted) {
     return {
       ok: false,
       code: "STEP_FAILED",
@@ -823,36 +829,97 @@ async function performStep(input: {
       basketUrl: input.plates.basket,
       cheffUrl: input.plates.cheff,
     });
+    const existing = input.state.steps[input.step.id];
+    let providerJobId = existing?.providerJobId;
+    let createdThisCall = false;
+    if (!providerJobId) {
+      const started = await startReplicateSonicLipsync({
+        ownerId: input.user.id,
+        projectId: input.projectId,
+        imageUrl,
+        audioUrl,
+        name: input.step.id,
+      });
+      if (!started.ok) return { ok: false, code: "LIPSYNC_FAILED", providerStarted: false };
+      providerJobId = started.providerJobId;
+      createdThisCall = true;
+      input.state.steps[input.step.id] = {
+        status: "running",
+        providerJobId,
+        providerStarted: true,
+        hc: existing?.hc ?? 0,
+        startedAt: Date.now(),
+      };
+      await saveState(input.projectId, input.state);
+    }
+    if (existing?.videoUrl && (existing.hc ?? 0) >= input.step.hc) {
+      return {
+        ok: true,
+        chargedHc: 0,
+        providerCalls: 0,
+        record: {
+          status: "done",
+          videoUrl: existing.videoUrl,
+          providerJobId,
+          durationSeconds: existing.durationSeconds ?? input.state.steps[voiceId]?.durationSeconds,
+          hc: existing.hc,
+          providerStarted: true,
+        },
+      };
+    }
+    const prediction = await getReplicatePrediction(providerJobId);
+    if (!prediction || prediction.status === "starting" || prediction.status === "processing") {
+      input.state.steps[input.step.id] = {
+        status: "running",
+        providerJobId,
+        providerStarted: true,
+        videoUrl: existing?.videoUrl,
+        hc: existing?.hc ?? 0,
+        startedAt: Date.now(),
+      };
+      await saveState(input.projectId, input.state);
+      return { ok: false, code: "RUNNING", providerStarted: true, providerCalls: createdThisCall ? 1 : 0 };
+    }
+    if (prediction.status !== "succeeded") {
+      return { ok: false, code: "LIPSYNC_FAILED", providerStarted: true, providerCalls: createdThisCall ? 1 : 0 };
+    }
+    const output = prediction.output;
+    const remoteUrl = typeof output === "string" ? output : Array.isArray(output) ? String(output[0] ?? "") : "";
+    if (!remoteUrl.startsWith("http")) {
+      return { ok: false, code: "LIPSYNC_FAILED", providerStarted: true, providerCalls: createdThisCall ? 1 : 0 };
+    }
+    const videoUrl =
+      existing?.videoUrl ??
+      (await mirrorVideo(input.user.id, input.projectId, remoteUrl, input.step.id));
+    input.state.steps[input.step.id] = {
+      status: "running",
+      providerJobId,
+      providerStarted: true,
+      videoUrl,
+      hc: existing?.hc ?? 0,
+      startedAt: existing?.startedAt ?? Date.now(),
+    };
+    await saveState(input.projectId, input.state);
     const gated = await chargeStep({
       user: input.user,
       projectId: input.projectId,
       actionType: "lipsync_talking_avatar",
       expectedHc: input.step.hc,
-      isFailure: (result) => !result.ok,
-      execute: () =>
-        executeLipSync({
-          ownerId: input.user.id,
-          projectId: input.projectId,
-          imageUrl,
-          audioUrl,
-          aspectRatio: "9:16",
-          locale: "nl",
-        }),
+      isFailure: () => false,
+      execute: async () => ({ videoUrl }),
     });
-    if (!gated.ok) return { ok: false, code: gated.code, providerStarted: false };
-    if (!gated.result.ok || !gated.result.videoUrl) {
-      return { ok: false, code: "LIPSYNC_FAILED", providerStarted: true };
-    }
+    if (!gated.ok) return { ok: false, code: gated.code, providerStarted: false, providerCalls: createdThisCall ? 1 : 0 };
     return {
       ok: true,
       chargedHc: gated.hc,
-      providerCalls: 1,
+      providerCalls: createdThisCall ? 1 : 0,
       providerUsd: input.line?.providerUsd ?? undefined,
       record: {
         status: "done",
-        videoUrl: gated.result.videoUrl,
-        durationSeconds: gated.result.durationSeconds ?? input.state.steps[voiceId]?.durationSeconds,
-        hc: gated.hc,
+        videoUrl,
+        providerJobId,
+        durationSeconds: input.state.steps[voiceId]?.durationSeconds,
+        hc: (existing?.hc ?? 0) + gated.hc,
         providerStarted: true,
       },
     };

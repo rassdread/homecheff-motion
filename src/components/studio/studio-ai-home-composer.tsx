@@ -474,7 +474,7 @@ export function StudioAiHomeComposer() {
         setError(null);
         try {
           let projectId = generativeProjectId ?? rememberedComedyProject();
-          for (let attempt = 0; attempt < 80; attempt += 1) {
+          for (let attempt = 0; attempt < 240; attempt += 1) {
             const res = await fetch("/api/studio/orchestrator/generative-production", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
