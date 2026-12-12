@@ -127,24 +127,27 @@ async function freezeFrame(input: {
       : ["-y", "-ss", "0", "-i", input.source, "-frames:v", "1", frame];
   const grabbed = await runFfmpegCapture(input.ffmpeg, grab, { timeoutMs: 60_000 });
   if (grabbed.code !== 0) throw new Error("HOLD_FRAME_FAILED");
+  const seconds = input.seconds.toFixed(3);
   const clip = await runFfmpegCapture(
     input.ffmpeg,
     [
       "-y",
       "-loop",
       "1",
+      "-framerate",
+      "30",
+      "-t",
+      seconds,
       "-i",
       frame,
       "-f",
       "lavfi",
+      "-t",
+      seconds,
       "-i",
       "anullsrc=r=44100:cl=stereo",
-      "-t",
-      input.seconds.toFixed(3),
       "-vf",
-      `scale=${PORTRAIT_W}:${PORTRAIT_H}:force_original_aspect_ratio=decrease,pad=${PORTRAIT_W}:${PORTRAIT_H}:(ow-iw)/2:(oh-ih)/2`,
-      "-r",
-      "30",
+      `scale=${PORTRAIT_W}:${PORTRAIT_H}:force_original_aspect_ratio=decrease,pad=${PORTRAIT_W}:${PORTRAIT_H}:(ow-iw)/2:(oh-ih)/2,fps=30`,
       "-c:v",
       "libx264",
       "-pix_fmt",
@@ -156,7 +159,10 @@ async function freezeFrame(input: {
     ],
     { timeoutMs: 60_000 }
   );
-  if (clip.code !== 0) throw new Error("HOLD_CLIP_FAILED");
+  if (clip.code !== 0) {
+    const detail = (clip.output || clip.spawnError || "").replace(/\s+/g, " ").slice(-160);
+    throw new Error(detail ? `HOLD_CLIP_FAILED ${detail}` : "HOLD_CLIP_FAILED");
+  }
 }
 
 export async function renderComedyMontageFile(input: {
