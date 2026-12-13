@@ -112,6 +112,32 @@ async function ensureStereoPicture(ffmpeg: string, source: string, dest: string)
   if (result.code !== 0) throw new Error("PICTURE_AUDIO_NORMALIZE_FAILED");
 }
 
+/** ffmpeg 5.1 input -sseof plus one image frame encodes 0 bytes. Seek after -i, and write a numbered frame. */
+async function writeHoldFrame(input: {
+  ffmpeg: string;
+  source: string;
+  pattern: string;
+  frame: string;
+  seekSeconds?: number;
+}): Promise<{ ok: true } | { ok: false; detail: string }> {
+  await rm(input.frame, { force: true });
+  const args = ["-y", "-i", input.source];
+  if (input.seekSeconds !== undefined && input.seekSeconds > 0) {
+    args.push("-ss", input.seekSeconds.toFixed(3));
+  }
+  args.push("-frames:v", "1", "-f", "image2", input.pattern);
+  const grabbed = await runFfmpegCapture(input.ffmpeg, args, { timeoutMs: 60_000 });
+  let frameBytes = 0;
+  try {
+    frameBytes = (await stat(input.frame)).size;
+  } catch {
+    frameBytes = 0;
+  }
+  if (grabbed.code === 0 && frameBytes >= 32) return { ok: true };
+  const detail = (grabbed.output || grabbed.spawnError || "").replace(/\s+/g, " ").slice(-160);
+  return { ok: false, detail };
+}
+
 async function freezeFrame(input: {
   ffmpeg: string;
   source: string;
@@ -120,22 +146,32 @@ async function freezeFrame(input: {
   dest: string;
   workDir: string;
 }): Promise<void> {
-  const frame = path.join(input.workDir, `${path.basename(input.dest, path.extname(input.dest))}.png`);
-  const grab =
-    input.at === "end"
-      ? ["-y", "-sseof", "-0.08", "-i", input.source, "-frames:v", "1", "-update", "1", frame]
-      : ["-y", "-ss", "0", "-i", input.source, "-frames:v", "1", "-update", "1", frame];
-  const grabbed = await runFfmpegCapture(input.ffmpeg, grab, { timeoutMs: 60_000 });
-  let frameBytes = 0;
-  try {
-    frameBytes = (await stat(frame)).size;
-  } catch {
-    frameBytes = 0;
+  const stem = path.basename(input.dest, path.extname(input.dest));
+  const frame = path.join(input.workDir, `${stem}-001.png`);
+  const pattern = path.join(input.workDir, `${stem}-%03d.png`);
+  const seeks: Array<number | undefined> = [undefined];
+  if (input.at === "end") {
+    const probed = await probeVideoSegment(input.source);
+    const duration = probed?.durationSec ?? 0;
+    if (duration > 0.08) seeks.unshift(duration - 0.08);
   }
-  if (grabbed.code !== 0 || frameBytes < 32) {
-    const detail = (grabbed.output || grabbed.spawnError || "").replace(/\s+/g, " ").slice(-160);
-    throw new Error(detail ? `HOLD_FRAME_FAILED ${detail}` : "HOLD_FRAME_FAILED");
+  let detail = "";
+  let wrote = false;
+  for (const seekSeconds of seeks) {
+    const result = await writeHoldFrame({
+      ffmpeg: input.ffmpeg,
+      source: input.source,
+      pattern,
+      frame,
+      seekSeconds,
+    });
+    if (result.ok) {
+      wrote = true;
+      break;
+    }
+    detail = result.detail;
   }
+  if (!wrote) throw new Error(detail ? `HOLD_FRAME_FAILED ${detail}` : "HOLD_FRAME_FAILED");
   const seconds = input.seconds.toFixed(3);
   const clip = await runFfmpegCapture(
     input.ffmpeg,
