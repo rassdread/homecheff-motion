@@ -741,7 +741,13 @@ export async function finishComedyMontage(input: {
       .filter((line) => line.action === "voice_generation" && line.spokenText)
       .map((line) => [line.id, line.spokenText as string])
   );
-  let rendered: { outputPath: string; durationSeconds: number; workDir: string };
+  let rendered: {
+    outputPath: string;
+    durationSeconds: number;
+    workDir: string;
+    cleanPath?: string;
+    subtitleCues?: Array<{ text: string; startSeconds: number; durationSeconds: number }>;
+  };
   try {
     rendered = await renderComedyMontageFile({
       lines: quote.lines,
