@@ -452,9 +452,16 @@ async function renderComedyMontageInDir(
     endCardText: string;
     endCardSeconds: number;
     musicVolume: number;
+    includeClean?: boolean;
   },
   workDir: string
-): Promise<{ outputPath: string; durationSeconds: number; workDir: string }> {
+): Promise<{
+  outputPath: string;
+  durationSeconds: number;
+  workDir: string;
+  cleanPath?: string;
+  subtitleCues?: Array<{ text: string; startSeconds: number; durationSeconds: number }>;
+}> {
   const ffmpeg = await resolveFfmpegForTextOverlay();
   for (const shot of COMEDY_PICTURE_ORDER) {
     const url = input.results[shot.id]?.videoUrl;
