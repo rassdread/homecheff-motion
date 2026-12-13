@@ -12,8 +12,6 @@ import { approvedVoiceForCharacter } from "@/lib/studio-approved-character-voice
 import { quoteLockedSpeechCharge } from "@/lib/elevenlabs-audio-pricing";
 import { ELEVENLABS_MULTILINGUAL_V2_PER_CHAR_USD } from "@/lib/studio-cost-estimates";
 import { STUDIO_NL_HC_ACTION_TARGETS } from "@/lib/studio-nl-b2c-catalog";
-import { buildVoiceRequest } from "@/lib/elevenlabs-voice";
-import { formatLibraryVoiceProfileRef } from "@/lib/studio-voice-profile-ref";
 import { getVoiceProfilePreset } from "@/lib/studio-voice-profiles";
 import { withStudioCreditGate } from "@/server/studio-account/with-studio-credit-gate";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
@@ -96,18 +94,9 @@ export function trialSpeechRequest(lineId: TrialLineId, modelId: TrialModelId): 
   const line = DUTCH_COMEDY_LINES.find((item) => item.id === lineId);
   const voice = line ? approvedVoiceForCharacter(line.characterId) : null;
   if (!line || !voice) throw new Error("TRIAL_LINE_MISSING");
-  const built = buildVoiceRequest({
-    script: line.text,
-    voiceProfile: formatLibraryVoiceProfileRef(voice.voiceId),
-    voiceLanguage: "nl",
-    narrationMode: "dialogue",
-    preset: getVoiceProfilePreset("warm_narrator"),
-    modelId,
-  });
-  let requestText = built.text;
-  if (lineId === "rasta-grown" && !requestText.includes("[curious]")) {
-    requestText = `[curious] ${requestText}`;
-  }
+  const requestText = lineId === "cheff-punchline"
+    ? "GROWN, mon ami… [sarcastic] Niet blowen!"
+    : "[curious] Maar brother, het heet toch GROWN?";
   return { spokenText: line.text, requestText, voiceId: voice.voiceId, speaker: line.speaker };
 }
 
@@ -193,14 +182,9 @@ export async function createVoiceTrial(input: {
       const key = process.env.ELEVENLABS_API_KEY?.trim();
       if (!key) throw new Error("ELEVENLABS_API_KEY missing");
       const preset = getVoiceProfilePreset("warm_narrator");
-      const request = buildVoiceRequest({
-        script: speech.spokenText,
-        voiceProfile: formatLibraryVoiceProfileRef(speech.voiceId),
-        voiceLanguage: "nl",
-        narrationMode: "dialogue",
-        preset,
-        modelId: input.modelId,
-      });
+      const voiceSettings = input.modelId === "eleven_v3"
+        ? { stability: preset.stability, similarity_boost: preset.similarity, style: preset.style }
+        : { stability: preset.stability, similarity_boost: preset.similarity };
       const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(speech.voiceId)}`, {
         method: "POST",
         headers: {
@@ -211,7 +195,7 @@ export async function createVoiceTrial(input: {
         body: JSON.stringify({
           text: speech.requestText,
           model_id: input.modelId,
-          voice_settings: request.voice_settings,
+          voice_settings: voiceSettings,
           language_code: "nl",
         }),
       });
@@ -232,7 +216,7 @@ export async function createVoiceTrial(input: {
       });
       const kbps = 128;
       const durationSeconds = Math.max(0.5, audio.length / ((kbps * 1000) / 8));
-      return { requestId, historyId, audioUrl: stored.audioUrl, durationSeconds, settings: request.voice_settings };
+      return { requestId, historyId, audioUrl: stored.audioUrl, durationSeconds };
     },
     buildCostEvent: (result) => ({
       provider: "elevenlabs",
