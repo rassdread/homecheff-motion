@@ -7,7 +7,13 @@ import { spawn } from "node:child_process";
 import test from "node:test";
 import { buildComedyProductionQuote } from "@/lib/studio-generative-chat";
 import { COMEDY_PICTURE_ORDER } from "@/lib/studio-generative-montage";
-import { renderComedyMontageFile, removeMontageWorkDir } from "@/server/studio/generative-montage-production";
+import {
+  comedyStateAfterMontageFailure,
+  probeMediaDurations,
+  removeMontageWorkDir,
+  renderComedyMontageFile,
+  COMEDY_STREAM_SLACK_SECONDS,
+} from "@/server/studio/generative-montage-production";
 import { probeVideoSegment } from "@/server/instant-premium/segment-transition";
 
 const FFMPEG = "/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg";
@@ -70,6 +76,38 @@ async function pixel(file: string, at: number): Promise<{ r: number; g: number; 
   });
   return { r: bytes[0] ?? 0, g: bytes[1] ?? 0, b: bytes[2] ?? 0 };
 }
+
+test("a refused montage keeps the paid assets and does not complete an export", () => {
+  const state = {
+    quoteId: "653920f734ec8c81",
+    maxHc: 990,
+    spentHc: 990,
+    stillHc: 48,
+    providerUsd: 2.36,
+    musicVolume: 0.22,
+    endCardSeconds: 2,
+    prompt: "comedy",
+    exportUrl: "https://earlier.example/export.mp4",
+    plates: { garden: "garden-plate", basket: "basket-plate", cheff: "cheff-plate" },
+    steps: {
+      "nl-voice-rasta-discovery": { status: "done" as const, hc: 8, audioUrl: "voice-kept" },
+      "nl-motion-garden-discovery": { status: "done" as const, hc: 160, videoUrl: "motion-kept" },
+    },
+  };
+  const next = comedyStateAfterMontageFailure(
+    state,
+    "PICTURE_AUDIO_TOO_LONG:nl-lipsync-rasta-grown video=2.200 audio=600.000 format=600.000",
+    "2026-12-13T02:40:00.000Z"
+  );
+  assert.equal(next.exportUrl, state.exportUrl);
+  assert.equal(next.spentHc, 990);
+  assert.equal(next.stillHc, 48);
+  assert.equal(next.steps["nl-voice-rasta-discovery"]?.audioUrl, "voice-kept");
+  assert.equal(next.steps["nl-motion-garden-discovery"]?.videoUrl, "motion-kept");
+  assert.equal(next.plates?.cheff, "cheff-plate");
+  assert.equal(next.montageDiagnostic?.registeredCompleted, false);
+  assert.match(next.montageDiagnostic?.code ?? "", /PICTURE_AUDIO_TOO_LONG/);
+});
 
 test("motion and lipsync pictures survive the comedy montage", async (t) => {
   if (!(await exists(FFMPEG)) || !(await exists(FONT))) {
@@ -150,6 +188,11 @@ test("motion and lipsync pictures survive the comedy montage", async (t) => {
     const probed = await probeVideoSegment(rendered.outputPath);
     assert.ok(probed);
     assert.ok(probed.durationSec > 8);
+    assert.ok(probed.durationSec < 20);
+    const streams = await probeMediaDurations(rendered.outputPath);
+    assert.ok(streams?.video && streams.audio && streams.format);
+    assert.ok(streams.audio <= streams.video + COMEDY_STREAM_SLACK_SECONDS);
+    assert.ok(streams.format <= streams.video + COMEDY_STREAM_SLACK_SECONDS);
     const opening = await pixel(rendered.outputPath, 0.15);
     const closing = await pixel(rendered.outputPath, probed.durationSec - 2.3);
     assert.ok(opening.r > 180 && opening.b < 80, `opening picture ${opening.r},${opening.g},${opening.b}`);

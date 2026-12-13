@@ -4,6 +4,7 @@
  * No provider call.
  */
 
+import { spawn } from "node:child_process";
 import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -19,11 +20,131 @@ import {
 } from "@/lib/studio-generative-montage";
 import { applySharedTimelineToMergedVideo } from "@/server/instant-premium/apply-shared-timeline";
 import { probeVideoSegment } from "@/server/instant-premium/segment-transition";
+import { getResolvedFfprobePathSync } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { resolveFfmpegForTextOverlay, runFfmpegCapture } from "@/lib/video-ffmpeg-capability";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 
 const PORTRAIT_W = 1080;
 const PORTRAIT_H = 1920;
+
+/**
+ * One AAC frame at 44.1 kHz is 1024/44100 ≈ 0.023s. One 30fps frame is 0.033s.
+ * Two of each is 0.113s. A silent bed of 600s is not rounding.
+ */
+export const COMEDY_STREAM_SLACK_SECONDS = 0.12;
+
+/**
+ * Concat joins, the end-card pad, and the subtitle re-encode can each add one frame.
+ * Ten joins at 30fps are about 0.33s. Half a second still rejects a doubled end card or a 600s bed.
+ */
+export const COMEDY_EXPORT_SLACK_SECONDS = 0.5;
+
+export type MediaDurations = { video: number | null; audio: number | null; format: number | null };
+
+function probeJson(binary: string, args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(binary, args, { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk.toString();
+    });
+    child.on("error", reject);
+    child.on("close", (code) => (code === 0 ? resolve(stdout) : reject(new Error(`probe ${code ?? 1}`))));
+  });
+}
+
+function finiteDuration(value: string | undefined): number | null {
+  const parsed = Number.parseFloat(value ?? "");
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+/**
+ * Video length comes from the video stream, or from its frame count.
+ * The container duration is reported separately and is never used as the clip length:
+ * ffmpeg 5.1 can stretch that number to a 600s silent bed.
+ */
+export async function probeMediaDurations(file: string): Promise<MediaDurations | null> {
+  try {
+    const stdout = await probeJson(getResolvedFfprobePathSync(), [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=codec_type,duration,nb_frames,r_frame_rate",
+      "-show_entries",
+      "format=duration",
+      "-of",
+      "json",
+      file,
+    ]);
+    const parsed = JSON.parse(stdout) as {
+      streams?: Array<{ codec_type?: string; duration?: string; nb_frames?: string; r_frame_rate?: string }>;
+      format?: { duration?: string };
+    };
+    const videoStream = parsed.streams?.find((row) => row.codec_type === "video");
+    const audioStream = parsed.streams?.find((row) => row.codec_type === "audio");
+    let video = finiteDuration(videoStream?.duration);
+    if (video == null && videoStream) {
+      const frames = Number.parseFloat(videoStream.nb_frames ?? "");
+      const [num, den] = (videoStream.r_frame_rate ?? "").split("/").map((part) => Number.parseInt(part, 10));
+      const fps = Number.isFinite(num) && Number.isFinite(den) && den > 0 ? num / den : 0;
+      if (Number.isFinite(frames) && frames > 0 && fps > 0) video = frames / fps;
+    }
+    return {
+      video,
+      audio: finiteDuration(audioStream?.duration),
+      format: finiteDuration(parsed.format?.duration),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function assertPictureAudioBounded(
+  id: string,
+  streams: { video: number; audio: number; format: number }
+): void {
+  if (
+    streams.audio > streams.video + COMEDY_STREAM_SLACK_SECONDS ||
+    streams.format > streams.video + COMEDY_STREAM_SLACK_SECONDS
+  ) {
+    throw new Error(
+      `PICTURE_AUDIO_TOO_LONG:${id} video=${streams.video.toFixed(3)} audio=${streams.audio.toFixed(3)} format=${streams.format.toFixed(3)}`
+    );
+  }
+}
+
+export function assertHoldDuration(id: string, expectedSeconds: number, actualSeconds: number): void {
+  if (Math.abs(actualSeconds - expectedSeconds) > COMEDY_STREAM_SLACK_SECONDS) {
+    throw new Error(
+      `HOLD_DURATION_MISMATCH:${id} expected=${expectedSeconds.toFixed(3)} actual=${actualSeconds.toFixed(3)}`
+    );
+  }
+}
+
+/** Probe the normalized file and refuse a silent bed that outlasts the picture. */
+export async function rejectUnboundedPicture(file: string, id: string): Promise<number> {
+  const streams = await probeMediaDurations(file);
+  if (!streams?.video || !streams.audio || !streams.format) throw new Error(`PICTURE_UNREADABLE:${id}`);
+  assertPictureAudioBounded(id, { video: streams.video, audio: streams.audio, format: streams.format });
+  return streams.video;
+}
+
+export function assertExportDuration(input: {
+  video: number;
+  audio: number;
+  format: number;
+  timeline: number;
+}): void {
+  if (
+    Math.abs(input.video - input.timeline) > COMEDY_EXPORT_SLACK_SECONDS ||
+    input.audio > input.video + COMEDY_STREAM_SLACK_SECONDS ||
+    input.format > input.video + COMEDY_STREAM_SLACK_SECONDS
+  ) {
+    throw new Error(
+      `EXPORT_DURATION_MISMATCH video=${input.video.toFixed(3)} audio=${input.audio.toFixed(3)} format=${input.format.toFixed(3)} timeline=${input.timeline.toFixed(3)}`
+    );
+  }
+}
 
 export type ComedyStepRecord = {
   status: "done" | "running" | "failed";
@@ -55,7 +176,31 @@ export type ComedyRunState = {
   plates?: { garden?: string; basket?: string; cheff?: string };
   /** Extra stills, outside the 990 HC comedy ceiling. */
   stillHc?: number;
+  /** Last unpaid montage failure. It does not block a retry and it is not an export. */
+  montageDiagnostic?: ComedyMontageDiagnostic;
 };
+
+export type ComedyMontageDiagnostic = {
+  at: string;
+  code: string;
+  registeredCompleted: false;
+};
+
+/** Keeps paid steps, HC, plates, and any earlier export. Records why this attempt did not complete. */
+export function comedyStateAfterMontageFailure(
+  state: ComedyRunState,
+  code: string,
+  at: string
+): ComedyRunState {
+  return {
+    ...state,
+    montageDiagnostic: {
+      at,
+      code: code.slice(0, 500),
+      registeredCompleted: false,
+    },
+  };
+}
 
 export function readComedyRunState(value: unknown): ComedyRunState | null {
   if (!value || typeof value !== "object") return null;
@@ -78,10 +223,15 @@ async function materialize(source: string, dest: string): Promise<void> {
 
 /**
  * Vidu clips can have no audio. ffmpeg 5.1 concat fails when only some inputs have a stream.
- * filter_complex plus atrim=0:600 ignores -shortest on ffmpeg 5.1 and leaves a 600s silent bed.
- * Map the silent input directly so -shortest ends with the picture.
+ * -shortest does not cut an infinite silent input to the picture, on 5.1 or on later builds.
+ * The silent track is limited to the video-stream duration. The container duration is not used,
+ * because a bad audio bed can make that number 600 seconds.
  */
 async function ensureStereoPicture(ffmpeg: string, source: string, dest: string): Promise<void> {
+  const sourceDuration = await probeMediaDurations(source);
+  const videoDuration = sourceDuration?.video ?? 0;
+  if (!(videoDuration > 0)) throw new Error("PICTURE_UNREADABLE");
+  const seconds = videoDuration.toFixed(3);
   const result = await runFfmpegCapture(
     ffmpeg,
     [
@@ -90,6 +240,8 @@ async function ensureStereoPicture(ffmpeg: string, source: string, dest: string)
       source,
       "-f",
       "lavfi",
+      "-t",
+      seconds,
       "-i",
       "anullsrc=r=44100:cl=stereo",
       "-vf",
@@ -98,7 +250,8 @@ async function ensureStereoPicture(ffmpeg: string, source: string, dest: string)
       "0:v:0",
       "-map",
       "1:a:0",
-      "-shortest",
+      "-t",
+      seconds,
       "-c:v",
       "libx264",
       "-pix_fmt",
@@ -225,6 +378,25 @@ export async function renderComedyMontageFile(input: {
 }): Promise<{ outputPath: string; durationSeconds: number; workDir: string }> {
   const workDir = input.workDir ?? path.join(os.tmpdir(), `hc-comedy-${randomUUID()}`);
   await mkdir(workDir, { recursive: true });
+  try {
+  return await renderComedyMontageInDir(input, workDir);
+  } catch (error) {
+    await removeMontageWorkDir(workDir);
+    throw error;
+  }
+}
+
+async function renderComedyMontageInDir(
+  input: {
+    lines: GenerativeQuoteLine[];
+    results: Record<string, FinishedGenerativeMedia>;
+    spokenByVoiceId: Record<string, string>;
+    endCardText: string;
+    endCardSeconds: number;
+    musicVolume: number;
+  },
+  workDir: string
+): Promise<{ outputPath: string; durationSeconds: number; workDir: string }> {
   const ffmpeg = await resolveFfmpegForTextOverlay();
   for (const shot of COMEDY_PICTURE_ORDER) {
     const url = input.results[shot.id]?.videoUrl;
@@ -232,13 +404,19 @@ export async function renderComedyMontageFile(input: {
     const dest = path.join(workDir, `${shot.id}.mp4`);
     const normalized = path.join(workDir, `${shot.id}.norm.mp4`);
     await materialize(url, dest);
-    await ensureStereoPicture(ffmpeg, dest, normalized);
-    const probed = await probeVideoSegment(normalized);
-    if (!probed || probed.durationSec <= 0) throw new Error(`PICTURE_UNREADABLE:${shot.id}`);
+    try {
+      await ensureStereoPicture(ffmpeg, dest, normalized);
+    } catch (error) {
+      if (error instanceof Error && error.message === "PICTURE_UNREADABLE") {
+        throw new Error(`PICTURE_UNREADABLE:${shot.id}`);
+      }
+      throw error;
+    }
+    const videoDuration = await rejectUnboundedPicture(normalized, shot.id);
     input.results[shot.id] = {
       ...input.results[shot.id],
       videoUrl: normalized,
-      durationSeconds: probed.durationSec,
+      durationSeconds: videoDuration,
     };
   }
   const plan = assembleComedyMontage({ lines: input.lines, results: input.results });
@@ -259,6 +437,10 @@ export async function renderComedyMontageFile(input: {
         dest,
         workDir,
       });
+      const hold = await probeMediaDurations(dest);
+      if (!hold?.video || !hold.audio || !hold.format) throw new Error(`HOLD_UNREADABLE:${segment.id}`);
+      assertHoldDuration(segment.id, segment.durationSeconds, hold.video);
+      assertPictureAudioBounded(segment.id, { video: hold.video, audio: hold.audio, format: hold.format });
       files.push(dest);
       continue;
     }
@@ -338,10 +520,17 @@ export async function renderComedyMontageFile(input: {
   }
   if (timeline.subtitle.length > 0 && !mixed.subtitleBurned) throw new Error("SUBTITLES_MISSING");
   if (timeline.endCard.length > 0 && !mixed.endCardBurned) throw new Error("END_CARD_FAILED");
-  const probed = await probeVideoSegment(mixed.outputVideoPath);
+  const probed = await probeMediaDurations(mixed.outputVideoPath);
+  if (!probed?.video || !probed.audio || !probed.format) throw new Error("EXPORT_UNREADABLE");
+  assertExportDuration({
+    video: probed.video,
+    audio: probed.audio,
+    format: probed.format,
+    timeline: timeline.durationSeconds,
+  });
   return {
     outputPath: mixed.outputVideoPath,
-    durationSeconds: probed?.durationSec ?? timeline.durationSeconds,
+    durationSeconds: probed.video,
     workDir,
   };
 }
@@ -438,15 +627,35 @@ export async function finishComedyMontage(input: {
       .filter((line) => line.action === "voice_generation" && line.spokenText)
       .map((line) => [line.id, line.spokenText as string])
   );
-  const rendered = await renderComedyMontageFile({
-    lines: quote.lines,
-    results,
-    spokenByVoiceId,
-    endCardText: quote.endCard,
-    endCardSeconds: state.endCardSeconds,
-    musicVolume: state.musicVolume,
-  });
+  let rendered: { outputPath: string; durationSeconds: number; workDir: string };
   try {
+    rendered = await renderComedyMontageFile({
+      lines: quote.lines,
+      results,
+      spokenByVoiceId,
+      endCardText: quote.endCard,
+      endCardSeconds: state.endCardSeconds,
+      musicVolume: state.musicVolume,
+    });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "MONTAGE_FAILED";
+    const next = comedyStateAfterMontageFailure(state, code, new Date().toISOString());
+    const previous = project.studioHandoffJson;
+    const base =
+      previous && typeof previous === "object" && !Array.isArray(previous)
+        ? (previous as Record<string, unknown>)
+        : {};
+    await prisma.animationProject
+      .update({
+        where: { id: input.projectId },
+        data: { studioHandoffJson: { ...base, generativeComedy: next } as Prisma.InputJsonValue },
+      })
+      .catch(() => undefined);
+    throw error;
+  }
+  try {
+    const kept: ComedyRunState = { ...state };
+    delete kept.montageDiagnostic;
     const saved = await registerComedyExport({
       userId: input.userId,
       projectId: input.projectId,
@@ -456,13 +665,13 @@ export async function finishComedyMontage(input: {
       spentHc: state.spentHc,
       handoff: {
         generativeComedy: {
-          ...state,
+          ...kept,
           exportUrl: "pending",
         },
       },
     });
     const next: ComedyRunState = {
-      ...state,
+      ...kept,
       exportUrl: saved.exportUrl,
       playbackHref: saved.playbackHref,
       editorHref: saved.editorHref,
