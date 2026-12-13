@@ -76,7 +76,11 @@ async function materialize(source: string, dest: string): Promise<void> {
   await copyFile(source, dest);
 }
 
-/** Vidu clips can have no audio. ffmpeg 5.1 concat fails when only some inputs have a stream. */
+/**
+ * Vidu clips can have no audio. ffmpeg 5.1 concat fails when only some inputs have a stream.
+ * filter_complex plus atrim=0:600 ignores -shortest on ffmpeg 5.1 and leaves a 600s silent bed.
+ * Map the silent input directly so -shortest ends with the picture.
+ */
 async function ensureStereoPicture(ffmpeg: string, source: string, dest: string): Promise<void> {
   const result = await runFfmpegCapture(
     ffmpeg,
@@ -88,12 +92,12 @@ async function ensureStereoPicture(ffmpeg: string, source: string, dest: string)
       "lavfi",
       "-i",
       "anullsrc=r=44100:cl=stereo",
-      "-filter_complex",
-      `[0:v]scale=${PORTRAIT_W}:${PORTRAIT_H}:force_original_aspect_ratio=decrease,pad=${PORTRAIT_W}:${PORTRAIT_H}:(ow-iw)/2:(oh-ih)/2,fps=30[v];[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,atrim=0:600[a]`,
+      "-vf",
+      `scale=${PORTRAIT_W}:${PORTRAIT_H}:force_original_aspect_ratio=decrease,pad=${PORTRAIT_W}:${PORTRAIT_H}:(ow-iw)/2:(oh-ih)/2,fps=30`,
       "-map",
-      "[v]",
+      "0:v:0",
       "-map",
-      "[a]",
+      "1:a:0",
       "-shortest",
       "-c:v",
       "libx264",
