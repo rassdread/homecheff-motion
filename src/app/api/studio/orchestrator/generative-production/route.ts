@@ -24,6 +24,14 @@ import {
   runCustomerComedyStep,
   type ComedyPlateAssignment,
 } from "@/server/studio/generative-production-run";
+import { directedDialoguePreview } from "@/lib/studio-directed-comedy";
+import {
+  advanceDialogueMotion,
+  directedMediaUrl,
+  readDirectedDialogue,
+  startDialogueMotion,
+  startDialoguePlate,
+} from "@/server/studio/directed-dialogue-job";
 
 export const maxDuration = 300;
 
@@ -34,7 +42,30 @@ export const maxDuration = 300;
 export async function GET(request: Request) {
   const user = await requireActiveUser();
   if (user instanceof NextResponse) return user;
-  const projectId = new URL(request.url).searchParams.get("projectId")?.trim() ?? "";
+  const url = new URL(request.url);
+  const directed = url.searchParams.get("directed")?.trim() ?? "";
+  const projectId = url.searchParams.get("projectId")?.trim() ?? "";
+  if (directed === "plate" || directed === "motion") {
+    const mediaUrl = await directedMediaUrl({ userId: user.id, projectId, kind: directed });
+    if (!mediaUrl) {
+      return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
+    }
+    const media = await fetch(mediaUrl);
+    if (!media.ok) return NextResponse.json({ ok: false, code: "MEDIA_UNREADABLE" }, { status: 502 });
+    const filename = directed === "plate" ? "dialogue-plate.png" : "dialogue-motion.mp4";
+    const type = directed === "plate" ? "image/png" : "video/mp4";
+    return new NextResponse(media.body, {
+      headers: {
+        "Content-Type": type,
+        "Content-Disposition": `attachment; filename="${filename}"`,
+      },
+    });
+  }
+  if (directed === "status") {
+    const job = await readDirectedDialogue({ userId: user.id, projectId });
+    if (!job) return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
+    return NextResponse.json({ ok: true, ...job, providerCalls: 0, creditsConsumed: 0 });
+  }
   if (!projectId) {
     return NextResponse.json({ ok: false, code: "PROJECT_REQUIRED", providerCalls: 0, creditsConsumed: 0 }, { status: 400 });
   }
@@ -122,6 +153,7 @@ type Body = {
   projectId?: string;
   assignPlates?: ComedyPlateAssignment;
   confirmStill?: { slot?: "garden" | "basket" | "cheff"; hc?: number; replace?: boolean };
+  directedDialogue?: "preview" | "plate" | "motion" | "advance";
 };
 
 /**
@@ -137,6 +169,32 @@ export async function POST(request: Request) {
     body = (await request.json()) as Body;
   } catch {
     return NextResponse.json({ ok: false, code: "INVALID_JSON" }, { status: 400 });
+  }
+
+  if (body.directedDialogue) {
+    const projectId = body.projectId?.trim() ?? "";
+    if (!projectId && body.directedDialogue !== "preview") {
+      return NextResponse.json({ ok: false, code: "PROJECT_REQUIRED", providerCalls: 0, creditsConsumed: 0 }, { status: 400 });
+    }
+    if (body.directedDialogue === "preview") {
+      return NextResponse.json({
+        ok: true,
+        code: "DIRECTED_PREVIEW",
+        providerCalls: 0,
+        creditsConsumed: 0,
+        preview: directedDialoguePreview(),
+        customerSummary: "Eerst het gezamenlijke tuinbeeld. Beweging start pas daarna. Geen lipsync op twee personen.",
+      });
+    }
+    const result = body.directedDialogue === "plate"
+      ? await startDialoguePlate({ user, projectId })
+      : body.directedDialogue === "motion"
+        ? await startDialogueMotion({ user, projectId })
+        : await advanceDialogueMotion({ user, projectId });
+    return NextResponse.json(
+      { ...result, providerCalls: result.ok && "already" in result && result.already ? 0 : result.ok ? 1 : 0, creditsConsumed: 0 },
+      { status: result.ok ? 200 : result.status },
+    );
   }
 
   const prompt = body.prompt?.trim() ?? "";

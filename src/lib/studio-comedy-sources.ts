@@ -34,6 +34,12 @@ export const COMEDY_CHEFF_DESCRIPTION =
 export const COMEDY_CHEFF_PROVIDER_PROMPT =
   "Vertical 9:16 image. Use the supplied approved CHEFF portrait as the character reference. Place that same character in the garden that is already established: a sunny lawn, a brown wooden fence, and two or three botanically realistic cannabis plants with recognizable leaves beside him. Keep that garden. Do not replace it with flowers, roses, a white picket fence, or a different yard. Keep his face, white chef toque, green apron, clothing and the 3D style of the portrait. Do not turn him photorealistic. His face stays large and clearly visible for a speaking close-up. No text, logos, or watermarks. No extra characters.";
 
+export const COMEDY_DIALOGUE_PLATE_FILE = "trial-dialogue-plate.png";
+
+/** Both approved characters in the existing garden. Rasta holds cut flower tops. */
+export const COMEDY_DIALOGUE_PLATE_PROMPT =
+  "Vertical 9:16 image. Use the supplied approved CHEFF and Rasta portraits as the characters. Place both in the established sunny garden: lawn, brown wooden fence, and botanically realistic cannabis plants. Rasta stands on the viewer's left, looking at CHEFF, holding a small bunch of recognizable cannabis flower tops in one hand. Those are cut flowers in his hand, not a potted plant and not a whole bush. CHEFF stands on the viewer's right, looking at Rasta and the flowers. CHEFF's raised hand is open, palm toward Rasta, not a thumbs-up and not a fist. Keep both faces, CHEFF's white toque, green apron, and Rasta's dreadlocks, olive shirt, white shoes and chef-hat pin. Both faces are large, unobstructed and turned toward the camera enough to speak. No text, logos, or watermarks.";
+
 /** Start frame for a warning wag. Same identity as the approved plate, different hand. */
 export const COMEDY_CHEFF_WARNING_POSE_PROMPT =
   `${COMEDY_CHEFF_PROVIDER_PROMPT} The raised hand on the viewer's left is open, palm toward someone just off camera, fingers free so that hand can make a short warning wag. It is not a thumbs-up and not a fist. The other hand stays on the hip.`;

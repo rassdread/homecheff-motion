@@ -9,6 +9,8 @@ import {
   COMEDY_CHEFF_POSE_FILE,
   COMEDY_CHEFF_PROVIDER_PROMPT,
   COMEDY_CHEFF_WARNING_POSE_PROMPT,
+  COMEDY_DIALOGUE_PLATE_FILE,
+  COMEDY_DIALOGUE_PLATE_PROMPT,
   COMEDY_GARDEN_PROVIDER_PROMPT,
   type ComedyStillKind,
   parseComedyStillId,
@@ -267,6 +269,61 @@ export async function renderCheffWarningPose(input: {
     contentType: generated.contentType || "image/png",
     allowOverwrite: true,
     context: { projectId: input.projectId, uploadTarget: "trial-cheff-pose", provider: "openai" },
+  });
+  return { ok: true, url: uploaded.url, model: generated.model ?? "gpt-image-1" };
+}
+
+/** Shared garden setup. Does not replace the existing character plates. */
+export async function renderComedyDialoguePlate(input: {
+  ownerId: string;
+  projectId: string;
+  continuityUrl?: string;
+}): Promise<{ ok: true; url: string; model: string } | { ok: false; code: string }> {
+  if (getSelectedSceneImageProviderId() !== "openai") {
+    return { ok: false, code: "IMAGE_PROVIDER_NOT_LIVE" };
+  }
+  const characters = await prisma.studioCharacter.findMany({
+    where: { id: { in: [CHEFF_CHARACTER_ID, RASTA_CHARACTER_ID] }, ownerId: input.ownerId },
+    select: { id: true, referenceImageUrl: true },
+  });
+  const references: Array<{
+    url: string;
+    entityId: string;
+    role: string;
+    exactness: "MUST_PRESERVE" | "SHOULD_MATCH";
+  }> = [];
+  for (const character of characters) {
+    const url = httpUrl(character.referenceImageUrl);
+    if (!url) continue;
+    references.push({ url, entityId: character.id, role: "character", exactness: "MUST_PRESERVE" });
+  }
+  if (references.length !== 2) return { ok: false, code: "CHARACTER_REFERENCE_MISSING" };
+  const continuityUrl = httpUrl(input.continuityUrl);
+  if (continuityUrl) {
+    references.push({
+      url: continuityUrl,
+      entityId: `${input.projectId}-garden`,
+      role: "scene",
+      exactness: "SHOULD_MATCH",
+    });
+  }
+  const provider = getSceneImageProvider();
+  const generated = await provider.generate({
+    prompt: COMEDY_DIALOGUE_PLATE_PROMPT,
+    sceneId: "comedy-dialogue-plate",
+    imageRecordId: `${input.projectId}-dialogue`,
+    ownerId: input.ownerId,
+    referenceImages: references,
+    aspectRatio: "9:16",
+    logRoute: "/api/studio/orchestrator/generative-production",
+  });
+  if (!generated.imageBuffer?.length) return { ok: false, code: "IMAGE_EMPTY" };
+  const uploaded = await persistQuotaCheckedBlob(input.ownerId, {
+    pathname: `studio/${input.ownerId}/comedy/${input.projectId}/${COMEDY_DIALOGUE_PLATE_FILE}`,
+    body: generated.imageBuffer,
+    contentType: generated.contentType || "image/png",
+    allowOverwrite: true,
+    context: { projectId: input.projectId, uploadTarget: "trial-dialogue-plate", provider: "openai" },
   });
   return { ok: true, url: uploaded.url, model: generated.model ?? "gpt-image-1" };
 }
