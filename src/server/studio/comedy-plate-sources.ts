@@ -6,7 +6,9 @@
 import { prisma } from "@/lib/prisma";
 import {
   COMEDY_BASKET_PROVIDER_PROMPT,
+  COMEDY_CHEFF_POSE_FILE,
   COMEDY_CHEFF_PROVIDER_PROMPT,
+  COMEDY_CHEFF_WARNING_POSE_PROMPT,
   COMEDY_GARDEN_PROVIDER_PROMPT,
   type ComedyStillKind,
   parseComedyStillId,
@@ -214,6 +216,57 @@ export async function renderComedyPlateStill(input: {
     contentType: generated.contentType || "image/png",
     allowOverwrite: true,
     context: { projectId: input.projectId, uploadTarget: input.slot, provider: "openai" },
+  });
+  return { ok: true, url: uploaded.url, model: generated.model ?? "gpt-image-1" };
+}
+
+/** Same CHEFF identity and garden. Writes a new file and leaves `cheff.png` alone. */
+export async function renderCheffWarningPose(input: {
+  ownerId: string;
+  projectId: string;
+  continuityUrl?: string;
+}): Promise<{ ok: true; url: string; model: string } | { ok: false; code: string }> {
+  if (getSelectedSceneImageProviderId() !== "openai") {
+    return { ok: false, code: "IMAGE_PROVIDER_NOT_LIVE" };
+  }
+  const character = await prisma.studioCharacter.findFirst({
+    where: { id: CHEFF_CHARACTER_ID, ownerId: input.ownerId },
+    select: { id: true, referenceImageUrl: true },
+  });
+  const characterUrl = httpUrl(character?.referenceImageUrl);
+  if (!character || !characterUrl) return { ok: false, code: "CHARACTER_REFERENCE_MISSING" };
+  const continuityUrl = httpUrl(input.continuityUrl);
+  const references: Array<{
+    url: string;
+    entityId: string;
+    role: string;
+    exactness: "MUST_PRESERVE" | "SHOULD_MATCH";
+  }> = [{ url: characterUrl, entityId: character.id, role: "character", exactness: "MUST_PRESERVE" }];
+  if (continuityUrl) {
+    references.push({
+      url: continuityUrl,
+      entityId: `${input.projectId}-garden`,
+      role: "scene",
+      exactness: "SHOULD_MATCH",
+    });
+  }
+  const provider = getSceneImageProvider();
+  const generated = await provider.generate({
+    prompt: COMEDY_CHEFF_WARNING_POSE_PROMPT,
+    sceneId: "comedy-cheff-pose",
+    imageRecordId: `${input.projectId}-cheff-pose`,
+    ownerId: input.ownerId,
+    referenceImages: references,
+    aspectRatio: "9:16",
+    logRoute: "/api/studio/comedy-performance-trial",
+  });
+  if (!generated.imageBuffer?.length) return { ok: false, code: "IMAGE_EMPTY" };
+  const uploaded = await persistQuotaCheckedBlob(input.ownerId, {
+    pathname: `studio/${input.ownerId}/comedy/${input.projectId}/${COMEDY_CHEFF_POSE_FILE}`,
+    body: generated.imageBuffer,
+    contentType: generated.contentType || "image/png",
+    allowOverwrite: true,
+    context: { projectId: input.projectId, uploadTarget: "trial-cheff-pose", provider: "openai" },
   });
   return { ok: true, url: uploaded.url, model: generated.model ?? "gpt-image-1" };
 }

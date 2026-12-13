@@ -36,6 +36,39 @@ export function ComedyMontageEditor(props: {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [downloads, setDownloads] = useState<{
+    cheffComparison: boolean;
+    rastaComparison: boolean;
+    proof: boolean;
+    pose: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    let stop = false;
+    void (async () => {
+      const res = await fetch(
+        `/api/studio/comedy-performance-trial?projectId=${encodeURIComponent(props.projectId)}&asset=catalog`
+      ).catch(() => null);
+      if (!res?.ok || stop) return;
+      const data = (await res.json()) as {
+        cheffComparison?: boolean;
+        rastaComparison?: boolean;
+        proof?: boolean;
+        pose?: boolean;
+      };
+      if (!stop) {
+        setDownloads({
+          cheffComparison: Boolean(data.cheffComparison),
+          rastaComparison: Boolean(data.rastaComparison),
+          proof: Boolean(data.proof),
+          pose: Boolean(data.pose),
+        });
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [props.projectId]);
 
   const followJob = async (startedVersion: number) => {
     for (let attempt = 0; attempt < 90; attempt += 1) {
@@ -127,6 +160,22 @@ export function ComedyMontageEditor(props: {
           Productie {montage.productionHc} HC · beeldwerk {montage.stillHc} HC · totaal {montage.totalHc} HC
         </p>
       </div>
+      {downloads && (downloads.cheffComparison || downloads.rastaComparison || downloads.proof || downloads.pose) ? (
+        <div className="flex flex-wrap gap-2 text-sm">
+          {downloads.cheffComparison ? (
+            <a className="rounded-lg border border-zinc-300 px-3 py-2" href={`/api/studio/comedy-performance-trial?projectId=${encodeURIComponent(props.projectId)}&asset=compare&speaker=cheff&download=1`}>CHEFF v2 v3 v4</a>
+          ) : null}
+          {downloads.rastaComparison ? (
+            <a className="rounded-lg border border-zinc-300 px-3 py-2" href={`/api/studio/comedy-performance-trial?projectId=${encodeURIComponent(props.projectId)}&asset=compare&speaker=rasta&download=1`}>Rasta v2 v3 v4</a>
+          ) : null}
+          {downloads.proof ? (
+            <a className="rounded-lg border border-zinc-300 px-3 py-2" href={`/api/studio/comedy-performance-trial?projectId=${encodeURIComponent(props.projectId)}&asset=video&trialId=cheff-punchline-eleven_v3&download=1`}>Proefshot CHEFF</a>
+          ) : null}
+          {downloads.pose ? (
+            <a className="rounded-lg border border-zinc-300 px-3 py-2" href={`/api/studio/comedy-performance-trial?projectId=${encodeURIComponent(props.projectId)}&asset=pose&download=1`}>CHEFF-startpose</a>
+          ) : null}
+        </div>
+      ) : null}
       {props.playbackUrl ?
         <video
           className="w-full max-w-sm rounded-xl bg-black"

@@ -4,6 +4,8 @@ import { buildComedyProductionQuote, quoteIdFor } from "@/lib/studio-generative-
 import {
   buildComedyStillOffer,
   comedyLipsyncPlate,
+  COMEDY_CHEFF_POSE_FILE,
+  COMEDY_CHEFF_WARNING_POSE_PROMPT,
   COMEDY_STILL_HC,
   ownedProductionUpload,
   parseComedyStillId,
@@ -90,4 +92,12 @@ test("a plate choice only accepts an owned still id or this account's upload", (
     ownedProductionUpload(userId, "production/someone-else/plate.png", "https://blob.example/production/someone-else/plate.png"),
     false
   );
+});
+
+test("the warning pose keeps CHEFF and does not replace the production plate", () => {
+  assert.equal(COMEDY_CHEFF_POSE_FILE, "trial-cheff-pose.png");
+  assert.equal(COMEDY_CHEFF_POSE_FILE.endsWith("/cheff.png"), false);
+  assert.match(COMEDY_CHEFF_WARNING_POSE_PROMPT, /approved CHEFF portrait/);
+  assert.match(COMEDY_CHEFF_WARNING_POSE_PROMPT, /fingers free/);
+  assert.match(COMEDY_CHEFF_WARNING_POSE_PROMPT, /not a thumbs-up/);
 });

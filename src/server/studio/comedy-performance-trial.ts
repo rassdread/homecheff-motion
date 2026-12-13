@@ -10,8 +10,12 @@ import {
 } from "@/lib/studio-generative-chat";
 import { approvedVoiceForCharacter } from "@/lib/studio-approved-character-voices";
 import { quoteLockedSpeechCharge } from "@/lib/elevenlabs-audio-pricing";
+import { COMEDY_STILL_HC, COMEDY_STILL_PROVIDER_USD } from "@/lib/studio-comedy-sources";
+import { renderCheffWarningPose } from "@/server/studio/comedy-plate-sources";
 import { ELEVENLABS_MULTILINGUAL_V2_PER_CHAR_USD } from "@/lib/studio-cost-estimates";
 import { STUDIO_NL_HC_ACTION_TARGETS } from "@/lib/studio-nl-b2c-catalog";
+import { buildVoiceRequest } from "@/lib/elevenlabs-voice";
+import { resolveVoiceModelRoute } from "@/lib/studio-voice-model-route";
 import { getVoiceProfilePreset } from "@/lib/studio-voice-profiles";
 import { withStudioCreditGate } from "@/server/studio-account/with-studio-credit-gate";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
@@ -67,10 +71,30 @@ export type PerformanceProof = {
   retries: number;
 };
 
-type Handoff = {
-  generativeComedy?: unknown;
-  performanceTrials?: Record<string, PerformanceTrial>;
+export type PerformanceComparison = {
+  url: string;
+  createdAt: string;
 };
+
+export type PerformancePose = {
+  url: string;
+  model: string;
+  hc: number;
+  reason: string;
+  estimatedUsd: number;
+  invoicedUsd: null;
+  createdAt: string;
+};
+
+type Handoff = {
+  generativeComedy?: { plates?: { garden?: string; cheff?: string } };
+  performanceTrials?: Record<string, PerformanceTrial>;
+  performanceComparisons?: Partial<Record<"cheff" | "rasta", PerformanceComparison>>;
+  performancePose?: PerformancePose;
+};
+
+const POSE_REASON =
+  "De duim omhoog leest als instemming, terwijl de zin een waarschuwing is. De vorige clip hield die hand de volle 3,04 s vast, ook na het geluid. Dat ene resultaat bewijst niet dat de hand nooit kan bewegen. Deze pose houdt dezelfde CHEFF, tuin, muts en schort, met een open hand die kan zwaaien.";
 
 export function trialIdFor(lineId: string, modelId: string): string {
   return `${lineId}-${modelId}`;
@@ -84,20 +108,45 @@ export function isTrialModel(value: string): value is TrialModelId {
   return (TRIAL_MODELS as readonly string[]).includes(value);
 }
 
-/** Documented v3/v4 direction only. Spoken words stay the approved line. */
+/** Same resolver and request builder as ordinary production. Spoken words stay the approved line. */
 export function trialSpeechRequest(lineId: TrialLineId, modelId: TrialModelId): {
   spokenText: string;
   requestText: string;
   voiceId: string;
   speaker: string;
+  modelId: string;
+  voiceSettings: { stability?: number; similarity_boost?: number; style?: number; use_speaker_boost?: boolean };
 } {
   const line = DUTCH_COMEDY_LINES.find((item) => item.id === lineId);
   const voice = line ? approvedVoiceForCharacter(line.characterId) : null;
   if (!line || !voice) throw new Error("TRIAL_LINE_MISSING");
-  const requestText = lineId === "cheff-punchline"
-    ? "GROWN, mon ami… [sarcastic] Niet blowen!"
-    : "[curious] Maar brother, het heet toch GROWN?";
-  return { spokenText: line.text, requestText, voiceId: voice.voiceId, speaker: line.speaker };
+  const route = resolveVoiceModelRoute({
+    requestedModelId: modelId,
+    characterId: line.characterId,
+    voiceId: voice.voiceId,
+    voiceLocked: true,
+    textLength: line.text.length,
+    language: "nl",
+    production: "expressive_dialogue",
+  });
+  if (!route.ok || route.modelId !== modelId || !route.voiceId) throw new Error("TRIAL_MODEL_ROUTE");
+  const preset = getVoiceProfilePreset("warm_narrator");
+  const request = buildVoiceRequest({
+    script: line.text,
+    voiceProfile: preset.id,
+    voiceLanguage: "nl",
+    narrationMode: "conversational",
+    preset,
+    modelId: route.modelId,
+  });
+  return {
+    spokenText: line.text,
+    requestText: request.text,
+    voiceId: route.voiceId,
+    speaker: line.speaker,
+    modelId: request.model_id,
+    voiceSettings: request.voice_settings,
+  };
 }
 
 async function readHandoff(projectId: string): Promise<Handoff> {
@@ -181,10 +230,6 @@ export async function createVoiceTrial(input: {
     execute: async () => {
       const key = process.env.ELEVENLABS_API_KEY?.trim();
       if (!key) throw new Error("ELEVENLABS_API_KEY missing");
-      const preset = getVoiceProfilePreset("warm_narrator");
-      const voiceSettings = input.modelId === "eleven_v3"
-        ? { stability: preset.stability, similarity_boost: preset.similarity, style: preset.style }
-        : { stability: preset.stability, similarity_boost: preset.similarity };
       const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(speech.voiceId)}`, {
         method: "POST",
         headers: {
@@ -194,8 +239,8 @@ export async function createVoiceTrial(input: {
         },
         body: JSON.stringify({
           text: speech.requestText,
-          model_id: input.modelId,
-          voice_settings: voiceSettings,
+          model_id: speech.modelId,
+          voice_settings: speech.voiceSettings,
           language_code: "nl",
         }),
       });
@@ -549,6 +594,154 @@ export async function advanceActingProof(input: {
   proof.status = "ready";
   await writeTrial(input.projectId, { ...trial, proof });
   return { ok: true, proof };
+}
+
+async function patchHandoff(projectId: string, patch: (current: Handoff) => Handoff): Promise<void> {
+  const project = await prisma.animationProject.findUnique({
+    where: { id: projectId },
+    select: { studioHandoffJson: true },
+  });
+  const current = (project?.studioHandoffJson && typeof project.studioHandoffJson === "object" && !Array.isArray(project.studioHandoffJson)
+    ? project.studioHandoffJson
+    : {}) as Handoff;
+  await prisma.animationProject.update({
+    where: { id: projectId },
+    data: { studioHandoffJson: patch(current) as Prisma.InputJsonValue },
+  });
+}
+
+export async function storeVoiceComparison(input: {
+  user: SessionUser;
+  projectId: string;
+  speaker: string;
+  body: Buffer;
+}): Promise<{ ok: true } | { ok: false; status: number; code: string; message: string }> {
+  if (input.speaker !== "cheff" && input.speaker !== "rasta") {
+    return { ok: false, status: 400, code: "COMPARISON_SPEAKER", message: "The comparison is CHEFF or Rasta." };
+  }
+  if (input.body.length < 1000 || input.body.length > 8_000_000) {
+    return { ok: false, status: 400, code: "COMPARISON_SIZE", message: "The comparison file is the wrong size." };
+  }
+  const project = await ownedProject(input.user.id, input.projectId);
+  if (!project) return { ok: false, status: 404, code: "PROJECT_NOT_FOUND", message: "Project not found." };
+  const stored = await persistQuotaCheckedBlob(input.user.id, {
+    pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-compare-${input.speaker}.mp4`,
+    body: input.body,
+    contentType: "video/mp4",
+    allowOverwrite: true,
+    context: { projectId: input.projectId, uploadTarget: `trial-compare-${input.speaker}`, provider: "local" },
+  });
+  const speaker = input.speaker;
+  await patchHandoff(input.projectId, (current) => ({
+    ...current,
+    performanceComparisons: {
+      ...(current.performanceComparisons ?? {}),
+      [speaker]: { url: stored.url, createdAt: new Date().toISOString() },
+    },
+  }));
+  return { ok: true };
+}
+
+export async function prepareCheffWarningPose(input: {
+  user: SessionUser;
+  projectId: string;
+}): Promise<
+  | { ok: true; pose: { ready: true; hc: number; model: string }; already: boolean }
+  | { ok: false; status: number; code: string; message: string }
+> {
+  const project = await ownedProject(input.user.id, input.projectId);
+  if (!project) return { ok: false, status: 404, code: "PROJECT_NOT_FOUND", message: "Project not found." };
+  const existing = (project.studioHandoffJson as Handoff | null)?.performancePose;
+  if (existing?.url) {
+    return { ok: true, pose: { ready: true, hc: existing.hc, model: existing.model }, already: true };
+  }
+  const plates = (project.studioHandoffJson as Handoff | null)?.generativeComedy?.plates;
+  const gated = await withStudioCreditGate({
+    user: input.user,
+    actionType: "image_generation",
+    projectId: input.projectId,
+    confirmed: true,
+    overrideCredits: COMEDY_STILL_HC,
+    storage: { kind: "none" },
+    execute: () => renderCheffWarningPose({
+      ownerId: input.user.id,
+      projectId: input.projectId,
+      continuityUrl: plates?.garden,
+    }),
+    isFailure: (result) => !result.ok,
+    buildCostEvent: (result) => ({
+      provider: "openai",
+      costActionType: COST_ACTION.OPENAI_SCENE_IMAGE,
+      unitType: COST_UNIT.REQUEST,
+      unitsUsed: 1,
+      unitCostUsd: COMEDY_STILL_PROVIDER_USD,
+      userId: input.user.id,
+      projectId: input.projectId,
+      status: result.ok ? "completed" : "failed",
+      isEstimated: true,
+      estimateReason: "registry_0.04_usd_invoice_missing",
+      metadataJson: { invoicedUsd: null, test: "comedy_warning_pose", model: result.ok ? result.model : null },
+    }),
+  });
+  if ("blocked" in gated) {
+    return { ok: false, status: gated.blocked.status, code: "POSE_CHARGE_BLOCKED", message: "The pose was not started." };
+  }
+  if (!gated.result.ok) {
+    return { ok: false, status: 502, code: gated.result.code, message: "The pose was not created." };
+  }
+  const pose: PerformancePose = {
+    url: gated.result.url,
+    model: gated.result.model,
+    hc: gated.estimatedCredits ?? COMEDY_STILL_HC,
+    reason: POSE_REASON,
+    estimatedUsd: COMEDY_STILL_PROVIDER_USD,
+    invoicedUsd: null,
+    createdAt: new Date().toISOString(),
+  };
+  await patchHandoff(input.projectId, (current) => ({ ...current, performancePose: pose }));
+  return { ok: true, pose: { ready: true, hc: pose.hc, model: pose.model }, already: false };
+}
+
+export async function readPerformanceCatalog(input: {
+  userId: string;
+  projectId: string;
+}): Promise<{
+  cheffComparison: boolean;
+  rastaComparison: boolean;
+  proof: boolean;
+  pose: boolean;
+} | null> {
+  const project = await ownedProject(input.userId, input.projectId);
+  if (!project) return null;
+  const handoff = (project.studioHandoffJson ?? {}) as Handoff;
+  const proof = handoff.performanceTrials?.[trialIdFor("cheff-punchline", "eleven_v3")]?.proof?.proofUrl;
+  return {
+    cheffComparison: Boolean(handoff.performanceComparisons?.cheff?.url),
+    rastaComparison: Boolean(handoff.performanceComparisons?.rasta?.url),
+    proof: Boolean(proof),
+    pose: Boolean(handoff.performancePose?.url),
+  };
+}
+
+export async function readComparisonUrl(input: {
+  userId: string;
+  projectId: string;
+  speaker: "cheff" | "rasta";
+}): Promise<string | null> {
+  const project = await ownedProject(input.userId, input.projectId);
+  if (!project) return null;
+  const handoff = (project.studioHandoffJson ?? {}) as Handoff;
+  return handoff.performanceComparisons?.[input.speaker]?.url ?? null;
+}
+
+export async function readPoseUrl(input: {
+  userId: string;
+  projectId: string;
+}): Promise<string | null> {
+  const project = await ownedProject(input.userId, input.projectId);
+  if (!project) return null;
+  const handoff = (project.studioHandoffJson ?? {}) as Handoff;
+  return handoff.performancePose?.url ?? null;
 }
 
 export function publicTrial(trial: PerformanceTrial) {

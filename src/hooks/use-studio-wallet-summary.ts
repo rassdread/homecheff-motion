@@ -72,15 +72,27 @@ export function useStudioWalletSummary(enabled = true): StudioWalletSummary {
       queueMicrotask(() => setResolved(true));
       return;
     }
-    queueMicrotask(() => {
-      void refresh();
-    });
+    setResolved(false);
+    void refresh();
   }, [enabled, refresh]);
 
   const forceRefresh = useCallback(async () => {
     invalidateStudioAccountCache();
     await refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (!enabled || typeof document === "undefined") return;
+    const onShow = () => {
+      if (document.visibilityState === "visible") void forceRefresh();
+    };
+    document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("focus", onShow);
+    return () => {
+      document.removeEventListener("visibilitychange", onShow);
+      window.removeEventListener("focus", onShow);
+    };
+  }, [enabled, forceRefresh]);
 
   const canonical = useMemo((): CanonicalSpendableBalance => {
     if (overview?.canonicalBalance) {

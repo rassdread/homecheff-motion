@@ -10,13 +10,112 @@ import {
 } from "@/lib/studio-voice-profiles";
 import { parseVoiceProfileRef } from "@/lib/studio-voice-profile-ref";
 import { cleanVoiceScript } from "@/lib/studio-voice-script-builder";
+import { applyVoicePerformance } from "@/lib/studio-voice-performance";
 
 export type ElevenLabsVoiceSettings = {
   stability: number;
   similarity_boost: number;
-  style: number;
+  style?: number;
   use_speaker_boost?: boolean;
 };
+
+export const DEFAULT_TTS_MODEL = "eleven_multilingual_v2";
+
+export const KNOWN_TTS_MODELS = [
+  "eleven_multilingual_v2",
+  "eleven_v3",
+  "eleven_v4",
+] as const;
+
+export type KnownTtsModel = (typeof KNOWN_TTS_MODELS)[number];
+
+/**
+ * Next expressive generation uses v4. The account describes it as the most
+ * emotive model and lists Dutch plus Jamaican Creole. v3 is the previous
+ * generation. No paid v4 performance has been generated, so an omitted model
+ * stays on multilingual v2.
+ */
+export const RECOMMENDED_EXPRESSIVE_TTS_MODEL: KnownTtsModel = "eleven_v4";
+
+const DIRECTION_TAG = /\[(?:whispers?|laughs?|pause|excited|sarcastic|sighs?|breath)\]/gi;
+
+/** An omitted model stays on v2. An explicit unknown model is refused instead of rewritten. */
+export function resolveTtsModel(
+  requested?: string | null
+): { ok: true; modelId: KnownTtsModel; explicit: boolean } | { ok: false; reason: "unsupported_tts_model" } {
+  const raw = requested?.trim() ?? "";
+  if (!raw) return { ok: true, modelId: DEFAULT_TTS_MODEL, explicit: false };
+  if ((KNOWN_TTS_MODELS as readonly string[]).includes(raw)) {
+    return { ok: true, modelId: raw as KnownTtsModel, explicit: true };
+  }
+  return { ok: false, reason: "unsupported_tts_model" };
+}
+
+export function speechTextForModel(text: string, modelId: string): string {
+  if (modelId === DEFAULT_TTS_MODEL) {
+    return text.replace(DIRECTION_TAG, " ").replace(/\s{2,}/g, " ").trim();
+  }
+  return text;
+}
+
+const UNSENT_DIRECTION = [
+  "pauseAfterMs",
+  "relativeSpeed",
+  "emotionProfile",
+  "speakingPaceWpm",
+] as const;
+
+function clampUnit(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+/**
+ * v2 sends the settings that model accepts.
+ * v3 still quantizes stability, and that quantization is reported.
+ * v4 sends continuous stability and similarity only. Style, speed and
+ * speaker boost are omitted because the current model page does not accept them.
+ */
+export function settingsForModel(
+  modelId: string,
+  preset: StudioVoiceProfilePreset
+): {
+  settings: ElevenLabsVoiceSettings;
+  stabilityQuantized: boolean;
+  sent: string[];
+  ignored: string[];
+} {
+  if (modelId === "eleven_v4") {
+    return {
+      settings: {
+        stability: clampUnit(preset.stability),
+        similarity_boost: clampUnit(preset.similarity),
+      },
+      stabilityQuantized: false,
+      sent: ["stability", "similarity_boost"],
+      ignored: ["style", "speed", "use_speaker_boost", ...UNSENT_DIRECTION],
+    };
+  }
+  if (modelId === "eleven_v3") {
+    const stability = preset.stability >= 0.75 ? 1 : preset.stability <= 0.35 ? 0 : 0.5;
+    return {
+      settings: { stability, similarity_boost: clampUnit(preset.similarity) },
+      stabilityQuantized: stability !== preset.stability,
+      sent: ["stability", "similarity_boost"],
+      ignored: ["style", "speed", "use_speaker_boost", ...UNSENT_DIRECTION],
+    };
+  }
+  return {
+    settings: {
+      stability: clampUnit(preset.stability),
+      similarity_boost: clampUnit(preset.similarity),
+      style: clampUnit(preset.style),
+      use_speaker_boost: true,
+    },
+    stabilityQuantized: false,
+    sent: ["stability", "similarity_boost", "style", "use_speaker_boost"],
+    ignored: ["speed", ...UNSENT_DIRECTION],
+  };
+}
 
 export type ElevenLabsVoiceRequest = {
   text: string;
@@ -28,6 +127,12 @@ export type ElevenLabsVoiceRequest = {
     narrationMode: string;
     voiceProfile: string;
     estimatedCharacters: number;
+    expression: {
+      sent: string[];
+      ignored: string[];
+      stabilityQuantized: boolean;
+      performance: Array<{ kind: string; control: string; detail: string }>;
+    };
   };
 };
 
@@ -208,26 +313,48 @@ export function buildVoiceRequest(params: {
   voiceLanguage: string;
   narrationMode: string;
   preset?: StudioVoiceProfilePreset;
+  modelId?: string | null;
+  emotion?: string | null;
 }): ElevenLabsVoiceRequest {
+  const resolved = resolveTtsModel(params.modelId);
+  if (!resolved.ok) {
+    throw new Error(resolved.reason);
+  }
   const preset = params.preset ?? getVoiceProfilePreset(params.voiceProfile);
-  const text = cleanVoiceScript(params.script);
+  const performance = applyVoicePerformance({
+    spokenText: params.script,
+    modelId: resolved.modelId,
+    emotion: params.emotion,
+  });
+  const cleaned = cleanVoiceScript(performance.requestText);
+  const text = speechTextForModel(cleaned, resolved.modelId);
   const lang = params.voiceLanguage.trim().toLowerCase().slice(0, 2) || "en";
+  const planned = settingsForModel(resolved.modelId, preset);
+  const hadDirectionTag = DIRECTION_TAG.test(cleaned);
+  DIRECTION_TAG.lastIndex = 0;
+  const sent = [...planned.sent];
+  const ignored = [...planned.ignored];
+  if (hadDirectionTag) {
+    if (resolved.modelId === DEFAULT_TTS_MODEL) ignored.push("audio_tags");
+    else sent.push("audio_tags");
+  }
 
   return {
     text,
-    model_id: "eleven_multilingual_v2",
+    model_id: resolved.modelId,
     voice_id_recommendation: preset.elevenLabsVoiceRecommendation,
     language_code: lang,
-    voice_settings: {
-      stability: preset.stability,
-      similarity_boost: preset.similarity,
-      style: preset.style,
-      use_speaker_boost: true,
-    },
+    voice_settings: planned.settings,
     metadata: {
       narrationMode: normalizeStudioNarrationMode(params.narrationMode),
       voiceProfile: preset.id,
       estimatedCharacters: text.length,
+      expression: {
+        sent,
+        ignored,
+        stabilityQuantized: planned.stabilityQuantized,
+        performance: performance.marks,
+      },
     },
   };
 }
