@@ -28,6 +28,26 @@ describe("render-output-lineage", () => {
       parseMotionBlobVersionFromUrl("https://cdn.example.com/motion/final/p1/clean.mp4"),
       0
     );
+    assert.equal(
+      parseMotionBlobVersionFromUrl(
+        "https://blob.example/studio/u/comedy/p/173-v2-clean.mp4"
+      ),
+      2
+    );
+    assert.equal(
+      isCleanUrlAlignedWithRenderVersion(
+        "https://blob.example/studio/u/comedy/p/173-v2-clean.mp4",
+        2
+      ),
+      true
+    );
+    assert.equal(
+      isCleanUrlAlignedWithRenderVersion(
+        "https://blob.example/studio/u/comedy/p/173-v2-clean.mp4",
+        1
+      ),
+      false
+    );
   });
 
   it("matches segment snapshots to current transition clips", () => {

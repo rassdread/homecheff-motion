@@ -44,6 +44,11 @@ export function parseMotionBlobVersionFromUrl(url: string | null | undefined): n
       const n = Number.parseInt(versioned[1], 10);
       return Number.isFinite(n) && n > 0 ? n : null;
     }
+    const comedyClean = pathname.match(/-v(\d+)-clean\.mp4$/i);
+    if (comedyClean?.[1]) {
+      const n = Number.parseInt(comedyClean[1], 10);
+      return Number.isFinite(n) && n > 0 ? n : null;
+    }
     if (/\/(?:final|clean)\.mp4$/i.test(pathname)) {
       return 0;
     }
@@ -51,6 +56,11 @@ export function parseMotionBlobVersionFromUrl(url: string | null | undefined): n
     const versioned = trimmed.match(/\/(?:final|clean)-v(\d+)\.mp4/i);
     if (versioned?.[1]) {
       const n = Number.parseInt(versioned[1], 10);
+      return Number.isFinite(n) && n > 0 ? n : null;
+    }
+    const comedyClean = trimmed.match(/-v(\d+)-clean\.mp4/i);
+    if (comedyClean?.[1]) {
+      const n = Number.parseInt(comedyClean[1], 10);
       return Number.isFinite(n) && n > 0 ? n : null;
     }
     if (/\/(?:final|clean)\.mp4/i.test(trimmed)) {

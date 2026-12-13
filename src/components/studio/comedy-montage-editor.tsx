@@ -1,9 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { AnimationProjectDetailResponse } from "@/types/animation-api";
 
 type Montage = NonNullable<AnimationProjectDetailResponse["comedyMontage"]>;
+
+type ComedyJobView = {
+  code?: string;
+  version?: number;
+  customerSummary?: string;
+};
+
+async function readComedyJob(projectId: string): Promise<ComedyJobView | null> {
+  const res = await fetch(
+    `/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(projectId)}`
+  );
+  if (!res.ok) return null;
+  return (await res.json()) as ComedyJobView;
+}
 
 /**
  * Existing comedy timeline. Adjustments go through the same unpaid follow-up
@@ -13,30 +27,91 @@ export function ComedyMontageEditor(props: {
   projectId: string;
   montage: Montage;
   playbackUrl: string | null;
+  /** False when the player is showing an earlier export. */
+  canAdjust?: boolean;
+  selectedLabel?: string | null;
 }) {
   const { montage } = props;
+  const canAdjust = props.canAdjust !== false;
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const followJob = async (startedVersion: number) => {
+    for (let attempt = 0; attempt < 90; attempt += 1) {
+      const data = await readComedyJob(props.projectId).catch(() => null);
+      if (!data) return;
+      if (data.code === "MONTAGE_HELD") {
+        setError(data.customerSummary ?? "De montage is mislukt. De vorige versie blijft staan.");
+        setNote(null);
+        return;
+      }
+      if (data.code === "EXPORT_READY" && (data.version ?? 0) > startedVersion) {
+        setNote(data.customerSummary ?? `Nieuwe versie v${data.version}. Versie ${startedVersion} blijft beschikbaar.`);
+        setError(null);
+        return;
+      }
+      setNote("De montage loopt nog. Vernieuwen vindt dezelfde opdracht terug. De vorige versie blijft staan.");
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+    }
+    setNote("De montage loopt nog. Vernieuw de pagina: de worker gaat door en de vorige versie blijft staan.");
+  };
+
+  useEffect(() => {
+    if (!canAdjust) return;
+    let stop = false;
+    void (async () => {
+      const data = await readComedyJob(props.projectId).catch(() => null);
+      if (!data || stop) return;
+      if (data.code === "RUNNING") {
+        setBusy(true);
+        setError(null);
+        await followJob(Math.max(0, (data.version ?? montage.version) - 0));
+        if (!stop) setBusy(false);
+      } else if (data.code === "MONTAGE_HELD") {
+        setError(data.customerSummary ?? "De montage is mislukt. De vorige versie blijft staan.");
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+    // The stored version is the baseline for this page load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canAdjust, props.projectId]);
+
   const lengthenEndCard = async () => {
+    if (!canAdjust || busy) return;
+    const current = await readComedyJob(props.projectId).catch(() => null);
+    if (current?.code === "RUNNING") {
+      setBusy(true);
+      setNote("De montage loopt nog. Vernieuwen vindt dezelfde opdracht terug. De vorige versie blijft staan.");
+      await followJob(current.version ?? montage.version);
+      setBusy(false);
+      return;
+    }
+    const startedVersion = current?.version ?? montage.version;
     setBusy(true);
     setError(null);
-    setNote("De vorige versie blijft staan. De montage gebruikt de opgeslagen beelden.");
+    setNote("De montage loopt nog. De vorige versie blijft staan. De montage gebruikt de opgeslagen beelden.");
     try {
       const res = await fetch("/api/studio/orchestrator/generative-production", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: "eindkaart langer", projectId: props.projectId }),
       });
-      const data = (await res.json()) as { customerSummary?: string; version?: number; ok?: boolean };
-      if (!res.ok || data.ok === false) {
-        setError(data.customerSummary ?? "De montage is niet gestart.");
+      const data = (await res.json()) as ComedyJobView & { ok?: boolean };
+      if (data.code === "MONTAGE_HELD" || (!res.ok && data.ok === false && data.code !== "RUNNING")) {
+        setError(data.customerSummary ?? "De montage is mislukt. De vorige versie blijft staan.");
+        setNote(null);
         return;
       }
-      setNote(data.customerSummary ?? `Nieuwe versie v${data.version ?? montage.version + 1}. Versie ${montage.version} blijft beschikbaar.`);
+      if (data.code === "EXPORT_READY" && (data.version ?? 0) > startedVersion) {
+        setNote(data.customerSummary ?? `Nieuwe versie v${data.version}. Versie ${startedVersion} blijft beschikbaar.`);
+        return;
+      }
+      await followJob(startedVersion);
     } catch {
-      setNote("Het verzoek duurde lang. Vernieuw de pagina: de worker gaat door en de vorige versie blijft staan.");
+      await followJob(startedVersion);
     } finally {
       setBusy(false);
     }
@@ -45,7 +120,9 @@ export function ComedyMontageEditor(props: {
   return (
     <section className="space-y-4" data-testid="comedy-montage-editor">
       <div>
-        <h1 className="text-lg font-semibold text-zinc-900">Montage v{montage.version}</h1>
+        <h1 className="text-lg font-semibold text-zinc-900">
+          {props.selectedLabel ?? `Montage v${montage.version}`}
+        </h1>
         <p className="text-sm text-zinc-600">
           Productie {montage.productionHc} HC · beeldwerk {montage.stillHc} HC · totaal {montage.totalHc} HC
         </p>
@@ -80,14 +157,16 @@ export function ComedyMontageEditor(props: {
           </li>
         ))}
       </ol>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => void lengthenEndCard()}
-        className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
-      >
-        {busy ? "Bezig…" : "Eindkaart 1 seconde langer"}
-      </button>
+      {canAdjust ?
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void lengthenEndCard()}
+          className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+        >
+          {busy ? "Bezig…" : "Eindkaart 1 seconde langer"}
+        </button>
+      : <p className="text-sm text-zinc-700">Je bekijkt een eerdere versie. Aanpassen gebeurt vanuit de laatste montage.</p>}
       {note ? <p className="text-sm text-zinc-700">{note}</p> : null}
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
     </section>

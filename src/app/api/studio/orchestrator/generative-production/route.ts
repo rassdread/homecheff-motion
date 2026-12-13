@@ -60,21 +60,49 @@ export async function GET(request: Request) {
     quoteId: state.quoteId,
     version: state.version ?? 1,
   };
-  if (state.exportUrl && state.playbackHref && state.editorHref) {
-    return NextResponse.json({
-      ...base,
-      code: "EXPORT_READY",
-      exportUrl: state.exportUrl,
-      playbackHref: state.playbackHref,
-      editorHref: state.editorHref,
-      customerSummary: `Export v${state.version ?? 1}`,
-    });
-  }
+  const previousExport =
+    state.exportUrl && state.playbackHref && state.editorHref
+      ? {
+          exportUrl: state.exportUrl,
+          playbackHref: state.playbackHref,
+          editorHref: state.editorHref,
+        }
+      : null;
   if (state.montageDiagnostic) {
     return NextResponse.json({
       ...base,
       code: "MONTAGE_HELD",
-      customerSummary: state.montageDiagnostic.code,
+      ...previousExport,
+      customerSummary: "De montage is mislukt. De vorige versie blijft staan.",
+    });
+  }
+  const startedAt = Date.parse(state.montageStartedAt ?? "");
+  const baseline = state.montageBaselineVersion;
+  const stillThisAttempt =
+    !Number.isFinite(baseline) || (state.version ?? 1) <= (baseline as number);
+  if (Number.isFinite(startedAt) && stillThisAttempt) {
+    const ageMs = Date.now() - startedAt;
+    if (ageMs < 20 * 60 * 1000) {
+      return NextResponse.json({
+        ...base,
+        code: "RUNNING",
+        ...previousExport,
+        customerSummary: "De montage loopt nog",
+      });
+    }
+    return NextResponse.json({
+      ...base,
+      code: "MONTAGE_HELD",
+      ...previousExport,
+      customerSummary: "De montage is mislukt. De vorige versie blijft staan.",
+    });
+  }
+  if (previousExport) {
+    return NextResponse.json({
+      ...base,
+      code: "EXPORT_READY",
+      ...previousExport,
+      customerSummary: `Export v${state.version ?? 1}`,
     });
   }
   if (project.status === "rendering" || Object.values(state.steps).some((step) => step.status === "running")) {

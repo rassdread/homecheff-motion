@@ -158,7 +158,11 @@ function VersionCenterRowCard({
                 href={
                   row.kind === "full_rerender"
                     ? `/videos/${row.projectId}?openFullRerender=1`
-                    : `/videos/${row.projectId}/edit-version`
+                    : `/videos/${row.projectId}/edit-version${
+                        row.renderVersionId
+                          ? `?renderVersionId=${encodeURIComponent(row.renderVersionId)}`
+                          : ""
+                      }`
                 }
                 prefetch={false}
                 className="inline-flex min-h-11 items-center rounded-full border border-[#0067B1]/30 px-4 text-sm font-semibold text-[#0067B1] hover:bg-[#0067B1]/5"

@@ -3,7 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { discardExportChainForProject } from "@/server/animation-export/service";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { getAnimationProjectByIdForViewer } from "@/server/animation-projects/queries";
-import { backfillRenderVersionsIfNeeded } from "@/server/instant-premium/render-version-service";
+import {
+  backfillRenderVersionsIfNeeded,
+  syncCompletedExportsAsRenderVersions,
+} from "@/server/instant-premium/render-version-service";
 import { resolvePublicFinalVideoUrl } from "@/lib/final-video-storage";
 import {
   buildPlaybackCacheKey,
@@ -281,9 +284,16 @@ export async function GET(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
 
-  await backfillRenderVersionsIfNeeded(project);
-  if (project.renderVersions.length === 0) {
-    project = (await getAnimationProjectByIdForViewer(id, user)) ?? project;
+  if (readComedyRunState(project.studioHandoffJson)) {
+    const changed = await syncCompletedExportsAsRenderVersions(project.id);
+    if (changed) {
+      project = (await getAnimationProjectByIdForViewer(id, user)) ?? project;
+    }
+  } else {
+    await backfillRenderVersionsIfNeeded(project);
+    if (project.renderVersions.length === 0) {
+      project = (await getAnimationProjectByIdForViewer(id, user)) ?? project;
+    }
   }
 
   const localeHeader = request.headers.get("x-hc-locale")?.trim().toLowerCase();

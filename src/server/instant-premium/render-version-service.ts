@@ -5,7 +5,10 @@ import {
   isFullRerenderInProgress,
   type FullRerenderAuditEntry,
 } from "@/lib/full-rerender-audit";
-import { isCleanUrlAlignedWithRenderVersion } from "@/lib/render-output-lineage";
+import {
+  isCleanUrlAlignedWithRenderVersion,
+  parseMotionBlobVersionFromUrl,
+} from "@/lib/render-output-lineage";
 import { urlsReferToSameAsset } from "@/lib/playback-url-resolution";
 import { prisma } from "@/lib/prisma";
 import {
@@ -191,6 +194,84 @@ export async function ensureInitialRenderVersion(params: {
     }),
   });
   return mapRenderVersionRow(row);
+}
+
+/**
+ * Adds a render-version row for each completed export that is not already
+ * registered. Existing rows keep their video URL. A clean file is attached
+ * only to the version number encoded in its name.
+ */
+export async function syncCompletedExportsAsRenderVersions(projectId: string): Promise<boolean> {
+  const project = await getAnimationProjectById(projectId);
+  if (!project) return false;
+  const completed = [...project.exports]
+    .filter((row) => row.status === "completed" && row.outputVideoUrl?.trim())
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  if (completed.length === 0) return false;
+
+  const existing = await prisma.projectRenderVersion.findMany({
+    where: { projectId },
+    orderBy: { renderVersionNumber: "asc" },
+  });
+  let changed = false;
+  let nextNumber = existing.reduce((max, row) => Math.max(max, row.renderVersionNumber), 0);
+  for (const exp of completed) {
+    const url = exp.outputVideoUrl?.trim() ?? "";
+    const matched = existing.find(
+      (row) => row.finalVideoUrl?.trim() && urlsReferToSameAsset(row.finalVideoUrl, url)
+    );
+    if (matched) continue;
+    nextNumber += 1;
+    const cleanNumber = parseMotionBlobVersionFromUrl(project.instantCleanFinalVideoUrl);
+    const row = await prisma.projectRenderVersion.create({
+      data: buildRenderVersionCreateData({
+        project,
+        renderVersionNumber: nextNumber,
+        kind: "initial",
+        status: "completed",
+        isDefault: false,
+        finalVideoUrl: url,
+        cleanVideoUrl: cleanNumber === nextNumber ? project.instantCleanFinalVideoUrl : null,
+        exportId: exp.id,
+        versionNote: nextNumber > 1 ? `Montage v${nextNumber}` : null,
+        createdFromRenderId: existing.at(-1)?.id ?? null,
+        completedAt: exp.createdAt,
+      }),
+    });
+    existing.push(row);
+    changed = true;
+  }
+
+  const cleanUrl = project.instantCleanFinalVideoUrl?.trim() ?? "";
+  const cleanNumber = parseMotionBlobVersionFromUrl(cleanUrl);
+  if (cleanUrl && cleanNumber && cleanNumber > 0) {
+    const target = existing.find((row) => row.renderVersionNumber === cleanNumber);
+    if (target && !target.cleanVideoUrl?.trim()) {
+      await prisma.projectRenderVersion.update({
+        where: { id: target.id },
+        data: { cleanVideoUrl: cleanUrl },
+      });
+      target.cleanVideoUrl = cleanUrl;
+      changed = true;
+    }
+  }
+
+  const latestUrl = completed.at(-1)?.outputVideoUrl?.trim() ?? "";
+  const latestRow = existing.find(
+    (row) => row.finalVideoUrl?.trim() && latestUrl && urlsReferToSameAsset(row.finalVideoUrl, latestUrl)
+  );
+  if (latestRow && !latestRow.isDefault) {
+    await prisma.projectRenderVersion.updateMany({
+      where: { projectId, isDefault: true, id: { not: latestRow.id } },
+      data: { isDefault: false },
+    });
+    await prisma.projectRenderVersion.update({
+      where: { id: latestRow.id },
+      data: { isDefault: true },
+    });
+    changed = true;
+  }
+  return changed;
 }
 
 function buildRenderVersionCreateData(params: {

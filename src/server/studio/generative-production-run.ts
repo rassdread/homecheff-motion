@@ -1101,6 +1101,9 @@ export async function runComedyMontageFollowUp(input: {
   });
   state.musicVolume = change.musicVolume ?? state.musicVolume;
   state.endCardSeconds = change.endCardSeconds ?? state.endCardSeconds;
+  state.montageStartedAt = new Date().toISOString();
+  state.montageBaselineVersion = state.version ?? 1;
+  delete state.montageDiagnostic;
   await saveState(input.projectId, state);
   const finished = await runMontage(input.user.id, input.projectId);
   if (!finished.ok) {

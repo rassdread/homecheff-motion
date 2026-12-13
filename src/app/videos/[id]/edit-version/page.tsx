@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConceptEditVersionDebugPanel } from "@/components/instant/concept-edit-version-debug-panel";
 import { FullRerenderEditor } from "@/components/instant/full-rerender-editor";
@@ -22,7 +22,9 @@ const PROJECT_FETCH_TIMEOUT_MS = 25_000;
 export default function VideoEditVersionPage() {
   const t = useActiveTranslator();
   const params = useParams();
+  const searchParams = useSearchParams();
   const id = typeof params.id === "string" ? params.id : "";
+  const renderVersionId = searchParams.get("renderVersionId");
   const session = useAuthSession();
   const [detail, setDetail] = useState<AnimationProjectDetailResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -209,11 +211,27 @@ export default function VideoEditVersionPage() {
             <ComedyMontageEditor
               projectId={id}
               montage={detail.comedyMontage}
-              playbackUrl={
-                detail.playback?.selectedPlaybackUrl ??
-                detail.playback?.finalVideoUrl ??
-                null
-              }
+              selectedLabel={(() => {
+                const chosen = detail.renderVersions?.find((row) => row.id === renderVersionId);
+                return chosen?.versionNote?.trim() || (chosen ? `NL V${chosen.renderVersionNumber}` : null);
+              })()}
+              canAdjust={(() => {
+                const chosen = detail.renderVersions?.find((row) => row.id === renderVersionId);
+                if (!chosen) return true;
+                const newest = [...(detail.renderVersions ?? [])].sort(
+                  (a, b) => b.renderVersionNumber - a.renderVersionNumber
+                )[0];
+                return chosen.id === newest?.id;
+              })()}
+              playbackUrl={(() => {
+                const chosen = detail.renderVersions?.find((row) => row.id === renderVersionId);
+                return (
+                  chosen?.finalVideoUrl ??
+                  detail.playback?.selectedPlaybackUrl ??
+                  detail.playback?.finalVideoUrl ??
+                  null
+                );
+              })()}
             />
           : <FullRerenderEditor
             draftLineage={detail.draftLineage ?? null}

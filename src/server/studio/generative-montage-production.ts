@@ -179,6 +179,10 @@ export type ComedyRunState = {
   stillHc?: number;
   /** Last unpaid montage failure. It does not block a retry and it is not an export. */
   montageDiagnostic?: ComedyMontageDiagnostic;
+  /** Set when an unpaid montage has started and cleared when it finishes or fails. */
+  montageStartedAt?: string;
+  /** Version already stored when that montage started. A higher version means it finished. */
+  montageBaselineVersion?: number;
   /** Subtitle text and timing, kept even when a clean export does not burn them. */
   subtitleCues?: Array<{ text: string; startSeconds: number; durationSeconds: number }>;
 };
@@ -195,7 +199,7 @@ export function comedyStateAfterMontageFailure(
   code: string,
   at: string
 ): ComedyRunState {
-  return {
+  const next: ComedyRunState = {
     ...state,
     montageDiagnostic: {
       at,
@@ -203,6 +207,9 @@ export function comedyStateAfterMontageFailure(
       registeredCompleted: false,
     },
   };
+  delete next.montageStartedAt;
+  delete next.montageBaselineVersion;
+  return next;
 }
 
 export function readComedyRunState(value: unknown): ComedyRunState | null {
@@ -703,6 +710,10 @@ export async function registerComedyExport(input: {
       studioHandoffJson: input.handoff as Prisma.InputJsonValue,
     },
   });
+  const { syncCompletedExportsAsRenderVersions } = await import(
+    "@/server/instant-premium/render-version-service"
+  );
+  await syncCompletedExportsAsRenderVersions(input.projectId);
   return {
     exportUrl: uploaded.url,
     version,
@@ -777,6 +788,8 @@ export async function finishComedyMontage(input: {
   try {
     const kept: ComedyRunState = { ...state };
     delete kept.montageDiagnostic;
+    delete kept.montageStartedAt;
+    delete kept.montageBaselineVersion;
     const saved = await registerComedyExport({
       userId: input.userId,
       projectId: input.projectId,

@@ -106,7 +106,10 @@ export function buildVersionCenterRows(
       renderVersionNumber: version.renderVersionNumber,
       kind: version.kind,
       href: `/videos/${projectId}?renderVersionId=${encodeURIComponent(version.id)}`,
-      canOpenEditor: version.kind === "text_rerender" || version.kind === "full_rerender",
+      canOpenEditor:
+        Boolean(detail.comedyMontage && version.status === "completed") ||
+        version.kind === "text_rerender" ||
+        version.kind === "full_rerender",
       isDefault: version.isDefault,
       canRestore: version.status === "completed" && !version.isDefault,
     });

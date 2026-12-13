@@ -174,19 +174,41 @@ export function StudioAiHomeComposer() {
       rememberComedyProject(data.projectId);
     }
     if (data.customerSummary) setGenerativeStatus(data.customerSummary);
-    if (data.exportUrl && data.playbackHref && data.editorHref) {
+    const playable = Boolean(data.exportUrl && data.playbackHref && data.editorHref);
+    if (data.code === "MONTAGE_HELD") {
+      if (playable) {
+        setReuseResult({
+          exportUrl: data.exportUrl!,
+          playbackHref: data.playbackHref!,
+          editorHref: data.editorHref!,
+          version: data.version ?? 1,
+        });
+      }
+      setError("De montage is mislukt. De vorige versie blijft staan.");
+      return "held" as const;
+    }
+    if (data.code === "RUNNING") {
+      if (playable) {
+        setReuseResult({
+          exportUrl: data.exportUrl!,
+          playbackHref: data.playbackHref!,
+          editorHref: data.editorHref!,
+          version: data.version ?? 1,
+        });
+      }
+      setError(null);
+      setGenerativeStatus(data.customerSummary ?? "De montage loopt nog");
+      return "running" as const;
+    }
+    if (playable) {
       setReuseResult({
-        exportUrl: data.exportUrl,
-        playbackHref: data.playbackHref,
-        editorHref: data.editorHref,
+        exportUrl: data.exportUrl!,
+        playbackHref: data.playbackHref!,
+        editorHref: data.editorHref!,
         version: data.version ?? 1,
       });
       setError(null);
       return "ready" as const;
-    }
-    if (data.code === "RUNNING") {
-      setGenerativeStatus(data.customerSummary ?? "De montage loopt nog");
-      return "running" as const;
     }
     return "idle" as const;
   }, []);
@@ -195,17 +217,20 @@ export function StudioAiHomeComposer() {
     async (projectId: string, previousExportUrl: string | null) => {
       for (let attempt = 0; attempt < 90; attempt += 1) {
         const data = await readComedyJob(projectId).catch(() => null);
-        if (!data) return false;
+        if (!data) return "pending" as const;
         const state = showComedyJob(data);
+        if (state === "held") return "held" as const;
         const nextUrl = data.exportUrl ?? null;
-        if (state === "ready" && (!previousExportUrl || nextUrl !== previousExportUrl)) return true;
+        if (state === "ready" && (!previousExportUrl || nextUrl !== previousExportUrl)) {
+          return "ready" as const;
+        }
         if (state === "running" || (previousExportUrl && nextUrl === previousExportUrl)) {
           await new Promise((resolve) => setTimeout(resolve, 4000));
           continue;
         }
-        return false;
+        return "pending" as const;
       }
-      return false;
+      return "pending" as const;
     },
     [showComedyJob]
   );
@@ -406,11 +431,11 @@ export function StudioAiHomeComposer() {
           });
         } else {
           const found = await watchComedyJob(generativeProjectId, reuseResult?.exportUrl ?? null);
-          if (!found) setError(t("studio.aiHome.error.generic"));
+          if (found === "pending") setError(t("studio.aiHome.error.generic"));
         }
       } catch {
         const found = await watchComedyJob(generativeProjectId, reuseResult?.exportUrl ?? null);
-        if (!found) setError(t("studio.aiHome.error.generic"));
+        if (found === "pending") setError(t("studio.aiHome.error.generic"));
       } finally {
         setBusy(false);
       }
@@ -650,8 +675,8 @@ export function StudioAiHomeComposer() {
             if (data.code !== "STEP_SAVED") break;
           }
         } catch {
-          const found = projectId ? await watchComedyJob(projectId, previousExportUrl) : false;
-          if (!found) setError(t("studio.aiHome.error.generic"));
+          const found = projectId ? await watchComedyJob(projectId, previousExportUrl) : "pending";
+          if (found === "pending") setError(t("studio.aiHome.error.generic"));
         } finally {
           setBusy(false);
         }
