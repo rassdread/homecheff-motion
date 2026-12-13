@@ -1,7 +1,7 @@
 /**
  * Directed comedy picture. A camera zoom on a still is not one of these actions.
- * Two-person lip-sync is refused: Vidu can name one face, and the customer
- * Sonic path has no video input. Speaking shots stay single-face.
+ * A shared shot stays shared. Lip-sync drives one face at a time on the moving
+ * video. Sonic is not used, because it replaces the video with a still portrait.
  */
 
 import { STUDIO_NL_HC_ACTION_TARGETS } from "@/lib/studio-nl-b2c-catalog";
@@ -30,9 +30,9 @@ export const DIRECTED_COMEDY_SHOTS: DirectedComedyShot[] = [
   },
   {
     id: "shared-discovery",
-    role: "reaction",
+    role: "speaker",
     speaker: "both",
-    action: "CHEFF sees the tops and reacts. Rasta looks proud. No lip-sync on this shared shot.",
+    action: "Both stay in the garden. Rasta speaks while CHEFF listens, then CHEFF speaks while Rasta reacts. One face is driven at a time on the moving video.",
   },
   {
     id: "cheff-shock",
@@ -83,18 +83,50 @@ export const DIRECTED_DIALOGUE_PROOF_SHOT = "cheff-punchline";
 export function directedDialoguePreview(): {
   plateHc: number;
   motionHc: number;
-  sharedLipsync: false;
+  lipsyncPasses: 2;
+  lipsyncHcEach: number;
+  sfxPasses: 2;
+  sfxHcEach: number;
+  sonic: false;
   shotId: string;
 } {
   return {
     plateHc: STUDIO_NL_HC_ACTION_TARGETS.image_generation,
     motionHc: STUDIO_NL_HC_ACTION_TARGETS.motion_render_5s_720p_turbo,
-    sharedLipsync: false,
+    lipsyncPasses: 2,
+    lipsyncHcEach: STUDIO_NL_HC_ACTION_TARGETS.lipsync_talking_avatar,
+    sfxPasses: 2,
+    sfxHcEach: STUDIO_NL_HC_ACTION_TARGETS.sfx_generation,
+    sonic: false,
     shotId: "shared-discovery",
   };
 }
 
-/** Shared shots never receive speech lip-sync. */
-export function lipsyncAllowed(shot: DirectedComedyShot): boolean {
-  return shot.role === "speaker" && shot.speaker !== "both" && shot.speaker !== "none";
+/** Cuts the shared motion to the stored speech, with a reaction hold between lines. */
+export function speakingProofCuts(input: {
+  rastaSeconds: number;
+  cheffSeconds: number;
+  holdSeconds?: number;
+}): {
+  rasta: { start: number; end: number };
+  hold: { start: number; end: number };
+  cheff: { start: number; end: number };
+  motionSeconds: number;
+} {
+  const hold = input.holdSeconds ?? 0.8;
+  const rastaEnd = input.rastaSeconds;
+  const holdEnd = rastaEnd + hold;
+  const cheffEnd = holdEnd + input.cheffSeconds;
+  return {
+    rasta: { start: 0, end: rastaEnd },
+    hold: { start: rastaEnd, end: holdEnd },
+    cheff: { start: holdEnd, end: cheffEnd },
+    motionSeconds: Math.max(8, Math.ceil(cheffEnd + 0.4)),
+  };
+}
+
+/** Speech is driven one face at a time. Action-only shots and the end card are not. */
+export function lipsyncDrive(shot: DirectedComedyShot): "directed_speaker" | "none" {
+  if (shot.role === "action" || shot.role === "endcard" || shot.speaker === "none") return "none";
+  return "directed_speaker";
 }

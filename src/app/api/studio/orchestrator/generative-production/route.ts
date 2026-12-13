@@ -26,11 +26,15 @@ import {
 } from "@/server/studio/generative-production-run";
 import { directedDialoguePreview } from "@/lib/studio-directed-comedy";
 import {
+  advanceDialogueLipsync,
   advanceDialogueMotion,
   directedMediaUrl,
+  generateDialogueSfx,
   readDirectedDialogue,
+  startDialogueLipsync,
   startDialogueMotion,
   startDialoguePlate,
+  storeDialogueSlice,
 } from "@/server/studio/directed-dialogue-job";
 
 export const maxDuration = 300;
@@ -45,15 +49,15 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const directed = url.searchParams.get("directed")?.trim() ?? "";
   const projectId = url.searchParams.get("projectId")?.trim() ?? "";
-  if (directed === "plate" || directed === "motion") {
+  if (directed.startsWith("plate") || directed.startsWith("motion") || directed.startsWith("slice-") || directed.startsWith("lipsync-") || directed.startsWith("sfx-")) {
     const mediaUrl = await directedMediaUrl({ userId: user.id, projectId, kind: directed });
     if (!mediaUrl) {
       return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
     }
     const media = await fetch(mediaUrl);
     if (!media.ok) return NextResponse.json({ ok: false, code: "MEDIA_UNREADABLE" }, { status: 502 });
-    const filename = directed === "plate" ? "dialogue-plate.png" : "dialogue-motion.mp4";
-    const type = directed === "plate" ? "image/png" : "video/mp4";
+    const filename = directed.includes("sfx") ? `${directed}.mp3` : directed === "plate" ? "dialogue-plate.png" : `${directed}.mp4`;
+    const type = directed.includes("sfx") ? "audio/mpeg" : directed === "plate" ? "image/png" : "video/mp4";
     return new NextResponse(media.body, {
       headers: {
         "Content-Type": type,
@@ -153,7 +157,7 @@ type Body = {
   projectId?: string;
   assignPlates?: ComedyPlateAssignment;
   confirmStill?: { slot?: "garden" | "basket" | "cheff"; hc?: number; replace?: boolean };
-  directedDialogue?: "preview" | "plate" | "motion" | "advance";
+  directedDialogue?: "preview" | "plate" | "motion" | "advance" | "lipsync" | "advance-lipsync" | "sfx";
 };
 
 /**
@@ -163,6 +167,24 @@ type Body = {
 export async function POST(request: Request) {
   const user = await requireActiveUser();
   if (user instanceof NextResponse) return user;
+
+  const contentType = request.headers.get("content-type") ?? "";
+  if (contentType.includes("multipart/form-data")) {
+    const form = await request.formData();
+    const projectId = String(form.get("projectId") ?? "").trim();
+    const speaker = String(form.get("speaker") ?? "").trim();
+    const file = form.get("file");
+    if (!(file instanceof File)) {
+      return NextResponse.json({ ok: false, code: "SLICE_REQUIRED", providerCalls: 0, creditsConsumed: 0 }, { status: 400 });
+    }
+    const stored = await storeDialogueSlice({
+      user,
+      projectId,
+      speaker,
+      body: Buffer.from(await file.arrayBuffer()),
+    });
+    return NextResponse.json(stored, { status: stored.ok ? 200 : stored.status });
+  }
 
   let body: Body;
   try {
@@ -183,14 +205,20 @@ export async function POST(request: Request) {
         providerCalls: 0,
         creditsConsumed: 0,
         preview: directedDialoguePreview(),
-        customerSummary: "Eerst het gezamenlijke tuinbeeld. Beweging start pas daarna. Geen lipsync op twee personen.",
+        customerSummary: "Eerst het gezamenlijke tuinbeeld. Daarna beweging. Lipsync stuurt één gezicht per keer aan op die video. Sonic wordt niet gebruikt.",
       });
     }
     const result = body.directedDialogue === "plate"
       ? await startDialoguePlate({ user, projectId })
       : body.directedDialogue === "motion"
         ? await startDialogueMotion({ user, projectId })
-        : await advanceDialogueMotion({ user, projectId });
+        : body.directedDialogue === "lipsync"
+          ? await startDialogueLipsync({ user, projectId })
+          : body.directedDialogue === "advance-lipsync"
+            ? await advanceDialogueLipsync({ user, projectId })
+            : body.directedDialogue === "sfx"
+              ? await generateDialogueSfx({ user, projectId })
+              : await advanceDialogueMotion({ user, projectId });
     return NextResponse.json(
       { ...result, providerCalls: result.ok && "already" in result && result.already ? 0 : result.ok ? 1 : 0, creditsConsumed: 0 },
       { status: result.ok ? 200 : result.status },
