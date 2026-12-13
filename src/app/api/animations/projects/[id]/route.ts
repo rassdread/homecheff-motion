@@ -28,6 +28,8 @@ import {
 } from "@/lib/studio-project-metadata";
 import { buildDetailBundleCatalog } from "@/server/animation-projects/build-detail-bundle-catalog";
 import { loadProjectVideoCostSummary } from "@/server/billing/project-video-cost-summary";
+import { describeComedyCustomerMontage } from "@/lib/studio-generative-montage";
+import { readComedyRunState } from "@/server/studio/generative-montage-production";
 import { readReuseMediaSettings } from "@/server/studio/reuse-media-production";
 
 type RouteContext = {
@@ -140,6 +142,22 @@ function mapToDetailResponse(
         hasVoice: Boolean(stored.voiceKey),
         hasMusic: Boolean(stored.musicKey),
       };
+    })(),
+    comedyMontage: (() => {
+      const state = readComedyRunState(project.studioHandoffJson);
+      if (!state) return null;
+      try {
+        return describeComedyCustomerMontage({
+          steps: state.steps,
+          musicVolume: state.musicVolume,
+          endCardSeconds: state.endCardSeconds,
+          version: state.version,
+          spentHc: state.spentHc,
+          stillHc: state.stillHc,
+        });
+      } catch {
+        return null;
+      }
     })(),
     instantFinalRebuildAuditJson: project.instantFinalRebuildAuditJson,
     instantTextVersionNotesJson: project.instantTextVersionNotesJson,
@@ -288,9 +306,13 @@ export async function GET(request: Request, context: RouteContext) {
   body.bundleDisplayTitle = bundlePayload.bundleDisplayTitle;
   body.bundleMemberProjectIds = bundlePayload.memberProjectIds;
   body.bundlePeers = bundlePayload.peers;
+  const comedySpend = readComedyRunState(project.studioHandoffJson);
   body.costSummary = await loadProjectVideoCostSummary({
     projectId: id,
     isAdmin: user.role === "admin",
+    customerSpend: comedySpend
+      ? { productionHc: comedySpend.spentHc, stillHc: comedySpend.stillHc ?? 0 }
+      : undefined,
   });
   if (body.draftLineage && project.sourceProjectId) {
     const sourceLang = (project.sourceLanguage?.trim() || "nl").toLowerCase();

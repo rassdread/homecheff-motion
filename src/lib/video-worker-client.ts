@@ -208,6 +208,9 @@ export async function requestWorkerComedyMontage(body: {
       code: typeof payload.code === "string" ? payload.code : "MONTAGE_FAILED",
     };
   }
+  if (payload.status === "running" && typeof payload.exportUrl !== "string") {
+    return { ...payload, ok: true, code: "RUNNING" };
+  }
   return payload;
 }
 

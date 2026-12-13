@@ -138,6 +138,15 @@ describe("Studio AI-first home — inspiration + i18n", () => {
     assert.match(composer, /studio-ai-home-confirm/);
     assert.match(composer, /interpretStudioAiHomePrompt/);
     assert.match(composer, /previewStudioAiHomeCredits/);
+    const promptAt = composer.indexOf('data-testid="studio-ai-home-prompt"');
+    const inspirationAt = composer.indexOf('data-testid="studio-ai-home-inspiration"');
+    const submitAt = composer.indexOf('data-testid="studio-ai-home-submit"');
+    assert.ok(promptAt >= 0 && inspirationAt > promptAt && submitAt > inspirationAt);
+    assert.match(composer, /studio-ai-home-inspiration-clear/);
+    assert.match(composer, /--hc-keyboard-inset/);
+    assert.match(composer, /liftSubmit/);
+    assert.match(composer, /onClearInspiration/);
+    assert.doesNotMatch(composer.slice(composer.indexOf("const onPickInspiration"), composer.indexOf("const onClearInspiration")), /fetch\(/);
   });
 
   it("fixes assistant interpret locale to active locale", () => {

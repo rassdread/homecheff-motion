@@ -543,6 +543,23 @@ export type AnimationProjectDetailResponse = ProjectSnapshotResponse & {
   studioIntelligenceStatus?: ProjectStudioExportMetadata["studioIntelligenceStatus"];
   /** V32: Studio voice + subtitle export settings (when imported from Studio). */
   studioAudioExport?: import("@/types/motion-voice-export").MotionStudioAudioExportResponse | null;
+  /** Stored generative comedy timeline. Present only for that project type. */
+  comedyMontage?: {
+    productionHc: number;
+    stillHc: number;
+    totalHc: number;
+    musicVolume: number;
+    endCardSeconds: number;
+    endCardText: string;
+    version: number;
+    segments: Array<{
+      id: string;
+      role: string;
+      startSeconds: number;
+      durationSeconds: number;
+      text: string | null;
+    }>;
+  } | null;
   /** Existing-media montage settings stored on the project. */
   reuseMedia?: {
     musicVolume: number;

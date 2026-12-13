@@ -18,6 +18,7 @@ import {
 import { isReuseFollowUp } from "@/lib/studio-reuse-media-request";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { getCentralHcWallet, isHcCentralAdapterReady } from "@/server/studio-account/hc-central-adapter";
+import { readComedyRunState } from "@/server/studio/generative-montage-production";
 import {
   runComedyMontageFollowUp,
   runCustomerComedyStep,
@@ -25,6 +26,66 @@ import {
 } from "@/server/studio/generative-production-run";
 
 export const maxDuration = 300;
+
+/**
+ * Read the stored comedy job. A timed-out browser request is not a failed render.
+ * This does not start a provider call, a montage, or an HC charge.
+ */
+export async function GET(request: Request) {
+  const user = await requireActiveUser();
+  if (user instanceof NextResponse) return user;
+  const projectId = new URL(request.url).searchParams.get("projectId")?.trim() ?? "";
+  if (!projectId) {
+    return NextResponse.json({ ok: false, code: "PROJECT_REQUIRED", providerCalls: 0, creditsConsumed: 0 }, { status: 400 });
+  }
+  const project = await prisma.animationProject.findFirst({
+    where: { id: projectId, ownerId: user.id },
+    select: { status: true, studioHandoffJson: true },
+  });
+  if (!project) {
+    return NextResponse.json({ ok: false, code: "NOT_FOUND", providerCalls: 0, creditsConsumed: 0 }, { status: 404 });
+  }
+  const state = readComedyRunState(project.studioHandoffJson);
+  if (!state) {
+    return NextResponse.json({ ok: true, code: "IDLE", projectId, providerCalls: 0, creditsConsumed: 0 });
+  }
+  const base = {
+    ok: true,
+    projectId,
+    providerCalls: 0,
+    creditsConsumed: 0,
+    spentHc: state.spentHc,
+    stillHc: state.stillHc ?? 0,
+    maxHc: state.maxHc,
+    quoteId: state.quoteId,
+    version: state.version ?? 1,
+  };
+  if (state.exportUrl && state.playbackHref && state.editorHref) {
+    return NextResponse.json({
+      ...base,
+      code: "EXPORT_READY",
+      exportUrl: state.exportUrl,
+      playbackHref: state.playbackHref,
+      editorHref: state.editorHref,
+      customerSummary: `Export v${state.version ?? 1}`,
+    });
+  }
+  if (state.montageDiagnostic) {
+    return NextResponse.json({
+      ...base,
+      code: "MONTAGE_HELD",
+      customerSummary: state.montageDiagnostic.code,
+    });
+  }
+  if (project.status === "rendering" || Object.values(state.steps).some((step) => step.status === "running")) {
+    return NextResponse.json({
+      ...base,
+      code: "RUNNING",
+      customerSummary: "De montage loopt nog",
+    });
+  }
+  return NextResponse.json({ ...base, code: "IDLE" });
+}
 
 type Body = {
   prompt?: string;

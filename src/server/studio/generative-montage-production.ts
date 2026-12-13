@@ -14,6 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { buildComedyProductionQuote, type GenerativeQuoteLine } from "@/lib/studio-generative-chat";
 import {
   assembleComedyMontage,
+  audibleMusicEndSeconds,
   buildComedySharedTimeline,
   COMEDY_PICTURE_ORDER,
   type FinishedGenerativeMedia,
@@ -178,6 +179,8 @@ export type ComedyRunState = {
   stillHc?: number;
   /** Last unpaid montage failure. It does not block a retry and it is not an export. */
   montageDiagnostic?: ComedyMontageDiagnostic;
+  /** Subtitle text and timing, kept even when a clean export does not burn them. */
+  subtitleCues?: Array<{ text: string; startSeconds: number; durationSeconds: number }>;
 };
 
 export type ComedyMontageDiagnostic = {
@@ -209,6 +212,53 @@ export function readComedyRunState(value: unknown): ComedyRunState | null {
   const state = row as ComedyRunState;
   if (!state.quoteId || !state.steps) return null;
   return state;
+}
+
+async function decodeMonoSamples(ffmpeg: string, source: string): Promise<Int16Array> {
+  const chunks: Buffer[] = [];
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(
+      ffmpeg,
+      ["-hide_banner", "-loglevel", "error", "-i", source, "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"],
+      { stdio: ["ignore", "pipe", "pipe"] }
+    );
+    child.stdout.on("data", (chunk) => chunks.push(chunk as Buffer));
+    child.on("error", reject);
+    child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error("MUSIC_DECODE_FAILED"))));
+  });
+  const buf = Buffer.concat(chunks);
+  return new Int16Array(buf.buffer, buf.byteOffset, Math.floor(buf.length / 2));
+}
+
+/**
+ * The stored bed keeps a silent tail after the bars. The mixer loops the whole file,
+ * so that tail becomes a mute on the next pass. The trimmed file is the same recording.
+ */
+async function musicBedForLoop(ffmpeg: string, source: string, dest: string): Promise<string> {
+  const samples = await decodeMonoSamples(ffmpeg, source);
+  const full = samples.length / 16000;
+  const audible = audibleMusicEndSeconds(samples, 16000);
+  if (!(full - audible > 0.35)) return source;
+  const end = Math.max(0.5, audible);
+  const fade = Math.min(0.12, end / 4);
+  const trimmed = await runFfmpegCapture(
+    ffmpeg,
+    [
+      "-y",
+      "-i",
+      source,
+      "-af",
+      `atrim=0:${end.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.04,afade=t=out:st=${(end - fade).toFixed(3)}:d=${fade.toFixed(3)}`,
+      "-c:a",
+      "aac",
+      "-b:a",
+      "192k",
+      dest,
+    ],
+    { timeoutMs: 60_000 }
+  );
+  if (trimmed.code !== 0) throw new Error("MUSIC_TAIL_TRIM_FAILED");
+  return dest;
 }
 
 async function materialize(source: string, dest: string): Promise<void> {
@@ -375,7 +425,15 @@ export async function renderComedyMontageFile(input: {
   endCardSeconds: number;
   musicVolume: number;
   workDir?: string;
-}): Promise<{ outputPath: string; durationSeconds: number; workDir: string }> {
+  /** Second pass of the same picture and audio, without burned subtitles. */
+  includeClean?: boolean;
+}): Promise<{
+  outputPath: string;
+  durationSeconds: number;
+  workDir: string;
+  cleanPath?: string;
+  subtitleCues?: Array<{ text: string; startSeconds: number; durationSeconds: number }>;
+}> {
   const workDir = input.workDir ?? path.join(os.tmpdir(), `hc-comedy-${randomUUID()}`);
   await mkdir(workDir, { recursive: true });
   try {
@@ -507,6 +565,14 @@ async function renderComedyMontageInDir(
     endCardText: input.endCardText,
     endCardSeconds: input.endCardSeconds,
   });
+  const musicBed = timeline.music.find((cue) => cue.label !== "stop" && cue.assetUrl);
+  if (musicBed?.assetUrl) {
+    musicBed.assetUrl = await musicBedForLoop(
+      ffmpeg,
+      musicBed.assetUrl,
+      path.join(workDir, "music-without-silent-tail.m4a")
+    );
+  }
   const mixed = await applySharedTimelineToMergedVideo({
     mergedVideoPath: withCardPath,
     workDir: path.join(workDir, "timeline"),
@@ -528,10 +594,32 @@ async function renderComedyMontageInDir(
     format: probed.format,
     timeline: timeline.durationSeconds,
   });
+  const subtitleCues = timeline.subtitle.map((cue) => ({
+    text: cue.label,
+    startSeconds: cue.startSeconds,
+    durationSeconds: cue.durationSeconds,
+  }));
+  let cleanPath: string | undefined;
+  if (input.includeClean && timeline.subtitle.length > 0) {
+    const clean = await applySharedTimelineToMergedVideo({
+      mergedVideoPath: withCardPath,
+      workDir: path.join(workDir, "timeline-clean"),
+      timeline,
+      width: PORTRAIT_W,
+      height: PORTRAIT_H,
+      musicVolume: input.musicVolume,
+      skipSubtitles: true,
+    });
+    if (clean.audioMixed && clean.endCardBurned && !clean.subtitleBurned) {
+      cleanPath = clean.outputVideoPath;
+    }
+  }
   return {
     outputPath: mixed.outputVideoPath,
     durationSeconds: probed.video,
     workDir,
+    cleanPath,
+    subtitleCues,
   };
 }
 
@@ -540,6 +628,7 @@ export async function registerComedyExport(input: {
   projectId: string;
   prompt: string;
   videoPath: string;
+  cleanVideoPath?: string;
   durationSeconds: number;
   spentHc: number;
   handoff: Record<string, unknown>;
@@ -577,6 +666,23 @@ export async function registerComedyExport(input: {
       progress: 100,
     },
   });
+  let cleanVideoUrl: string | undefined;
+  if (input.cleanVideoPath) {
+    const cleanBytes = await readFile(input.cleanVideoPath);
+    const cleanKey = `studio/${input.userId}/comedy/${input.projectId}/${Date.now()}-v${version}-clean.mp4`;
+    const cleanUpload = await persistQuotaCheckedBlob(input.userId, {
+      pathname: cleanKey,
+      body: cleanBytes,
+      contentType: "video/mp4",
+      allowOverwrite: false,
+      context: {
+        projectId: input.projectId,
+        uploadTarget: cleanKey,
+        provider: "generative-comedy",
+      },
+    });
+    cleanVideoUrl = cleanUpload.url;
+  }
   await prisma.animationProject.update({
     where: { id: input.projectId },
     data: {
@@ -586,6 +692,7 @@ export async function registerComedyExport(input: {
       instantOutputDurationSeconds: Math.round(input.durationSeconds),
       instantPreviousFinalVideoUrl: previousExportUrl,
       instantFinalRebuildCount: version > 1 ? { increment: 1 } : 0,
+      ...(cleanVideoUrl ? { instantCleanFinalVideoUrl: cleanVideoUrl } : {}),
       studioHandoffJson: input.handoff as Prisma.InputJsonValue,
     },
   });
@@ -636,6 +743,7 @@ export async function finishComedyMontage(input: {
       endCardText: quote.endCard,
       endCardSeconds: state.endCardSeconds,
       musicVolume: state.musicVolume,
+      includeClean: true,
     });
   } catch (error) {
     const code = error instanceof Error ? error.message : "MONTAGE_FAILED";
@@ -661,6 +769,7 @@ export async function finishComedyMontage(input: {
       projectId: input.projectId,
       prompt: state.prompt,
       videoPath: rendered.outputPath,
+      cleanVideoPath: rendered.cleanPath,
       durationSeconds: rendered.durationSeconds,
       spentHc: state.spentHc,
       handoff: {
@@ -676,6 +785,7 @@ export async function finishComedyMontage(input: {
       playbackHref: saved.playbackHref,
       editorHref: saved.editorHref,
       version: saved.version,
+      subtitleCues: rendered.subtitleCues,
     };
     await prisma.animationProject.update({
       where: { id: input.projectId },

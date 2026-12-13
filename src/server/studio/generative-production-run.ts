@@ -1048,6 +1048,12 @@ async function runMontage(
 > {
   if (isVideoRenderWorkerMode()) {
     const result = await requestWorkerComedyMontage({ userId, projectId });
+    if (
+      (result.code === "RUNNING" || result.status === "running") &&
+      typeof result.exportUrl !== "string"
+    ) {
+      return { ok: false, code: "RUNNING" };
+    }
     if (result.ok !== true || typeof result.exportUrl !== "string") {
       return { ok: false, code: typeof result.code === "string" ? result.code : "MONTAGE_FAILED" };
     }

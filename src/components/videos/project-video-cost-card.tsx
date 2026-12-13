@@ -32,9 +32,13 @@ export function ProjectVideoCostCard({ projectId, summary, isAdmin, className = 
             {t("videos.cost.title")}
           </h2>
           <p className="mt-1 text-2xl font-semibold text-zinc-900">
-            {summary.isAdminFree ?
+            {summary.productionHc != null ?
+              `${summary.creditsUsed} HC`
+            : summary.isAdminFree ?
               t("videos.cost.adminFree")
-            : `€${summary.netPriceEur.toFixed(2)}`}
+            : summary.receivedRevenueEur == null ?
+              t("videos.cost.receivedNone")
+            : `€${summary.receivedRevenueEur.toFixed(2)}`}
           </p>
           {!summary.isAdminFree && summary.grossPriceEur > summary.netPriceEur ?
             <p className="text-xs text-zinc-500">
@@ -48,6 +52,48 @@ export function ProjectVideoCostCard({ projectId, summary, isAdmin, className = 
       </div>
 
       <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+        {summary.productionHc != null ?
+          <>
+            <div>
+              <dt className="text-zinc-500">{t("videos.cost.production")}</dt>
+              <dd className="font-medium text-zinc-900">{summary.productionHc} HC</dd>
+            </div>
+            <div>
+              <dt className="text-zinc-500">{t("videos.cost.stills")}</dt>
+              <dd className="font-medium text-zinc-900">{summary.stillHc ?? 0} HC</dd>
+            </div>
+            <div>
+              <dt className="text-zinc-500">{t("videos.cost.packValue")}</dt>
+              <dd className="font-medium text-zinc-900">
+                {summary.packSalesValueEur != null ? `€${summary.packSalesValueEur.toFixed(2)}` : t("videos.cost.missing")}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-zinc-500">{t("videos.cost.received")}</dt>
+              <dd className="font-medium text-zinc-900">
+                {summary.receivedRevenueEur == null
+                  ? t("videos.cost.receivedNone")
+                  : `€${summary.receivedRevenueEur.toFixed(2)}`}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-zinc-500">{t("videos.cost.calculated")}</dt>
+              <dd className="font-medium text-zinc-900">
+                {summary.calculatedProviderUsd == null
+                  ? t("videos.cost.missing")
+                  : `$${summary.calculatedProviderUsd.toFixed(4)}`}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-zinc-500">{t("videos.cost.invoiced")}</dt>
+              <dd className="font-medium text-zinc-900">
+                {summary.invoicedProviderUsd == null
+                  ? t("videos.cost.missing")
+                  : `$${summary.invoicedProviderUsd.toFixed(4)}`}
+              </dd>
+            </div>
+          </>
+        : null}
         <div>
           <dt className="text-zinc-500">{t("videos.cost.credits")}</dt>
           <dd className="font-medium text-zinc-900">{summary.creditsUsed}</dd>
@@ -65,7 +111,9 @@ export function ProjectVideoCostCard({ projectId, summary, isAdmin, className = 
             <div>
               <dt className="text-zinc-500">{t("videos.cost.margin")}</dt>
               <dd className="font-medium text-zinc-900">
-                €{summary.marginEur?.toFixed(2) ?? "0.00"} ({summary.marginPercent ?? 0}%)
+                {summary.receivedRevenueEur == null
+                  ? t("videos.cost.missing")
+                  : `€${summary.marginEur?.toFixed(2) ?? "0.00"} (${summary.marginPercent ?? 0}%)`}
               </dd>
             </div>
           </>

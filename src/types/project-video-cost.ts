@@ -32,6 +32,17 @@ export type ProjectVideoCostSummary = {
   exactCostUsd?: number;
   estimatedCostUsd?: number;
   providerEvents?: ProjectVideoCostProviderEvent[];
+  /** Canonical customer HC when the project stores a comedy run. Provider units are not this number. */
+  productionHc?: number;
+  stillHc?: number;
+  /** Catalog pack price for the HC used. This is not money received. */
+  packSalesValueEur?: number;
+  /** Null when no customer invoice exists. Do not treat that as €0. */
+  receivedRevenueEur?: number | null;
+  /** Null when the provider invoice is missing. */
+  invoicedProviderUsd?: number | null;
+  /** Null when no calculated provider amount is stored. */
+  calculatedProviderUsd?: number | null;
   /** Admin-only — OpenAI / ElevenLabs / Vidu / storage breakdown */
   costByProviderUsd?: {
     openai: number;

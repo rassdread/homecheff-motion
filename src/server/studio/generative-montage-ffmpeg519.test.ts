@@ -58,6 +58,45 @@ async function download(url: string, dest: string): Promise<void> {
   await writeFile(dest, Buffer.from(await response.arrayBuffer()));
 }
 
+async function windowRms(file: string, start: number, seconds: number): Promise<number> {
+  const audio = await new Promise<Buffer>((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    const child = spawn(
+      FFMPEG,
+      [
+        "-v",
+        "error",
+        "-ss",
+        start.toFixed(3),
+        "-t",
+        seconds.toFixed(3),
+        "-i",
+        file,
+        "-vn",
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        "-f",
+        "s16le",
+        "pipe:1",
+      ],
+      { stdio: ["ignore", "pipe", "pipe"] }
+    );
+    child.stdout.on("data", (chunk) => chunks.push(chunk as Buffer));
+    child.on("error", reject);
+    child.on("exit", (code) => (code === 0 ? resolve(Buffer.concat(chunks)) : reject(new Error(`rms ${code}`))));
+  });
+  const count = Math.floor(audio.length / 2);
+  if (count === 0) return 0;
+  let sum = 0;
+  for (let index = 0; index < count; index += 1) {
+    const sample = audio.readInt16LE(index * 2);
+    sum += sample * sample;
+  }
+  return Math.sqrt(sum / count);
+}
+
 async function rawFrame(file: string, at: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
@@ -178,6 +217,7 @@ test("ffmpeg 5.1.9 mounts the paid comedy and refuses a 600 second bed", { timeo
       endCardText: quote.endCard,
       endCardSeconds: state.endCardSeconds,
       musicVolume: state.musicVolume,
+      includeClean: true,
     });
 
     const names = await readdir(rendered.workDir);
@@ -212,12 +252,25 @@ test("ffmpeg 5.1.9 mounts the paid comedy and refuses a 600 second bed", { timeo
     assert.ok(freezePixels.length > 1000);
     assert.ok(uniqueSampleCount(freezePixels) > 16, "freeze frame has no picture detail");
 
+    const plan = assembleComedyMontage({ lines: quote.lines, results });
     const timeline = buildComedySharedTimeline({
-      plan: assembleComedyMontage({ lines: quote.lines, results }),
+      plan,
       spokenByVoiceId,
       endCardText: quote.endCard,
       endCardSeconds: state.endCardSeconds,
     });
+    const basket = plan.picture.find((segment) => segment.id === "nl-motion-tomato-basket");
+    const hold = plan.picture.find((segment) => segment.id === "hold-before-punchline");
+    assert.ok(basket && hold);
+    const basketRms = await windowRms(rendered.outputPath, basket.startSeconds, 0.45);
+    const holdRms = await windowRms(rendered.outputPath, hold.startSeconds + 0.15, 0.4);
+    console.info(`basket-join rms=${basketRms.toFixed(1)} hold rms=${holdRms.toFixed(1)}`);
+    assert.ok(basketRms > 40, `music hole at the basket join rms=${basketRms.toFixed(1)}`);
+    assert.ok(holdRms < 40, `punchline hold is no longer silent rms=${holdRms.toFixed(1)}`);
+    assert.equal(rendered.subtitleCues?.length, 6);
+    assert.ok(rendered.cleanPath);
+    const clean = await probeMediaDurations(rendered.cleanPath);
+    assert.ok(clean?.video && Math.abs(clean.video - timeline.durationSeconds) <= COMEDY_EXPORT_SLACK_SECONDS);
     const exported = await probeMediaDurations(rendered.outputPath);
     assert.ok(exported?.video && exported.audio && exported.format);
     assert.ok(Math.abs(exported.video - timeline.durationSeconds) <= COMEDY_EXPORT_SLACK_SECONDS);

@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConceptEditVersionDebugPanel } from "@/components/instant/concept-edit-version-debug-panel";
 import { FullRerenderEditor } from "@/components/instant/full-rerender-editor";
+import { ComedyMontageEditor } from "@/components/studio/comedy-montage-editor";
 import { useActiveTranslator } from "@/i18n/client";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import {
@@ -204,7 +205,17 @@ export default function VideoEditVersionPage() {
               : null}
             </section>
           : null}
-          <FullRerenderEditor
+          {detail.comedyMontage ?
+            <ComedyMontageEditor
+              projectId={id}
+              montage={detail.comedyMontage}
+              playbackUrl={
+                detail.playback?.selectedPlaybackUrl ??
+                detail.playback?.finalVideoUrl ??
+                null
+              }
+            />
+          : <FullRerenderEditor
             draftLineage={detail.draftLineage ?? null}
             bundleCatalog={detail.bundleCatalog ?? null}
             defaultLanguageCode={detail.sourceLanguage ?? detail.draftLineage?.sourceLanguage ?? "nl"}
@@ -226,7 +237,7 @@ export default function VideoEditVersionPage() {
               traceConceptFlow("editor mounted", { projectId: id });
             }}
             onFlowDebug={handleEditorFlowPatch}
-          />
+          />}
         </div>
       )}
     </main>

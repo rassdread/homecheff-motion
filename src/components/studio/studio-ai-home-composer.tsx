@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { useActiveTranslator, useLocale } from "@/i18n/client";
@@ -22,6 +23,7 @@ import {
 } from "@/lib/studio-ai-home-inspiration";
 import { fetchStudioCharacters } from "@/lib/studio-characters-client";
 import { fetchStudioProps } from "@/lib/studio-props-client";
+import { STUDIO_HOME_ADVANCED_HREF } from "@/lib/studio-slice1a-home";
 import { studioVisual } from "@/lib/studio-visual-tokens";
 import { StudioAiHomeConfirmPanel } from "@/components/studio/studio-ai-home-confirm-panel";
 import type { StudioCharacterListItem, StudioPropListItem } from "@/types/studio-api";
@@ -56,6 +58,25 @@ function rememberComedyProject(id: string) {
   } catch {
     /* ignore */
   }
+}
+
+type ComedyJobView = {
+  code?: string;
+  projectId?: string;
+  exportUrl?: string;
+  playbackHref?: string;
+  editorHref?: string;
+  version?: number;
+  customerSummary?: string;
+};
+
+/** Status only. Does not start a render or charge HC. */
+async function readComedyJob(projectId: string): Promise<ComedyJobView | null> {
+  const res = await fetch(
+    `/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(projectId)}`
+  );
+  if (!res.ok) return null;
+  return (await res.json()) as ComedyJobView;
 }
 
 type ComedySourcePanel = {
@@ -104,6 +125,7 @@ export function StudioAiHomeComposer() {
   const [allowed, setAllowed] = useState(true);
   const [balanceAfter, setBalanceAfter] = useState<number | null>(null);
   const [showAllInspiration, setShowAllInspiration] = useState(false);
+  const [liftSubmit, setLiftSubmit] = useState(false);
   const [reuseProjectId, setReuseProjectId] = useState<string | null>(null);
   const [generativeQuoteId, setGenerativeQuoteId] = useState<string | null>(null);
   const [generativeProjectId, setGenerativeProjectId] = useState<string | null>(null);
@@ -125,6 +147,86 @@ export function StudioAiHomeComposer() {
   const visibleInspiration = showAllInspiration
     ? STUDIO_AI_HOME_INSPIRATION
     : STUDIO_AI_HOME_INSPIRATION.slice(0, STUDIO_AI_HOME_INSPIRATION_PRIMARY_COUNT);
+
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const sync = () => {
+      const inset = Math.max(0, window.innerHeight - vv.offsetTop - vv.height);
+      document.documentElement.style.setProperty("--hc-keyboard-inset", `${Math.round(inset)}px`);
+      setLiftSubmit(vv.height < 640 || inset > 40);
+    };
+    sync();
+    vv.addEventListener("resize", sync);
+    vv.addEventListener("scroll", sync);
+    window.addEventListener("resize", sync);
+    return () => {
+      vv.removeEventListener("resize", sync);
+      vv.removeEventListener("scroll", sync);
+      window.removeEventListener("resize", sync);
+      document.documentElement.style.removeProperty("--hc-keyboard-inset");
+    };
+  }, []);
+
+  const showComedyJob = useCallback((data: ComedyJobView) => {
+    if (data.projectId) {
+      setGenerativeProjectId(data.projectId);
+      rememberComedyProject(data.projectId);
+    }
+    if (data.customerSummary) setGenerativeStatus(data.customerSummary);
+    if (data.exportUrl && data.playbackHref && data.editorHref) {
+      setReuseResult({
+        exportUrl: data.exportUrl,
+        playbackHref: data.playbackHref,
+        editorHref: data.editorHref,
+        version: data.version ?? 1,
+      });
+      setError(null);
+      return "ready" as const;
+    }
+    if (data.code === "RUNNING") {
+      setGenerativeStatus(data.customerSummary ?? "De montage loopt nog");
+      return "running" as const;
+    }
+    return "idle" as const;
+  }, []);
+
+  const watchComedyJob = useCallback(
+    async (projectId: string, previousExportUrl: string | null) => {
+      for (let attempt = 0; attempt < 90; attempt += 1) {
+        const data = await readComedyJob(projectId).catch(() => null);
+        if (!data) return false;
+        const state = showComedyJob(data);
+        const nextUrl = data.exportUrl ?? null;
+        if (state === "ready" && (!previousExportUrl || nextUrl !== previousExportUrl)) return true;
+        if (state === "running" || (previousExportUrl && nextUrl === previousExportUrl)) {
+          await new Promise((resolve) => setTimeout(resolve, 4000));
+          continue;
+        }
+        return false;
+      }
+      return false;
+    },
+    [showComedyJob]
+  );
+
+  useEffect(() => {
+    const id = rememberedComedyProject();
+    if (!id) return;
+    let stop = false;
+    void (async () => {
+      for (let attempt = 0; attempt < 90 && !stop; attempt += 1) {
+        const data = await readComedyJob(id).catch(() => null);
+        if (!data || stop) return;
+        const state = showComedyJob(data);
+        if (state !== "running") return;
+        await new Promise((resolve) => setTimeout(resolve, 4000));
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [showComedyJob]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -226,6 +328,17 @@ export function StudioAiHomeComposer() {
     trackAiHomeEvent("studio_ai_home_inspiration", { id });
   };
 
+  const onClearInspiration = () => {
+    if (inspirationId) {
+      const row = STUDIO_AI_HOME_INSPIRATION.find((entry) => entry.id === inspirationId);
+      if (row && prompt.trim() === t(row.prefillKey).trim()) setPrompt("");
+    }
+    setInspirationId(null);
+    setShowAllInspiration(false);
+    setPlan(null);
+    setMissingHint(null);
+  };
+
   const onMediaFiles = (files: FileList | null) => {
     if (!files?.length) return;
     const file = files[0];
@@ -278,16 +391,26 @@ export function StudioAiHomeComposer() {
           projectId?: string;
         };
         if (data.customerSummary) setGenerativeStatus(data.customerSummary);
-        if (data.ok && data.exportUrl && data.playbackHref && data.editorHref) {
+        if (
+          data.ok &&
+          data.exportUrl &&
+          data.playbackHref &&
+          data.editorHref &&
+          data.exportUrl !== reuseResult?.exportUrl
+        ) {
           setReuseResult({
             exportUrl: data.exportUrl,
             playbackHref: data.playbackHref,
             editorHref: data.editorHref,
             version: data.version ?? 1,
           });
+        } else {
+          const found = await watchComedyJob(generativeProjectId, reuseResult?.exportUrl ?? null);
+          if (!found) setError(t("studio.aiHome.error.generic"));
         }
       } catch {
-        setError(t("studio.aiHome.error.generic"));
+        const found = await watchComedyJob(generativeProjectId, reuseResult?.exportUrl ?? null);
+        if (!found) setError(t("studio.aiHome.error.generic"));
       } finally {
         setBusy(false);
       }
@@ -469,11 +592,13 @@ export function StudioAiHomeComposer() {
       return;
     }
     if (plan.generativeProduction) {
+      if (reuseResult && !isReuseFollowUp(plan.originalPrompt)) return;
       void (async () => {
         setBusy(true);
         setError(null);
+        let projectId = generativeProjectId ?? rememberedComedyProject();
+        const previousExportUrl = reuseResult?.exportUrl ?? null;
         try {
-          let projectId = generativeProjectId ?? rememberedComedyProject();
           for (let attempt = 0; attempt < 240; attempt += 1) {
             const res = await fetch("/api/studio/orchestrator/generative-production", {
               method: "POST",
@@ -525,7 +650,8 @@ export function StudioAiHomeComposer() {
             if (data.code !== "STEP_SAVED") break;
           }
         } catch {
-          setError(t("studio.aiHome.error.generic"));
+          const found = projectId ? await watchComedyJob(projectId, previousExportUrl) : false;
+          if (!found) setError(t("studio.aiHome.error.generic"));
         } finally {
           setBusy(false);
         }
@@ -633,7 +759,7 @@ export function StudioAiHomeComposer() {
       </div>
 
       <div
-        className={`space-y-3 p-3 sm:p-4 ${studioVisual.editorSurface}`}
+        className={`space-y-3 p-3 sm:p-4 ${studioVisual.editorSurface} ${liftSubmit ? "pb-24" : ""}`}
         data-testid="studio-ai-home-prompt-card"
       >
         <label htmlFor={promptId} className="sr-only">
@@ -650,8 +776,101 @@ export function StudioAiHomeComposer() {
           }}
           rows={3}
           placeholder={t("studio.aiHome.prompt.placeholder")}
-          className="max-h-[40vh] w-full resize-y rounded-xl border border-zinc-200 bg-white px-3 py-3 text-base text-zinc-900 placeholder:text-zinc-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#006D52] sm:text-sm"
+          className={`w-full resize-y rounded-xl border border-zinc-200 bg-white px-3 py-3 text-base text-zinc-900 placeholder:text-zinc-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#006D52] sm:text-sm ${
+            liftSubmit ? "max-h-20" : "max-h-[30vh] sm:max-h-[40vh]"
+          }`}
         />
+
+        <section className="max-w-full space-y-2" data-testid="studio-ai-home-inspiration">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-zinc-900">{t("studio.aiHome.inspiration.try")}</h2>
+            <div className="flex max-w-full flex-wrap items-center gap-3">
+              {inspirationId ?
+                <button
+                  type="button"
+                  data-testid="studio-ai-home-inspiration-clear"
+                  onClick={onClearInspiration}
+                  className="inline-flex min-h-[40px] items-center text-xs font-semibold text-zinc-700 underline-offset-2 hover:underline"
+                >
+                  {t("studio.aiHome.inspiration.clear")}
+                </button>
+              : null}
+              <Link
+                href={STUDIO_HOME_ADVANCED_HREF}
+                data-testid="studio-ai-home-advanced"
+                className="inline-flex min-h-[40px] items-center text-xs font-semibold text-zinc-600 underline-offset-2 hover:underline"
+              >
+                {t("studio.slice1a.advanced.tools")}
+              </Link>
+            </div>
+          </div>
+          <ul className="flex max-w-full flex-wrap gap-2">
+            {visibleInspiration.map((item) => {
+              const active = inspirationId === item.id;
+              return (
+                <li key={item.id} className="max-w-full">
+                  <button
+                    type="button"
+                    data-testid={`studio-ai-home-inspiration-${item.id}`}
+                    aria-pressed={active}
+                    onClick={() => onPickInspiration(item.id)}
+                    className={`max-w-full whitespace-normal rounded-full border px-3 py-2 text-left text-xs font-semibold sm:text-sm ${
+                      active
+                        ? "border-[#006D52] bg-[#006D52]/10 text-[#006D52] ring-1 ring-[#006D52]/30"
+                        : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300"
+                    }`}
+                  >
+                    {t(item.titleKey)}
+                    {item.free ?
+                      <span className="ml-1 text-[10px] uppercase text-[#006D52]">
+                        {t("studio.slice1a.free.badge")}
+                      </span>
+                    : null}
+                  </button>
+                </li>
+              );
+            })}
+            {!showAllInspiration && STUDIO_AI_HOME_INSPIRATION.length > STUDIO_AI_HOME_INSPIRATION_PRIMARY_COUNT ?
+              <li>
+                <button
+                  type="button"
+                  data-testid="studio-ai-home-inspiration-more"
+                  onClick={() => setShowAllInspiration(true)}
+                  className="min-h-[40px] max-w-full rounded-full border border-dashed border-zinc-300 bg-transparent px-3 text-xs font-semibold text-zinc-600 hover:border-zinc-400"
+                >
+                  {t("studio.aiHome.inspiration.more")}
+                </button>
+              </li>
+            : null}
+          </ul>
+        </section>
+
+        {(() => {
+          const bar = (
+            <div
+              className={
+                liftSubmit
+                  ? "fixed inset-x-0 z-[70] border-t border-zinc-100 bg-white/95 px-3 py-2 backdrop-blur-md"
+                  : "sticky bottom-0 z-20 -mx-3 border-t border-zinc-100 bg-white/95 px-3 py-2 backdrop-blur-md sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none"
+              }
+              style={{
+                bottom: liftSubmit ? "var(--hc-keyboard-inset, 0px)" : undefined,
+                paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))",
+              }}
+            >
+              <button
+                type="button"
+                data-testid="studio-ai-home-submit"
+                disabled={busy}
+                onClick={() => void runInterpretAndConfirm()}
+                className={`min-h-[48px] w-full px-5 py-2.5 text-sm font-semibold disabled:opacity-60 ${studioVisual.btnGradientPrimary}`}
+              >
+                {busy ? t("studio.aiHome.confirm.loading") : t("studio.aiHome.prompt.submit")}
+              </button>
+            </div>
+          );
+          return liftSubmit ? createPortal(bar, document.body) : bar;
+        })()}
 
         {attachments.length > 0 ?
           <ul className="flex max-w-full flex-wrap gap-2" data-testid="studio-ai-home-attachments">
@@ -752,15 +971,6 @@ export function StudioAiHomeComposer() {
             data-testid="studio-ai-home-media-input"
             onChange={(e) => onMediaFiles(e.target.files)}
           />
-          <button
-            type="button"
-            data-testid="studio-ai-home-submit"
-            disabled={busy}
-            onClick={() => void runInterpretAndConfirm()}
-            className={`min-h-[48px] w-full px-5 py-2.5 text-sm font-semibold sm:ml-auto sm:w-auto disabled:opacity-60 ${studioVisual.btnGradientPrimary}`}
-          >
-            {busy ? t("studio.aiHome.confirm.loading") : t("studio.aiHome.prompt.submit")}
-          </button>
         </div>
 
         {picker === "character" ?
@@ -1019,51 +1229,6 @@ export function StudioAiHomeComposer() {
           </div>
         </section>
       : null}
-
-      <section className="space-y-2" data-testid="studio-ai-home-inspiration">
-        <h2 className="text-sm font-semibold text-zinc-900">
-          {t("studio.aiHome.inspiration.try")}
-        </h2>
-        <ul className="flex flex-wrap gap-2">
-          {visibleInspiration.map((item) => {
-            const active = inspirationId === item.id;
-            return (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  data-testid={`studio-ai-home-inspiration-${item.id}`}
-                  aria-pressed={active}
-                  onClick={() => onPickInspiration(item.id)}
-                  className={`min-h-[40px] rounded-full border px-3 text-xs font-semibold sm:text-sm ${
-                    active
-                      ? "border-[#006D52] bg-[#006D52]/10 text-[#006D52]"
-                      : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300"
-                  }`}
-                >
-                  {t(item.titleKey)}
-                  {item.free ?
-                    <span className="ml-1 text-[10px] uppercase text-[#006D52]">
-                      {t("studio.slice1a.free.badge")}
-                    </span>
-                  : null}
-                </button>
-              </li>
-            );
-          })}
-          {!showAllInspiration && STUDIO_AI_HOME_INSPIRATION.length > STUDIO_AI_HOME_INSPIRATION_PRIMARY_COUNT ?
-            <li>
-              <button
-                type="button"
-                data-testid="studio-ai-home-inspiration-more"
-                onClick={() => setShowAllInspiration(true)}
-                className="min-h-[40px] rounded-full border border-dashed border-zinc-300 bg-transparent px-3 text-xs font-semibold text-zinc-600 hover:border-zinc-400"
-              >
-                {t("studio.aiHome.inspiration.more")}
-              </button>
-            </li>
-          : null}
-        </ul>
-      </section>
 
       {auth.user ?
         <section className="space-y-2" data-testid="studio-ai-home-characters">

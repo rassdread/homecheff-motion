@@ -2,6 +2,7 @@
  * Per-project cost summary for video detail — user sees gross/credits; admin sees internal costs.
  */
 
+import { worstGrossEurPerHc } from "@/lib/elevenlabs-audio-pricing";
 import { prisma } from "@/lib/prisma";
 import {
   COST_ACTION,
@@ -18,6 +19,7 @@ function usdToEur(usd: number): number {
 export async function loadProjectVideoCostSummary(params: {
   projectId: string;
   isAdmin: boolean;
+  customerSpend?: { productionHc: number; stillHc: number };
 }): Promise<ProjectVideoCostSummary | null> {
   const [costEvents, billingEvents] = await Promise.all([
     prisma.providerCostEvent.findMany({
@@ -76,7 +78,7 @@ export async function loadProjectVideoCostSummary(params: {
         costByProviderUsd.other += cost;
       }
     }
-    if (e.unitType === "credits" && units > 0) {
+    if (!params.customerSpend && e.unitType === "credits" && units > 0) {
       creditsUsed += units;
     }
     internalCostUsd += cost;
@@ -128,8 +130,22 @@ export async function loadProjectVideoCostSummary(params: {
     costAccuracy = "estimated";
   }
 
+  const spend = params.customerSpend;
+  const productionHc = spend ? Math.max(0, spend.productionHc) : undefined;
+  const stillHc = spend ? Math.max(0, spend.stillHc) : undefined;
+  const customerHc =
+    productionHc !== undefined && stillHc !== undefined ? productionHc + stillHc : undefined;
   const summary: ProjectVideoCostSummary = {
-    creditsUsed: Math.round(creditsUsed),
+    creditsUsed: customerHc ?? Math.round(creditsUsed),
+    productionHc,
+    stillHc,
+    packSalesValueEur:
+      customerHc !== undefined
+        ? Math.round(customerHc * worstGrossEurPerHc() * 100) / 100
+        : undefined,
+    receivedRevenueEur: billingEvents.length > 0 ? netPriceEur : null,
+    invoicedProviderUsd: exactCostUsd > 0 ? Math.round(exactCostUsd * 10000) / 10000 : null,
+    calculatedProviderUsd: estimatedCostUsd > 0 ? Math.round(estimatedCostUsd * 10000) / 10000 : null,
     grossPriceEur,
     netPriceEur,
     isAdminFree,

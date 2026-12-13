@@ -4,8 +4,7 @@
  * This plan is the concat order. It does not call a provider.
  */
 
-import type { GenerativeQuoteLine } from "@/lib/studio-generative-chat";
-import { COMEDY_QUOTE_MAX_HC } from "@/lib/studio-generative-chat";
+import { buildComedyProductionQuote, COMEDY_QUOTE_MAX_HC, type GenerativeQuoteLine } from "@/lib/studio-generative-chat";
 import type { SharedTimelineConsumption, SharedTimelineCue } from "@/lib/studio-shared-timeline-render";
 
 export { COMEDY_QUOTE_MAX_HC };
@@ -156,6 +155,29 @@ export function assembleComedyMontage(input: {
 /** The shared mixer merges ducks that sit within 0.25s. This gap keeps the stop from swallowing the lines beside it. */
 const MUSIC_STOP_INSET_SECONDS = 0.3;
 
+/**
+ * The paid bed is longer than its audible bars. Looping the silent tail
+ * mutes the picture for about half a second. 150 is above that tail and
+ * below a normal bar on 16-bit mono.
+ */
+const MUSIC_TAIL_RMS = 150;
+
+/** Last moment that is still music, so a loop does not repeat the silent tail. */
+export function audibleMusicEndSeconds(samples: Int16Array, sampleRate: number): number {
+  const window = Math.max(1, Math.round(sampleRate * 0.1));
+  if (samples.length <= window) return samples.length / Math.max(1, sampleRate);
+  for (let start = samples.length - window; start >= 0; start -= window) {
+    let sum = 0;
+    const end = Math.min(samples.length, start + window);
+    for (let index = start; index < end; index += 1) {
+      const sample = samples[index] ?? 0;
+      sum += sample * sample;
+    }
+    if (Math.sqrt(sum / (end - start)) >= MUSIC_TAIL_RMS) return end / sampleRate;
+  }
+  return samples.length / sampleRate;
+}
+
 function cue(
   kind: SharedTimelineCue["kind"],
   startSeconds: number,
@@ -227,5 +249,69 @@ export function selectComedyMotionPlates(input: {
   return {
     garden: garden?.referenceImageUrl?.trim() || null,
     basket: basket?.referenceImageUrl?.trim() || null,
+  };
+}
+
+export type ComedyCustomerSegment = {
+  id: string;
+  role: string;
+  startSeconds: number;
+  durationSeconds: number;
+  text: string | null;
+};
+
+export type ComedyCustomerMontage = {
+  productionHc: number;
+  stillHc: number;
+  totalHc: number;
+  musicVolume: number;
+  endCardSeconds: number;
+  endCardText: string;
+  version: number;
+  segments: ComedyCustomerSegment[];
+};
+
+/** Timeline the customer editor shows. Built from the stored step durations, not from placeholder images. */
+export function describeComedyCustomerMontage(input: {
+  steps: Record<string, { status?: string; durationSeconds?: number; videoUrl?: string; audioUrl?: string }>;
+  musicVolume: number;
+  endCardSeconds: number;
+  version?: number;
+  spentHc: number;
+  stillHc?: number;
+}): ComedyCustomerMontage {
+  const quote = buildComedyProductionQuote("nl");
+  const results: Record<string, FinishedGenerativeMedia> = {};
+  for (const [id, step] of Object.entries(input.steps)) {
+    if (step.status && step.status !== "done") continue;
+    results[id] = {
+      videoUrl: step.videoUrl,
+      audioUrl: step.audioUrl,
+      durationSeconds: step.durationSeconds,
+    };
+  }
+  const plan = assembleComedyMontage({ lines: quote.lines, results });
+  const stillHc = input.stillHc ?? 0;
+  return {
+    productionHc: input.spentHc,
+    stillHc,
+    totalHc: input.spentHc + stillHc,
+    musicVolume: input.musicVolume,
+    endCardSeconds: input.endCardSeconds,
+    endCardText: quote.endCard,
+    version: input.version ?? 1,
+    segments: plan.picture.map((segment) => {
+      const voiceId = segment.role === "lipsync" ? voiceIdForLipsync(segment.id) : null;
+      const spoken = voiceId
+        ? quote.lines.find((line) => line.id === voiceId)?.spokenText ?? null
+        : null;
+      return {
+        id: segment.id,
+        role: segment.role,
+        startSeconds: segment.startSeconds,
+        durationSeconds: segment.durationSeconds,
+        text: spoken,
+      };
+    }),
   };
 }

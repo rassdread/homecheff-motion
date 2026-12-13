@@ -23,6 +23,8 @@ import {
   allowPaidStep,
   assembleComedyMontage,
   buildComedySharedTimeline,
+  audibleMusicEndSeconds,
+  describeComedyCustomerMontage,
   selectComedyMotionPlates,
 } from "@/lib/studio-generative-montage";
 import { GENERATIVE_PROVIDER_EXECUTION_OPEN } from "@/lib/studio-generative-execution";
@@ -145,6 +147,26 @@ describe("generative customer chat", () => {
       montage.picture.filter((segment) => segment.role !== "hold").map((segment) => segment.id),
       COMEDY_PICTURE_ORDER.map((shot) => shot.id)
     );
+    const described = describeComedyCustomerMontage({
+      steps: Object.fromEntries(
+        Object.entries(results).map(([id, media]) => [id, { status: "done", ...media }])
+      ),
+      musicVolume: 0.34,
+      endCardSeconds: 2,
+      spentHc: 990,
+      stillHc: 48,
+      version: 1,
+    });
+    assert.equal(described.totalHc, 1038);
+    assert.equal(described.segments.filter((segment) => segment.text).length, 6);
+    assert.equal(described.endCardText, "Niet alles wat groeit, mag erop.");
+    const loud = new Int16Array(16000);
+    loud.fill(2000);
+    const tail = new Int16Array(16000 * 2);
+    const bed = new Int16Array(loud.length + tail.length);
+    bed.set(loud, 0);
+    assert.equal(audibleMusicEndSeconds(bed, 16000), 1);
+    assert.equal(audibleMusicEndSeconds(loud, 16000), 1);
     assert.equal(montage.picture.at(-1)?.id, "nl-motion-tomato-basket");
     assert.match(montage.concatList, /video:\/\/nl-motion-garden-discovery/);
     assert.match(montage.concatList, /video:\/\/nl-lipsync-cheff-punchline/);
