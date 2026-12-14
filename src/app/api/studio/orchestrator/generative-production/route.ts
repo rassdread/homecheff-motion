@@ -162,7 +162,7 @@ type Body = {
   projectId?: string;
   assignPlates?: ComedyPlateAssignment;
   confirmStill?: { slot?: "garden" | "basket" | "cheff"; hc?: number; replace?: boolean };
-  directedDialogue?: "preview" | "plate" | "motion" | "advance" | "lipsync" | "advance-lipsync" | "sfx";
+  directedDialogue?: "preview" | "plate" | "restore-plate" | "pronunciation" | "motion" | "advance" | "lipsync" | "advance-lipsync" | "sfx";
 };
 
 /**
@@ -234,7 +234,7 @@ export async function POST(request: Request) {
               : await advanceDialogueMotion({ user, projectId });
     return NextResponse.json(
       { ...result, providerCalls: result.ok && "already" in result && result.already ? 0 : result.ok ? 1 : 0, creditsConsumed: 0 },
-      { status: result.ok ? 200 : result.status },
+      { status: result.ok ? 200 : "status" in result ? result.status : 500 },
     );
   }
 
