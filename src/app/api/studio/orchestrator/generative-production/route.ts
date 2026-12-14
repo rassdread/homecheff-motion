@@ -34,9 +34,11 @@ import {
   startDialogueLipsync,
   startDialogueMotion,
   startDialoguePlate,
+  startRestoredDialoguePlate,
   storeDialoguePlayback,
   storeDialogueSlice,
 } from "@/server/studio/directed-dialogue-job";
+import { createPronunciationTake } from "@/server/studio/comedy-performance-trial";
 
 export const maxDuration = 300;
 
@@ -50,20 +52,21 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const directed = url.searchParams.get("directed")?.trim() ?? "";
   const projectId = url.searchParams.get("projectId")?.trim() ?? "";
-  if (directed === "play" || directed.startsWith("plate") || directed.startsWith("motion") || directed.startsWith("slice-") || directed.startsWith("lipsync-") || directed.startsWith("sfx-")) {
+  if (directed === "play" || directed === "restored-plate" || directed === "pronunciation" || directed.startsWith("plate") || directed.startsWith("motion") || directed.startsWith("slice-") || directed.startsWith("lipsync-") || directed.startsWith("sfx-")) {
     const mediaUrl = await directedMediaUrl({ userId: user.id, projectId, kind: directed });
     if (!mediaUrl) {
       return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
     }
     const media = await fetch(mediaUrl);
     if (!media.ok) return NextResponse.json({ ok: false, code: "MEDIA_UNREADABLE" }, { status: 502 });
-    const filename = directed === "play" ? "dialogue-proof.mp4" : directed.includes("sfx") ? `${directed}.mp3` : directed === "plate" ? "dialogue-plate.png" : `${directed}.mp4`;
-    const type = directed.includes("sfx") ? "audio/mpeg" : directed === "plate" ? "image/png" : "video/mp4";
+    const filename = directed === "play" ? "dialogue-proof.mp4" : directed === "pronunciation" ? "punchline-pronunciation.mp3" : directed === "restored-plate" ? "dialogue-plate-restored.png" : directed.includes("sfx") ? `${directed}.mp3` : directed === "plate" ? "dialogue-plate.png" : `${directed}.mp4`;
+    const type = directed === "pronunciation" || directed.includes("sfx") ? "audio/mpeg" : directed === "plate" || directed === "restored-plate" ? "image/png" : "video/mp4";
     const download = url.searchParams.get("download") === "1";
+    const inline = directed === "play" || directed === "restored-plate" || directed === "pronunciation";
     return new NextResponse(media.body, {
       headers: {
         "Content-Type": type,
-        "Content-Disposition": download || directed !== "play" ? `attachment; filename="${filename}"` : "inline",
+        "Content-Disposition": download || !inline ? `attachment; filename="${filename}"` : "inline",
       },
     });
   }
@@ -216,6 +219,10 @@ export async function POST(request: Request) {
     }
     const result = body.directedDialogue === "plate"
       ? await startDialoguePlate({ user, projectId })
+      : body.directedDialogue === "restore-plate"
+        ? await startRestoredDialoguePlate({ user, projectId })
+      : body.directedDialogue === "pronunciation"
+        ? await createPronunciationTake({ user, projectId })
       : body.directedDialogue === "motion"
         ? await startDialogueMotion({ user, projectId })
         : body.directedDialogue === "lipsync"

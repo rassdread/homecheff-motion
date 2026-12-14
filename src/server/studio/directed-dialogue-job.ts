@@ -11,7 +11,7 @@ import { CHEFF_CHARACTER_ID, RASTA_CHARACTER_ID } from "@/lib/studio-approved-ch
 import { directedDialoguePreview } from "@/lib/studio-directed-comedy";
 import { COMEDY_STILL_HC, COMEDY_STILL_PROVIDER_USD } from "@/lib/studio-comedy-sources";
 import { STUDIO_NL_HC_ACTION_TARGETS } from "@/lib/studio-nl-b2c-catalog";
-import { renderComedyDialoguePlate } from "@/server/studio/comedy-plate-sources";
+import { renderComedyDialoguePlate, renderRestoredDialoguePlate } from "@/server/studio/comedy-plate-sources";
 import { withStudioCreditGate } from "@/server/studio-account/with-studio-credit-gate";
 import { generateElevenLabsSfx } from "@/lib/elevenlabs-music-sfx";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
@@ -58,6 +58,13 @@ export type DirectedDialogueJob = {
   passes?: Partial<Record<SpeakerId, DirectedSpeakerPass>>;
   sfx?: Partial<Record<"rustle" | "garden", { url: string; hc: number }>>;
   playbackUrl?: string;
+  restoredPlateUrl?: string;
+  restoredPlateModel?: string;
+  restoredPlateHc?: number | null;
+  pronunciationUrl?: string;
+  pronunciationRequest?: string;
+  pronunciationHc?: number | null;
+  pronunciationSeconds?: number | null;
   error?: string;
   createdAt: string;
 };
@@ -94,6 +101,12 @@ function publicJob(job: DirectedDialogueJob) {
     },
     sfxReady: { rustle: Boolean(job.sfx?.rustle?.url), garden: Boolean(job.sfx?.garden?.url) },
     playbackReady: Boolean(job.playbackUrl),
+    restoredPlateReady: Boolean(job.restoredPlateUrl),
+    restoredPlateHc: job.restoredPlateHc ?? null,
+    pronunciationReady: Boolean(job.pronunciationUrl),
+    pronunciationRequest: job.pronunciationRequest ?? null,
+    pronunciationHc: job.pronunciationHc ?? null,
+    pronunciationSeconds: job.pronunciationSeconds ?? null,
     error: job.error ?? null,
     preview: directedDialoguePreview(),
   };
@@ -176,6 +189,8 @@ export async function directedMediaUrl(input: {
   if (input.kind === "sfx-rustle") return job.sfx?.rustle?.url ?? null;
   if (input.kind === "sfx-garden") return job.sfx?.garden?.url ?? null;
   if (input.kind === "play") return job.playbackUrl ?? null;
+  if (input.kind === "restored-plate") return job.restoredPlateUrl ?? null;
+  if (input.kind === "pronunciation") return job.pronunciationUrl ?? null;
   return null;
 }
 
@@ -223,6 +238,50 @@ export async function startDialoguePlate(input: { user: SessionUser; projectId: 
   };
   await saveJob(input.projectId, job);
   return { ok: true as const, already: false, job: publicJob(job) };
+}
+
+export async function startRestoredDialoguePlate(input: { user: SessionUser; projectId: string }) {
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const existing = handoff?.directedDialogue;
+  if (!handoff || !existing) return { ok: false as const, status: 404, code: "PROJECT_NOT_FOUND" };
+  if (existing.restoredPlateUrl) return { ok: true as const, already: true, job: publicJob(existing) };
+  const gated = await withStudioCreditGate({
+    user: input.user,
+    actionType: "image_generation",
+    projectId: input.projectId,
+    confirmed: true,
+    overrideCredits: COMEDY_STILL_HC,
+    storage: { kind: "none" },
+    execute: () => renderRestoredDialoguePlate({
+      ownerId: input.user.id,
+      projectId: input.projectId,
+      blockedUrls: [existing.plateUrl, existing.motionUrl, existing.playbackUrl].filter((url): url is string => Boolean(url)),
+    }),
+    isFailure: (result) => !result.ok,
+    buildCostEvent: (result) => ({
+      provider: "openai",
+      costActionType: COST_ACTION.OPENAI_SCENE_IMAGE,
+      unitType: COST_UNIT.REQUEST,
+      unitsUsed: 1,
+      unitCostUsd: COMEDY_STILL_PROVIDER_USD,
+      userId: input.user.id,
+      projectId: input.projectId,
+      status: result.ok ? "completed" : "failed",
+      isEstimated: true,
+      estimateReason: "registry_0.04_usd_invoice_missing",
+      metadataJson: { invoicedUsd: null, test: "comedy_dialogue_plate_restored", model: result.ok ? result.model : null },
+    }),
+  });
+  if ("blocked" in gated) return { ok: false as const, status: gated.blocked.status, code: "PLATE_CHARGE_BLOCKED" };
+  if (!gated.result.ok) return { ok: false as const, status: 502, code: gated.result.code };
+  const next: DirectedDialogueJob = {
+    ...existing,
+    restoredPlateUrl: gated.result.url,
+    restoredPlateModel: gated.result.model,
+    restoredPlateHc: gated.estimatedCredits ?? COMEDY_STILL_HC,
+  };
+  await saveJob(input.projectId, next);
+  return { ok: true as const, already: false, job: publicJob(next) };
 }
 
 export async function startDialogueMotion(input: { user: SessionUser; projectId: string }) {

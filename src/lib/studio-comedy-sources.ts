@@ -35,6 +35,7 @@ export const COMEDY_CHEFF_PROVIDER_PROMPT =
   "Vertical 9:16 image. Use the supplied approved CHEFF portrait as the character reference. Place that same character in the garden that is already established: a sunny lawn, a brown wooden fence, and two or three botanically realistic cannabis plants with recognizable leaves beside him. Keep that garden. Do not replace it with flowers, roses, a white picket fence, or a different yard. Keep his face, white chef toque, green apron, clothing and the 3D style of the portrait. Do not turn him photorealistic. His face stays large and clearly visible for a speaking close-up. No text, logos, or watermarks. No extra characters.";
 
 export const COMEDY_DIALOGUE_PLATE_FILE = "trial-dialogue-plate.png";
+export const COMEDY_RESTORED_DIALOGUE_PLATE_FILE = "trial-dialogue-plate-restored.png";
 
 /** Both approved characters in the existing garden. Rasta holds cut flower tops. */
 export const COMEDY_DIALOGUE_PLATE_PROMPT =

@@ -12,10 +12,15 @@ import {
   COMEDY_DIALOGUE_PLATE_FILE,
   COMEDY_DIALOGUE_PLATE_PROMPT,
   COMEDY_GARDEN_PROVIDER_PROMPT,
+  COMEDY_RESTORED_DIALOGUE_PLATE_FILE,
   type ComedyStillKind,
   parseComedyStillId,
 } from "@/lib/studio-comedy-sources";
 import { CHEFF_CHARACTER_ID, RASTA_CHARACTER_ID } from "@/lib/studio-approved-character-voices";
+import {
+  characterGenerationReferences,
+  describeCharacterGenerationReferences,
+} from "@/lib/studio-character-generation-refs";
 import { getSceneImageProvider, getSelectedSceneImageProviderId } from "@/server/scene-image-providers";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 
@@ -273,6 +278,14 @@ export async function renderCheffWarningPose(input: {
   return { ok: true, url: uploaded.url, model: generated.model ?? "gpt-image-1" };
 }
 
+async function dialogueIdentityReferences(ownerId: string, blockedUrls: string[]) {
+  const characters = await prisma.studioCharacter.findMany({
+    where: { id: { in: [CHEFF_CHARACTER_ID, RASTA_CHARACTER_ID] }, ownerId },
+    select: { id: true, name: true, referenceImageUrl: true, referenceNotes: true },
+  });
+  return characterGenerationReferences({ characters, blockedUrls });
+}
+
 /** Shared garden setup. Does not replace the existing character plates. */
 export async function renderComedyDialoguePlate(input: {
   ownerId: string;
@@ -282,22 +295,21 @@ export async function renderComedyDialoguePlate(input: {
   if (getSelectedSceneImageProviderId() !== "openai") {
     return { ok: false, code: "IMAGE_PROVIDER_NOT_LIVE" };
   }
-  const characters = await prisma.studioCharacter.findMany({
-    where: { id: { in: [CHEFF_CHARACTER_ID, RASTA_CHARACTER_ID] }, ownerId: input.ownerId },
-    select: { id: true, referenceImageUrl: true },
-  });
+  const identity = await dialogueIdentityReferences(input.ownerId, []);
   const references: Array<{
     url: string;
     entityId: string;
     role: string;
     exactness: "MUST_PRESERVE" | "SHOULD_MATCH";
-  }> = [];
-  for (const character of characters) {
-    const url = httpUrl(character.referenceImageUrl);
-    if (!url) continue;
-    references.push({ url, entityId: character.id, role: "character", exactness: "MUST_PRESERVE" });
+  }> = identity.map((ref) => ({
+    url: ref.url,
+    entityId: ref.entityId,
+    role: ref.role,
+    exactness: ref.exactness,
+  }));
+  if (identity.filter((ref) => ref.binding === "identity").length !== 2) {
+    return { ok: false, code: "CHARACTER_REFERENCE_MISSING" };
   }
-  if (references.length !== 2) return { ok: false, code: "CHARACTER_REFERENCE_MISSING" };
   const continuityUrl = httpUrl(input.continuityUrl);
   if (continuityUrl) {
     references.push({
@@ -324,6 +336,54 @@ export async function renderComedyDialoguePlate(input: {
     contentType: generated.contentType || "image/png",
     allowOverwrite: true,
     context: { projectId: input.projectId, uploadTarget: "trial-dialogue-plate", provider: "openai" },
+  });
+  return { ok: true, url: uploaded.url, model: generated.model ?? "gpt-image-1" };
+}
+
+/**
+ * One new shared still. The previous dialogue plate and the character portraits stay in place.
+ * A scene image is not accepted as a character reference.
+ */
+export async function renderRestoredDialoguePlate(input: {
+  ownerId: string;
+  projectId: string;
+  blockedUrls?: string[];
+}): Promise<{ ok: true; url: string; model: string } | { ok: false; code: string }> {
+  if (getSelectedSceneImageProviderId() !== "openai") {
+    return { ok: false, code: "IMAGE_PROVIDER_NOT_LIVE" };
+  }
+  const identity = await dialogueIdentityReferences(input.ownerId, input.blockedUrls ?? []);
+  if (identity.filter((ref) => ref.binding === "identity").length !== 2) {
+    return { ok: false, code: "CHARACTER_REFERENCE_MISSING" };
+  }
+  if (!identity.some((ref) => ref.binding === "trait")) {
+    return { ok: false, code: "TRAIT_REFERENCE_MISSING" };
+  }
+  const provider = getSceneImageProvider();
+  const generated = await provider.generate({
+    prompt: [
+      describeCharacterGenerationReferences(identity),
+      "Vertical 9:16 garden still of these same two characters. The character with the trait image keeps that trait and keeps every other feature from their identity image, including the shirt, trousers, shoes and pocket pin. Do not add a hair clip that is absent from the identity image. That character stands on the viewer's left and holds a small bunch of cut cannabis flower tops, not a potted plant. The other character keeps the identity image, including the apron mark, stands on the viewer's right, and raises one open hand, palm forward, not a thumbs-up and not a fist. Both faces stay large, unobstructed and turned toward the camera enough to speak. Do not change their identity or cartoon style. Sunny lawn, brown wooden fence, botanically realistic cannabis plants. No text, logos or watermarks.",
+    ].join(" "),
+    sceneId: "comedy-dialogue-plate-restored",
+    imageRecordId: `${input.projectId}-dialogue-restored`,
+    ownerId: input.ownerId,
+    referenceImages: identity.map((ref) => ({
+      url: ref.url,
+      entityId: ref.entityId,
+      role: ref.role,
+      exactness: ref.exactness,
+    })),
+    aspectRatio: "9:16",
+    logRoute: "/api/studio/orchestrator/generative-production",
+  });
+  if (!generated.imageBuffer?.length) return { ok: false, code: "IMAGE_EMPTY" };
+  const uploaded = await persistQuotaCheckedBlob(input.ownerId, {
+    pathname: `studio/${input.ownerId}/comedy/${input.projectId}/${COMEDY_RESTORED_DIALOGUE_PLATE_FILE}`,
+    body: generated.imageBuffer,
+    contentType: generated.contentType || "image/png",
+    allowOverwrite: true,
+    context: { projectId: input.projectId, uploadTarget: "trial-dialogue-plate-restored", provider: "openai" },
   });
   return { ok: true, url: uploaded.url, model: generated.model ?? "gpt-image-1" };
 }

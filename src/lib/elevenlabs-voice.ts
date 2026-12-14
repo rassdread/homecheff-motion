@@ -315,6 +315,7 @@ export function buildVoiceRequest(params: {
   preset?: StudioVoiceProfilePreset;
   modelId?: string | null;
   emotion?: string | null;
+  pronunciations?: Array<{ spoken: string; audible: string }>;
 }): ElevenLabsVoiceRequest {
   const resolved = resolveTtsModel(params.modelId);
   if (!resolved.ok) {
@@ -325,6 +326,7 @@ export function buildVoiceRequest(params: {
     spokenText: params.script,
     modelId: resolved.modelId,
     emotion: params.emotion,
+    pronunciations: params.pronunciations,
   });
   const cleaned = cleanVoiceScript(performance.requestText);
   const text = speechTextForModel(cleaned, resolved.modelId);

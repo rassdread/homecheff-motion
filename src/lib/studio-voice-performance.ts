@@ -49,6 +49,8 @@ export function applyVoicePerformance(input: {
   spokenText: string;
   modelId: KnownTtsModel;
   emotion?: string | null;
+  /** Replaces a spelling in the provider request only. Visible text is untouched. */
+  pronunciations?: Array<{ spoken: string; audible: string }>;
 }): VoicePerformance {
   const spokenText = input.spokenText;
   const marks: VoicePerformanceMark[] = [];
@@ -80,6 +82,18 @@ export function applyVoicePerformance(input: {
         { kind: "unsupported", control: "dry", detail: "v2 has no audio tag for a dry reading, so none is written into the line." }
       );
     }
+  }
+
+  for (const item of input.pronunciations ?? []) {
+    const spoken = item.spoken.trim();
+    const audible = item.audible.trim();
+    if (!spoken || !audible || spoken === audible || !requestText.includes(spoken)) continue;
+    requestText = requestText.split(spoken).join(audible);
+    marks.push({
+      kind: "unguaranteed",
+      control: "pronunciation",
+      detail: `The request spells “${audible}” where the visible line keeps “${spoken}”. The spelling does not prove the recording.`,
+    });
   }
 
   const tag = emotionTag(input.emotion);

@@ -43,6 +43,8 @@ export function ComedyMontageEditor(props: {
     pose: boolean;
   } | null>(null);
   const [dialoguePlayback, setDialoguePlayback] = useState(false);
+  const [restoredPlate, setRestoredPlate] = useState(false);
+  const [pronunciation, setPronunciation] = useState(false);
 
   useEffect(() => {
     let stop = false;
@@ -51,8 +53,16 @@ export function ComedyMontageEditor(props: {
         `/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(props.projectId)}&directed=status`
       );
       if (directed.ok) {
-        const status = (await directed.json()) as { playbackReady?: boolean };
-        if (!stop) setDialoguePlayback(status.playbackReady === true);
+        const status = (await directed.json()) as {
+          playbackReady?: boolean;
+          restoredPlateReady?: boolean;
+          pronunciationReady?: boolean;
+        };
+        if (!stop) {
+          setDialoguePlayback(status.playbackReady === true);
+          setRestoredPlate(status.restoredPlateReady === true);
+          setPronunciation(status.pronunciationReady === true);
+        }
       }
       const res = await fetch(
         `/api/studio/comedy-performance-trial?projectId=${encodeURIComponent(props.projectId)}&asset=catalog`
@@ -182,6 +192,30 @@ export function ComedyMontageEditor(props: {
           {downloads.pose ? (
             <a className="rounded-lg border border-zinc-300 px-3 py-2" href={`/api/studio/comedy-performance-trial?projectId=${encodeURIComponent(props.projectId)}&asset=pose&download=1`}>CHEFF-startpose</a>
           ) : null}
+        </div>
+      ) : null}
+      {restoredPlate ? (
+        <figure className="space-y-2">
+          <img
+            className="w-full max-w-sm rounded-xl bg-black"
+            alt="Nieuw gezamenlijk bronbeeld"
+            src={`/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(props.projectId)}&directed=restored-plate`}
+          />
+          <figcaption className="text-sm text-zinc-600">
+            Nieuw bronbeeld ter controle. De eerdere dialoogproef en de portretten blijven staan.
+          </figcaption>
+        </figure>
+      ) : null}
+      {pronunciation ? (
+        <div className="space-y-2">
+          <audio
+            className="w-full max-w-sm"
+            controls
+            src={`/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(props.projectId)}&directed=pronunciation`}
+          />
+          <p className="text-sm text-zinc-600">
+            Nieuwe punchline-opname ter vergelijking. De ondertitel blijft “blowen”. De vorige opname blijft staan.
+          </p>
         </div>
       ) : null}
       {dialoguePlayback ? (

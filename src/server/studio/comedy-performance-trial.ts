@@ -86,12 +86,35 @@ export type PerformancePose = {
   createdAt: string;
 };
 
+export type PronunciationChoice = {
+  lineId: TrialLineId;
+  modelId: TrialModelId;
+  spokenText: string;
+  replaces: string;
+  audibleSpelling: string;
+};
+
+export type PronunciationTake = {
+  spokenText: string;
+  requestText: string;
+  audioUrl: string;
+  durationSeconds: number;
+  hc: number;
+  previousTrialId: string;
+  createdAt: string;
+};
+
 type Handoff = {
   generativeComedy?: { plates?: { garden?: string; cheff?: string } };
   performanceTrials?: Record<string, PerformanceTrial>;
   performanceComparisons?: Partial<Record<"cheff" | "rasta", PerformanceComparison>>;
   performancePose?: PerformancePose;
+  pronunciationChoice?: PronunciationChoice;
+  pronunciationTake?: PronunciationTake;
+  directedDialogue?: Record<string, unknown>;
 };
+
+const PUNCHLINE_PRONUNCIATION = { replaces: "blowen", audibleSpelling: "blown" } as const;
 
 const POSE_REASON =
   "De duim omhoog leest als instemming, terwijl de zin een waarschuwing is. De vorige clip hield die hand de volle 3,04 s vast, ook na het geluid. Dat ene resultaat bewijst niet dat de hand nooit kan bewegen. Deze pose houdt dezelfde CHEFF, tuin, muts en schort, met een open hand die kan zwaaien.";
@@ -109,7 +132,11 @@ export function isTrialModel(value: string): value is TrialModelId {
 }
 
 /** Same resolver and request builder as ordinary production. Spoken words stay the approved line. */
-export function trialSpeechRequest(lineId: TrialLineId, modelId: TrialModelId): {
+export function trialSpeechRequest(
+  lineId: TrialLineId,
+  modelId: TrialModelId,
+  pronunciations?: Array<{ spoken: string; audible: string }>,
+): {
   spokenText: string;
   requestText: string;
   voiceId: string;
@@ -138,6 +165,7 @@ export function trialSpeechRequest(lineId: TrialLineId, modelId: TrialModelId): 
     narrationMode: "conversational",
     preset,
     modelId: route.modelId,
+    pronunciations,
   });
   return {
     spokenText: line.text,
@@ -594,6 +622,140 @@ export async function advanceActingProof(input: {
   proof.status = "ready";
   await writeTrial(input.projectId, { ...trial, proof });
   return { ok: true, proof };
+}
+
+export async function createPronunciationTake(input: {
+  user: SessionUser;
+  projectId: string;
+}): Promise<
+  | { ok: true; already: boolean; spokenText: string; requestText: string; durationSeconds: number; hc: number }
+  | { ok: false; status: number; code: string; message: string }
+> {
+  const project = await ownedProject(input.user.id, input.projectId);
+  if (!project) return { ok: false, status: 404, code: "PROJECT_NOT_FOUND", message: "Project not found." };
+  const handoff = (project.studioHandoffJson ?? {}) as Handoff;
+  const previous = handoff.performanceTrials?.[trialIdFor("cheff-punchline", "eleven_v3")];
+  if (!previous?.audioUrl) {
+    return { ok: false, status: 409, code: "PREVIOUS_TAKE_REQUIRED", message: "The previous punchline recording is missing." };
+  }
+  if (handoff.pronunciationTake?.audioUrl) {
+    return {
+      ok: true,
+      already: true,
+      spokenText: handoff.pronunciationTake.spokenText,
+      requestText: handoff.pronunciationTake.requestText,
+      durationSeconds: handoff.pronunciationTake.durationSeconds,
+      hc: handoff.pronunciationTake.hc,
+    };
+  }
+  const speech = trialSpeechRequest("cheff-punchline", "eleven_v3", [
+    { spoken: PUNCHLINE_PRONUNCIATION.replaces, audible: PUNCHLINE_PRONUNCIATION.audibleSpelling },
+  ]);
+  if (speech.spokenText.includes("blown") || !speech.requestText.includes("blown")) {
+    return { ok: false, status: 500, code: "PRONUNCIATION_SEPARATION", message: "The visible line and the provider spelling were not kept apart." };
+  }
+  const quote = quoteLockedSpeechCharge({
+    characterCount: speech.requestText.length,
+    modelId: "eleven_v3",
+    variants: 1,
+  });
+  if (quote.chargeHc == null) {
+    return { ok: false, status: 422, code: "PRICE_DECISION_REQUIRED", message: "The locked voice price does not cover this line." };
+  }
+  const gated = await withStudioCreditGate({
+    user: input.user,
+    actionType: "voice_generation",
+    projectId: input.projectId,
+    confirmed: true,
+    overrideCredits: quote.chargeHc,
+    storage: { kind: "none" },
+    execute: async () => {
+      const key = process.env.ELEVENLABS_API_KEY?.trim();
+      if (!key) throw new Error("ELEVENLABS_API_KEY missing");
+      const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(speech.voiceId)}`, {
+        method: "POST",
+        headers: {
+          "xi-api-key": key,
+          "Content-Type": "application/json",
+          Accept: "audio/mpeg",
+        },
+        body: JSON.stringify({
+          text: speech.requestText,
+          model_id: speech.modelId,
+          voice_settings: speech.voiceSettings,
+          language_code: "nl",
+        }),
+      });
+      if (!res.ok) throw new Error(`TTS_${res.status}`);
+      const audio = Buffer.from(await res.arrayBuffer());
+      const stored = await uploadStoryboardVoiceAudio({
+        ownerId: input.user.id,
+        storyboardId: input.projectId,
+        language: "nl",
+        voiceAssetId: "trial-cheff-punchline-eleven_v3-pronunciation",
+        audioBuffer: audio,
+        contentType: "audio/mpeg",
+      });
+      return { audioUrl: stored.audioUrl, durationSeconds: Math.max(0.5, audio.length / ((128 * 1000) / 8)) };
+    },
+    buildCostEvent: () => ({
+      provider: "elevenlabs",
+      costActionType: COST_ACTION.ELEVENLABS_TTS,
+      unitType: COST_UNIT.REQUEST,
+      unitsUsed: 1,
+      unitCostUsd: Math.round(speech.requestText.length * ELEVENLABS_MULTILINGUAL_V2_PER_CHAR_USD * 10000) / 10000,
+      userId: input.user.id,
+      projectId: input.projectId,
+      isEstimated: true,
+      estimateReason: "list_rate_0.08_usd_per_1000_chars_invoice_missing",
+      metadataJson: {
+        model: "eleven_v3",
+        speaker: speech.speaker,
+        characterCount: speech.requestText.length,
+        invoicedUsd: null,
+        test: "comedy_punchline_pronunciation",
+        spokenText: speech.spokenText,
+      },
+    }),
+  });
+  if ("blocked" in gated) {
+    return { ok: false, status: gated.blocked.status, code: "CREDIT_BLOCKED", message: "Credit gate blocked the pronunciation take." };
+  }
+  const take: PronunciationTake = {
+    spokenText: speech.spokenText,
+    requestText: speech.requestText,
+    audioUrl: gated.result.audioUrl,
+    durationSeconds: gated.result.durationSeconds,
+    hc: gated.estimatedCredits ?? quote.chargeHc,
+    previousTrialId: previous.id,
+    createdAt: new Date().toISOString(),
+  };
+  await patchHandoff(input.projectId, (current) => ({
+    ...current,
+    pronunciationChoice: {
+      lineId: "cheff-punchline",
+      modelId: "eleven_v3",
+      spokenText: speech.spokenText,
+      replaces: PUNCHLINE_PRONUNCIATION.replaces,
+      audibleSpelling: PUNCHLINE_PRONUNCIATION.audibleSpelling,
+    },
+    pronunciationTake: take,
+    directedDialogue: {
+      ...(current.directedDialogue ?? {}),
+      pronunciationUrl: take.audioUrl,
+      pronunciationRequest: take.requestText,
+      pronunciationHc: take.hc,
+      pronunciationSeconds: take.durationSeconds,
+    },
+  }));
+  return {
+    ok: true,
+    already: false,
+    spokenText: take.spokenText,
+    requestText: take.requestText,
+    durationSeconds: take.durationSeconds,
+    hc: take.hc,
+  };
 }
 
 async function patchHandoff(projectId: string, patch: (current: Handoff) => Handoff): Promise<void> {
