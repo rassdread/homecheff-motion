@@ -45,6 +45,8 @@ export function ComedyMontageEditor(props: {
   const [dialoguePlayback, setDialoguePlayback] = useState(false);
   const [restoredPlate, setRestoredPlate] = useState(false);
   const [pronunciation, setPronunciation] = useState(false);
+  const [proofMotion, setProofMotion] = useState(false);
+  const [proofPlayback, setProofPlayback] = useState(false);
 
   useEffect(() => {
     let stop = false;
@@ -57,11 +59,15 @@ export function ComedyMontageEditor(props: {
           playbackReady?: boolean;
           restoredPlateReady?: boolean;
           pronunciationReady?: boolean;
+          proofMotionReady?: boolean;
+          proofPlaybackReady?: boolean;
         };
         if (!stop) {
           setDialoguePlayback(status.playbackReady === true);
           setRestoredPlate(status.restoredPlateReady === true);
           setPronunciation(status.pronunciationReady === true);
+          setProofMotion(status.proofMotionReady === true);
+          setProofPlayback(status.proofPlaybackReady === true);
         }
       }
       const res = await fetch(
@@ -195,16 +201,39 @@ export function ComedyMontageEditor(props: {
         </div>
       ) : null}
       {restoredPlate ? (
-        <figure className="space-y-2">
-          <img
-            className="w-full max-w-sm rounded-xl bg-black"
-            alt="Nieuw gezamenlijk bronbeeld"
-            src={`/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(props.projectId)}&directed=restored-plate`}
-          />
-          <figcaption className="text-sm text-zinc-600">
-            Hersteld bronbeeld. Alleen Rasta’s kleding is bewerkt; CHEFF is het oorspronkelijke tuinbeeld. Dit is nog geen Motion-bron.
-          </figcaption>
-        </figure>
+        <div className="space-y-2">
+          <p className="text-sm text-zinc-600">
+            Vergelijking. Het herstelde beeld is geen nieuwe characterreferentie. CHEFFs pixelverschil van 0 is gemeten tegen het eerdere tuinbeeld, niet tegen zijn portret. Rasta’s shirt blijft kort en open, anders dan het portret.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <figure className="space-y-2">
+              <img className="w-full rounded-xl bg-black" alt="Goedgekeurd portret van Rasta" src={`/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(props.projectId)}&directed=ref-rasta`} />
+              <figcaption className="text-sm text-zinc-600">Rasta, goedgekeurd portret. Langere mouwen en een dichter shirt.</figcaption>
+            </figure>
+            <figure className="space-y-2">
+              <img className="w-full rounded-xl bg-black" alt="Hersteld gezamenlijk bronbeeld" src={`/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(props.projectId)}&directed=restored-plate`} />
+              <figcaption className="text-sm text-zinc-600">Hersteld tuinbeeld. Langere dreadlocks, korte mouwen en een open shirt. De koksmutsspeld zit op de borstzak.</figcaption>
+            </figure>
+            <figure className="space-y-2">
+              <img className="w-full rounded-xl bg-black" alt="Goedgekeurd portret van CHEFF" src={`/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(props.projectId)}&directed=ref-cheff`} />
+              <figcaption className="text-sm text-zinc-600">CHEFF, goedgekeurd portret. Muts, groen schort, groene das, handschoenen.</figcaption>
+            </figure>
+          </div>
+          <p className="text-sm text-zinc-600">Proeframing vóór nieuwe aanvragen: beweging 80 HC, lipsync 100 HC per geslaagde stem. Bestaande stemmen en SFX worden hergebruikt.</p>
+        </div>
+      ) : null}
+      {proofMotion ? (
+        <div className="space-y-2">
+          <video className="w-full max-w-sm rounded-xl bg-black" controls playsInline src={`/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(props.projectId)}&directed=proof-motion`} />
+          <p className="text-sm text-zinc-600">Bewegingsbron van de dialoogproef, vóór lipsync.</p>
+        </div>
+      ) : null}
+      {proofPlayback ? (
+        <div className="space-y-2">
+          <video className="w-full max-w-sm rounded-xl bg-black" controls playsInline src={`/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(props.projectId)}&directed=proof-play`} />
+          <p className="text-sm text-zinc-600">Dialoogproef. Dit is een proef, geen vervanging van Montage v2.</p>
+          <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={`/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(props.projectId)}&directed=proof-play&download=1`}>Dialoogproef downloaden</a>
+        </div>
       ) : null}
       {pronunciation ? (
         <div className="space-y-2">
@@ -230,7 +259,7 @@ export function ComedyMontageEditor(props: {
             className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm"
             href={`/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(props.projectId)}&directed=play&download=1`}
           >
-            Dialoogproef downloaden
+            Eerdere dialoogproef downloaden
           </a>
         </div>
       ) : null}

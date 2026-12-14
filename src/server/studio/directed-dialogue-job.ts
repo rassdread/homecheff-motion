@@ -4,8 +4,13 @@
  * Sonic is not used.
  */
 
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import sharp from "sharp";
 import type { Prisma } from "@prisma/client";
+import { requireFfmpegPath } from "@/lib/ffmpeg/resolve-app-ffmpeg";
+import { runFfmpegCapture } from "@/lib/video-ffmpeg-capability";
 import { prisma } from "@/lib/prisma";
 import { CHEFF_CHARACTER_ID, RASTA_CHARACTER_ID } from "@/lib/studio-approved-character-voices";
 import { directedDialoguePreview } from "@/lib/studio-directed-comedy";
@@ -37,12 +42,16 @@ type SpeakerId = keyof typeof SPEAKERS;
 const MOTION_PROMPT =
   "The same two characters stay together in the garden and both faces stay large and toward the camera. Rasta looks at CHEFF, lifts the cannabis flower tops in his hand, and moves his mouth as if asking a short question. CHEFF watches him and does not speak yet. Then CHEFF looks at Rasta, raises his eyebrows, and makes one short warning wag with his open hand while Rasta listens and reacts. Legs and arms move. No camera zoom. No text. Keep both faces, clothing, and the garden.";
 
+const PROOF_MOTION_PROMPT =
+  "Both characters stay together in the same sunny garden. Keep their faces, skin, hair, clothes and accessories exactly as in the image. Rasta keeps his long dreadlocks, olive short-sleeve button shirt over a white shirt, small white chef-hat pin, navy trousers and white sneakers. He holds cut cannabis flower tops, not a flower pot and not vegetables. CHEFF keeps his pale face, white chef toque, green apron, green tie, navy trousers, black shoes and white gloves. First Rasta looks at CHEFF, lifts the tops a little and moves his mouth as if asking one short question, while CHEFF listens. Then a short pause. Then CHEFF raises his eyebrows and one open warning hand and moves his mouth as if giving a short warning, while Rasta listens and reacts with his eyes and shoulders. During that warning CHEFF's face stays large and toward the camera, both eyes visible, with only a slight turn toward Rasta and never a side profile. Heads, hands and bodies move. No camera zoom, no fade, no pan, no text.";
+
 export type DirectedSpeakerPass = {
   taskId?: string;
   credits?: number | null;
   url?: string;
   hc?: number | null;
   error?: string;
+  refSource?: "video-frame";
 };
 
 export type DirectedDialogueJob = {
@@ -65,6 +74,14 @@ export type DirectedDialogueJob = {
   repairRequests?: number;
   repairRequestsCharged?: number;
   repairHc?: number | null;
+  proofMotionTaskId?: string;
+  proofMotionUrl?: string;
+  proofMotionCredits?: number | null;
+  proofMotionHc?: number | null;
+  proofSlices?: Partial<Record<SpeakerId, string>>;
+  proofPasses?: Partial<Record<SpeakerId, DirectedSpeakerPass>>;
+  proofFace?: Partial<Record<SpeakerId, string>>;
+  proofPlaybackUrl?: string;
   pronunciationUrl?: string;
   pronunciationRequest?: string;
   pronunciationHc?: number | null;
@@ -86,6 +103,7 @@ function passPublic(pass: DirectedSpeakerPass | undefined) {
     hc: pass?.hc ?? null,
     credits: pass?.credits ?? null,
     error: pass?.error ?? null,
+    refSource: pass?.refSource ?? null,
   };
 }
 
@@ -113,6 +131,16 @@ function publicJob(job: DirectedDialogueJob) {
     pronunciationRequest: job.pronunciationRequest ?? null,
     pronunciationHc: job.pronunciationHc ?? null,
     pronunciationSeconds: job.pronunciationSeconds ?? null,
+    proofMotionReady: Boolean(job.proofMotionUrl),
+    proofMotionHc: job.proofMotionHc ?? null,
+    proofMotionCredits: job.proofMotionCredits ?? null,
+    proofSlicesReady: { rasta: Boolean(job.proofSlices?.rasta), cheff: Boolean(job.proofSlices?.cheff) },
+    proofFaceReady: { rasta: Boolean(job.proofFace?.rasta), cheff: Boolean(job.proofFace?.cheff) },
+    proofPasses: {
+      rasta: passPublic(job.proofPasses?.rasta),
+      cheff: passPublic(job.proofPasses?.cheff),
+    },
+    proofPlaybackReady: Boolean(job.proofPlaybackUrl),
     error: job.error ?? null,
     preview: directedDialoguePreview(),
   };
@@ -197,6 +225,12 @@ export async function directedMediaUrl(input: {
   if (input.kind === "play") return job.playbackUrl ?? null;
   if (input.kind === "restored-plate") return job.restoredPlateUrl ?? null;
   if (input.kind === "pronunciation") return job.pronunciationUrl ?? null;
+  if (input.kind === "proof-motion") return job.proofMotionUrl ?? null;
+  if (input.kind === "proof-play") return job.proofPlaybackUrl ?? null;
+  if (input.kind === "ref-rasta" || input.kind === "ref-cheff") {
+    const characterId = input.kind === "ref-cheff" ? CHEFF_CHARACTER_ID : RASTA_CHARACTER_ID;
+    return referenceUrl(input.userId, characterId);
+  }
   return null;
 }
 
@@ -433,6 +467,97 @@ export async function advanceDialogueMotion(input: { user: SessionUser; projectI
   return { ok: true as const, job: publicJob(ready) };
 }
 
+export async function startProofMotion(input: { user: SessionUser; projectId: string }) {
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job?.restoredPlateUrl) return { ok: false as const, status: 409, code: "RESTORED_PLATE_REQUIRED" };
+  if (job.proofMotionTaskId || job.proofMotionUrl) return { ok: true as const, already: true, job: publicJob(job) };
+  const started = await viduJson("POST", "/ent/v2/img2video", {
+    model: "viduq4-preview",
+    images: [job.restoredPlateUrl],
+    prompt: PROOF_MOTION_PROMPT,
+    is_rec: false,
+    duration: 8,
+    resolution: "720p",
+    audio: false,
+  });
+  if (!started.ok || typeof started.json.task_id !== "string") {
+    const failed: DirectedDialogueJob = { ...job, error: `VIDU_PROOF_MOTION_${started.status}` };
+    await saveJob(input.projectId, failed);
+    return { ok: false as const, status: 502, code: failed.error };
+  }
+  const next: DirectedDialogueJob = {
+    ...job,
+    proofMotionTaskId: started.json.task_id,
+    proofMotionCredits: typeof started.json.credits === "number" ? started.json.credits : null,
+    error: undefined,
+  };
+  await saveJob(input.projectId, next);
+  return { ok: true as const, already: false, job: publicJob(next) };
+}
+
+export async function advanceProofMotion(input: { user: SessionUser; projectId: string }) {
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job?.proofMotionTaskId) return { ok: false as const, status: 404, code: "PROOF_MOTION_NOT_STARTED" };
+  if (job.proofMotionUrl) return { ok: true as const, job: publicJob(job) };
+  const polled = await viduJson("GET", `/ent/v2/tasks/${encodeURIComponent(job.proofMotionTaskId)}/creations`);
+  const state = viduState(polled.json);
+  const credits = typeof polled.json.credits === "number" ? polled.json.credits : job.proofMotionCredits ?? null;
+  if (state === "failed" || state === "error") {
+    const failed: DirectedDialogueJob = { ...job, proofMotionCredits: credits, error: "VIDU_PROOF_MOTION_FAILED" };
+    await saveJob(input.projectId, failed);
+    return { ok: true as const, job: publicJob(failed) };
+  }
+  const url = creationUrl(polled.json);
+  if (state !== "success" || !url) {
+    const running: DirectedDialogueJob = { ...job, proofMotionCredits: credits };
+    await saveJob(input.projectId, running);
+    return { ok: true as const, job: publicJob(running) };
+  }
+  const video = await fetch(url);
+  const body = Buffer.from(await video.arrayBuffer());
+  const stored = await persistQuotaCheckedBlob(input.user.id, {
+    pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-dialogue-proof-motion.mp4`,
+    body,
+    contentType: "video/mp4",
+    allowOverwrite: true,
+    context: { projectId: input.projectId, uploadTarget: "trial-dialogue-proof-motion", provider: "vidu" },
+  });
+  const gated = await withStudioCreditGate({
+    user: input.user,
+    actionType: "motion_render",
+    projectId: input.projectId,
+    confirmed: true,
+    overrideCredits: MOTION_HC,
+    relatedJobId: job.proofMotionTaskId,
+    storage: { kind: "none" },
+    execute: async () => ({ ok: true }),
+    buildCostEvent: () => ({
+      provider: "vidu",
+      costActionType: COST_ACTION.VIDU_RENDER,
+      unitType: credits != null ? COST_UNIT.CREDITS : COST_UNIT.REQUEST,
+      unitsUsed: credits ?? 1,
+      unitCostUsd: UNIT_COST_USD.vidu_credit,
+      userId: input.user.id,
+      projectId: input.projectId,
+      relatedJobId: job.proofMotionTaskId,
+      isEstimated: true,
+      estimateReason: credits != null ? "provider_reported_credits_invoice_missing" : "invoice_missing",
+      metadataJson: { invoicedUsd: null, test: "comedy_dialogue_proof_motion", measuredCredits: credits },
+    }),
+  });
+  const ready: DirectedDialogueJob = {
+    ...job,
+    proofMotionUrl: stored.url,
+    proofMotionCredits: credits,
+    proofMotionHc: "blocked" in gated ? null : gated.estimatedCredits ?? MOTION_HC,
+    error: "blocked" in gated ? "PROOF_MOTION_CHARGE_FAILED" : undefined,
+  };
+  await saveJob(input.projectId, ready);
+  return { ok: true as const, job: publicJob(ready) };
+}
+
 function isSpeaker(value: string): value is SpeakerId {
   return value === "rasta" || value === "cheff";
 }
@@ -471,31 +596,46 @@ export async function storeDialogueSlice(input: {
   return { ok: true as const, job: publicJob(next) };
 }
 
-async function faceStill(ownerId: string, projectId: string, speaker: SpeakerId, sliceUrl: string | undefined): Promise<string | null> {
+async function faceStill(ownerId: string, projectId: string, speaker: SpeakerId, sliceUrl: string | undefined, slot: "trial" | "proof"): Promise<string | null> {
   if (!sliceUrl) return null;
+  const dir = await mkdtemp(path.join(tmpdir(), "hc-face-"));
   try {
-  const response = await fetch(sliceUrl);
-  if (!response.ok) return null;
-  const source = Buffer.from(await response.arrayBuffer());
-  const meta = await sharp(source).metadata();
-  const width = meta.width ?? 0;
-  const height = meta.height ?? 0;
-  if (width < 200 || height < 200) return null;
-  const left = speaker === "cheff" ? Math.round(width * 0.5) : Math.round(width * 0.06);
-  const top = Math.round(height * 0.02);
-  const cropWidth = Math.min(width - left, Math.round(width * 0.42));
-  const cropHeight = Math.min(height - top, Math.round(height * 0.36));
-  const png = await sharp(source).extract({ left, top, width: cropWidth, height: cropHeight }).png().toBuffer();
-  const stored = await persistQuotaCheckedBlob(ownerId, {
-    pathname: `studio/${ownerId}/comedy/${projectId}/trial-dialogue-face-${speaker}.png`,
-    body: png,
-    contentType: "image/png",
-    allowOverwrite: true,
-    context: { projectId, uploadTarget: `trial-dialogue-face-${speaker}`, provider: "vidu" },
-  });
-  return stored.url;
+    const response = await fetch(sliceUrl);
+    if (!response.ok) return null;
+    const source = Buffer.from(await response.arrayBuffer());
+    const videoPath = path.join(dir, "slice.mp4");
+    const framePath = path.join(dir, "frame.png");
+    await writeFile(videoPath, source);
+    const ffmpeg = await requireFfmpegPath();
+    const grabbed = await runFfmpegCapture(
+      ffmpeg,
+      ["-y", "-i", videoPath, "-ss", "0.150", "-frames:v", "1", "-f", "image2", framePath],
+      { timeoutMs: 60_000 },
+    );
+    if (grabbed.code !== 0) return null;
+    const frame = await readFile(framePath);
+    const meta = await sharp(frame).metadata();
+    if (meta.format !== "png") return null;
+    const width = meta.width ?? 0;
+    const height = meta.height ?? 0;
+    if (width < 200 || height < 200) return null;
+    const left = speaker === "cheff" ? Math.round(width * 0.5) : Math.round(width * 0.06);
+    const top = Math.round(height * 0.02);
+    const cropWidth = Math.min(width - left, Math.round(width * 0.42));
+    const cropHeight = Math.min(height - top, Math.round(height * 0.36));
+    const png = await sharp(frame).extract({ left, top, width: cropWidth, height: cropHeight }).png().toBuffer();
+    const stored = await persistQuotaCheckedBlob(ownerId, {
+      pathname: `studio/${ownerId}/comedy/${projectId}/${slot}-dialogue-face-${speaker}.png`,
+      body: png,
+      contentType: "image/png",
+      allowOverwrite: true,
+      context: { projectId, uploadTarget: `${slot}-dialogue-face-${speaker}`, provider: "ffmpeg" },
+    });
+    return stored.url;
   } catch {
     return null;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 }
 
@@ -519,12 +659,9 @@ export async function startDialogueLipsync(input: { user: SessionUser; projectId
     if (existing?.url || (existing?.taskId && !existing?.error)) continue;
     const slice = next.slices?.[speaker];
     const audio = handoff.performanceTrials?.[`${SPEAKERS[speaker].lineId}-${SPEAKERS[speaker].modelId}`]?.audioUrl;
-    const portrait = await referenceUrl(input.user.id, SPEAKERS[speaker].characterId);
-    const ref = speaker === "cheff"
-      ? (await faceStill(input.user.id, input.projectId, speaker, slice)) ?? portrait
-      : portrait;
+    const ref = await faceStill(input.user.id, input.projectId, speaker, slice, "trial");
     if (!slice || !audio || !ref) {
-      missing = !slice ? "SLICE_REQUIRED" : !audio ? "TRIAL_AUDIO_REQUIRED" : "REF_PHOTO_REQUIRED";
+      missing = !slice ? "SLICE_REQUIRED" : !audio ? "TRIAL_AUDIO_REQUIRED" : "FACE_FRAME_REQUIRED";
       continue;
     }
     const started = await viduJson("POST", "/ent/v2/lip-sync", {
@@ -544,6 +681,7 @@ export async function startDialogueLipsync(input: { user: SessionUser; projectId
       [speaker]: {
         taskId: started.json.task_id,
         credits: typeof started.json.credits === "number" ? started.json.credits : null,
+        refSource: "video-frame",
       },
     };
     await saveJob(input.projectId, next);
@@ -652,6 +790,181 @@ export async function storeDialoguePlayback(input: {
     context: { projectId: input.projectId, uploadTarget: "trial-dialogue-playback", provider: "ffmpeg" },
   });
   const next: DirectedDialogueJob = { ...job, playbackUrl: stored.url };
+  await saveJob(input.projectId, next);
+  return { ok: true as const, job: publicJob(next) };
+}
+
+export async function storeProofSlice(input: {
+  user: SessionUser;
+  projectId: string;
+  speaker: string;
+  body: Buffer;
+}) {
+  if (!isSpeaker(input.speaker) || input.body.length < 1000) {
+    return { ok: false as const, status: 400, code: "SLICE_REQUIRED" };
+  }
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job?.proofMotionUrl) return { ok: false as const, status: 409, code: "PROOF_MOTION_REQUIRED" };
+  const stored = await persistQuotaCheckedBlob(input.user.id, {
+    pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-dialogue-proof-slice-${input.speaker}.mp4`,
+    body: input.body,
+    contentType: "video/mp4",
+    allowOverwrite: true,
+    context: { projectId: input.projectId, uploadTarget: `trial-dialogue-proof-slice-${input.speaker}`, provider: "ffmpeg" },
+  });
+  const next: DirectedDialogueJob = {
+    ...job,
+    proofSlices: { ...job.proofSlices, [input.speaker]: stored.url },
+  };
+  await saveJob(input.projectId, next);
+  return { ok: true as const, job: publicJob(next) };
+}
+
+export async function storeProofPlayback(input: {
+  user: SessionUser;
+  projectId: string;
+  body: Buffer;
+}) {
+  if (input.body.length < 1000) return { ok: false as const, status: 400, code: "PLAYBACK_REQUIRED" };
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job) return { ok: false as const, status: 404, code: "PROJECT_NOT_FOUND" };
+  const stored = await persistQuotaCheckedBlob(input.user.id, {
+    pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-dialogue-proof-playback.mp4`,
+    body: input.body,
+    contentType: "video/mp4",
+    allowOverwrite: true,
+    context: { projectId: input.projectId, uploadTarget: "trial-dialogue-proof-playback", provider: "ffmpeg" },
+  });
+  const next: DirectedDialogueJob = { ...job, proofPlaybackUrl: stored.url };
+  await saveJob(input.projectId, next);
+  return { ok: true as const, job: publicJob(next) };
+}
+
+function proofSpeechUrl(handoff: Handoff, speaker: SpeakerId): string | null {
+  if (speaker === "cheff") return handoff.directedDialogue?.pronunciationUrl ?? null;
+  const trial = handoff.performanceTrials?.[`${SPEAKERS.rasta.lineId}-${SPEAKERS.rasta.modelId}`]?.audioUrl;
+  return typeof trial === "string" ? trial : null;
+}
+
+export async function startProofLipsync(input: { user: SessionUser; projectId: string }) {
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job?.proofMotionUrl) return { ok: false as const, status: 409, code: "PROOF_MOTION_REQUIRED" };
+  const next: DirectedDialogueJob = { ...job, proofPasses: { ...job.proofPasses } };
+  let missing = "";
+  for (const speaker of ["rasta", "cheff"] as const) {
+    const existing = next.proofPasses?.[speaker];
+    if (existing?.url || (existing?.taskId && !existing?.error)) continue;
+    const slice = next.proofSlices?.[speaker];
+    const audio = proofSpeechUrl(handoff, speaker);
+    const ref = await faceStill(input.user.id, input.projectId, speaker, slice, "proof");
+    if (!slice || !audio || !ref) {
+      missing = !slice ? "SLICE_REQUIRED" : !audio ? "PROOF_AUDIO_REQUIRED" : "FACE_FRAME_REQUIRED";
+      continue;
+    }
+    const started = await viduJson("POST", "/ent/v2/lip-sync", {
+      video_url: slice,
+      audio_url: audio,
+      ref_photo_url: ref,
+    });
+    if (!started.ok || typeof started.json.task_id !== "string") {
+      const detail = typeof started.json.err_code === "string" ? started.json.err_code : String(started.status);
+      next.error = `VIDU_PROOF_LIPSYNC_${speaker}_${detail}`;
+      next.proofPasses = {
+        ...next.proofPasses,
+        [speaker]: { error: next.error, credits: typeof started.json.credits === "number" ? started.json.credits : null, refSource: "video-frame" },
+      };
+      await saveJob(input.projectId, next);
+      return { ok: false as const, status: 502, code: next.error, job: publicJob(next) };
+    }
+    next.proofFace = { ...next.proofFace, [speaker]: ref };
+    next.proofPasses = {
+      ...next.proofPasses,
+      [speaker]: {
+        taskId: started.json.task_id,
+        credits: typeof started.json.credits === "number" ? started.json.credits : null,
+        refSource: "video-frame",
+      },
+    };
+    await saveJob(input.projectId, next);
+  }
+  if (!next.proofPasses?.rasta?.taskId && !next.proofPasses?.cheff?.taskId) {
+    return { ok: false as const, status: 409, code: missing || "SLICE_REQUIRED", job: publicJob(next) };
+  }
+  await saveJob(input.projectId, next);
+  return { ok: true as const, job: publicJob(next) };
+}
+
+export async function advanceProofLipsync(input: { user: SessionUser; projectId: string }) {
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job?.proofPasses?.rasta?.taskId && !job?.proofPasses?.cheff?.taskId) {
+    return { ok: false as const, status: 404, code: "PROOF_LIPSYNC_NOT_STARTED" };
+  }
+  const next: DirectedDialogueJob = { ...job!, proofPasses: { ...job!.proofPasses } };
+  for (const speaker of ["rasta", "cheff"] as const) {
+    const pass = next.proofPasses?.[speaker];
+    if (!pass?.taskId || pass.url) continue;
+    const polled = await viduJson("GET", `/ent/v2/tasks/${encodeURIComponent(pass.taskId)}/creations`);
+    const state = viduState(polled.json);
+    const credits = typeof polled.json.credits === "number" ? polled.json.credits : pass.credits ?? null;
+    if (state === "failed" || state === "error") {
+      const detail = typeof polled.json.err_code === "string" ? polled.json.err_code : "";
+      next.error = detail ? `VIDU_PROOF_LIPSYNC_${speaker}_FAILED:${detail}` : `VIDU_PROOF_LIPSYNC_${speaker}_FAILED`;
+      next.proofPasses = { ...next.proofPasses, [speaker]: { ...pass, credits, error: next.error } };
+      await saveJob(input.projectId, next);
+      return { ok: true as const, job: publicJob(next) };
+    }
+    const url = creationUrl(polled.json);
+    if (state !== "success" || !url) {
+      next.proofPasses = { ...next.proofPasses, [speaker]: { ...pass, credits } };
+      continue;
+    }
+    const video = await fetch(url);
+    const body = Buffer.from(await video.arrayBuffer());
+    const stored = await persistQuotaCheckedBlob(input.user.id, {
+      pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-dialogue-proof-lipsync-${speaker}.mp4`,
+      body,
+      contentType: "video/mp4",
+      allowOverwrite: true,
+      context: { projectId: input.projectId, uploadTarget: `trial-dialogue-proof-lipsync-${speaker}`, provider: "vidu" },
+    });
+    const gated = await withStudioCreditGate({
+      user: input.user,
+      actionType: "lipsync_talking_avatar",
+      projectId: input.projectId,
+      confirmed: true,
+      overrideCredits: LIPSYNC_HC,
+      relatedJobId: pass.taskId,
+      storage: { kind: "none" },
+      execute: async () => ({ ok: true }),
+      buildCostEvent: () => ({
+        provider: "vidu",
+        costActionType: COST_ACTION.VIDU_RENDER,
+        unitType: credits != null ? COST_UNIT.CREDITS : COST_UNIT.REQUEST,
+        unitsUsed: credits ?? 1,
+        unitCostUsd: UNIT_COST_USD.vidu_credit,
+        userId: input.user.id,
+        projectId: input.projectId,
+        relatedJobId: pass.taskId,
+        isEstimated: true,
+        estimateReason: credits != null ? "provider_reported_credits_invoice_missing" : "invoice_missing",
+        metadataJson: { invoicedUsd: null, test: "comedy_dialogue_proof_lipsync", speaker, measuredCredits: credits },
+      }),
+    });
+    next.proofPasses = {
+      ...next.proofPasses,
+      [speaker]: {
+        ...pass,
+        url: stored.url,
+        credits,
+        hc: "blocked" in gated ? null : gated.estimatedCredits ?? LIPSYNC_HC,
+        error: "blocked" in gated ? "LIPSYNC_CHARGE_FAILED" : undefined,
+      },
+    };
+  }
   await saveJob(input.projectId, next);
   return { ok: true as const, job: publicJob(next) };
 }

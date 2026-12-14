@@ -36,8 +36,14 @@ import {
   startDialoguePlate,
   startRestoredDialoguePlate,
   recordDialogueRepairCharge,
+  startProofMotion,
+  advanceProofMotion,
+  startProofLipsync,
+  advanceProofLipsync,
   storeDialoguePlayback,
+  storeProofPlayback,
   storeDialogueSlice,
+  storeProofSlice,
 } from "@/server/studio/directed-dialogue-job";
 import { createPronunciationTake } from "@/server/studio/comedy-performance-trial";
 
@@ -53,17 +59,17 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const directed = url.searchParams.get("directed")?.trim() ?? "";
   const projectId = url.searchParams.get("projectId")?.trim() ?? "";
-  if (directed === "play" || directed === "restored-plate" || directed === "pronunciation" || directed.startsWith("plate") || directed.startsWith("motion") || directed.startsWith("slice-") || directed.startsWith("lipsync-") || directed.startsWith("sfx-")) {
+  if (directed === "play" || directed === "proof-play" || directed === "proof-motion" || directed === "restored-plate" || directed === "pronunciation" || directed === "ref-rasta" || directed === "ref-cheff" || directed.startsWith("plate") || directed.startsWith("motion") || directed.startsWith("slice-") || directed.startsWith("lipsync-") || directed.startsWith("sfx-")) {
     const mediaUrl = await directedMediaUrl({ userId: user.id, projectId, kind: directed });
     if (!mediaUrl) {
       return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
     }
     const media = await fetch(mediaUrl);
     if (!media.ok) return NextResponse.json({ ok: false, code: "MEDIA_UNREADABLE" }, { status: 502 });
-    const filename = directed === "play" ? "dialogue-proof.mp4" : directed === "pronunciation" ? "punchline-pronunciation.mp3" : directed === "restored-plate" ? "dialogue-plate-restored.png" : directed.includes("sfx") ? `${directed}.mp3` : directed === "plate" ? "dialogue-plate.png" : `${directed}.mp4`;
-    const type = directed === "pronunciation" || directed.includes("sfx") ? "audio/mpeg" : directed === "plate" || directed === "restored-plate" ? "image/png" : "video/mp4";
+    const filename = directed === "play" || directed === "proof-play" ? "dialogue-proof.mp4" : directed === "pronunciation" ? "punchline-pronunciation.mp3" : directed === "restored-plate" ? "dialogue-plate-restored.png" : directed.startsWith("ref-") ? `${directed}.png` : directed.includes("sfx") ? `${directed}.mp3` : directed === "plate" ? "dialogue-plate.png" : `${directed}.mp4`;
+    const type = directed === "pronunciation" || directed.includes("sfx") ? "audio/mpeg" : directed === "plate" || directed === "restored-plate" || directed.startsWith("ref-") ? "image/png" : "video/mp4";
     const download = url.searchParams.get("download") === "1";
-    const inline = directed === "play" || directed === "restored-plate" || directed === "pronunciation";
+    const inline = directed === "play" || directed === "proof-play" || directed === "proof-motion" || directed === "restored-plate" || directed === "pronunciation" || directed.startsWith("ref-");
     return new NextResponse(media.body, {
       headers: {
         "Content-Type": type,
@@ -163,7 +169,7 @@ type Body = {
   projectId?: string;
   assignPlates?: ComedyPlateAssignment;
   confirmStill?: { slot?: "garden" | "basket" | "cheff"; hc?: number; replace?: boolean };
-  directedDialogue?: "preview" | "plate" | "restore-plate" | "record-repair" | "pronunciation" | "motion" | "advance" | "lipsync" | "advance-lipsync" | "sfx";
+  directedDialogue?: "preview" | "plate" | "restore-plate" | "record-repair" | "proof-motion" | "advance-proof" | "proof-lipsync" | "advance-proof-lipsync" | "pronunciation" | "motion" | "advance" | "lipsync" | "advance-lipsync" | "sfx";
 };
 
 /**
@@ -187,12 +193,16 @@ export async function POST(request: Request) {
     const bodyBuffer = Buffer.from(await file.arrayBuffer());
     const stored = kind === "playback"
       ? await storeDialoguePlayback({ user, projectId, body: bodyBuffer })
-      : await storeDialogueSlice({
-          user,
-          projectId,
-          speaker,
-          body: bodyBuffer,
-        });
+      : kind === "proof-playback"
+        ? await storeProofPlayback({ user, projectId, body: bodyBuffer })
+        : kind === "proof-slice"
+          ? await storeProofSlice({ user, projectId, speaker, body: bodyBuffer })
+          : await storeDialogueSlice({
+              user,
+              projectId,
+              speaker,
+              body: bodyBuffer,
+            });
     return NextResponse.json(stored, { status: stored.ok ? 200 : stored.status });
   }
 
@@ -224,6 +234,14 @@ export async function POST(request: Request) {
         ? await startRestoredDialoguePlate({ user, projectId })
       : body.directedDialogue === "record-repair"
         ? await recordDialogueRepairCharge({ user, projectId })
+      : body.directedDialogue === "proof-motion"
+        ? await startProofMotion({ user, projectId })
+      : body.directedDialogue === "advance-proof"
+        ? await advanceProofMotion({ user, projectId })
+      : body.directedDialogue === "proof-lipsync"
+        ? await startProofLipsync({ user, projectId })
+      : body.directedDialogue === "advance-proof-lipsync"
+        ? await advanceProofLipsync({ user, projectId })
       : body.directedDialogue === "pronunciation"
         ? await createPronunciationTake({ user, projectId })
       : body.directedDialogue === "motion"

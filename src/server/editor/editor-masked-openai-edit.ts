@@ -9,6 +9,7 @@ import { validateEditorSegmentImageSource } from "@/server/editor/editor-image-o
 import { editorMaskStoragePath } from "@/server/editor/editor-mask-storage";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import sharp from "sharp";
+import { restorePixelsOutsideSelection, selectionToOpenAiMask } from "@/server/editor/editor-mask-lock";
 
 type OpenAiImageResponse = {
   data?: Array<{ url?: string; b64_json?: string }>;
@@ -33,26 +34,9 @@ async function extractOpenAiImageBuffer(payload: OpenAiImageResponse): Promise<B
   return null;
 }
 
-/** OpenAI edits: transparent mask regions are inpainted. Invert selection mask accordingly. */
+/** Selected pixels are transparent. That is the documented edit region; the rest stays opaque. */
 export async function buildOpenAiInpaintMaskBuffer(maskBuffer: Buffer): Promise<Buffer> {
-  const { data, info } = await sharp(maskBuffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const channels = info.channels;
-  const alphaIdx = channels - 1;
-  const out = Buffer.alloc(data.length);
-  for (let i = 0; i < data.length; i += channels) {
-    const alpha = data[i + alphaIdx] ?? 0;
-    const isObject = alpha > 24;
-    const value = isObject ? 0 : 255;
-    out[i] = value;
-    out[i + 1] = value;
-    out[i + 2] = value;
-    out[i + alphaIdx] = 255;
-  }
-  return sharp(out, {
-    raw: { width: info.width, height: info.height, channels },
-  })
-    .png()
-    .toBuffer();
+  return selectionToOpenAiMask(maskBuffer);
 }
 
 function resolveOpenAiEditSize(width: number, height: number): string {
@@ -153,11 +137,12 @@ export async function executeEditorMaskedRemove(params: {
       };
     }
 
-    const resultBuffer = await extractOpenAiImageBuffer(payload);
-    if (!resultBuffer) {
+    const generated = await extractOpenAiImageBuffer(payload);
+    if (!generated) {
       recordEditorVisionMetric({ type: "openai_edit", success: false, operation: "remove" });
       return { ok: false, code: "OPENAI", message: "OpenAI returned no image.", jobId: params.jobId };
     }
+    const resultBuffer = await restorePixelsOutsideSelection(source.buffer, generated, maskBuffer);
 
     const storagePath = editorMaskStoragePath({
       userId: params.userId,
@@ -281,11 +266,12 @@ export async function executeEditorMaskedReplace(params: {
       };
     }
 
-    const resultBuffer = await extractOpenAiImageBuffer(payload);
-    if (!resultBuffer) {
+    const generated = await extractOpenAiImageBuffer(payload);
+    if (!generated) {
       recordEditorVisionMetric({ type: "openai_edit", success: false, operation: "replace" });
       return { ok: false, code: "OPENAI", message: "OpenAI returned no image.", jobId: params.jobId };
     }
+    const resultBuffer = await restorePixelsOutsideSelection(source.buffer, generated, maskBuffer);
 
     const storagePath = editorMaskStoragePath({
       userId: params.userId,
