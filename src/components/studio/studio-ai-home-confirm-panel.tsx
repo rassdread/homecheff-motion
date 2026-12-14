@@ -112,7 +112,7 @@ export function StudioAiHomeConfirmPanel({
         <button
           type="button"
           data-testid="studio-ai-home-confirm-make"
-          disabled={loading || (!plan.free && !allowed)}
+          disabled={loading || (!plan.free && !plan.quoteOnly && !allowed)}
           onClick={onConfirm}
           className={`min-h-[48px] flex-1 px-4 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${studioVisual.btnGradientPrimary}`}
         >

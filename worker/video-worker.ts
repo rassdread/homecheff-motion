@@ -14,6 +14,7 @@ import {
   executeReuseMediaProduction,
   type ReuseMediaSettings,
 } from "../src/server/studio/reuse-media-production";
+import { executeExistingContinuityEdit } from "../src/server/studio/existing-continuity-edit";
 import { finishComedyMontage } from "../src/server/studio/generative-montage-production";
 import {
   buildProofCompactPlayback,
@@ -256,6 +257,36 @@ app.post("/jobs/reuse-media/process", requireWorkerAuth, async (req, res) => {
           ? 422
           : 500;
     res.status(status).json(reuseRouteError(code));
+  } finally {
+    RUNNING.delete(jobKey);
+  }
+});
+
+app.post("/jobs/continuity-edit/process", requireWorkerAuth, async (req, res) => {
+  const userId = String(req.body?.userId ?? "").trim();
+  const projectId = String(req.body?.projectId ?? "").trim();
+  const prompt = String(req.body?.prompt ?? "").trim();
+  if (!userId || !projectId || !prompt) {
+    res.status(400).json({ ok: false, code: "MALFORMED", providerCalls: 0, creditsConsumed: 0 });
+    return;
+  }
+  const jobKey = `continuity:${userId}:${projectId}`;
+  if (RUNNING.has(jobKey)) {
+    res.status(200).json({ ok: true, code: "RUNNING", providerCalls: 0, creditsConsumed: 0 });
+    return;
+  }
+  RUNNING.add(jobKey);
+  try {
+    await installWorkerFfmpegPaths();
+    const result = await executeExistingContinuityEdit({ userId, projectId, prompt });
+    res.status(result.ok ? 200 : result.code === "PROJECT_NOT_FOUND" ? 403 : 409).json(result);
+  } catch (error) {
+    res.status(500).json({
+      ok: false,
+      code: error instanceof Error ? error.message : "EDIT_FAILED",
+      providerCalls: 0,
+      creditsConsumed: 0,
+    });
   } finally {
     RUNNING.delete(jobKey);
   }

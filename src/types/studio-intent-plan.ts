@@ -77,6 +77,8 @@ export type StudioIntentPlan = {
   reuseExistingMedia?: boolean;
   /** New voice, motion, or lipsync. Never a free slideshow. */
   generativeProduction?: boolean;
+  /** Show the paid plan and do not start generation. */
+  quoteOnly?: boolean;
   keepCharacterConsistent: boolean;
   inspirationId?: string | null;
 };

@@ -67,6 +67,8 @@ export type BuildSeamlessJoinPlansParams = {
   orderedSegments: TransitionSegmentRecord[];
   imagePreviewById: Map<string, string | null | undefined>;
   transitionType: SegmentTransitionType;
+  /** Per-join type from the shared timeline. Absent joins keep transitionType. */
+  transitionTypeByJoin?: SegmentTransitionType[];
   /** One entry per join, in segment order. Absent entries keep the pixel join. */
   castContinuity?: Array<{
     before: CastPresence[];
@@ -82,11 +84,12 @@ export type BuildSeamlessJoinPlansParams = {
 export async function buildSeamlessJoinPlansForOrderedSegments(
   params: BuildSeamlessJoinPlansParams
 ): Promise<SegmentJoinPlan[]> {
-  const { orderedSegments, imagePreviewById, transitionType, castContinuity } = params;
-  const baseSec = transitionDurationSeconds(transitionType);
+  const { orderedSegments, imagePreviewById, transitionType, transitionTypeByJoin, castContinuity } = params;
   const plans: SegmentJoinPlan[] = [];
 
   for (let i = 0; i < orderedSegments.length - 1; i += 1) {
+    const joinType = transitionTypeByJoin?.[i] ?? transitionType;
+    const baseSec = transitionDurationSeconds(joinType);
     const current = orderedSegments[i]!;
     const next = orderedSegments[i + 1]!;
     const boundary = resolveSharedKeyframeJoinInput(

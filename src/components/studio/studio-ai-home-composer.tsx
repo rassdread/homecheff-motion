@@ -16,6 +16,7 @@ import {
   storeStudioAiHomeIntentPlan,
 } from "@/lib/studio-ai-home-intent";
 import { isReuseFollowUp } from "@/lib/studio-reuse-media-request";
+import { interpretCustomerProductionRequest } from "@/lib/studio-motion-route";
 import {
   STUDIO_AI_HOME_INSPIRATION,
   STUDIO_AI_HOME_INSPIRATION_PRIMARY_COUNT,
@@ -234,6 +235,13 @@ export function StudioAiHomeComposer() {
     },
     [showComedyJob]
   );
+
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("projectId")?.trim();
+    if (!id) return;
+    setGenerativeProjectId(id);
+    rememberComedyProject(id);
+  }, []);
 
   useEffect(() => {
     const id = rememberedComedyProject();
@@ -461,6 +469,19 @@ export function StudioAiHomeComposer() {
         locale: locale === "en" ? "en" : "nl",
         activeReuseProject: Boolean(reuseProjectId),
       });
+      const edit = interpretCustomerProductionRequest(trimmed);
+      const knownProject =
+        generativeProjectId ??
+        rememberedComedyProject() ??
+        new URLSearchParams(window.location.search).get("projectId");
+      if (edit && knownProject) {
+        nextPlan.summary = edit.summary;
+        nextPlan.estimatedCredits = edit.estimatedHc;
+        nextPlan.free = edit.execute;
+        nextPlan.quoteOnly = !edit.execute;
+        nextPlan.reuseExistingMedia = edit.execute;
+        nextPlan.billingActionType = null;
+      }
 
       if (nextPlan.missingRequired.length > 0 && nextPlan.missingQuestionKey) {
         setMissingHint(t(nextPlan.missingQuestionKey as never));
@@ -610,8 +631,59 @@ export function StudioAiHomeComposer() {
     }
   };
 
+  const runProjectContinuity = async (projectId: string, current: StudioIntentPlan) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/studio/orchestrator/generative-production", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: current.originalPrompt, projectId }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        code?: string;
+        customerSummary?: string;
+        exportUrl?: string;
+        playbackHref?: string;
+        editorHref?: string;
+        version?: number;
+        projectId?: string;
+      };
+      if (data.customerSummary) setGenerativeStatus(data.customerSummary);
+      if (data.code === "QUOTE_ONLY") {
+        setPlan(null);
+        return;
+      }
+      if (data.ok && data.exportUrl && data.playbackHref && data.editorHref && data.projectId) {
+        setReuseProjectId(data.projectId);
+        setReuseResult({
+          exportUrl: data.exportUrl,
+          playbackHref: data.playbackHref,
+          editorHref: data.editorHref,
+          version: data.version ?? 1,
+        });
+        setPlan(null);
+        return;
+      }
+      setError(data.code ?? t("studio.aiHome.error.generic"));
+    } catch {
+      setError(t("studio.aiHome.error.generic"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const onConfirmMake = () => {
     if (!plan) return;
+    const knownProject =
+      generativeProjectId ??
+      rememberedComedyProject() ??
+      new URLSearchParams(window.location.search).get("projectId");
+    if (knownProject && interpretCustomerProductionRequest(plan.originalPrompt)) {
+      void runProjectContinuity(knownProject, plan);
+      return;
+    }
     if (plan.reuseExistingMedia) {
       void runReuseProduction(plan);
       return;

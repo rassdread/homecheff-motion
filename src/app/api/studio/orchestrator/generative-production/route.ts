@@ -16,6 +16,10 @@ import {
   requestsGenerativeProduction,
 } from "@/lib/studio-generative-request";
 import { isReuseFollowUp } from "@/lib/studio-reuse-media-request";
+import { interpretCustomerProductionRequest } from "@/lib/studio-motion-route";
+import { isVideoRenderWorkerMode } from "@/lib/video-render-mode";
+import { requestWorkerContinuityEdit } from "@/lib/video-worker-client";
+import { executeExistingContinuityEdit } from "@/server/studio/existing-continuity-edit";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { getCentralHcWallet, isHcCentralAdapterReady } from "@/server/studio-account/hc-central-adapter";
 import { readComedyRunState } from "@/server/studio/generative-montage-production";
@@ -351,6 +355,36 @@ export async function POST(request: Request) {
   }
 
   const prompt = body.prompt?.trim() ?? "";
+  const continuity = prompt ? interpretCustomerProductionRequest(prompt) : null;
+  if (body.projectId && continuity) {
+    if (!continuity.execute) {
+      return NextResponse.json({
+        ok: true,
+        code: "QUOTE_ONLY",
+        providerCalls: 0,
+        creditsConsumed: 0,
+        estimatedHc: continuity.estimatedHc,
+        missing: continuity.missing,
+        customerSummary: continuity.summary,
+        projectId: body.projectId,
+      });
+    }
+    if (isVideoRenderWorkerMode()) {
+      const worker = await requestWorkerContinuityEdit({
+        userId: user.id,
+        projectId: body.projectId,
+        prompt,
+      });
+      const status = worker.ok === true ? 200 : worker.code === "PROJECT_NOT_FOUND" ? 403 : 409;
+      return NextResponse.json(worker, { status });
+    }
+    const edited = await executeExistingContinuityEdit({
+      userId: user.id,
+      projectId: body.projectId,
+      prompt,
+    });
+    return NextResponse.json(edited, { status: edited.ok ? 200 : edited.code === "PROJECT_NOT_FOUND" ? 403 : 409 });
+  }
   if (body.projectId && prompt && isReuseFollowUp(prompt)) {
     const followUp = await runComedyMontageFollowUp({
       user,

@@ -1,0 +1,185 @@
+/**
+ * Chooses an existing Motion engine. It does not call a provider.
+ * A body action is never sent as a camera push-in on one repeated frame.
+ */
+
+import { STUDIO_NL_HC_ACTION_TARGETS } from "@/lib/studio-nl-b2c-catalog";
+
+export type MotionEngineId = "start_end" | "multiframe" | "img2video" | "reuse_edit" | "blocked_missing_assets";
+
+export type MotionRequestKind = "camera" | "character" | "continuous" | "multiframe" | "existing_edit";
+
+const STILL_HC = STUDIO_NL_HC_ACTION_TARGETS.image_generation;
+const MOTION_HC = STUDIO_NL_HC_ACTION_TARGETS.motion_render_5s_720p_turbo;
+
+const CHARACTER_ACTION =
+  /walk|stroll|\bloop\b|wandel|lopen|opstaan|stand up|gaat zitten|sit down|pluk|pick|verzamel|wijst|point|draag|carry|gebaar|gesture|oprapen|oppak/;
+
+const CAMERA_ONLY =
+  /push in|pull out|inzoom|uitzoom|\bpan\b|camera (?:volgt|reposition|move)|establishing/;
+
+export type MotionRoute = {
+  engine: MotionEngineId;
+  kind: MotionRequestKind;
+  estimatedHc: number;
+  missing: string[];
+  /** Paid engines stay planned until a separate confirmation. This assignment does not start them. */
+  execute: boolean;
+  reason: string;
+};
+
+function characterSegments(text: string): number {
+  const value = text.toLowerCase();
+  let count = 0;
+  if (/walk|stroll|\bloop\b|wandel|lopen|opstaan|stand up/.test(value)) count += 1;
+  if (/pluk|pick|verzamel|collect/.test(value)) count += 1;
+  if (/wijst|point|gebaar|gesture/.test(value)) count += 1;
+  return Math.max(1, count);
+}
+
+export function selectMotionEngine(input: {
+  requestText: string;
+  startImageUrl?: string | null;
+  endImageUrl?: string | null;
+  frameCount?: number;
+  existingMediaOnly?: boolean;
+}): MotionRoute {
+  const text = input.requestText.toLowerCase();
+  if (input.existingMediaOnly) {
+    return {
+      engine: "reuse_edit",
+      kind: "existing_edit",
+      estimatedHc: 0,
+      missing: [],
+      execute: true,
+      reason: "Existing media. No provider generation.",
+    };
+  }
+  const frames = input.frameCount ?? 0;
+  if (frames >= 3) {
+    return {
+      engine: "multiframe",
+      kind: "multiframe",
+      estimatedHc: MOTION_HC,
+      missing: [],
+      execute: false,
+      reason: "Several approved frames use the existing multiframe job.",
+    };
+  }
+  const character = CHARACTER_ACTION.test(text);
+  const camera = CAMERA_ONLY.test(text) || /\bcamera\b/.test(text);
+  const start = input.startImageUrl?.trim() || "";
+  const end = input.endImageUrl?.trim() || "";
+  const distinctEnds = Boolean(start) && Boolean(end) && start !== end;
+
+  if (character) {
+    if (!distinctEnds) {
+      const segments = characterSegments(text);
+      return {
+        engine: "blocked_missing_assets",
+        kind: "character",
+        estimatedHc: segments * (STILL_HC * 2 + MOTION_HC),
+        missing: ["approved-start-frame", "approved-end-frame"],
+        execute: false,
+        reason: "Character movement needs two different approved frames. The same frame is not sent as a push-in.",
+      };
+    }
+    return {
+      engine: "start_end",
+      kind: "continuous",
+      estimatedHc: MOTION_HC,
+      missing: [],
+      execute: false,
+      reason: "Approved start and end frames use the existing start-end job.",
+    };
+  }
+
+  if (camera && !character) {
+    return {
+      engine: "start_end",
+      kind: "camera",
+      estimatedHc: MOTION_HC,
+      missing: start ? [] : ["approved-start-frame"],
+      execute: false,
+      reason: "Camera movement uses start-end. It is not a substitute for walking.",
+    };
+  }
+
+  if (start && !end) {
+    return {
+      engine: "img2video",
+      kind: "character",
+      estimatedHc: MOTION_HC,
+      missing: [],
+      execute: false,
+      reason: "One approved plate uses the existing single-image motion call.",
+    };
+  }
+
+  return {
+    engine: "blocked_missing_assets",
+    kind: "character",
+    estimatedHc: 0,
+    missing: ["request"],
+    execute: false,
+    reason: "No existing engine matches this request yet.",
+  };
+}
+
+export type CustomerProductionRequest =
+  | {
+      kind: "existing-j-cut" | "earlier-speech";
+      execute: true;
+      estimatedHc: 0;
+      leadSeconds: number;
+      summary: string;
+    }
+  | {
+      kind: "paid-character-motion";
+      execute: false;
+      estimatedHc: number;
+      missing: string[];
+      summary: string;
+    };
+
+/**
+ * Ordinary wording, not a fixed sentence.
+ * A paid plan is returned for review and is not an execution order.
+ */
+export function interpretCustomerProductionRequest(text: string): CustomerProductionRequest | null {
+  const value = text.toLowerCase();
+  const existing =
+    /geen nieuwe|niet generer|do not generate|no new generation|uitsluitend bestaande|only existing/.test(value) ||
+    (/bestaande/.test(value) && /beeld|video|montage|geluid/.test(value));
+  const earlier = /eerder beginnen|iets eerder|start earlier|begin earlier/.test(value);
+  if (earlier && !/lopen|walk|pluk|pick/.test(value)) {
+    return {
+      kind: "earlier-speech",
+      execute: true,
+      estimatedHc: 0,
+      leadSeconds: 0.5,
+      summary: "Bestaande beelden en stem behouden. De stem begint eerder. Nieuwe montageversie. Benodigd: 0 HC.",
+    };
+  }
+  if (existing && /montage|punchline|close-up|close up|in beeld|terwijl/.test(value)) {
+    return {
+      kind: "existing-j-cut",
+      execute: true,
+      estimatedHc: 0,
+      leadSeconds: 0.25,
+      summary:
+        "Bestaande tuinbeelden en bestaande stem hergebruiken. J-cut naar de close-up. Geen nieuwe generatie. Benodigd: 0 HC.",
+    };
+  }
+  if (/lopen|walk|pluk|pick|verzamel|opstaan|stand up/.test(value)) {
+    const route = selectMotionEngine({ requestText: text });
+    return {
+      kind: "paid-character-motion",
+      execute: false,
+      estimatedHc: route.estimatedHc,
+      missing: route.missing,
+      summary: `Nieuwe beweging heeft andere start- en eindbeelden nodig. Er wordt niets gegenereerd. Totaal benodigde HC: ${route.estimatedHc}.`,
+    };
+  }
+  return null;
+}

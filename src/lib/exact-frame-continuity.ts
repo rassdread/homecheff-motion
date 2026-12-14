@@ -145,8 +145,19 @@ export function transitionSecondsForSimilarity(
 export type CastPresence = {
   characterId: string;
   present: boolean;
-  /** Coarse frame region. Absent when the character is off-screen. */
+  /** Coarse frame region. Absent when the character is off-screen or unmeasured. */
   region?: "left" | "center" | "right";
+  /** Same id across shots is the same instance. A new id is a deliberate second instance. */
+  instanceId?: string;
+  visibility?: "visible" | "off_camera" | "occluded" | "unknown";
+};
+
+export type HeldObjectState = {
+  objectId: string;
+  holderId: string | null;
+  visibility: "visible" | "off_camera" | "unknown";
+  /** full is only valid after a collect action or an explicit time jump. */
+  condition?: "empty" | "full" | "unknown";
 };
 
 /** A planned move from the existing director text. It does not invent a coordinate. */
@@ -167,6 +178,8 @@ export type CastContinuityJoin = {
   exit?: string | null;
   occlusion?: string | null;
   cameraDirection?: string | null;
+  heldBefore?: HeldObjectState[];
+  heldAfter?: HeldObjectState[];
 };
 
 export type CastJoinAssessment = {
@@ -255,11 +268,12 @@ const PLANNED_MOTIONS = new Set<PlannedCastMotion>([
 export function movementIntentFromDirection(text: string): PlannedCastMotion | null {
   const value = text.toLowerCase();
   if (/occlud|behind|hidden|verborgen|gedeeltelijk/.test(value)) return "occlusion";
-  if (/camera|pan\b|dolly|tracking|close-up|close up|over-the-shoulder|shot\/reverse/.test(value)) {
+  // A body action stays a body action when the sentence also mentions the camera.
+  if (/walk|stroll|\bloop\b|wandel|lopen|opstaan|stand up|pluk|pick/.test(value)) return "walk";
+  if (/\bturn\b|draai/.test(value)) return "turn";
+  if (/camera|pan\b|dolly|tracking|close-up|close up|over-the-shoulder|shot\/reverse|push in|inzoom/.test(value)) {
     return "camera";
   }
-  if (/\bturn\b|draai/.test(value)) return "turn";
-  if (/walk|stroll|\bloop\b|wandel/.test(value)) return "walk";
   return null;
 }
 
@@ -384,6 +398,54 @@ export function assessCastJoin(join: CastContinuityJoin): CastJoinAssessment {
     return { blocked: false, transition: "continuous_motion", reason: "no_shared_character" };
   }
   return { blocked: false, transition: "continuous_motion", reason: "hold" };
+}
+
+const OBJECT_CHANGE = /neer|aside|wegleg|put down|oprap|oppak|pick|pluk|pak |verzamel|collect/;
+
+/**
+ * An object may change holder only when the action says so.
+ * Off-camera is not the same as gone. A full basket needs a collect action.
+ */
+export function assessObjectContinuity(input: {
+  before: HeldObjectState[];
+  after: HeldObjectState[];
+  actionText: string;
+}): { ok: boolean; code: "unchanged" | "action_changed" | "silent_transform" | "filled_early" | "off_camera" } {
+  const action = OBJECT_CHANGE.test(input.actionText.toLowerCase());
+  for (const next of input.after) {
+    const prev = input.before.find((row) => row.objectId === next.objectId);
+    if (next.condition === "full" && !action && prev?.condition !== "full") {
+      return { ok: false, code: "filled_early" };
+    }
+    if (!prev) continue;
+    if (prev.holderId !== next.holderId && !action) {
+      return { ok: false, code: "silent_transform" };
+    }
+    if (next.visibility === "off_camera") {
+      return { ok: true, code: "off_camera" };
+    }
+  }
+  const beforeIds = new Set(input.before.map((row) => row.objectId));
+  const replaced = input.after.some((row) => !beforeIds.has(row.objectId));
+  if (replaced && input.before.length > 0 && !action) {
+    return { ok: false, code: "silent_transform" };
+  }
+  if (action) return { ok: true, code: "action_changed" };
+  return { ok: true, code: "unchanged" };
+}
+
+/** Occlusion and off-camera keep the instance. A clone request is the only second instance. */
+export function expectedInstances(input: {
+  characterId: string;
+  present: boolean;
+  visibility?: CastPresence["visibility"];
+  intentionalClone?: boolean;
+}): { count: number; sameInstance: boolean } {
+  if (input.intentionalClone) return { count: 2, sameInstance: false };
+  if (!input.present && input.visibility !== "occluded" && input.visibility !== "off_camera") {
+    return { count: 0, sameInstance: false };
+  }
+  return { count: 1, sameInstance: true };
 }
 
 export function interpolationBlockedByCast(

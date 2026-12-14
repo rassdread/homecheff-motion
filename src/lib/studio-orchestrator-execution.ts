@@ -11,7 +11,14 @@ import {
   type PlannedCastMotion,
 } from "@/lib/exact-frame-continuity";
 import { buildSceneTimelineSegments } from "@/lib/studio-audio-mix-timeline";
+import { applyApprovedDialoguePersonality } from "@/lib/studio-approved-character-voices";
+import { resolveVoiceModelRoute, type VoiceModelRoute } from "@/lib/studio-voice-model-route";
+import { applyVoicePerformance, type VoicePerformanceMark } from "@/lib/studio-voice-performance";
+import type { SegmentTransitionType } from "@/lib/segment-transition-types";
+import type { SharedTimelineConsumption } from "@/lib/studio-shared-timeline-render";
+export type { SharedTimelineConsumption };
 import { classifySpeechRole, type SpeechRole } from "@/lib/studio-voice-profiles";
+import { selectMotionEngine, type MotionRoute } from "@/lib/studio-motion-route";
 import type { MotionHandoffPayload, MotionHandoffScene } from "@/types/motion-handoff-payload";
 
 /**
@@ -57,6 +64,10 @@ export type OrchestratorSceneExecution = {
   motionPrompt: string;
   dialogueText: string | null;
   narrationText: string | null;
+  /** Spoken line without delivery tags. Subtitles use this. */
+  voiceRequestText?: string | null;
+  voiceRoute?: VoiceModelRoute | null;
+  voicePerformance?: VoicePerformanceMark[];
 };
 
 export type OrchestratorJoinExecution = {
@@ -66,6 +77,9 @@ export type OrchestratorJoinExecution = {
   generativeAllowed: boolean;
   reason: string;
   plannedMotion: PlannedCastMotion | null;
+  motion?: MotionRoute;
+  audioLeadSeconds?: number;
+  audioTailSeconds?: number;
 };
 
 export type OrchestratorTimelineCue = {
@@ -85,6 +99,8 @@ export type OrchestratorTimelineCue = {
   startSeconds: number;
   durationSeconds: number;
   label: string;
+  /** Existing media. A lipsync result URL is not a new provider request. */
+  assetUrl?: string | null;
 };
 
 export type OrchestratorExecution = {
@@ -254,6 +270,85 @@ export function decideLipsyncServiceRequest(input: {
   };
 }
 
+export type LipsyncExecutionHandoff = {
+  execute: false;
+  decision: LipsyncServiceDecision;
+  request: {
+    imageUrl: string;
+    audioUrl: string;
+    aspectRatio: "9:16";
+    providerInput: "single_still_and_audio";
+  } | null;
+};
+
+/** Builds the existing single-still request and does not call the provider. */
+export function buildLipsyncExecutionHandoff(input: {
+  speechRole: SpeechRole;
+  lipsyncCoverage: LipsyncCoverage;
+  targetCharacterId: string | null;
+  speakerStillUrl?: string | null;
+  audioUrl?: string | null;
+}): LipsyncExecutionHandoff {
+  const decision = decideLipsyncServiceRequest(input);
+  const imageUrl = input.speakerStillUrl?.trim() ?? "";
+  const audioUrl = input.audioUrl?.trim() ?? "";
+  return {
+    execute: false,
+    decision,
+    request: decision.send
+      ? {
+          imageUrl,
+          audioUrl,
+          aspectRatio: "9:16",
+          providerInput: "single_still_and_audio",
+        }
+      : null,
+  };
+}
+
+/** Places a finished lipsync file on the shared timeline. Does not start a job. */
+export function placeLipsyncResultOnTimeline(
+  execution: OrchestratorExecution,
+  result: {
+    sceneId: string;
+    characterId: string;
+    videoUrl: string;
+    startSeconds: number;
+    durationSeconds: number;
+  }
+): OrchestratorExecution {
+  let placed = false;
+  const timeline = execution.timeline.map((cue) => {
+    if (
+      cue.kind === "lipsync" &&
+      cue.sceneId === result.sceneId &&
+      cue.characterId === result.characterId
+    ) {
+      placed = true;
+      return {
+        ...cue,
+        assetUrl: result.videoUrl,
+        startSeconds: result.startSeconds,
+        durationSeconds: result.durationSeconds,
+        label: "result",
+      };
+    }
+    return cue;
+  });
+  if (!placed) {
+    timeline.push({
+      kind: "lipsync",
+      sceneId: result.sceneId,
+      characterId: result.characterId,
+      startSeconds: result.startSeconds,
+      durationSeconds: result.durationSeconds,
+      label: "result",
+      assetUrl: result.videoUrl,
+    });
+  }
+  return { ...execution, timeline };
+}
+
 function directionTextForScene(scene: MotionHandoffScene): string {
   return [scene.action, scene.camera, scene.cameraMovement, scene.shotType, scene.description]
     .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
@@ -314,7 +409,26 @@ export function assembleOrchestratorExecutionFromHandoff(
       narrationMode: speakerCharacterId ? null : hasNarration ? "narrator" : null,
       providerSupportsMultipleFaces,
     });
-    const spoken = scene.voiceSegment?.text?.trim() || null;
+    const spokenRaw = scene.voiceSegment?.text?.trim() || null;
+    const spoken =
+      spokenRaw && speakerCharacterId
+        ? applyApprovedDialoguePersonality(speakerCharacterId, spokenRaw)
+        : spokenRaw;
+    const voiceRoute = spoken
+      ? resolveVoiceModelRoute({
+          characterId: speakerCharacterId,
+          textLength: spoken.length,
+          production: speakerCharacterId ? "expressive_dialogue" : "narration",
+        })
+      : null;
+    const voicePerformance =
+      spoken && voiceRoute?.ok
+        ? applyVoicePerformance({
+            spokenText: spoken,
+            modelId: voiceRoute.modelId,
+            emotion: scene.emotion,
+          })
+        : null;
     const lipsyncService = decideLipsyncServiceRequest({
       speechRole: lipsync.speechRole,
       lipsyncCoverage: lipsync.lipsyncCoverage,
@@ -337,23 +451,47 @@ export function assembleOrchestratorExecutionFromHandoff(
       motionPrompt: scene.action?.trim() || "",
       dialogueText: lipsync.speechRole === "on_screen_dialogue" || lipsync.speechRole === "off_screen_dialogue" ? spoken : null,
       narrationText: lipsync.speechRole === "external_narration" ? spoken : null,
+      voiceRequestText: voicePerformance?.requestText ?? spoken,
+      voiceRoute: voiceRoute?.ok ? voiceRoute : null,
+      voicePerformance: voicePerformance?.marks ?? [],
     };
   });
 
   const joinExecutions: OrchestratorJoinExecution[] = scenes.slice(0, -1).map((scene, index) => {
     const next = scenes[index + 1]!;
     const directionText = `${directionTextForScene(scene)} ${directionTextForScene(next)}`.trim();
+    const join = joins[index] ?? null;
     const selected = selectCinematicTransition({
-      join: joins[index] ?? null,
+      join,
       directionText,
     });
+    const motion = selectMotionEngine({
+      requestText: `${directionText} ${scene.action ?? ""} ${next.action ?? ""}`,
+      existingMediaOnly: false,
+    });
+    const sidesKnown =
+      join?.positionConfidence === "known" &&
+      join.before.some((slot) => slot.region) &&
+      join.after.some((slot) => slot.region);
+    const sameSides =
+      !sidesKnown ||
+      join.before.every((slot) => {
+        const after = join.after.find((row) => row.characterId === slot.characterId);
+        return !slot.region || !after?.region || after.region === slot.region;
+      });
+    const nextSpeaks = Boolean(next.voiceSegment?.text?.trim());
+    const audioLeadSeconds = sameSides && nextSpeaks ? 0.25 : 0;
+    const audioTailSeconds = sameSides && !nextSpeaks ? 0.2 : 0;
     return {
       fromSceneId: scene.sceneId,
       toSceneId: next.sceneId,
       transition: selected.transition,
       generativeAllowed: selected.generativeAllowed,
       reason: selected.reason,
-      plannedMotion: joins[index]?.plannedMotion ?? null,
+      plannedMotion: join?.plannedMotion ?? null,
+      motion,
+      audioLeadSeconds,
+      audioTailSeconds,
     };
   });
 
@@ -564,6 +702,59 @@ export function executionHandoffForStorage(payload: MotionHandoffPayload): Recor
       musicCue: scene.musicCue,
       soundCue: scene.soundCue,
       executionPrompt: scene.executionPrompt,
+    })),
+  };
+}
+
+/** Local montage transition. A blocked generative join stays a straight cut. */
+export function cinematicTransitionToSegmentType(
+  transition: string,
+  generativeAllowed: boolean
+): SegmentTransitionType {
+  if (!generativeAllowed) {
+    return transition === "crossfade" ? "soft_crossfade" : "straight_cut";
+  }
+  if (transition === "continuous_motion" || transition === "camera_move") {
+    return "motion_blend";
+  }
+  if (transition === "crossfade") return "soft_crossfade";
+  return "straight_cut";
+}
+
+/** Reads the one shared timeline the worker merge is allowed to place. */
+export function readOrchestratorExecution(handoff: unknown): OrchestratorExecution | null {
+  if (!handoff || typeof handoff !== "object" || Array.isArray(handoff)) return null;
+  const raw = (handoff as Record<string, unknown>).orchestratorExecution;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const row = raw as OrchestratorExecution;
+  if (row.singleTimeline !== true || !Array.isArray(row.timeline) || !Array.isArray(row.joins)) {
+    return null;
+  }
+  return row;
+}
+
+export function consumeSharedTimeline(
+  execution: OrchestratorExecution | null | undefined
+): SharedTimelineConsumption | null {
+  if (!execution || execution.singleTimeline !== true) return null;
+  const cues = (kind: OrchestratorTimelineCue["kind"]) =>
+    execution.timeline.filter((cue) => cue.kind === kind);
+  return {
+    durationSeconds: execution.durationSeconds,
+    video: cues("video"),
+    dialogue: cues("dialogue"),
+    narration: cues("narration"),
+    lipsync: cues("lipsync"),
+    music: cues("music"),
+    sfx: cues("sfx"),
+    ambient: cues("ambient"),
+    subtitle: cues("subtitle"),
+    endCard: cues("end_card"),
+    joins: execution.joins.map((join) => ({
+      fromSceneId: join.fromSceneId,
+      toSceneId: join.toSceneId,
+      segmentTransition: cinematicTransitionToSegmentType(join.transition, join.generativeAllowed),
+      generativeAllowed: join.generativeAllowed,
     })),
   };
 }

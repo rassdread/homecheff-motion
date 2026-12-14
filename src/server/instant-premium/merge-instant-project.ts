@@ -49,6 +49,7 @@ import {
   resolveTextLockMode,
 } from "@/lib/hard-text-lock";
 import { readCastContinuityFromHandoff } from "@/lib/exact-frame-continuity";
+import { consumeSharedTimeline, readOrchestratorExecution } from "@/lib/studio-orchestrator-execution";
 import { buildSeamlessJoinPlansForOrderedSegments } from "@/server/instant-premium/seamless-segment-join";
 import { resolveFinalConcatSegmentPaths } from "@/server/instant-premium/final-concat-segments";
 import {
@@ -133,6 +134,7 @@ import {
 } from "@/server/instant-premium/final-assembly-invariants";
 import { ensureStoryModeTransitionRows } from "@/server/instant-premium/story-mode-transitions";
 import { applyStudioCharacterPerformanceExportToMergedVideo } from "@/server/instant-premium/apply-studio-performance-export";
+import { applySharedTimelineToMergedVideo } from "@/server/instant-premium/apply-shared-timeline";
 import { applyStudioVoiceExportToMergedVideo } from "@/server/instant-premium/apply-studio-voice-export";
 import { readMotionAudioExportFromHandoffJson } from "@/lib/motion-voice-export";
 
@@ -880,12 +882,16 @@ export async function executeInstantPremiumMerge(
       const imagePreviewById = new Map(
         project.images.map((img) => [img.id, img.previewUrl ?? null])
       );
+      const sharedTimeline = plainConcatSafeMode
+        ? null
+        : consumeSharedTimeline(readOrchestratorExecution(project.studioHandoffJson));
       const joinPlans = plainConcatSafeMode
         ? []
         : await buildSeamlessJoinPlansForOrderedSegments({
             orderedSegments,
             imagePreviewById,
             transitionType: segmentTransitionType,
+            transitionTypeByJoin: sharedTimeline?.joins.map((join) => join.segmentTransition),
             castContinuity: readCastContinuityFromHandoff(project.studioHandoffJson),
           });
 
@@ -1172,6 +1178,8 @@ export async function executeInstantPremiumMerge(
       const probedMerged = await probeVideoSegment(mergedPath);
       const mergedDims = resolveInstantVideoDimensions(project.aspectRatio, project.viduResolution);
       const voiceExportSettings = readMotionAudioExportFromHandoffJson(project.studioHandoffJson);
+      let voiceAudioMuxed = false;
+      let voiceSubtitleBurned = false;
       if (voiceExportSettings) {
         setFinalExportStage(projectId, "overlay", { exportId: exportRow.id });
         const voiceResult = await applyStudioVoiceExportToMergedVideo({
@@ -1183,6 +1191,8 @@ export async function executeInstantPremiumMerge(
           height: probedMerged?.height ?? mergedDims.height,
         });
         mergedPath = voiceResult.outputVideoPath;
+        voiceAudioMuxed = voiceResult.audioMuxed;
+        voiceSubtitleBurned = voiceResult.subtitleBurned;
         if (voiceResult.warning) {
           await prisma.animationProject.update({
             where: { id: projectId },
@@ -1194,6 +1204,39 @@ export async function executeInstantPremiumMerge(
             warning: voiceResult.warning,
             audioMuxed: voiceResult.audioMuxed,
             subtitleBurned: voiceResult.subtitleBurned,
+          });
+        }
+      }
+
+      if (sharedTimeline) {
+        const timelineResult = await applySharedTimelineToMergedVideo({
+          mergedVideoPath: mergedPath,
+          workDir,
+          timeline: sharedTimeline,
+          width: probedMerged?.width ?? mergedDims.width,
+          height: probedMerged?.height ?? mergedDims.height,
+          skipAudio: voiceAudioMuxed,
+          skipSubtitles: voiceSubtitleBurned,
+        });
+        mergedPath = timelineResult.outputVideoPath;
+        if (timelineResult.warnings.length > 0) {
+          console.warn("[hc-instant-premium]", {
+            projectId,
+            phase: "sharedTimelinePartial",
+            warnings: timelineResult.warnings,
+            audioMixed: timelineResult.audioMixed,
+            subtitleBurned: timelineResult.subtitleBurned,
+            endCardBurned: timelineResult.endCardBurned,
+          });
+        } else if (timelineResult.audioMixed || timelineResult.subtitleBurned || timelineResult.endCardBurned) {
+          console.info("[hc-instant-premium]", {
+            projectId,
+            phase: "sharedTimelineApplied",
+            audioMixed: timelineResult.audioMixed,
+            subtitleBurned: timelineResult.subtitleBurned,
+            endCardBurned: timelineResult.endCardBurned,
+            musicTrackId: timelineResult.musicTrackId,
+            lipsyncResultCount: timelineResult.lipsyncResultCount,
           });
         }
       }

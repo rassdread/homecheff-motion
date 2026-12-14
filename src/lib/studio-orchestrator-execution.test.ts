@@ -8,7 +8,9 @@ import {
 import {
   assembleOrchestratorExecutionFromHandoff,
   assignCanonicalSpeaker,
+  consumeSharedTimeline,
   directorMotionBlockForSegment,
+  readOrchestratorExecution,
   selectCinematicTransition,
   selectLipsyncTarget,
 } from "@/lib/studio-orchestrator-execution";
@@ -288,5 +290,50 @@ describe("studio orchestrator execution", () => {
     assert.match(block, /No lipsync/);
     assert.match(block, /No speaking gesture/);
     assert.equal(directorMotionBlockForSegment(null, 0), "");
+  });
+
+  it("gives the worker merge a timeline with dialogue separated from narration", () => {
+    const execution = assembleOrchestratorExecutionFromHandoff({
+      scenes: [
+        scene({
+          sceneId: "market",
+          order: 0,
+          characters: [{ id: CHEFF, name: "CHEFF" }, { id: RASTA, name: "Rasta" }] as MotionHandoffScene["characters"],
+          voiceSegment: {
+            sceneId: "market",
+            order: 0,
+            startSeconds: 0,
+            endSeconds: 2,
+            durationSeconds: 2,
+            text: "GROWN, mon ami. Niet BLOWN!",
+            characterId: CHEFF,
+          },
+        }),
+        scene({
+          sceneId: "garden",
+          order: 1,
+          characters: [{ id: CHEFF, name: "CHEFF" }] as MotionHandoffScene["characters"],
+          characterBlocking: { isNarratorScene: true } as MotionHandoffScene["characterBlocking"],
+          voiceSegment: {
+            sceneId: "garden",
+            order: 1,
+            startSeconds: 0,
+            endSeconds: 2,
+            durationSeconds: 2,
+            text: "A separate narration line.",
+          },
+        }),
+      ],
+    });
+    const consumed = consumeSharedTimeline(execution);
+    assert.ok(consumed);
+    assert.equal(consumed?.video.length, 2);
+    assert.equal(consumed?.dialogue[0]?.characterId, CHEFF);
+    assert.equal(consumed?.narration.length, 1);
+    assert.equal(execution.scenes[0]?.lipsyncService.send, false);
+    assert.equal(execution.scenes[0]?.lipsyncService.reason, "shot_reverse_required");
+    assert.equal(readOrchestratorExecution({ orchestratorExecution: execution })?.singleTimeline, true);
+    assert.equal(consumed?.joins[0]?.segmentTransition, "straight_cut");
+    assert.equal(consumed?.joins[0]?.generativeAllowed, false);
   });
 });

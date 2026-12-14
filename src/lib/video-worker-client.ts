@@ -149,6 +149,32 @@ export async function requestWorkerInstantPremiumProcess(
   });
 }
 
+export async function requestWorkerContinuityEdit(body: {
+  userId: string;
+  projectId: string;
+  prompt: string;
+}): Promise<Record<string, unknown>> {
+  const res = await fetch(`${workerBaseUrl()}/jobs/continuity-edit/process`, {
+    method: "POST",
+    headers: workerHeaders(),
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(180_000),
+  });
+  const payload = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (res.status === 404) {
+    return { ok: false, code: "WORKER_CONTINUITY_NOT_DEPLOYED", providerCalls: 0, creditsConsumed: 0 };
+  }
+  if (!res.ok && payload.ok !== true) {
+    return {
+      ok: false,
+      code: typeof payload.code === "string" ? payload.code : "WORKER_CONTINUITY_FAILED",
+      providerCalls: 0,
+      creditsConsumed: 0,
+    };
+  }
+  return payload;
+}
+
 export async function requestWorkerReuseMedia(
   body: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
