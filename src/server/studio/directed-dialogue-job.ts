@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import type { Prisma } from "@prisma/client";
+import { VideoToolsMissingError } from "@/lib/ffmpeg/ffmpeg-binary-errors";
 import { requireFfmpegPath, requireFfprobePath } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { runFfmpegCapture } from "@/lib/video-ffmpeg-capability";
 import { prisma } from "@/lib/prisma";
@@ -22,6 +23,7 @@ import { renderComedyDialoguePlate, renderRestoredDialoguePlate } from "@/server
 import { withStudioCreditGate } from "@/server/studio-account/with-studio-credit-gate";
 import { generateElevenLabsSfx } from "@/lib/elevenlabs-music-sfx";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
+import { punchlineContainersMatch } from "@/server/lipsync/container-probe";
 import {
   SYNC3_MODEL,
   SYNC3_PUNCHLINE_SELECTION,
@@ -299,6 +301,7 @@ export async function directedMediaUrl(input: {
   if (input.kind === "proof-cheff-mouth") return job.proofCheffMouthUrl ?? null;
   if (input.kind === "proof-cheff-compare") return job.proofCheffCompareUrl ?? null;
   if (input.kind === "proof-vidu-cheff") return job.proofPasses?.cheff?.url ?? null;
+  if (input.kind === "proof-slice-cheff") return job.proofSlices?.cheff ?? null;
   if (input.kind === "proof-sync3") return job.proofSync3Url ?? null;
   if (input.kind === "proof-sync3-source") return job.proofSync3SourceUrl ?? null;
   if (input.kind === "proof-sync3-frame") return job.proofSync3FrameUrl ?? null;
@@ -1351,13 +1354,18 @@ export async function startSync3Proof(input: { user: SessionUser; projectId: str
     if (!(await saveRemoteFile(videoUrl, videoFile)) || !(await saveRemoteFile(audioUrl, audioFile))) {
       return { ok: false as const, status: 502, code: "SYNC3_SOURCE_UNREADABLE" };
     }
-    const ffprobe = await requireFfprobePath();
-    const video = await probeJson(ffprobe, videoFile, "stream=width,height,r_frame_rate,nb_frames,duration", true);
-    const audio = await probeJson(ffprobe, audioFile, "format=duration", false);
-    const audioSeconds = Number(audio?.format?.duration ?? 0);
-    if (!video || !punchlineSourceMatches(video) || audioSeconds < 2.2 || audioSeconds > 2.6) {
-      return { ok: false as const, status: 409, code: "SYNC3_SOURCE_MISMATCH" };
+    let sourceMatches = false;
+    try {
+      const ffprobe = await requireFfprobePath();
+      const video = await probeJson(ffprobe, videoFile, "stream=width,height,r_frame_rate,nb_frames,duration", true);
+      const audio = await probeJson(ffprobe, audioFile, "format=duration", false);
+      const audioSeconds = Number(audio?.format?.duration ?? 0);
+      sourceMatches = Boolean(video && punchlineSourceMatches(video) && audioSeconds >= 2.2 && audioSeconds <= 2.6);
+    } catch (error) {
+      if (!(error instanceof VideoToolsMissingError)) throw error;
+      sourceMatches = punchlineContainersMatch(await readFile(videoFile), await readFile(audioFile));
     }
+    if (!sourceMatches) return { ok: false as const, status: 409, code: "SYNC3_SOURCE_MISMATCH" };
     const models = await listSyncModels();
     if (!models.ok) return { ok: false as const, status: 502, code: models.code };
     if (!models.data.includes(SYNC3_MODEL)) return { ok: false as const, status: 409, code: "SYNC3_UNAVAILABLE" };
@@ -1365,41 +1373,49 @@ export async function startSync3Proof(input: { user: SessionUser; projectId: str
     if (!used.ok) return { ok: false as const, status: 502, code: used.code };
     if (used.data >= SYNC3_FREE_CAP) return { ok: false as const, status: 409, code: "SYNC3_FREE_CAP" };
 
-    const ffmpeg = await requireFfmpegPath();
-    const frameFile = path.join(dir, "frame.png");
-    const sourceFile = path.join(dir, "source-audio.mp4");
-    const framed = await runFfmpegCapture(ffmpeg, [
-      "-v", "error", "-i", videoFile, "-vf", `select=eq(n\\,${SYNC3_PUNCHLINE_SELECTION.frameNumber})`, "-frames:v", "1", frameFile,
-    ], { timeoutMs: 30_000 });
-    const mixed = await runFfmpegCapture(ffmpeg, [
-      "-v", "error", "-i", videoFile, "-i", audioFile, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-shortest", sourceFile,
-    ], { timeoutMs: 30_000 });
-    if (framed.code !== 0 || mixed.code !== 0) return { ok: false as const, status: 502, code: "SYNC3_PREPARE_FAILED" };
-    const [x, y] = SYNC3_PUNCHLINE_SELECTION.coordinates;
-    const marked = await sharp(frameFile)
-      .composite([{
-        input: Buffer.from(
-          `<svg width="${SYNC3_PUNCHLINE_SELECTION.width}" height="${SYNC3_PUNCHLINE_SELECTION.height}"><circle cx="${x}" cy="${y}" r="18" fill="none" stroke="white" stroke-width="4"/></svg>`,
-        ),
-        top: 0,
-        left: 0,
-      }])
-      .png()
-      .toBuffer();
-    const frame = await persistQuotaCheckedBlob(input.user.id, {
-      pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-sync3-frame.png`,
-      body: marked,
-      contentType: "image/png",
-      allowOverwrite: true,
-      context: { projectId: input.projectId, uploadTarget: "trial-sync3-frame", provider: "ffmpeg" },
-    });
-    const source = await persistQuotaCheckedBlob(input.user.id, {
-      pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-sync3-source.mp4`,
-      body: await readFile(sourceFile),
-      contentType: "video/mp4",
-      allowOverwrite: true,
-      context: { projectId: input.projectId, uploadTarget: "trial-sync3-source", provider: "ffmpeg" },
-    });
+    let sourceUrl: string | undefined;
+    let frameUrl: string | undefined;
+    try {
+      const ffmpeg = await requireFfmpegPath();
+      const frameFile = path.join(dir, "frame.png");
+      const sourceFile = path.join(dir, "source-audio.mp4");
+      const framed = await runFfmpegCapture(ffmpeg, [
+        "-v", "error", "-i", videoFile, "-vf", `select=eq(n\\,${SYNC3_PUNCHLINE_SELECTION.frameNumber})`, "-frames:v", "1", frameFile,
+      ], { timeoutMs: 30_000 });
+      const mixed = await runFfmpegCapture(ffmpeg, [
+        "-v", "error", "-i", videoFile, "-i", audioFile, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-shortest", sourceFile,
+      ], { timeoutMs: 30_000 });
+      if (framed.code !== 0 || mixed.code !== 0) return { ok: false as const, status: 502, code: "SYNC3_PREPARE_FAILED" };
+      const [x, y] = SYNC3_PUNCHLINE_SELECTION.coordinates;
+      const marked = await sharp(frameFile)
+        .composite([{
+          input: Buffer.from(
+            `<svg width="${SYNC3_PUNCHLINE_SELECTION.width}" height="${SYNC3_PUNCHLINE_SELECTION.height}"><circle cx="${x}" cy="${y}" r="18" fill="none" stroke="white" stroke-width="4"/></svg>`,
+          ),
+          top: 0,
+          left: 0,
+        }])
+        .png()
+        .toBuffer();
+      const frame = await persistQuotaCheckedBlob(input.user.id, {
+        pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-sync3-frame.png`,
+        body: marked,
+        contentType: "image/png",
+        allowOverwrite: true,
+        context: { projectId: input.projectId, uploadTarget: "trial-sync3-frame", provider: "ffmpeg" },
+      });
+      const source = await persistQuotaCheckedBlob(input.user.id, {
+        pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-sync3-source.mp4`,
+        body: await readFile(sourceFile),
+        contentType: "video/mp4",
+        allowOverwrite: true,
+        context: { projectId: input.projectId, uploadTarget: "trial-sync3-source", provider: "ffmpeg" },
+      });
+      sourceUrl = source.url;
+      frameUrl = frame.url;
+    } catch (error) {
+      if (!(error instanceof VideoToolsMissingError)) throw error;
+    }
     const created = await createSync3Generation({
       videoUrl,
       audioUrl,
@@ -1410,8 +1426,8 @@ export async function startSync3Proof(input: { user: SessionUser; projectId: str
     if (!created.ok) {
       const failed: DirectedDialogueJob = {
         ...job,
-        proofSync3SourceUrl: source.url,
-        proofSync3FrameUrl: frame.url,
+        ...(sourceUrl ? { proofSync3SourceUrl: sourceUrl } : {}),
+        ...(frameUrl ? { proofSync3FrameUrl: frameUrl } : {}),
         proofSync3Error: created.code,
         proofSync3Hc: 0,
         proofSync3ProviderUsd: 0,
@@ -1424,8 +1440,8 @@ export async function startSync3Proof(input: { user: SessionUser; projectId: str
       ...job,
       proofSync3TaskId: created.data.id,
       proofSync3Status: created.data.status,
-      proofSync3SourceUrl: source.url,
-      proofSync3FrameUrl: frame.url,
+      ...(sourceUrl ? { proofSync3SourceUrl: sourceUrl } : {}),
+      ...(frameUrl ? { proofSync3FrameUrl: frameUrl } : {}),
       proofSync3Hc: 0,
       proofSync3ProviderUsd: 0,
       proofSync3GenerationsBefore: used.data,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { VideoPreview } from "@/components/ui/video-preview";
 
 type ProofStatus = {
@@ -16,11 +16,43 @@ type ProofStatus = {
   proofCheffRestoreReady?: boolean;
   proofCheffMouthReady?: boolean;
   proofCheffCompareReady?: boolean;
+  proofSlicesReady?: { cheff?: boolean };
   proofViduCheffReady?: boolean;
   proofSync3Ready?: boolean;
   proofSync3SourceReady?: boolean;
   proofSync3FrameReady?: boolean;
 };
+
+function SourceWithVoice(props: { projectId: string }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  function follow(action: "play" | "pause" | "seek") {
+    const video = videoRef.current;
+    const audio = audioRef.current;
+    if (!video || !audio) return;
+    if (action === "seek") audio.currentTime = video.currentTime;
+    if (action === "play") void audio.play();
+    if (action === "pause") audio.pause();
+  }
+  return (
+    <figure className="space-y-2">
+      <video
+        ref={videoRef}
+        className="w-full rounded-xl bg-black"
+        controls
+        playsInline
+        preload="metadata"
+        src={media(props.projectId, "proof-slice-cheff")}
+        onPlay={() => follow("play")}
+        onPause={() => follow("pause")}
+        onSeeked={() => follow("seek")}
+      />
+      <audio ref={audioRef} preload="metadata" src={media(props.projectId, "pronunciation")} />
+      <figcaption className="text-sm text-zinc-600">A. Oorspronkelijke beweging, met de bestaande punchline.</figcaption>
+      <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-slice-cheff", true)}>Bron downloaden</a>
+    </figure>
+  );
+}
 
 function media(projectId: string, kind: string, download = false): string {
   const base = `/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(projectId)}&directed=${kind}`;
@@ -87,6 +119,8 @@ export function DialogueProofPlayers(props: { projectId: string }) {
                 <figcaption className="text-sm text-zinc-600">A. Oorspronkelijke beweging, met de bestaande punchline.</figcaption>
                 <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-sync3-source", true)}>Bron downloaden</a>
               </figure>
+            ) : status.proofSlicesReady?.cheff && status.pronunciationReady ? (
+              <SourceWithVoice projectId={props.projectId} />
             ) : null}
             {status.proofViduCheffReady ? (
               <figure className="space-y-2">
