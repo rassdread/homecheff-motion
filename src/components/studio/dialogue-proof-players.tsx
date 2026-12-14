@@ -94,6 +94,25 @@ function FaceCorrection(props: { projectId: string; width: number; height: numbe
   );
 }
 
+function SlowPlayback() {
+  const [slow, setSlow] = useState(false);
+  return (
+    <button
+      type="button"
+      className="rounded-lg border border-zinc-300 px-3 py-2 text-sm"
+      onClick={(event) => {
+        const next = !slow;
+        setSlow(next);
+        event.currentTarget.closest("section")?.querySelectorAll("video").forEach((video) => {
+          video.playbackRate = next ? 0.5 : 1;
+        });
+      }}
+    >
+      {slow ? "Normale snelheid" : "Langzamer afspelen"}
+    </button>
+  );
+}
+
 function media(projectId: string, kind: string, download = false): string {
   const base = `/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(projectId)}&directed=${kind}`;
   return download ? `${base}&download=1` : base;
@@ -145,7 +164,10 @@ export function DialogueProofPlayers(props: { projectId: string }) {
       ) : null}
       {status.proofSync3SourceReady || status.proofViduCheffReady || status.proofSync3Ready || status.proofSync3BoxControlReady || status.proofSlicesReady?.cheff ? (
         <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-zinc-900">Punchline</h3>
+          <div className="flex flex-wrap items-center gap-3">
+            <h3 className="text-sm font-semibold text-zinc-900">Punchline</h3>
+            <SlowPlayback />
+          </div>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {status.proofSync3SourceReady ? (
               <figure className="space-y-2">
@@ -189,6 +211,7 @@ export function DialogueProofPlayers(props: { projectId: string }) {
               </figure>
             ) : null}
           </div>
+          <p className="text-sm text-zinc-600">Een lokale visemeproef staat hier niet. De bestaande gesloten mond dekt deze open glimlach niet af. Er is geen nieuw beeld gemaakt en geen provider aangeroepen. De audio is niet beluisterd.</p>
         </div>
       ) : null}
       <p className="text-sm text-zinc-600">
