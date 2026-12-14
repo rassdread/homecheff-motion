@@ -1,0 +1,1676 @@
+{
+  "total": 67,
+  "presets": [
+    {
+      "id": "goal_celebration",
+      "title": "Doelpunt vieren",
+      "category": "sports",
+      "customerSummary": "Vier je doelpunt voor een juichend stadion.",
+      "resultKind": "sports",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "CROWD",
+          "behavior": "Spectators stand, clap and wave. They are not the player."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "ambience": "stadium roar",
+        "sfx": [
+          "crowd cheer"
+        ],
+        "music": "short stadium swell",
+        "personalizedName": false
+      },
+      "continuity": "One player. The ball stays where it already is.",
+      "camera": "medium-wide sports tracking, no zoom replacing the run",
+      "environment": "football pitch with a goal behind and a standing crowd",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "stadium_entrance",
+      "title": "Stadionopkomst",
+      "category": "sports",
+      "customerSummary": "Loop het stadion binnen terwijl het publiek opstaat.",
+      "resultKind": "sports",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "CROWD",
+          "behavior": "Spectators stand and clap as he appears."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "ambience": "stadium applause",
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One person walking forward.",
+      "camera": "tracking ahead of the walk, wide enough to show the tunnel and the crowd",
+      "environment": "players' tunnel opening onto a lit stadium",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "championship_celebration",
+      "title": "Kampioen vieren",
+      "category": "sports",
+      "customerSummary": "Houd de beker omhoog voor het publiek.",
+      "resultKind": "sports",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "CROWD",
+          "behavior": "Teammates nearby clap. They are not copies of the player."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [
+          "crowd cheer"
+        ],
+        "personalizedName": false
+      },
+      "continuity": "One trophy stays in his hands.",
+      "camera": "medium-wide, trophy and face both in frame",
+      "environment": "podium or pitch with falling confetti",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "basketball_dunk_celebration",
+      "title": "Dunk vieren",
+      "category": "sports",
+      "customerSummary": "Vier een dunk onder de basket.",
+      "resultKind": "sports",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One player, one ball.",
+      "camera": "court-level medium shot",
+      "environment": "indoor basketball court under the rim",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "snowboard_jump",
+      "title": "Snowboard sprong",
+      "category": "sports",
+      "customerSummary": "Spring met je snowboard en land weer op de piste.",
+      "resultKind": "sports",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One rider, one board.",
+      "camera": "follow from the side, slope stays in view",
+      "environment": "snowy slope",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "skateboard_trick",
+      "title": "Skate trick",
+      "category": "sports",
+      "customerSummary": "Doe een skate-trick en land op de plank.",
+      "resultKind": "sports",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One board stays under the feet at the landing.",
+      "camera": "low side tracking",
+      "environment": "skate plaza",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "cycling_finish",
+      "title": "Wielren finish",
+      "category": "sports",
+      "customerSummary": "Kom over de finish op de fiets.",
+      "resultKind": "sports",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "CROWD",
+          "behavior": "People behind barriers cheer. They are not the rider."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One bicycle.",
+      "camera": "side tracking at rider height",
+      "environment": "road finish with barriers",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "moonwalk",
+      "title": "Moonwalk",
+      "category": "dance",
+      "customerSummary": "Doe een moonwalk over het podium.",
+      "resultKind": "entertainment",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "CROWD",
+          "behavior": "A dark audience watches. Faces stay indistinct."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "ambience": "room tone and distant applause",
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "Feet stay on the floor.",
+      "camera": "full-body wide, stage floor visible",
+      "environment": "stage with a spotlight",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "stage_performance",
+      "title": "Podium optreden",
+      "category": "dance",
+      "customerSummary": "Sta op het podium en beweeg met het publiek mee.",
+      "resultKind": "entertainment",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "CROWD",
+          "behavior": "The front row lifts hands. They are not the performer."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "ambience": "crowd and stage wash",
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One performer.",
+      "camera": "medium-wide from the front row",
+      "environment": "concert stage",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "fashion_runway",
+      "title": "Catwalk lopen",
+      "category": "dance",
+      "customerSummary": "Loop de catwalk, pauzeer, draai en loop door.",
+      "resultKind": "entertainment",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "CROWD",
+          "behavior": "Seated spectators turn their heads. They are not the model."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One model, controlled posture.",
+      "camera": "full-length tracking along the runway",
+      "environment": "fashion runway",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "fans_recognize_me",
+      "title": "Fans herkennen mij",
+      "category": "comedy",
+      "customerSummary": "Loop over straat en laat fans je herkennen.",
+      "resultKind": "entertainment",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "EXTRA",
+          "behavior": "Two fans turn and point. They are different people."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "He does not stop for a posed portrait.",
+      "camera": "street-level tracking",
+      "environment": "city pavement",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "red_carpet_moment",
+      "title": "Rode loper moment",
+      "category": "comedy",
+      "customerSummary": "Loop als een ster over de rode loper, terwijl fotografen foto's maken en fans je toejuichen.",
+      "resultKind": "entertainment",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "EXTRA",
+          "behavior": "Photographers raise cameras and take pictures."
+        },
+        {
+          "role": "BACKGROUND_CHARACTER",
+          "behavior": "Journalists watch from the side."
+        },
+        {
+          "role": "CROWD",
+          "behavior": "Fans wave and hold phones behind the barrier."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "ambience": "event murmur and applause",
+        "sfx": [
+          "camera shutter",
+          "footsteps"
+        ],
+        "personalizedName": true
+      },
+      "continuity": "One main person. Background people keep their own faces.",
+      "camera": "medium-wide tracking, the carpet and the people beside it stay visible",
+      "environment": "red carpet, barriers, event lighting",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "street_interview",
+      "title": "Straatinterview",
+      "category": "comedy",
+      "customerSummary": "Geef een kort straatinterview.",
+      "resultKind": "story",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "SECONDARY_CHARACTER",
+          "behavior": "The reporter is a different person and holds the microphone."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The microphone stays between them.",
+      "camera": "two-shot at chest height",
+      "environment": "street",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "beach_comedy_scene",
+      "title": "Strand comedy scene",
+      "category": "comedy",
+      "customerSummary": "Een korte grap op het strand: aanloop, misstap, herstel.",
+      "resultKind": "entertainment",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The joke is the miss and the recovery, not random motion.",
+      "camera": "wide enough to see the chair and the recovery",
+      "environment": "beach",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "hero_entrance",
+      "title": "Hero entrance",
+      "category": "adventure",
+      "customerSummary": "Kom binnen als de held van de scène.",
+      "resultKind": "character_action",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One person.",
+      "camera": "low medium-wide",
+      "environment": "doorway with a shaft of light",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "sports_car_arrival",
+      "title": "Uit sportwagen stappen",
+      "category": "adventure",
+      "customerSummary": "Stap uit een sportwagen en loop weg.",
+      "resultKind": "character_action",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One car, one person.",
+      "camera": "side view of the door and the step",
+      "environment": "driveway",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "mountain_summit",
+      "title": "Bergtop bereiken",
+      "category": "adventure",
+      "customerSummary": "Bereik de top en kijk over het dal.",
+      "resultKind": "character_action",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "No extra climber.",
+      "camera": "wide, person small against the view but still recognizable",
+      "environment": "mountain summit",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "city_sprint",
+      "title": "Sprint door de stad",
+      "category": "adventure",
+      "customerSummary": "Ren een stuk door de stad.",
+      "resultKind": "character_action",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "BACKGROUND_CHARACTER",
+          "behavior": "Pedestrians keep walking and do not become the runner."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One running cycle.",
+      "camera": "side tracking at hip height",
+      "environment": "city street",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "score_goal",
+      "title": "Zelf scoren",
+      "category": "sports",
+      "customerSummary": "Je schiet zelf en de bal gaat in het doel.",
+      "resultKind": "multi_shot",
+      "inputFit": "full_body",
+      "shots": 4,
+      "motionSegments": 3,
+      "supportingCast": [
+        {
+          "role": "SUPPORTING_CHARACTER",
+          "behavior": "The goalkeeper is a different person and reacts to the ball."
+        },
+        {
+          "role": "CROWD",
+          "behavior": "Spectators react only after the ball reaches the net."
+        },
+        {
+          "role": "HELD_OBJECT",
+          "behavior": "One football stays visible from the foot to the net."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "ambience": "stadium",
+        "sfx": [
+          "footstep",
+          "ball kick",
+          "net"
+        ],
+        "personalizedName": false
+      },
+      "continuity": "Same player, one ball, one goal. Direction of the kick matches the goal.",
+      "camera": "side angle on the strike, then a view that shows the goal and the net",
+      "environment": "football pitch, one goal, one goalkeeper, crowd beyond the pitch",
+      "executionReady": false,
+      "status": "PLANNING_ONLY",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "free_kick",
+      "title": "Vrije trap",
+      "category": "sports",
+      "customerSummary": "Je neemt een vrije trap en schiet op doel.",
+      "resultKind": "multi_shot",
+      "inputFit": "full_body",
+      "shots": 3,
+      "motionSegments": 2,
+      "supportingCast": [
+        {
+          "role": "EXTRA",
+          "behavior": "A defensive wall of other players jumps as the ball is struck."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "ambience": "stadium murmur then a hit",
+        "sfx": [
+          "ball kick"
+        ],
+        "personalizedName": false
+      },
+      "continuity": "This is a free kick, not a penalty and not a celebration.",
+      "camera": "wide enough to see the ball, the wall and the goal",
+      "environment": "free-kick spot on a football pitch",
+      "executionReady": false,
+      "status": "PLANNING_ONLY",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "penalty_kick",
+      "title": "Penalty nemen",
+      "category": "sports",
+      "customerSummary": "Neem zelf plaats achter de bal en schiet op doel.",
+      "resultKind": "sports",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "SUPPORTING_CHARACTER",
+          "behavior": "The goalkeeper waits on the line and is not the kicker."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "ambience": "crowd hush then impact",
+        "sfx": [
+          "ball kick"
+        ],
+        "personalizedName": false
+      },
+      "continuity": "One kicker, one ball, penalty spot.",
+      "camera": "low side angle that keeps the ball and both feet visible",
+      "environment": "penalty spot, goal, goalkeeper",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "goalkeeper_save",
+      "title": "Keeper redding",
+      "category": "sports",
+      "customerSummary": "Duik als keeper en houd de bal tegen.",
+      "resultKind": "sports",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One keeper, one ball.",
+      "camera": "from the penalty arc, goal stays behind him",
+      "environment": "football goal",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "team_celebration",
+      "title": "Teamviering",
+      "category": "sports",
+      "customerSummary": "Vier samen met je team, jij blijft herkenbaar.",
+      "resultKind": "character_interaction",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "SECONDARY_CHARACTER",
+          "behavior": "Two teammates celebrate with him and keep their own faces."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The customer is only the central player.",
+      "camera": "medium group shot",
+      "environment": "pitch",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "high_five",
+      "title": "High five",
+      "category": "sports",
+      "customerSummary": "Geef een high five aan iemand anders.",
+      "resultKind": "character_interaction",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "SECONDARY_CHARACTER",
+          "behavior": "One other person offers the high five."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "Two different people.",
+      "camera": "medium close, both hands visible",
+      "environment": "sideline",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "handshake",
+      "title": "Hand geven",
+      "category": "business",
+      "customerSummary": "Geef iemand anders een hand.",
+      "resultKind": "character_interaction",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "SECONDARY_CHARACTER",
+          "behavior": "The other person shakes hands and is not a copy."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "Two people.",
+      "camera": "medium, both faces and the hands",
+      "environment": "office lobby",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "group_photo",
+      "title": "Groepsfoto",
+      "category": "social",
+      "customerSummary": "Ga in een groep staan en kijk naar de camera.",
+      "resultKind": "character_interaction",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "SECONDARY_CHARACTER",
+          "behavior": "The group members keep their own faces."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The customer is one person in the group.",
+      "camera": "group portrait, slight settle",
+      "environment": "event backdrop",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "award_ceremony",
+      "title": "Award ceremony",
+      "category": "comedy",
+      "customerSummary": "Loop het podium op en neem een award aan.",
+      "resultKind": "entertainment",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "EXTRA",
+          "behavior": "A host hands over the trophy and stays a different person."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "ambience": "applause",
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The trophy stays in his hand.",
+      "camera": "medium-wide from the audience",
+      "environment": "award stage",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "press_conference",
+      "title": "Persconferentie",
+      "category": "business",
+      "customerSummary": "Zit aan de perstafel en antwoord.",
+      "resultKind": "story",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "EXTRA",
+          "behavior": "Cameras in the room stay on tripods. Operators are other people."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "He stays seated.",
+      "camera": "across the table",
+      "environment": "press table",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "podcast_clip",
+      "title": "Podcast clip",
+      "category": "social",
+      "customerSummary": "Praat in de microfoon aan tafel.",
+      "resultKind": "story",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The microphone stays on the desk.",
+      "camera": "chest-up",
+      "environment": "podcast desk",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "concert_moment",
+      "title": "Concert moment",
+      "category": "dance",
+      "customerSummary": "Zing of speel een moment op het concert.",
+      "resultKind": "entertainment",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The microphone stays in the same hand.",
+      "camera": "medium shot, microphone visible",
+      "environment": "concert stage",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "cooking_tutorial",
+      "title": "Kookshow",
+      "category": "lifestyle",
+      "customerSummary": "Roer in de pan en laat het gerecht zien.",
+      "resultKind": "character_action",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The pan and spoon stay in his hands.",
+      "camera": "chest-up over the counter",
+      "environment": "kitchen counter",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "restaurant_service",
+      "title": "Restaurant service",
+      "category": "lifestyle",
+      "customerSummary": "Zet een bord neer aan een tafel.",
+      "resultKind": "character_action",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "BACKGROUND_CHARACTER",
+          "behavior": "Seated guests talk to each other and are not the server."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One plate.",
+      "camera": "medium, plate and hands visible",
+      "environment": "restaurant table",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "gardening_activity",
+      "title": "Tuinieren",
+      "category": "lifestyle",
+      "customerSummary": "Buk, pluk iets uit de tuin en leg het in de mand.",
+      "resultKind": "character_action",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The basket stays in one hand. One vegetable moves into it.",
+      "camera": "medium-wide in the garden",
+      "environment": "vegetable garden",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "market_vendor",
+      "title": "Marktkraam",
+      "category": "lifestyle",
+      "customerSummary": "Sta achter je kraam en geef iets aan.",
+      "resultKind": "character_action",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "EXTRA",
+          "behavior": "One customer reaches, and has a different face."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The item stays in his hand until the offer.",
+      "camera": "across the stall",
+      "environment": "market stall",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "shopping_trip",
+      "title": "Shopping trip",
+      "category": "lifestyle",
+      "customerSummary": "Loop langs de rekken en pak één ding.",
+      "resultKind": "character_action",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One garment leaves the rail.",
+      "camera": "aisle tracking",
+      "environment": "clothing shop",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "walking_city",
+      "title": "Door de stad lopen",
+      "category": "lifestyle",
+      "customerSummary": "Loop rustig een straat door.",
+      "resultKind": "character_action",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "BACKGROUND_CHARACTER",
+          "behavior": "Other pedestrians pass in the opposite direction."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One walking direction.",
+      "camera": "side tracking",
+      "environment": "city pavement",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "influencer_reel",
+      "title": "Influencer reel",
+      "category": "social",
+      "customerSummary": "Kijk in de camera en wijs naar iets naast je.",
+      "resultKind": "story",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One person.",
+      "camera": "vertical medium close",
+      "environment": "simple room",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "vlog_intro",
+      "title": "Vlog intro",
+      "category": "social",
+      "customerSummary": "Open je vlog met een zwaai.",
+      "resultKind": "story",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One person.",
+      "camera": "selfie framing",
+      "environment": "room or street",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "creator_intro",
+      "title": "Creator intro",
+      "category": "social",
+      "customerSummary": "Stel jezelf voor aan de camera.",
+      "resultKind": "story",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One person.",
+      "camera": "medium",
+      "environment": "studio corner",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "product_unboxing",
+      "title": "Product uitpakken",
+      "category": "business",
+      "customerSummary": "Open de doos en til het product eruit.",
+      "resultKind": "product",
+      "inputFit": "product",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One product leaves one box.",
+      "camera": "top three-quarter",
+      "environment": "tabletop",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "product_launch",
+      "title": "Product launch",
+      "category": "business",
+      "customerSummary": "Onthul het product op een tafel.",
+      "resultKind": "product",
+      "inputFit": "product",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The revealed object matches the uploaded product.",
+      "camera": "close to medium",
+      "environment": "launch table",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "product_showcase",
+      "title": "Product showcase",
+      "category": "business",
+      "customerSummary": "Laat het product zien zonder het ontwerp te veranderen.",
+      "resultKind": "product",
+      "inputFit": "product",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "PROP",
+          "behavior": "The product is the subject. A person is optional and does not replace it."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "Logo, colors and geometry stay.",
+      "camera": "close, product fills the frame",
+      "environment": "clean table",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "brand_reveal",
+      "title": "Brand reveal",
+      "category": "business",
+      "customerSummary": "Laat het logo in beeld komen.",
+      "resultKind": "commercial",
+      "inputFit": "logo",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The logo geometry stays.",
+      "camera": "locked-off centered frame",
+      "environment": "plain brand background",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "business_presentation",
+      "title": "Presentatie",
+      "category": "business",
+      "customerSummary": "Wijs naar je presentatie en leg één punt uit.",
+      "resultKind": "commercial",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "He stays at the front of the room.",
+      "camera": "medium in a meeting room",
+      "environment": "meeting room with a screen",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "startup_pitch",
+      "title": "Startup pitch",
+      "category": "business",
+      "customerSummary": "Pitch staand voor een kleine tafel.",
+      "resultKind": "commercial",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One speaker.",
+      "camera": "medium",
+      "environment": "pitch room",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "conference_speaker",
+      "title": "Conference speaker",
+      "category": "business",
+      "customerSummary": "Spreek vanaf het congrespodium.",
+      "resultKind": "commercial",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "CROWD",
+          "behavior": "Seated audience faces the stage."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One speaker.",
+      "camera": "from the audience",
+      "environment": "conference stage",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "networking_event",
+      "title": "Networking event",
+      "category": "business",
+      "customerSummary": "Praat met één persoon op een borrel.",
+      "resultKind": "character_interaction",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "SECONDARY_CHARACTER",
+          "behavior": "One guest listens and has a different face."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The glass stays in the same hand.",
+      "camera": "medium two-shot",
+      "environment": "evening reception",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "mascot_introduction",
+      "title": "Mascotte introductie",
+      "category": "mascots",
+      "customerSummary": "Laat de mascotte binnenkomen en zwaaien.",
+      "resultKind": "entertainment",
+      "inputFit": "mascot",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "Costume colors and head shape stay.",
+      "camera": "full mascot",
+      "environment": "simple set",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "mascot_greeting",
+      "title": "Mascotte begroeting",
+      "category": "mascots",
+      "customerSummary": "De mascotte begroet de camera.",
+      "resultKind": "entertainment",
+      "inputFit": "mascot",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "Head shape stays.",
+      "camera": "medium full",
+      "environment": "set",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "mascot_celebration",
+      "title": "Mascotte viering",
+      "category": "mascots",
+      "customerSummary": "De mascotte juicht.",
+      "resultKind": "entertainment",
+      "inputFit": "mascot",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One mascot.",
+      "camera": "full body",
+      "environment": "set",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "mascot_presentation",
+      "title": "Mascotte presentatie",
+      "category": "mascots",
+      "customerSummary": "De mascotte houdt het product vast.",
+      "resultKind": "product",
+      "inputFit": "mascot",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "Mascot and product stay distinct.",
+      "camera": "medium",
+      "environment": "set",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "mascot_commercial",
+      "title": "Mascotte commercial",
+      "category": "mascots",
+      "customerSummary": "De mascotte wijst naar het product.",
+      "resultKind": "commercial",
+      "inputFit": "mascot",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The product is not replaced by the mascot.",
+      "camera": "medium two-object frame",
+      "environment": "table set",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "superhero_landing",
+      "title": "Superheld landing",
+      "category": "adventure",
+      "customerSummary": "Land vanuit een sprong en kom omhoog.",
+      "resultKind": "character_action",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One landing, then a stand.",
+      "camera": "low angle, full body",
+      "environment": "rooftop",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "festival_appearance",
+      "title": "Festival optreden",
+      "category": "adventure",
+      "customerSummary": "Loop het festivalpodium op.",
+      "resultKind": "entertainment",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "CROWD",
+          "behavior": "The field waves back."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One wave.",
+      "camera": "from the crowd, stage and person both visible",
+      "environment": "outdoor festival stage",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "travel_vlog",
+      "title": "Reisvlog",
+      "category": "adventure",
+      "customerSummary": "Draai je om en wijs de plek aan waar je bent.",
+      "resultKind": "story",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The landmark stays behind him.",
+      "camera": "selfie-wide",
+      "environment": "travel landmark",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "airport_arrival",
+      "title": "Luchthaven aankomst",
+      "category": "adventure",
+      "customerSummary": "Kom de aankomsthal uit met je tas.",
+      "resultKind": "story",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The suitcase stays in the same hand.",
+      "camera": "medium-wide in the hall",
+      "environment": "airport arrival hall",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "luxury_entrance",
+      "title": "Luxe entree",
+      "category": "adventure",
+      "customerSummary": "Kom aan bij een luxe entree en loop naar binnen.",
+      "resultKind": "entertainment",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "EXTRA",
+          "behavior": "A doorman holds the door and does not share the guest's face."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One guest.",
+      "camera": "medium-wide at the doorway",
+      "environment": "luxury entrance at night",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "photoshoot",
+      "title": "Fotoshoot",
+      "category": "social",
+      "customerSummary": "Draai je hoofd voor de foto.",
+      "resultKind": "character_action",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "No extra person.",
+      "camera": "portrait, locked off",
+      "environment": "photo studio",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "wedding_entrance",
+      "title": "Bruiloft entree",
+      "category": "social",
+      "customerSummary": "Loop het pad af tussen de gasten.",
+      "resultKind": "character_action",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "CROWD",
+          "behavior": "Guests seated on both sides turn to look."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One walking person.",
+      "camera": "from the front of the aisle",
+      "environment": "wedding aisle",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "birthday_celebration",
+      "title": "Verjaardag vieren",
+      "category": "social",
+      "customerSummary": "Blaas de kaarsjes uit.",
+      "resultKind": "entertainment",
+      "inputFit": "portrait",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "CROWD",
+          "behavior": "A few guests clap behind the cake."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One cake.",
+      "camera": "across the cake",
+      "environment": "party table",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "graduation_moment",
+      "title": "Diploma-uitreiking",
+      "category": "social",
+      "customerSummary": "Neem je diploma aan en draai naar de zaal.",
+      "resultKind": "character_action",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The folder stays in his hand.",
+      "camera": "medium on the stage",
+      "environment": "graduation stage",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "fitness_workout",
+      "title": "Fitness workout",
+      "category": "sports",
+      "customerSummary": "Doe een herhaling van een oefening.",
+      "resultKind": "character_action",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "Both feet stay under him.",
+      "camera": "side full body",
+      "environment": "gym floor",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "running_challenge",
+      "title": "Hardloop challenge",
+      "category": "sports",
+      "customerSummary": "Ren een stuk en kijk even naar de camera.",
+      "resultKind": "sports",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "One runner.",
+      "camera": "side tracking",
+      "environment": "park path",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "boxing_entrance",
+      "title": "Boks entree",
+      "category": "sports",
+      "customerSummary": "Loop de ring in met je handschoenen.",
+      "resultKind": "sports",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [
+        {
+          "role": "CROWD",
+          "behavior": "The arena is behind the ropes."
+        }
+      ],
+      "castControl": "prompt_directed",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "Gloves stay on.",
+      "camera": "ringside",
+      "environment": "boxing ring",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "training_montage",
+      "title": "Training montage",
+      "category": "sports",
+      "customerSummary": "Eén trainingshandeling, klaar voor een vervolgbeeld.",
+      "resultKind": "multi_shot",
+      "inputFit": "full_body",
+      "shots": 2,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The end pose can be the next start. One athlete.",
+      "camera": "side medium-wide",
+      "environment": "gym",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "dance_challenge",
+      "title": "Dans challenge",
+      "category": "dance",
+      "customerSummary": "Kom in beweging met een dans die past bij jouw stijl.",
+      "resultKind": "entertainment",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "ambience": "music bed is optional",
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "Weight shifts from foot to foot.",
+      "camera": "full body, little zoom",
+      "environment": "open floor",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    },
+    {
+      "id": "tiktok_trend",
+      "title": "TikTok trend",
+      "category": "social",
+      "customerSummary": "Doe een korte trendbeweging op de maat.",
+      "resultKind": "entertainment",
+      "inputFit": "full_body",
+      "shots": 1,
+      "motionSegments": 1,
+      "supportingCast": [],
+      "castControl": "none",
+      "audio": {
+        "sfx": [],
+        "personalizedName": false
+      },
+      "continuity": "The freeze is the ending.",
+      "camera": "full body, vertical",
+      "environment": "plain wall",
+      "executionReady": true,
+      "status": "OFFLINE_EXECUTION_VERIFIED",
+      "visual": "REAL_OUTPUT_UNVERIFIED"
+    }
+  ]
+}
