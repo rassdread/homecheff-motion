@@ -43,9 +43,8 @@ describe("homecheff assistant interpretation layer", () => {
     assert.ok(interpretation);
     assert.equal(interpretation?.detectedIntent, "create_motion_video");
     assert.equal(interpretation?.targetModule, "motion");
-    assert.equal(interpretation?.inferredSettings.missingCapability, "score_goal");
-    assert.equal(interpretation?.inferredSettings.actionPresetId, null);
-    assert.ok(interpretation?.followUpQuestions.some((q) => q.id === "football_action"));
+    assert.equal(interpretation?.inferredSettings.actionPresetId, "score_goal");
+    assert.notEqual(interpretation?.inferredSettings.actionPresetId, "goal_celebration");
   });
 
   it("promotievideo maps to studio story with concrete CTA", () => {

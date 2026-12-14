@@ -678,6 +678,34 @@ export function interpretAssistantRequest(
       return buildMotionCharacterInterpretation(trimmed, context.locale);
     case "create_motion_video": {
       const resolved = resolveMotionPresetIntent(trimmed);
+      if (resolved.status === "sequence") {
+        const nl = !context.locale || context.locale.startsWith("nl");
+        return {
+          originalMessage: trimmed,
+          understoodGoal: nl
+            ? "Scoren en daarna vieren blijven twee aparte acties in één plan."
+            : "Scoring and celebrating stay two separate actions in one plan.",
+          detectedIntent: "create_motion_video",
+          confidence: "medium",
+          targetModule: "motion",
+          likelyActionId: "create_motion_video",
+          extractedEntities: { actions: resolved.presetIds },
+          inferredSettings: {
+            subtype: "action_preset",
+            actionPresetId: resolved.presetIds[0] ?? null,
+            sequencePresetIds: resolved.presetIds,
+          },
+          missingInputs: [],
+          followUpQuestions: [],
+          safetyOrFeasibilityNotes: [
+            nl
+              ? "Dit plan start geen generatie en rekent niets af."
+              : "This plan does not start a generation and does not charge.",
+          ],
+          suggestedRoute: "/animate/instant",
+          source: "rules",
+        };
+      }
       if (resolved.status === "missing" || resolved.status === "ambiguous") {
         const nl = !context.locale || context.locale.startsWith("nl");
         return {

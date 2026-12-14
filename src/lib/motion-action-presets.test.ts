@@ -27,8 +27,8 @@ describe("motion action preset system v1", () => {
     );
     assert.ok(interpretation);
     assert.equal(interpretation?.detectedIntent, "create_motion_video");
-    assert.equal(interpretation?.inferredSettings.actionPresetId, null);
-    assert.equal(interpretation?.inferredSettings.missingCapability, "score_goal");
+    assert.equal(interpretation?.inferredSettings.actionPresetId, "score_goal");
+    assert.notEqual(interpretation?.inferredSettings.actionPresetId, "goal_celebration");
   });
 
   it("moonwalk maps to moonwalk preset", () => {

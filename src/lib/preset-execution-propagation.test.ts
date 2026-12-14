@@ -64,7 +64,7 @@ describe("canonical preset execution propagation", () => {
         generic: prompt.includes("Perform preset action beat"),
       };
     });
-    assert.equal(rows.length, 65);
+    assert.equal(rows.length, 67);
     assert.equal(rows.filter((row) => !row.promptKept).length, 0);
     assert.equal(rows.filter((row) => !row.negativeKept).length, 0);
     assert.equal(rows.filter((row) => row.generic).length, 0);
@@ -111,11 +111,13 @@ describe("canonical preset execution propagation", () => {
       "Ik schiet de bal in het doel.",
     ]) {
       const intent = resolveMotionPresetIntent(message);
-      assert.equal(intent.status, "missing", message);
-      assert.equal(detectMotionActionPresetFromMessage(message), null);
+      assert.equal(intent.status, "matched", message);
+      if (intent.status === "matched") {
+        assert.equal(intent.presetId, "score_goal");
+      }
+      assert.equal(detectMotionActionPresetFromMessage(message), "score_goal");
       const interpretation = interpretAssistantRequest(message, { locale: "nl" });
-      assert.equal(interpretation?.inferredSettings.actionPresetId, null);
-      assert.equal(interpretation?.inferredSettings.missingCapability, "score_goal");
+      assert.equal(interpretation?.inferredSettings.actionPresetId, "score_goal");
     }
   });
 
@@ -201,11 +203,11 @@ describe("canonical preset execution propagation", () => {
     assert.equal(detectMotionActionPresetFromMessage("Laat mij een penalty nemen."), "penalty_kick");
     assert.equal(detectMotionActionPresetFromMessage("Laat mij een strafschop schieten."), "penalty_kick");
     const both = resolveMotionPresetIntent("Laat mij scoren en daarna mijn doelpunt vieren.");
-    assert.equal(both.status, "missing");
-    if (both.status === "missing") {
-      assert.equal(both.capability, "score_goal");
-      assert.deepEqual(both.retainedPresetIds, ["goal_celebration"]);
+    assert.equal(both.status, "sequence");
+    if (both.status === "sequence") {
+      assert.deepEqual(both.presetIds, ["score_goal", "goal_celebration"]);
     }
+    assert.equal(detectMotionActionPresetFromMessage("Laat mij een vrije trap nemen."), "free_kick");
     const vague = resolveMotionPresetIntent("doelpunt");
     assert.equal(vague.status, "ambiguous");
   });

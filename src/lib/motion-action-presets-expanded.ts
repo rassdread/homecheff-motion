@@ -7,6 +7,43 @@ import type { MotionActionPreset } from "@/types/motion-action-presets";
 
 export const EXPANDED_MOTION_ACTION_PRESETS: MotionActionPreset[] = [
   buildMotionActionPreset({
+    id: "score_goal",
+    category: "sports",
+    title: "Zelf scoren",
+    shortDescription: "Schiet zelf de bal in het doel",
+    userFacingDescription: "Je loopt de bal op, schiet, en de bal gaat in het doel.",
+    motionMode: "sport",
+    movement: "approach the ball, plant the standing foot, strike through the ball toward the goal",
+    environment: "football pitch in front of a goal",
+    backgroundPrompt: "football pitch, goal with net, goalkeeper, stadium crowd",
+    promptTemplate:
+      "The same player starts a few steps from a football on the pitch, approaches, plants the standing foot beside the ball, swings the kicking foot through the ball, and sends it toward the goal. The goalkeeper is a different person and moves toward the ball. The ball reaches the net.",
+    negativePrompt:
+      "No second copy of the player, no second ball, no ball teleport, no goalkeeper with the player's face, no celebration substituted for the shot.",
+    feasibilityNote:
+      "De actie is gepland in opeenvolgende beelden. Eén clip toont balcontact en een doelpunt nog niet betrouwbaar.",
+    reliability: "experimental",
+    keywords: ["zelf scoren", "doelpunt maken", "score a goal"],
+  }),
+  buildMotionActionPreset({
+    id: "free_kick",
+    category: "sports",
+    title: "Vrije trap",
+    shortDescription: "Neem een vrije trap op doel",
+    userFacingDescription: "Je legt de bal klaar en schiet een vrije trap op doel.",
+    motionMode: "sport",
+    movement: "set the ball, take a short run-up, strike a free kick toward the goal",
+    environment: "football pitch free-kick spot",
+    backgroundPrompt: "football pitch, defensive wall, goal, stadium",
+    promptTemplate:
+      "The same player stands over a still football at a free-kick spot, takes two steps back, runs up, and strikes the ball toward the goal. A wall of other players stays separate. The ball leaves the foot toward the goal.",
+    negativePrompt:
+      "No duplicate player, no duplicate ball, no penalty spot substituted for the free kick, no face copied onto the wall.",
+    feasibilityNote: "Een vrije trap is een aparte actie. De balbaan is nog niet visueel bevestigd.",
+    reliability: "experimental",
+    keywords: ["vrije trap", "free kick"],
+  }),
+  buildMotionActionPreset({
     id: "penalty_kick",
     category: "sports",
     title: "Penalty nemen",

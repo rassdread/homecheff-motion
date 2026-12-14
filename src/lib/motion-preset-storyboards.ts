@@ -64,11 +64,11 @@ const KEY_STORYBOARDS: Partial<Record<MotionActionPresetId, MotionPresetStoryboa
   goal_celebration: storyboard(
     "goal_celebration",
     [
-      { title: "Score moment", motion: "React to scoring", camera: "Medium action", expression: "Surprise joy" },
-      { title: "Run celebration", motion: "Sprint with arms wide", camera: "Tracking shot", expression: "Euphoric" },
-      { title: "Team embrace", motion: "Celebrate with teammates", camera: "Wide field", expression: "United joy" },
-      { title: "Crowd cheer", motion: "Acknowledge supporters", camera: "Stadium wide", expression: "Grateful" },
-      { title: "Victory pose", motion: "Hold celebration pose", camera: "Hero medium", expression: "Triumphant" },
+      { title: "Already scored", motion: "Slow from a run on the pitch, ball stays behind him", camera: "Medium-wide", expression: "Joy" },
+      { title: "Turn", motion: "Turn toward the crowd", camera: "Tracking", expression: "Open" },
+      { title: "Fist", motion: "Lift one fist", camera: "Medium", expression: "Triumph" },
+      { title: "Arms", motion: "Open both arms", camera: "Medium-wide", expression: "Grateful" },
+      { title: "Crowd", motion: "Spectators stand and wave, different faces", camera: "Wider", expression: "Shared" },
     ],
     "Hold victory pose facing crowd",
     "Uploaded player celebrates a goal with consistent identity"
@@ -76,11 +76,11 @@ const KEY_STORYBOARDS: Partial<Record<MotionActionPresetId, MotionPresetStoryboa
   red_carpet_moment: storyboard(
     "red_carpet_moment",
     [
-      { title: "Arrival", motion: "Step out at carpet entrance", camera: "Wide establishing", expression: "Composed" },
-      { title: "Walk carpet", motion: "Elegant walk down carpet", camera: "Tracking medium", expression: "Confident" },
-      { title: "Photographers", motion: "Pause for cameras", camera: "Front medium", expression: "Polished smile" },
-      { title: "Pose", motion: "Signature red carpet pose", camera: "Full body glamour", expression: "Star quality" },
-      { title: "Wave to crowd", motion: "Wave to fans", camera: "Medium wide", expression: "Warm" },
+      { title: "Enter", motion: "Walk onto the carpet", camera: "Medium-wide tracking", expression: "Calm" },
+      { title: "Slow", motion: "Slow and turn toward the photographers", camera: "Medium-wide", expression: "Smile" },
+      { title: "Wave", motion: "Raise one open hand, then keep walking", camera: "Medium-wide", expression: "Warm" },
+      { title: "Cameras", motion: "Photographers lift cameras. They are other people.", camera: "Wider", expression: "Busy" },
+      { title: "Fans", motion: "Fans wave behind the barrier", camera: "Medium-wide", expression: "Cheer" },
     ],
     "Wave and proceed down carpet",
     "Uploaded person owns a red carpet moment"

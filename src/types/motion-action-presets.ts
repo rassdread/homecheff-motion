@@ -84,6 +84,8 @@ export type MotionActionPresetId =
   | "skateboard_trick"
   | "cycling_finish"
   | "penalty_kick"
+  | "score_goal"
+  | "free_kick"
   | "goalkeeper_save"
   | "team_celebration"
   | "moonwalk"
@@ -163,6 +165,52 @@ export type MotionActionPreset = {
   promptTemplate: string;
   negativePrompt: string;
   feasibilityNote: string;
+  /** Optional cinematic plan. Absent on older saved selections. */
+  creativePlan?: CreativePresetPlan;
+};
+
+export type CreativeCastRole =
+  | "PRIMARY_CHARACTER"
+  | "SECONDARY_CHARACTER"
+  | "SUPPORTING_CHARACTER"
+  | "EXTRA"
+  | "CROWD"
+  | "BACKGROUND_CHARACTER"
+  | "VOICE_ONLY"
+  | "ENVIRONMENT"
+  | "PROP"
+  | "HELD_OBJECT";
+
+export type CreativePresetPlan = {
+  resultKind:
+    | "character_action"
+    | "character_interaction"
+    | "entertainment"
+    | "sports"
+    | "environment"
+    | "product"
+    | "commercial"
+    | "camera"
+    | "story"
+    | "multi_shot";
+  /** What the upload must show before a paid motion clip. */
+  inputFit: "portrait" | "full_body" | "product" | "mascot" | "logo";
+  shots: number;
+  /** Start-end segments. Shared frames are not counted twice. */
+  motionSegments: number;
+  supportingCast: { role: CreativeCastRole; behavior: string }[];
+  /** Prompt text only. Not an independently controlled character. */
+  castControl: "prompt_directed" | "none";
+  audio: {
+    ambience?: string;
+    sfx: string[];
+    music?: string;
+    personalizedName: boolean;
+  };
+  continuity: string;
+  /** A payload can be built. Visual output is still unverified. */
+  executionReady: boolean;
+  customerSummary: string;
 };
 
 /** Persisted on motion output / poster settings for library consistency. */

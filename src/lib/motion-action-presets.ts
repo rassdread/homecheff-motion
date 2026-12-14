@@ -3,6 +3,7 @@ import type {
   MotionActionPresetId,
   MotionActionPresetMetadata,
 } from "@/types/motion-action-presets";
+import { applyCreativeDirection } from "@/lib/motion-creative-direction";
 import {
   EXPANDED_MOTION_ACTION_PRESETS,
   EXPANDED_PRESET_KEYWORD_RULES,
@@ -946,11 +947,12 @@ function normalize(text: string): string {
 }
 
 export function getAllMotionActionPresets(): MotionActionPreset[] {
-  return [...PRESETS];
+  return PRESETS.map((preset) => applyCreativeDirection(preset));
 }
 
 export function getMotionActionPreset(id: MotionActionPresetId): MotionActionPreset | null {
-  return PRESET_BY_ID.get(id) ?? null;
+  const preset = PRESET_BY_ID.get(id);
+  return preset ? applyCreativeDirection(preset) : null;
 }
 
 export function isMotionActionPresetId(value: unknown): value is MotionActionPresetId {
@@ -966,6 +968,7 @@ export type MotionPresetIntentResolution =
       question: string;
       retainedPresetIds: MotionActionPresetId[];
     }
+  | { status: "sequence"; presetIds: MotionActionPresetId[] }
   | { status: "none" };
 
 function footballIntent(text: string): MotionPresetIntentResolution | null {
@@ -985,21 +988,11 @@ function footballIntent(text: string): MotionPresetIntentResolution | null {
   if (penalty && !score) {
     return { status: "matched", presetId: "penalty_kick" };
   }
-  if (freeKick) {
-    return {
-      status: "missing",
-      capability: "free_kick",
-      question: "Een vrije trap bestaat nog niet als preset.",
-      retainedPresetIds: [],
-    };
+  if (freeKick && !score) {
+    return { status: "matched", presetId: "free_kick" };
   }
   if (score && celebrate) {
-    return {
-      status: "missing",
-      capability: "score_goal",
-      question: "Scoren bestaat nog niet als preset. Het vieren kan wel als aparte actie blijven.",
-      retainedPresetIds: ["goal_celebration"],
-    };
+    return { status: "sequence", presetIds: ["score_goal", "goal_celebration"] };
   }
   if (celebrate) {
     return { status: "matched", presetId: "goal_celebration" };
@@ -1011,12 +1004,7 @@ function footballIntent(text: string): MotionPresetIntentResolution | null {
     return { status: "matched", presetId: "stadium_entrance" };
   }
   if (score) {
-    return {
-      status: "missing",
-      capability: "score_goal",
-      question: "Wil je zelf scoren of een doelpunt vieren?",
-      retainedPresetIds: [],
-    };
+    return { status: "matched", presetId: "score_goal" };
   }
   if (/\bdoelpunt\b|\bgoal\b/.test(text)) {
     return {
