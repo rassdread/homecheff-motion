@@ -99,6 +99,8 @@ export type DirectedDialogueJob = {
   proofCheffIsolateError?: string;
   proofCheffLipsyncUrl?: string;
   proofCheffRestoreUrl?: string;
+  proofCheffMouthUrl?: string;
+  proofCheffMouthHc?: number | null;
   pronunciationUrl?: string;
   pronunciationRequest?: string;
   pronunciationHc?: number | null;
@@ -168,6 +170,8 @@ function publicJob(job: DirectedDialogueJob) {
     proofCheffIsolateReady: Boolean(job.proofCheffIsolateUrl),
     proofCheffLipsyncReady: Boolean(job.proofCheffLipsyncUrl),
     proofCheffRestoreReady: Boolean(job.proofCheffRestoreUrl),
+    proofCheffMouthReady: Boolean(job.proofCheffMouthUrl),
+    proofCheffMouthHc: job.proofCheffMouthHc ?? null,
     proofCheffIsolateHc: job.proofCheffIsolateHc ?? null,
     proofCheffIsolateCredits: job.proofCheffIsolateCredits ?? null,
     proofCheffIsolateError: job.proofCheffIsolateError ?? null,
@@ -261,6 +265,7 @@ export async function directedMediaUrl(input: {
   if (input.kind === "proof-cheff-isolate") return job.proofCheffIsolateUrl ?? null;
   if (input.kind === "proof-cheff-lipsync") return job.proofCheffLipsyncUrl ?? null;
   if (input.kind === "proof-cheff-restore") return job.proofCheffRestoreUrl ?? null;
+  if (input.kind === "proof-cheff-mouth") return job.proofCheffMouthUrl ?? null;
   if (input.kind === "ref-rasta" || input.kind === "ref-cheff") {
     const characterId = input.kind === "ref-cheff" ? CHEFF_CHARACTER_ID : RASTA_CHARACTER_ID;
     return referenceUrl(input.userId, characterId);
@@ -1209,6 +1214,67 @@ export async function storeCheffRestore(input: { user: SessionUser; projectId: s
   });
   const next: DirectedDialogueJob = { ...job, proofCheffRestoreUrl: stored.url };
   await saveJob(input.projectId, next);
+  return { ok: true as const, job: publicJob(next) };
+}
+
+export async function storeCheffMouth(input: { user: SessionUser; projectId: string; body: Buffer }) {
+  if (input.body.length < 1000) return { ok: false as const, status: 400, code: "PLAYBACK_REQUIRED" };
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job) return { ok: false as const, status: 404, code: "PROJECT_NOT_FOUND" };
+  const stored = await persistQuotaCheckedBlob(input.user.id, {
+    pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-dialogue-cheff-mouth.mp4`,
+    body: input.body,
+    contentType: "video/mp4",
+    allowOverwrite: true,
+    context: { projectId: input.projectId, uploadTarget: "trial-dialogue-cheff-mouth", provider: "ffmpeg" },
+  });
+  const next: DirectedDialogueJob = { ...job, proofCheffMouthUrl: stored.url };
+  await saveJob(input.projectId, next);
+  return { ok: true as const, job: publicJob(next) };
+}
+
+/** One kept mouth still. image_edit has no central HC price, so this uses the existing still price. */
+export async function chargeCheffMouth(input: { user: SessionUser; projectId: string }) {
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job?.proofCheffMouthUrl) return { ok: false as const, status: 404, code: "MOUTH_REQUIRED" };
+  if (job.proofCheffMouthHc != null) return { ok: true as const, already: true, job: publicJob(job) };
+  const gated = await withStudioCreditGate({
+    user: input.user,
+    actionType: "image_generation",
+    projectId: input.projectId,
+    confirmed: true,
+    overrideCredits: COMEDY_STILL_HC,
+    relatedJobId: `${input.projectId}:cheff-mouth`,
+    storage: { kind: "none" },
+    execute: async () => ({ ok: true as const }),
+    buildCostEvent: () => ({
+      provider: "openai",
+      costActionType: COST_ACTION.OPENAI_SCENE_IMAGE,
+      unitType: COST_UNIT.REQUEST,
+      unitsUsed: 1,
+      unitCostUsd: COMEDY_STILL_PROVIDER_USD,
+      userId: input.user.id,
+      projectId: input.projectId,
+      relatedJobId: `${input.projectId}:cheff-mouth`,
+      isEstimated: true,
+      estimateReason: "registry_0.04_usd_invoice_missing",
+      metadataJson: {
+        invoicedUsd: null,
+        test: "comedy_cheff_mouth_close",
+        separateFromProductionQuote: true,
+        imageEditBlocked: "no_central_hc_price",
+        catalogHc: COMEDY_STILL_HC,
+      },
+    }),
+  });
+  const next: DirectedDialogueJob = {
+    ...job,
+    proofCheffMouthHc: "blocked" in gated ? null : gated.estimatedCredits ?? COMEDY_STILL_HC,
+  };
+  await saveJob(input.projectId, next);
+  if ("blocked" in gated) return { ok: false as const, status: gated.blocked.status, code: "MOUTH_CHARGE_BLOCKED", job: publicJob(next) };
   return { ok: true as const, job: publicJob(next) };
 }
 

@@ -14,6 +14,7 @@ type ProofStatus = {
   proofCheffIsolateReady?: boolean;
   proofCheffLipsyncReady?: boolean;
   proofCheffRestoreReady?: boolean;
+  proofCheffMouthReady?: boolean;
 };
 
 function media(projectId: string, kind: string, download = false): string {
@@ -73,6 +74,17 @@ export function DialogueProofPlayers(props: { projectId: string }) {
             </figcaption>
             <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-play", true)}>
               Dialoogproef downloaden
+            </a>
+          </figure>
+        ) : null}
+        {status.proofCheffMouthReady ? (
+          <figure className="space-y-2">
+            <VideoPreview variant="version" controls playsInline preload="metadata" src={media(props.projectId, "proof-cheff-mouth")} />
+            <figcaption className="text-sm text-zinc-600">
+              Na de mondcorrectie, zelfde duur. Luisteren: gesloten mond. Punchline: de bestaande lipsync. Na de woorden sluit de mond. Rasta is ongewijzigd. De audio is niet opnieuw beoordeeld.
+            </figcaption>
+            <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-cheff-mouth", true)}>
+              Mondcorrectie downloaden
             </a>
           </figure>
         ) : null}
