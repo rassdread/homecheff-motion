@@ -44,6 +44,55 @@ export function buildSync3VideoRequest(input: {
   };
 }
 
+/**
+ * One box per input frame. This replaces frame_number and coordinates.
+ * silence keeps the longer 2.40s recording. The marked control video is not an input.
+ */
+export function buildSync3BoxRequest(input: {
+  videoUrl: string;
+  audioUrl: string;
+  boundingBoxes: Array<[number, number, number, number]>;
+}) {
+  return {
+    model: SYNC3_MODEL,
+    input: [
+      { type: "video" as const, url: input.videoUrl },
+      { type: "audio" as const, url: input.audioUrl },
+    ],
+    options: {
+      sync_mode: "silence" as const,
+      active_speaker_detection: {
+        auto_detect: false,
+        bounding_boxes: input.boundingBoxes,
+      },
+    },
+  };
+}
+
+export function sync3BoxRequestIsLocked(body: ReturnType<typeof buildSync3BoxRequest>): boolean {
+  const selection = body.options.active_speaker_detection as {
+    auto_detect?: boolean;
+    bounding_boxes?: unknown;
+    frame_number?: unknown;
+    coordinates?: unknown;
+  };
+  const boxes = selection.bounding_boxes;
+  const options = body.options as Record<string, unknown>;
+  return (
+    body.model === SYNC3_MODEL &&
+    body.options.sync_mode === "silence" &&
+    selection.auto_detect === false &&
+    selection.frame_number == null &&
+    selection.coordinates == null &&
+    options.temperature == null &&
+    options.reasoning_enabled == null &&
+    options.occlusion_detection_enabled == null &&
+    Array.isArray(boxes) &&
+    boxes.length > 0 &&
+    boxes.every((box) => Array.isArray(box) && box.length === 4 && box.every((value) => Number.isInteger(value)))
+  );
+}
+
 export function sync3RequestIsLocked(body: ReturnType<typeof buildSync3VideoRequest>): boolean {
   const options = body.options as Record<string, unknown>;
   return (
@@ -161,6 +210,111 @@ export async function createSync3Generation(input: {
   idempotencyKey: string;
 }): Promise<SyncLabsResult<{ id: string; status: string }>> {
   const body = buildSync3VideoRequest(input);
+  const result = await syncFetch("/v2/generate", {
+    method: "POST",
+    body,
+    idempotencyKey: input.idempotencyKey,
+  });
+  if (!result.ok) return result;
+  const row = result.data as { id?: unknown; status?: unknown; model?: unknown };
+  if (row.model != null && row.model !== SYNC3_MODEL) {
+    return { ok: false, status: result.status, code: "SYNC3_MODEL_MISMATCH" };
+  }
+  if (typeof row.id !== "string" || !row.id) {
+    return { ok: false, status: result.status, code: "SYNC3_ID_MISSING" };
+  }
+  return {
+    ok: true,
+    status: result.status,
+    data: { id: row.id, status: typeof row.status === "string" ? row.status : "PENDING" },
+  };
+}
+
+export type SyncAccountView = {
+  billingModel: string | null;
+  plan: { id: string | null; name: string | null } | null;
+  freeAllowance: unknown;
+  limits: unknown;
+  activeJobs: unknown;
+  credentialType: string | null;
+};
+
+function publicTree(value: unknown, depth = 0): unknown {
+  if (value == null || typeof value === "number" || typeof value === "boolean") return value;
+  if (typeof value === "string") {
+    if (value.includes("@") || value.includes("http") || value.length > 40) return undefined;
+    return value;
+  }
+  if (depth > 5 || typeof value !== "object") return undefined;
+  if (Array.isArray(value)) return value.slice(0, 12).map((item) => publicTree(item, depth + 1));
+  const out: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (/email|billing|api|secret|token|url/i.test(key)) continue;
+    const next = publicTree(item, depth + 1);
+    if (next !== undefined) out[key] = next;
+  }
+  return out;
+}
+
+export function syncAccountView(payload: unknown): SyncAccountView | null {
+  const root = payload && typeof payload === "object" ? payload as { account?: unknown } : null;
+  const account = root?.account && typeof root.account === "object" ? root.account as Record<string, unknown> : null;
+  if (!account) return null;
+  const plan = account.plan && typeof account.plan === "object" ? account.plan as { id?: unknown; name?: unknown } : null;
+  return {
+    billingModel: typeof account.billingModel === "string" ? account.billingModel : null,
+    plan: plan
+      ? {
+          id: typeof plan.id === "string" ? plan.id : null,
+          name: typeof plan.name === "string" ? plan.name : null,
+        }
+      : null,
+    freeAllowance: publicTree(account.freeAllowance) ?? null,
+    limits: publicTree(account.limits) ?? null,
+    activeJobs: publicTree(account.activeJobs) ?? null,
+    credentialType: typeof account.credentialType === "string" ? account.credentialType : null,
+  };
+}
+
+function pairRemaining(record: Record<string, unknown>): number | null {
+  if (typeof record.remaining === "number") return record.remaining;
+  const used = typeof record.used === "number" ? record.used : null;
+  const max = typeof record.max === "number" ? record.max : typeof record.limit === "number" ? record.limit : null;
+  if (used != null && max != null) return max - used;
+  return null;
+}
+
+/** Remaining free video generations. Null when the account response does not say. */
+export function freeGenerationsRemaining(allowance: unknown): number | null {
+  if (!allowance || typeof allowance !== "object" || Array.isArray(allowance)) return null;
+  const record = allowance as Record<string, unknown>;
+  for (const key of ["generationsRemaining", "videoGenerationsRemaining", "remaining"] as const) {
+    if (typeof record[key] === "number") return record[key];
+  }
+  for (const [key, value] of Object.entries(record)) {
+    if (!/generat/i.test(key) || !value || typeof value !== "object" || Array.isArray(value)) continue;
+    const nested = pairRemaining(value as Record<string, unknown>);
+    if (nested != null) return nested;
+  }
+  return pairRemaining(record);
+}
+
+export async function readSyncAccount(): Promise<SyncLabsResult<SyncAccountView>> {
+  const result = await syncFetch("/v2/account");
+  if (!result.ok) return result;
+  const view = syncAccountView(result.data);
+  if (!view) return { ok: false, status: result.status, code: "SYNC_ACCOUNT_UNREADABLE" };
+  return { ok: true, status: result.status, data: view };
+}
+
+export async function createSync3BoxGeneration(input: {
+  videoUrl: string;
+  audioUrl: string;
+  boundingBoxes: Array<[number, number, number, number]>;
+  idempotencyKey: string;
+}): Promise<SyncLabsResult<{ id: string; status: string }>> {
+  const body = buildSync3BoxRequest(input);
+  if (!sync3BoxRequestIsLocked(body)) return { ok: false, status: 0, code: "SYNC3_BOXES_INVALID" };
   const result = await syncFetch("/v2/generate", {
     method: "POST",
     body,

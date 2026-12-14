@@ -10,6 +10,11 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_VERCEL_ENV: process.env.VERCEL_ENV ?? "",
     NEXT_PUBLIC_VERCEL_BUILD_COMPLETED_AT: process.env.VERCEL_BUILD_COMPLETED_AT ?? "",
   },
+  outputFileTracingIncludes: {
+    "/api/studio/orchestrator/generative-production/route": [
+      "./src/server/lipsync/fixtures/cheff-face-control.mp4",
+    ],
+  },
   serverExternalPackages: [
     "ffmpeg-static",
     "ffprobe-static",

@@ -209,6 +209,26 @@ export async function requestWorkerDialogueFaceFrames(body: {
   }
 }
 
+export async function requestWorkerSpeakerFace(body: {
+  userId: string;
+  projectId: string;
+}): Promise<Record<string, unknown> & { ok: boolean; code?: string }> {
+  try {
+    const res = await fetch(`${workerBaseUrl()}/jobs/comedy-montage/speaker-face`, {
+      method: "POST",
+      headers: workerHeaders(),
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(180_000),
+    });
+    const payload = (await res.json().catch(() => ({}))) as Record<string, unknown> & { ok?: boolean; code?: string };
+    if (res.status === 404) return { ok: false, code: "WORKER_FACE_NOT_DEPLOYED" };
+    if (!res.ok) return { ok: false, code: payload.code ?? "SPEAKER_FACE_FAILED" };
+    return { ...payload, ok: payload.ok !== false };
+  } catch {
+    return { ok: false, code: "WORKER_FACE_UNREACHABLE" };
+  }
+}
+
 export async function requestWorkerProofCompact(body: {
   userId: string;
   projectId: string;

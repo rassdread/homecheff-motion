@@ -4,7 +4,8 @@
  * Sonic is not used.
  */
 
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
@@ -13,25 +14,31 @@ import { VideoToolsMissingError } from "@/lib/ffmpeg/ffmpeg-binary-errors";
 import { requireFfmpegPath, requireFfprobePath } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { runFfmpegCapture } from "@/lib/video-ffmpeg-capability";
 import { prisma } from "@/lib/prisma";
-import { CHEFF_CHARACTER_ID, RASTA_CHARACTER_ID } from "@/lib/studio-approved-character-voices";
+import { APPROVED_CHARACTER_VOICES, CHEFF_CHARACTER_ID, RASTA_CHARACTER_ID } from "@/lib/studio-approved-character-voices";
 import { directedDialoguePreview } from "@/lib/studio-directed-comedy";
 import { PROOF_COMPACT_CUT, proofCompactTiming } from "@/lib/studio-proof-compact";
-import { requestWorkerDialogueFaceFrames } from "@/lib/video-worker-client";
+import { requestWorkerDialogueFaceFrames, requestWorkerSpeakerFace } from "@/lib/video-worker-client";
 import { COMEDY_STILL_HC, COMEDY_STILL_PROVIDER_USD } from "@/lib/studio-comedy-sources";
 import { STUDIO_NL_HC_ACTION_TARGETS } from "@/lib/studio-nl-b2c-catalog";
 import { renderComedyDialoguePlate, renderRestoredDialoguePlate } from "@/server/studio/comedy-plate-sources";
 import { withStudioCreditGate } from "@/server/studio-account/with-studio-credit-gate";
 import { generateElevenLabsSfx } from "@/lib/elevenlabs-music-sfx";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
-import { punchlineContainersMatch } from "@/server/lipsync/container-probe";
+import { mp4VideoGeometry, punchlineContainersMatch } from "@/server/lipsync/container-probe";
+import { faceBoxFromRgba, faceTrackInside, shiftFaceTrack, speakerSearch, type FaceBox } from "@/server/lipsync/face-box";
+import { CHEFF_ISOLATE_SHA256, CHEFF_ISOLATE_TRACK } from "@/server/lipsync/fixtures/cheff-isolate-track";
 import {
   SYNC3_MODEL,
   SYNC3_PUNCHLINE_SELECTION,
+  createSync3BoxGeneration,
   createSync3Generation,
+  freeGenerationsRemaining,
   listSyncGenerationCount,
   listSyncModels,
+  readSyncAccount,
   readSyncGeneration,
   syncApiKeyPresent,
+  type SyncAccountView,
 } from "@/server/lipsync/providers/sync-labs";
 import {
   assertViduApiKeyPresent,
@@ -51,6 +58,23 @@ const SPEAKERS = {
 } as const;
 
 type SpeakerId = keyof typeof SPEAKERS;
+
+export type SpeakerFaceLink = {
+  characterId: string;
+  speaker: "cheff";
+  voiceId: string;
+  interval: { startSeconds: number; endSeconds: number };
+  width: number;
+  height: number;
+  frames: number;
+  boxes: FaceBox[];
+  source: "proposed" | "corrected";
+  videoKind: "isolate";
+};
+
+const CHEFF_FACE_WIDTH = 362;
+const CHEFF_FACE_HEIGHT = 520;
+const CHEFF_FACE_FRAMES = 57;
 
 const MOTION_PROMPT =
   "The same two characters stay together in the garden and both faces stay large and toward the camera. Rasta looks at CHEFF, lifts the cannabis flower tops in his hand, and moves his mouth as if asking a short question. CHEFF watches him and does not speak yet. Then CHEFF looks at Rasta, raises his eyebrows, and makes one short warning wag with his open hand while Rasta listens and reacts. Legs and arms move. No camera zoom. No text. Keep both faces, clothing, and the garden.";
@@ -123,6 +147,17 @@ export type DirectedDialogueJob = {
   proofSync3ProviderUsd?: 0;
   proofSync3GenerationsBefore?: number | null;
   proofSync3GenerationsAfter?: number | null;
+  speakerFace?: SpeakerFaceLink;
+  proofSync3BoxTaskId?: string;
+  proofSync3BoxUrl?: string;
+  proofSync3BoxControlUrl?: string;
+  proofSync3BoxStatus?: string;
+  proofSync3BoxError?: string;
+  proofSync3BoxHc?: 0;
+  proofSync3BoxProviderUsd?: 0;
+  proofSync3BoxAttempted?: boolean;
+  proofSync3Account?: SyncAccountView;
+  proofSync3AccountAfter?: SyncAccountView;
   pronunciationUrl?: string;
   pronunciationRequest?: string;
   pronunciationHc?: number | null;
@@ -205,6 +240,18 @@ function publicJob(job: DirectedDialogueJob) {
     proofSync3ProviderUsd: job.proofSync3ProviderUsd ?? null,
     proofSync3GenerationsBefore: job.proofSync3GenerationsBefore ?? null,
     proofSync3GenerationsAfter: job.proofSync3GenerationsAfter ?? null,
+    speakerFaceReady: Boolean(job.speakerFace && job.speakerFace.boxes.length > 0),
+    speakerFaceSource: job.speakerFace?.source ?? null,
+    speakerFaceWidth: job.speakerFace?.width ?? null,
+    speakerFaceHeight: job.speakerFace?.height ?? null,
+    proofSync3BoxReady: Boolean(job.proofSync3BoxUrl),
+    proofSync3BoxControlReady: Boolean(job.proofSync3BoxControlUrl),
+    proofSync3BoxStatus: job.proofSync3BoxStatus ?? null,
+    proofSync3BoxError: job.proofSync3BoxError ?? null,
+    proofSync3BoxHc: job.proofSync3BoxHc ?? null,
+    proofSync3BoxProviderUsd: job.proofSync3BoxProviderUsd ?? null,
+    proofSync3Account: job.proofSync3Account ?? null,
+    proofSync3AccountAfter: job.proofSync3AccountAfter ?? null,
     proofCheffIsolateHc: job.proofCheffIsolateHc ?? null,
     proofCheffIsolateCredits: job.proofCheffIsolateCredits ?? null,
     proofCheffIsolateError: job.proofCheffIsolateError ?? null,
@@ -305,6 +352,8 @@ export async function directedMediaUrl(input: {
   if (input.kind === "proof-sync3") return job.proofSync3Url ?? null;
   if (input.kind === "proof-sync3-source") return job.proofSync3SourceUrl ?? null;
   if (input.kind === "proof-sync3-frame") return job.proofSync3FrameUrl ?? null;
+  if (input.kind === "proof-sync3-boxes") return job.proofSync3BoxControlUrl ?? null;
+  if (input.kind === "proof-sync3-box") return job.proofSync3BoxUrl ?? null;
   if (input.kind === "ref-rasta" || input.kind === "ref-cheff") {
     const characterId = input.kind === "ref-cheff" ? CHEFF_CHARACTER_ID : RASTA_CHARACTER_ID;
     return referenceUrl(input.userId, characterId);
@@ -1501,6 +1550,277 @@ export async function advanceSync3Proof(input: { user: SessionUser; projectId: s
     proofSync3ProviderUsd: 0,
     proofSync3GenerationsAfter: after.ok ? after.data : null,
   };
+  await saveJob(input.projectId, next);
+  return { ok: true as const, job: publicJob(next) };
+}
+
+function cheffFaceLink(boxes: FaceBox[], source: SpeakerFaceLink["source"]): SpeakerFaceLink {
+  const voice = APPROVED_CHARACTER_VOICES[CHEFF_CHARACTER_ID];
+  return {
+    characterId: CHEFF_CHARACTER_ID,
+    speaker: "cheff",
+    voiceId: voice?.voiceId ?? "",
+    interval: { startSeconds: 0, endSeconds: 2.4 },
+    width: CHEFF_FACE_WIDTH,
+    height: CHEFF_FACE_HEIGHT,
+    frames: CHEFF_FACE_FRAMES,
+    boxes,
+    source,
+    videoKind: "isolate",
+  };
+}
+
+function acceptedFaceBoxes(boxes: unknown): FaceBox[] | null {
+  if (!Array.isArray(boxes) || boxes.length !== CHEFF_FACE_FRAMES) return null;
+  const parsed: FaceBox[] = [];
+  for (const box of boxes) {
+    if (!Array.isArray(box) || box.length !== 4 || box.some((value) => !Number.isInteger(value))) return null;
+    parsed.push([box[0], box[1], box[2], box[3]]);
+  }
+  return faceTrackInside(parsed, CHEFF_FACE_WIDTH, CHEFF_FACE_HEIGHT) ? parsed : null;
+}
+
+/**
+ * Frames, face boxes and the marked control video. The unmarked isolate stays the provider input.
+ * MediaPipe is not used: it does not return landmarks for these stylized faces.
+ */
+export async function prepareCheffSpeakerFace(input: { userId: string; projectId: string }) {
+  const handoff = await readOwned(input.userId, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job?.proofCheffIsolateUrl || !job.pronunciationUrl) {
+    return { ok: false as const, status: 409, code: "SYNC3_SOURCE_REQUIRED" };
+  }
+  if (job.speakerFace && job.proofSync3BoxControlUrl && acceptedFaceBoxes(job.speakerFace.boxes)) {
+    return { ok: true as const, already: true, job: publicJob(job) };
+  }
+  const dir = await mkdtemp(path.join(tmpdir(), "cheff-face-"));
+  try {
+    const videoFile = path.join(dir, "isolate.mp4");
+    const audioFile = path.join(dir, "voice.mp3");
+    if (!(await saveRemoteFile(job.proofCheffIsolateUrl, videoFile)) || !(await saveRemoteFile(job.pronunciationUrl, audioFile))) {
+      return { ok: false as const, status: 502, code: "SYNC3_SOURCE_UNREADABLE" };
+    }
+    const ffmpeg = await requireFfmpegPath();
+    const framesDir = path.join(dir, "frames");
+    await mkdir(framesDir);
+    const extracted = await runFfmpegCapture(ffmpeg, [
+      "-y", "-i", videoFile, "-vsync", "0", path.join(framesDir, "frame-%02d.png"),
+    ], { timeoutMs: 60_000 });
+    if (extracted.code !== 0) return { ok: false as const, status: 502, code: "SPEAKER_FACE_FAILED" };
+    const boxes: FaceBox[] = [];
+    for (let frame = 1; frame <= CHEFF_FACE_FRAMES; frame += 1) {
+      const file = path.join(framesDir, `frame-${String(frame).padStart(2, "0")}.png`);
+      const png = await readFile(file);
+      const raw = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      const search = speakerSearch(raw.info.width, raw.info.height, "solo");
+      const box = faceBoxFromRgba(raw.data, raw.info.width, raw.info.height, raw.info.channels, search);
+      if (!box) return { ok: false as const, status: 409, code: "SPEAKER_FACE_UNCLEAR" };
+      const [x1, y1, x2, y2] = box;
+      const marked = await sharp(png).composite([{
+        input: Buffer.from(
+          `<svg width="${raw.info.width}" height="${raw.info.height}"><rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}" fill="none" stroke="white" stroke-width="4"/></svg>`,
+        ),
+        top: 0,
+        left: 0,
+      }]).png().toBuffer();
+      await writeFile(path.join(framesDir, `marked-${String(frame).padStart(2, "0")}.png`), marked);
+      boxes.push(box);
+    }
+    if (!acceptedFaceBoxes(boxes)) return { ok: false as const, status: 409, code: "SPEAKER_FACE_UNCLEAR" };
+    const controlFile = path.join(dir, "control.mp4");
+    const mixed = await runFfmpegCapture(ffmpeg, [
+      "-y", "-framerate", "24", "-i", path.join(framesDir, "marked-%02d.png"), "-i", audioFile,
+      "-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", controlFile,
+    ], { timeoutMs: 60_000 });
+    if (mixed.code !== 0) return { ok: false as const, status: 502, code: "SPEAKER_FACE_FAILED" };
+    const stored = await persistQuotaCheckedBlob(input.userId, {
+      pathname: `studio/${input.userId}/comedy/${input.projectId}/trial-sync3-face-control.mp4`,
+      body: await readFile(controlFile),
+      contentType: "video/mp4",
+      allowOverwrite: true,
+      context: { projectId: input.projectId, uploadTarget: "trial-sync3-face-control", provider: "ffmpeg" },
+    });
+    const next: DirectedDialogueJob = {
+      ...job,
+      speakerFace: cheffFaceLink(boxes, "proposed"),
+      proofSync3BoxControlUrl: stored.url,
+    };
+    await saveJob(input.projectId, next);
+    return { ok: true as const, already: false, job: publicJob(next) };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * One additional sync-3 generation. Uses bounding boxes and keeps the 2.40s recording.
+ * Does not repeat the rejected point selection and does not debit HC.
+ */
+export async function startSync3BoxProof(input: { user: SessionUser; projectId: string }) {
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job) return { ok: false as const, status: 404, code: "PROJECT_NOT_FOUND" };
+  if (job.proofSync3BoxAttempted || job.proofSync3BoxTaskId || job.proofSync3BoxUrl) {
+    return { ok: true as const, already: true, job: publicJob(job), account: job.proofSync3Account ?? null };
+  }
+  if (!syncApiKeyPresent()) return { ok: false as const, status: 409, code: "SYNC_NOT_CONFIGURED" };
+  const videoUrl = job.proofCheffIsolateUrl;
+  const audioUrl = job.pronunciationUrl;
+  if (!videoUrl || !audioUrl) return { ok: false as const, status: 409, code: "SYNC3_SOURCE_REQUIRED" };
+  const account = await readSyncAccount();
+  if (!account.ok) return { ok: false as const, status: 502, code: account.code };
+  const remaining = account.data.billingModel === "free" ? freeGenerationsRemaining(account.data.freeAllowance) : null;
+  const allowanceCode = account.data.billingModel !== "free"
+    ? "SYNC_NOT_FREE"
+    : remaining == null
+      ? "SYNC_ALLOWANCE_UNKNOWN"
+      : remaining < 1
+        ? "SYNC_FREE_CAP"
+        : null;
+  const models = await listSyncModels();
+
+  let boxes = acceptedFaceBoxes(job.speakerFace?.boxes);
+  let controlUrl = job.proofSync3BoxControlUrl;
+  if (!boxes || !controlUrl) {
+    const worker = await requestWorkerSpeakerFace({ userId: input.user.id, projectId: input.projectId });
+    if (worker.ok) {
+      const fresh = await readOwned(input.user.id, input.projectId);
+      boxes = acceptedFaceBoxes(fresh?.directedDialogue?.speakerFace?.boxes);
+      controlUrl = fresh?.directedDialogue?.proofSync3BoxControlUrl;
+    }
+  }
+  if (!boxes || !controlUrl) {
+    const video = await fetch(videoUrl);
+    if (!video.ok) return { ok: false as const, status: 502, code: "SYNC3_SOURCE_UNREADABLE", account: account.data };
+    const bytes = Buffer.from(await video.arrayBuffer());
+    const geometry = mp4VideoGeometry(bytes);
+    const hash = createHash("sha256").update(bytes).digest("hex");
+    const known = hash === CHEFF_ISOLATE_SHA256
+      && geometry?.width === CHEFF_FACE_WIDTH
+      && geometry.height === CHEFF_FACE_HEIGHT
+      && geometry.frames === CHEFF_FACE_FRAMES
+      && Math.round(geometry.fps) === 24;
+    if (!known || !acceptedFaceBoxes(CHEFF_ISOLATE_TRACK)) {
+      return { ok: false as const, status: 409, code: "WORKER_FACE_NOT_DEPLOYED", account: account.data };
+    }
+    const stored = await persistQuotaCheckedBlob(input.user.id, {
+      pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-sync3-face-control.mp4`,
+      body: await readFile(path.join(process.cwd(), "src/server/lipsync/fixtures/cheff-face-control.mp4")),
+      contentType: "video/mp4",
+      allowOverwrite: true,
+      context: { projectId: input.projectId, uploadTarget: "trial-sync3-face-control", provider: "ffmpeg" },
+    });
+    boxes = CHEFF_ISOLATE_TRACK;
+    controlUrl = stored.url;
+  }
+  if (!boxes || !controlUrl) {
+    return { ok: false as const, status: 409, code: "SPEAKER_FACE_UNCLEAR", account: account.data };
+  }
+  const prepared: DirectedDialogueJob = {
+    ...job,
+    speakerFace: cheffFaceLink(boxes, job.speakerFace?.source ?? "proposed"),
+    proofSync3BoxControlUrl: controlUrl,
+    proofSync3Account: account.data,
+  };
+  await saveJob(input.projectId, prepared);
+  if (allowanceCode || !models.ok || models.data.length === 0 || !models.data.includes(SYNC3_MODEL)) {
+    const code = allowanceCode ?? (!models.ok ? models.code : models.data.length === 0 ? "SYNC_MODELS_UNREADABLE" : "SYNC3_UNAVAILABLE");
+    return { ok: false as const, status: allowanceCode ? 409 : 502, code, account: account.data, job: publicJob(prepared) };
+  }
+  const created = await createSync3BoxGeneration({
+    videoUrl,
+    audioUrl,
+    boundingBoxes: boxes,
+    idempotencyKey: `hc-${input.projectId}-sync3-boxes`,
+  });
+  if (!created.ok) {
+    const failed: DirectedDialogueJob = {
+      ...prepared,
+      proofSync3BoxAttempted: true,
+      proofSync3BoxError: created.code,
+      proofSync3BoxHc: 0,
+      proofSync3BoxProviderUsd: 0,
+    };
+    await saveJob(input.projectId, failed);
+    return { ok: false as const, status: 502, code: created.code, account: account.data, job: publicJob(failed) };
+  }
+  const next: DirectedDialogueJob = {
+    ...prepared,
+    proofSync3BoxAttempted: true,
+    proofSync3BoxTaskId: created.data.id,
+    proofSync3BoxStatus: created.data.status,
+    proofSync3BoxHc: 0,
+    proofSync3BoxProviderUsd: 0,
+    proofSync3BoxError: undefined,
+  };
+  await saveJob(input.projectId, next);
+  return { ok: true as const, job: publicJob(next), account: account.data };
+}
+
+export async function advanceSync3BoxProof(input: { user: SessionUser; projectId: string }) {
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job?.proofSync3BoxTaskId) return { ok: false as const, status: 404, code: "SYNC3_NOT_STARTED" };
+  if (job.proofSync3BoxUrl || job.proofSync3BoxStatus === "REJECTED" || job.proofSync3BoxStatus === "FAILED") {
+    return { ok: true as const, already: true, job: publicJob(job) };
+  }
+  const read = await readSyncGeneration(job.proofSync3BoxTaskId);
+  if (!read.ok) {
+    const next: DirectedDialogueJob = { ...job, proofSync3BoxError: read.code };
+    await saveJob(input.projectId, next);
+    return { ok: false as const, status: 502, code: read.code, job: publicJob(next) };
+  }
+  if (read.data.status !== "COMPLETED" && read.data.status !== "FAILED" && read.data.status !== "REJECTED" && read.data.status !== "NO_OP") {
+    const next: DirectedDialogueJob = { ...job, proofSync3BoxStatus: read.data.status };
+    await saveJob(input.projectId, next);
+    return { ok: true as const, pending: true, job: publicJob(next) };
+  }
+  if (read.data.status !== "COMPLETED" || !read.data.outputUrl) {
+    const account = await readSyncAccount();
+    const next: DirectedDialogueJob = {
+      ...job,
+      proofSync3BoxStatus: read.data.status,
+      proofSync3BoxError: read.data.errorCode ?? read.data.status,
+      proofSync3BoxHc: 0,
+      proofSync3BoxProviderUsd: 0,
+      ...(account.ok ? { proofSync3AccountAfter: account.data } : {}),
+    };
+    await saveJob(input.projectId, next);
+    return { ok: true as const, job: publicJob(next) };
+  }
+  const video = await fetch(read.data.outputUrl);
+  if (!video.ok) return { ok: false as const, status: 502, code: "SYNC3_OUTPUT_UNREADABLE" };
+  const stored = await persistQuotaCheckedBlob(input.user.id, {
+    pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-sync3-box-lipsync.mp4`,
+    body: Buffer.from(await video.arrayBuffer()),
+    contentType: "video/mp4",
+    allowOverwrite: true,
+    context: { projectId: input.projectId, uploadTarget: "trial-sync3-box-lipsync", provider: "sync" },
+  });
+  const account = await readSyncAccount();
+  const next: DirectedDialogueJob = {
+    ...job,
+    proofSync3BoxUrl: stored.url,
+    proofSync3BoxStatus: "COMPLETED",
+    proofSync3BoxError: undefined,
+    proofSync3BoxHc: 0,
+    proofSync3BoxProviderUsd: 0,
+    ...(account.ok ? { proofSync3AccountAfter: account.data } : {}),
+  };
+  await saveJob(input.projectId, next);
+  return { ok: true as const, job: publicJob(next), account: account.ok ? account.data : null };
+}
+
+/** Stores a customer correction. Does not start a generation. */
+export async function correctCheffSpeakerFace(input: { user: SessionUser; projectId: string; point: [number, number] }) {
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  const boxes = acceptedFaceBoxes(job?.speakerFace?.boxes);
+  if (!handoff || !job || !boxes) return { ok: false as const, status: 404, code: "SPEAKER_FACE_REQUIRED" };
+  if (job.proofSync3BoxAttempted) return { ok: false as const, status: 409, code: "SPEAKER_FACE_LOCKED" };
+  const shifted = shiftFaceTrack(boxes, input.point, CHEFF_FACE_WIDTH, CHEFF_FACE_HEIGHT);
+  if (!shifted) return { ok: false as const, status: 409, code: "SPEAKER_FACE_OUTSIDE" };
+  const next: DirectedDialogueJob = { ...job, speakerFace: cheffFaceLink(shifted, "corrected") };
   await saveJob(input.projectId, next);
   return { ok: true as const, job: publicJob(next) };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { VideoPreview } from "@/components/ui/video-preview";
 
 type ProofStatus = {
@@ -21,6 +21,14 @@ type ProofStatus = {
   proofSync3Ready?: boolean;
   proofSync3SourceReady?: boolean;
   proofSync3FrameReady?: boolean;
+  proofSync3BoxReady?: boolean;
+  proofSync3BoxControlReady?: boolean;
+  proofSync3BoxStatus?: string | null;
+  proofSync3BoxError?: string | null;
+  speakerFaceReady?: boolean;
+  speakerFaceWidth?: number | null;
+  speakerFaceHeight?: number | null;
+  speakerFaceSource?: string | null;
 };
 
 function SourceWithVoice(props: { projectId: string }) {
@@ -51,6 +59,36 @@ function SourceWithVoice(props: { projectId: string }) {
       <figcaption className="text-sm text-zinc-600">A. Oorspronkelijke beweging, met de bestaande punchline.</figcaption>
       <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-slice-cheff", true)}>Bron downloaden</a>
     </figure>
+  );
+}
+
+function FaceCorrection(props: { projectId: string; width: number; height: number; children: ReactNode }) {
+  const [armed, setArmed] = useState(false);
+  const [note, setNote] = useState("");
+  async function choose(event: MouseEvent<HTMLButtonElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = Math.round(((event.clientX - rect.left) / rect.width) * props.width);
+    const y = Math.round(((event.clientY - rect.top) / rect.height) * props.height);
+    const res = await fetch("/api/studio/orchestrator/generative-production", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ projectId: props.projectId, directedDialogue: "correct-speaker-face", point: [x, y] }),
+    });
+    const body = (await res.json().catch(() => ({}))) as { code?: string };
+    setNote(res.ok ? "Het voorstel is verschoven. Er start geen nieuwe generatie." : body.code ?? "Mislukt");
+    setArmed(false);
+  }
+  return (
+    <div className="space-y-2">
+      <div className="relative">
+        {props.children}
+        {armed ? <button type="button" aria-label="Gezicht aanwijzen" className="absolute inset-0 z-10 cursor-crosshair bg-transparent" onClick={choose} /> : null}
+      </div>
+      <button type="button" className="rounded-lg border border-zinc-300 px-3 py-2 text-sm" onClick={() => setArmed((value) => !value)}>
+        {armed ? "Klik op CHEFFs gezicht" : "Gezicht corrigeren"}
+      </button>
+      {note ? <p className="text-sm text-zinc-600">{note}</p> : null}
+    </div>
   );
 }
 
@@ -103,16 +141,10 @@ export function DialogueProofPlayers(props: { projectId: string }) {
           </a>
         </figure>
       ) : null}
-      {status.proofSync3SourceReady || status.proofViduCheffReady || status.proofSync3Ready ? (
+      {status.proofSync3SourceReady || status.proofViduCheffReady || status.proofSync3Ready || status.proofSync3BoxControlReady || status.proofSlicesReady?.cheff ? (
         <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-zinc-900">Punchline, drie keer</h3>
-          {status.proofSync3FrameReady ? (
-            <figure className="max-w-sm space-y-2">
-              <img className="w-full rounded-xl bg-black" alt="Geselecteerd frame met CHEFF als doelgezicht" src={media(props.projectId, "proof-sync3-frame")} />
-              <figcaption className="text-sm text-zinc-600">Frame 10 van de bron, 782×1174. Het aangewezen punt ligt op CHEFFs gezicht.</figcaption>
-            </figure>
-          ) : null}
-          <div className="grid gap-4 sm:grid-cols-3">
+          <h3 className="text-sm font-semibold text-zinc-900">Punchline</h3>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {status.proofSync3SourceReady ? (
               <figure className="space-y-2">
                 <VideoPreview variant="version" controls playsInline preload="metadata" src={media(props.projectId, "proof-sync3-source")} />
@@ -129,12 +161,23 @@ export function DialogueProofPlayers(props: { projectId: string }) {
                 <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-vidu-cheff", true)}>Vidu downloaden</a>
               </figure>
             ) : null}
-            {status.proofSync3Ready ? (
+            {status.proofSync3BoxControlReady ? (
               <figure className="space-y-2">
-                <VideoPreview variant="version" controls playsInline preload="metadata" src={media(props.projectId, "proof-sync3")} />
-                <figcaption className="text-sm text-zinc-600">C. Sync-3. Nog niet creatief goedgekeurd. De audio is niet opnieuw beoordeeld.</figcaption>
-                <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-sync3", true)}>Sync-3 downloaden</a>
+                <FaceCorrection projectId={props.projectId} width={status.speakerFaceWidth ?? 362} height={status.speakerFaceHeight ?? 520}>
+                  <VideoPreview variant="version" controls playsInline preload="metadata" src={media(props.projectId, "proof-sync3-boxes")} />
+                </FaceCorrection>
+                <figcaption className="text-sm text-zinc-600">C. Controlevideo. Het witte kader volgt CHEFFs gezicht. Dit beeld gaat niet naar Sync.</figcaption>
+                <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-sync3-boxes", true)}>Controle downloaden</a>
               </figure>
+            ) : null}
+            {status.proofSync3BoxReady ? (
+              <figure className="space-y-2">
+                <VideoPreview variant="version" controls playsInline preload="metadata" src={media(props.projectId, "proof-sync3-box")} />
+                <figcaption className="text-sm text-zinc-600">D. Sync-3 met gezichtskaders. De audio is niet beluisterd en niet fonetisch goedgekeurd.</figcaption>
+                <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-sync3-box", true)}>Sync-3 downloaden</a>
+              </figure>
+            ) : status.proofSync3BoxError ? (
+              <p className="text-sm text-red-800">Sync-3 is afgewezen: {status.proofSync3BoxError}. Er is geen nieuwe aanvraag gestart.</p>
             ) : null}
           </div>
         </div>

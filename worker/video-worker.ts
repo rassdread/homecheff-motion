@@ -18,6 +18,7 @@ import { finishComedyMontage } from "../src/server/studio/generative-montage-pro
 import {
   buildProofCompactPlayback,
   extractDialogueFaceFrames,
+  prepareCheffSpeakerFace,
 } from "../src/server/studio/directed-dialogue-job";
 import { runLanguageExportWorkerRender } from "../src/server/instant-premium/language-export-worker-job";
 import { installWorkerFfmpegPaths } from "../src/worker/video-tools/resolve-worker-ffmpeg";
@@ -282,6 +283,29 @@ app.post("/jobs/comedy-montage/face-frame", requireWorkerAuth, async (req, res) 
     });
   } catch (error) {
     const code = error instanceof Error ? error.message : "FACE_FRAME_REQUIRED";
+    res.status(500).json({ ok: false, code, viduCalled: false, creditsConsumed: 0 });
+  }
+});
+
+app.post("/jobs/comedy-montage/speaker-face", requireWorkerAuth, async (req, res) => {
+  const userId = String(req.body?.userId ?? "").trim();
+  const projectId = String(req.body?.projectId ?? "").trim();
+  if (!userId || !projectId) {
+    res.status(400).json({ ok: false, code: "MALFORMED", viduCalled: false, creditsConsumed: 0 });
+    return;
+  }
+  try {
+    await installWorkerFfmpegPaths();
+    const result = await prepareCheffSpeakerFace({ userId, projectId });
+    res.status(result.ok ? 200 : result.status).json({
+      ok: result.ok,
+      already: "already" in result && result.already === true,
+      code: result.ok ? "SPEAKER_FACE_READY" : result.code,
+      viduCalled: false,
+      creditsConsumed: 0,
+    });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "SPEAKER_FACE_FAILED";
     res.status(500).json({ ok: false, code, viduCalled: false, creditsConsumed: 0 });
   }
 });

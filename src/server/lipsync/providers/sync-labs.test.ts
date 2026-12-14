@@ -3,11 +3,17 @@ import { describe, it } from "node:test";
 import {
   SYNC3_MODEL,
   SYNC3_PUNCHLINE_SELECTION,
+  buildSync3BoxRequest,
   buildSync3VideoRequest,
+  freeGenerationsRemaining,
   listedGenerationCount,
   listedModelIds,
+  sync3BoxRequestIsLocked,
   sync3RequestIsLocked,
+  syncAccountView,
 } from "@/server/lipsync/providers/sync-labs";
+import { CHEFF_ISOLATE_TRACK } from "@/server/lipsync/fixtures/cheff-isolate-track";
+import { faceTrackInside } from "@/server/lipsync/face-box";
 import { estimateSync3Usd, estimateViduLipsyncUsd, proposeSync3Hc } from "@/lib/lipsync/sync3-pricing";
 
 describe("sync-3 request", () => {
@@ -39,6 +45,47 @@ describe("sync-3 request", () => {
     assert.equal(listedGenerationCount([{ id: "a" }]), 1);
     assert.equal(listedGenerationCount({ total: 3, data: [] }), 3);
     assert.equal(listedGenerationCount({ unexpected: true }), null);
+  });
+
+  it("sends one integer box per frame and does not repeat the rejected point", () => {
+    assert.equal(CHEFF_ISOLATE_TRACK.length, 57);
+    assert.equal(faceTrackInside(CHEFF_ISOLATE_TRACK, 362, 520), true);
+    const body = buildSync3BoxRequest({
+      videoUrl: "https://example.com/isolate.mp4",
+      audioUrl: "https://example.com/punchline.mp3",
+      boundingBoxes: CHEFF_ISOLATE_TRACK,
+    });
+    const text = JSON.stringify(body);
+    assert.equal(sync3BoxRequestIsLocked(body), true);
+    assert.equal(body.options.sync_mode, "silence");
+    assert.equal(text.includes("frame_number"), false);
+    assert.equal(text.includes("coordinates"), false);
+    assert.equal(text.includes("611"), false);
+    assert.equal(text.includes("cut_off"), false);
+  });
+
+  it("reads a free allowance and hides account identity", () => {
+    const view = syncAccountView({
+      account: {
+        email: "dev@example.com",
+        name: "Dev",
+        billingUrl: "https://sync.so/billing",
+        credentialType: "api_key",
+        billingModel: "free",
+        plan: { id: "free", name: "Free" },
+        freeAllowance: { generations: { used: 1, max: 3 } },
+        limits: { concurrency: 1, watermark: true },
+        activeJobs: { generations: 0, total: 0 },
+        apiKey: { id: "secret" },
+      },
+    });
+    assert.equal(view?.billingModel, "free");
+    assert.equal(view?.plan?.name, "Free");
+    assert.equal(freeGenerationsRemaining(view?.freeAllowance), 2);
+    assert.equal(JSON.stringify(view).includes("dev@example.com"), false);
+    assert.equal(JSON.stringify(view).includes("sync.so"), false);
+    assert.equal(freeGenerationsRemaining(null), null);
+    assert.equal(freeGenerationsRemaining({ credits: { used: 1, max: 9 } }), null);
   });
 });
 
