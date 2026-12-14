@@ -220,7 +220,7 @@ export function ComedyMontageEditor(props: {
               <figcaption className="text-sm text-zinc-600">CHEFF, goedgekeurd portret. Muts, groen schort, groene das, handschoenen.</figcaption>
             </figure>
           </div>
-          <p className="text-sm text-zinc-600">Proeframing vóór nieuwe aanvragen: beweging 80 HC, lipsync 100 HC per geslaagde stem. Bestaande stemmen en SFX worden hergebruikt.</p>
+          <p className="text-sm text-zinc-600">Een nieuwe lipsync van deze route is geen vervolgstap. Bij CHEFF blijft één open mond staan, en in het gezamenlijke shot verandert Rasta’s mond. Bestaande stemmen en SFX blijven staan.</p>
         </div>
       ) : null}
       {proofMotion ? (

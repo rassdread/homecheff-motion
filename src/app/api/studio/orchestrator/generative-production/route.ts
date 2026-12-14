@@ -66,17 +66,17 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const directed = url.searchParams.get("directed")?.trim() ?? "";
   const projectId = url.searchParams.get("projectId")?.trim() ?? "";
-  if (directed === "play" || directed === "proof-play" || directed === "proof-compact" || directed === "proof-cheff-isolate" || directed === "proof-cheff-lipsync" || directed === "proof-cheff-restore" || directed === "proof-cheff-mouth" || directed === "proof-motion" || directed === "restored-plate" || directed === "pronunciation" || directed === "ref-rasta" || directed === "ref-cheff" || directed.startsWith("plate") || directed.startsWith("motion") || directed.startsWith("slice-") || directed.startsWith("lipsync-") || directed.startsWith("sfx-")) {
+  if (directed === "play" || directed === "proof-play" || directed === "proof-compact" || directed === "proof-cheff-isolate" || directed === "proof-cheff-lipsync" || directed === "proof-cheff-restore" || directed === "proof-cheff-mouth" || directed === "proof-cheff-compare" || directed === "proof-motion" || directed === "restored-plate" || directed === "pronunciation" || directed === "ref-rasta" || directed === "ref-cheff" || directed.startsWith("plate") || directed.startsWith("motion") || directed.startsWith("slice-") || directed.startsWith("lipsync-") || directed.startsWith("sfx-")) {
     const mediaUrl = await directedMediaUrl({ userId: user.id, projectId, kind: directed });
     if (!mediaUrl) {
       return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
     }
     const media = await fetch(mediaUrl);
     if (!media.ok) return NextResponse.json({ ok: false, code: "MEDIA_UNREADABLE" }, { status: 502 });
-    const filename = directed === "play" || directed === "proof-play" ? "dialogue-proof.mp4" : directed === "proof-compact" ? "dialogue-proof-compact.mp4" : directed === "proof-cheff-restore" ? "dialogue-cheff-restore.mp4" : directed === "proof-cheff-mouth" ? "dialogue-cheff-mouth.mp4" : directed === "pronunciation" ? "punchline-pronunciation.mp3" : directed === "restored-plate" ? "dialogue-plate-restored.png" : directed.startsWith("ref-") ? `${directed}.png` : directed.includes("sfx") ? `${directed}.mp3` : directed === "plate" ? "dialogue-plate.png" : `${directed}.mp4`;
+    const filename = directed === "play" || directed === "proof-play" ? "dialogue-proof.mp4" : directed === "proof-compact" ? "dialogue-proof-compact.mp4" : directed === "proof-cheff-restore" ? "dialogue-cheff-restore.mp4" : directed === "proof-cheff-mouth" ? "dialogue-cheff-mouth.mp4" : directed === "proof-cheff-compare" ? "dialogue-cheff-compare.mp4" : directed === "pronunciation" ? "punchline-pronunciation.mp3" : directed === "restored-plate" ? "dialogue-plate-restored.png" : directed.startsWith("ref-") ? `${directed}.png` : directed.includes("sfx") ? `${directed}.mp3` : directed === "plate" ? "dialogue-plate.png" : `${directed}.mp4`;
     const type = directed === "pronunciation" || directed.includes("sfx") ? "audio/mpeg" : directed === "plate" || directed === "restored-plate" || directed.startsWith("ref-") ? "image/png" : "video/mp4";
     const download = url.searchParams.get("download") === "1";
-    const inline = directed === "play" || directed === "proof-play" || directed === "proof-compact" || directed === "proof-cheff-isolate" || directed === "proof-cheff-lipsync" || directed === "proof-cheff-restore" || directed === "proof-cheff-mouth" || directed === "proof-motion" || directed === "restored-plate" || directed === "pronunciation" || directed.startsWith("ref-");
+    const inline = directed === "play" || directed === "proof-play" || directed === "proof-compact" || directed === "proof-cheff-isolate" || directed === "proof-cheff-lipsync" || directed === "proof-cheff-restore" || directed === "proof-cheff-mouth" || directed === "proof-cheff-compare" || directed === "proof-motion" || directed === "restored-plate" || directed === "pronunciation" || directed.startsWith("ref-");
     return new NextResponse(media.body, {
       headers: {
         "Content-Type": type,

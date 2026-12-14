@@ -15,6 +15,7 @@ type ProofStatus = {
   proofCheffLipsyncReady?: boolean;
   proofCheffRestoreReady?: boolean;
   proofCheffMouthReady?: boolean;
+  proofCheffCompareReady?: boolean;
 };
 
 function media(projectId: string, kind: string, download = false): string {
@@ -52,8 +53,19 @@ export function DialogueProofPlayers(props: { projectId: string }) {
       <h2 className="text-base font-semibold text-zinc-900">Dialoogproef</h2>
       {status.proofVerdict === "rejected" ? (
         <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-900">
-          Inhoudelijk afgekeurd. Tijdens CHEFFs tekst beweegt Rasta’s mond. De bestanden blijven staan voor onderzoek en vervangen Montage v2 niet.
+          Inhoudelijk afgekeurd. De lipsync vormt bij CHEFF geen verschillende mondstanden, en in het gezamenlijke shot verandert Rasta’s mond tijdens CHEFFs tekst. De bestanden blijven staan en vervangen Montage v2 niet.
         </p>
+      ) : null}
+      {status.proofCheffCompareReady ? (
+        <figure className="max-w-sm space-y-2">
+          <VideoPreview variant="version" controls playsInline preload="metadata" src={media(props.projectId, "proof-cheff-compare")} />
+          <figcaption className="text-sm text-zinc-600">
+            Dezelfde punchline, 2,40 seconden, gelijke tijd. 0,05–1,03 s eerste zin, 1,03–1,49 s pauze, 1,49–2,17 s tweede zin. B is de uitsnede van A. C houdt één open mond, ook in de pauze. Afgekeurd laat Rasta’s mond veranderen terwijl CHEFFs grijns blijft. D zet C terug en laat Rasta’s bronmond staan. E is in dit venster nog de afgekeurde proef. De audio is niet opnieuw beoordeeld.
+          </figcaption>
+          <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-cheff-compare", true)}>
+            Vergelijking downloaden
+          </a>
+        </figure>
       ) : null}
       <p className="text-sm text-zinc-600">
         Gekozen Rasta-variant: langere dreadlocks. Korte mouwen en een open shirt wijken nog af van het portret en zijn geen nieuwe standaard. CHEFFs pixelverschil van 0 hoort bij het eerdere tuinbeeld, niet bij zijn portret. In de beweging en na lipsync blijven die kleren, de toppen en CHEFFs open hand zichtbaar.
@@ -81,7 +93,7 @@ export function DialogueProofPlayers(props: { projectId: string }) {
           <figure className="space-y-2">
             <VideoPreview variant="version" controls playsInline preload="metadata" src={media(props.projectId, "proof-cheff-mouth")} />
             <figcaption className="text-sm text-zinc-600">
-              Na de mondcorrectie, zelfde duur. Luisteren: gesloten mond. Punchline: de bestaande lipsync. Na de woorden sluit de mond. Rasta is ongewijzigd. De audio is niet opnieuw beoordeeld.
+              Buiten de punchline is CHEFFs mond gesloten. Van 5,24 tot 7,46 seconden is dit nog de afgekeurde proef. De audio is niet opnieuw beoordeeld.
             </figcaption>
             <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-cheff-mouth", true)}>
               Mondcorrectie downloaden
