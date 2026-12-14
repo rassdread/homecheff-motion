@@ -1,4 +1,5 @@
 import type { MotionReferenceVisionSignals } from "@/lib/motion-reference-vision-signals";
+import { visionSignalsAreUnanalyzed } from "@/lib/motion-vision-requirement-evaluator";
 import type {
   MotionComplexityEstimate,
   MotionMultiReferenceIntelligence,
@@ -100,7 +101,9 @@ export function validateMotionQuality(input: MotionQualityValidationInput): Moti
     warnings.push("motionEngine.quality.borderline");
   }
 
-  const blockRender = !input.requirementEvaluation.canRender || qualityScore.overall < BLOCK_THRESHOLD;
+  const awaitingAnalysis = visionSignalsAreUnanalyzed(input.visionSignals ?? []);
+  const blockRender =
+    !input.requirementEvaluation.canRender || (!awaitingAnalysis && qualityScore.overall < BLOCK_THRESHOLD);
   const passed = qualityScore.overall >= WARN_THRESHOLD && input.requirementEvaluation.canRender;
 
   return {

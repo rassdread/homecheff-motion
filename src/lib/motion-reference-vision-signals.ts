@@ -102,7 +102,17 @@ export function buildMotionReferenceVisionSignals(input: {
     source,
     objectType: vision?.objectType ?? "unknown",
     faceCount,
-    faceDetected: partPresent("face") || faceCount > 0 || Boolean(vision?.identityFingerprint?.faceStructure),
+    faceDetected: (() => {
+      const personLike =
+        vision?.objectType === "human" || vision?.objectType === "character" || vision?.objectType === "mascot";
+      if (vision && !personLike) {
+        return faceCount > 0;
+      }
+      if (vision && vision.confidence < 0.35) {
+        return false;
+      }
+      return partPresent("face") || faceCount > 0 || Boolean(vision?.identityFingerprint?.faceStructure);
+    })(),
     fullBodyVisible: bodyVis === "full_body" || partPresent("legs"),
     upperBodyVisible:
       bodyVis === "full_body" || bodyVis === "half_body" || bodyVis === "portrait" || partPresent("torso"),

@@ -40,12 +40,20 @@ function evaluateVisionRequirement(
   }
 }
 
+/** Signals built before any detector or vision pass. They are not a negative result. */
+export function visionSignalsAreUnanalyzed(signals: MotionReferenceVisionSignals[]): boolean {
+  return (
+    signals.length > 0 &&
+    signals.every((signal) => signal.source === "heuristic" && signal.detectionLabels.length === 0 && !signal.visionAnalysis)
+  );
+}
+
 export function evaluateMotionVisualRequirement(input: {
   requirementId: MotionVisualRequirementId;
   references: MotionUploadedReference[];
   visionSignals?: MotionReferenceVisionSignals[];
 }): boolean {
-  if (input.visionSignals?.length) {
+  if (input.visionSignals?.length && !visionSignalsAreUnanalyzed(input.visionSignals)) {
     return evaluateVisionRequirement(input.requirementId, input.visionSignals, input.references);
   }
   return evaluateHeuristicRequirement(input.requirementId, input.references);
