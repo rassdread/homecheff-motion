@@ -149,17 +149,51 @@ export type CustomerProductionRequest =
       summary: string;
     };
 
+/** A spoken lead such as "0,35 seconden", kept inside the existing wide shot. */
+function spokenLeadSeconds(value: string): number | null {
+  const match = value.match(/(\d+(?:[.,]\d+)?)\s*second/);
+  if (!match?.[1]) return null;
+  const seconds = Number(match[1].replace(",", "."));
+  if (!Number.isFinite(seconds) || seconds < 0.1 || seconds > 1.5) return null;
+  return Math.round(seconds * 100) / 100;
+}
+
 /**
  * Ordinary wording, not a fixed sentence.
  * A paid plan is returned for review and is not an execution order.
  */
 export function interpretCustomerProductionRequest(text: string): CustomerProductionRequest | null {
   const value = text.toLowerCase();
+  const moving = /lopen|walk|pluk|pick|verzamel|opstaan|stand up/.test(value);
   const existing =
     /geen nieuwe|niet generer|do not generate|no new generation|uitsluitend bestaande|only existing/.test(value) ||
-    (/bestaande/.test(value) && /beeld|video|montage|geluid/.test(value));
+    (/bestaande/.test(value) && /beeld|video|montage|geluid|bestanden/.test(value));
+  const spoken = spokenLeadSeconds(value);
+  if (
+    !moving &&
+    spoken != null &&
+    (existing || /spreken|close-up|close up|montage|punchline|stem/.test(value))
+  ) {
+    const label = spoken.toFixed(2).replace(".", ",");
+    return {
+      kind: spoken > 0.25 ? "earlier-speech" : "existing-j-cut",
+      execute: true,
+      estimatedHc: 0,
+      leadSeconds: spoken,
+      summary: `Bestaande beelden en stem behouden. De stem begint ${label} seconden voor de close-up. Nieuwe montageversie. Benodigd: 0 HC.`,
+    };
+  }
+  if (!moving && /nog iets eerder|nog eerder|still earlier|even earlier/.test(value)) {
+    return {
+      kind: "earlier-speech",
+      execute: true,
+      estimatedHc: 0,
+      leadSeconds: 0.6,
+      summary: "Bestaande beelden en stem behouden. De stem begint nog eerder. Nieuwe montageversie. Benodigd: 0 HC.",
+    };
+  }
   const earlier = /eerder beginnen|iets eerder|start earlier|begin earlier/.test(value);
-  if (earlier && !/lopen|walk|pluk|pick/.test(value)) {
+  if (earlier && !moving) {
     return {
       kind: "earlier-speech",
       execute: true,

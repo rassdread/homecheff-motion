@@ -97,6 +97,19 @@ describe("motion route", () => {
     assert.equal(edit?.estimatedHc, 0);
     const earlier = interpretCustomerProductionRequest("Laat de stem iets eerder beginnen");
     assert.equal(earlier?.kind, "earlier-speech");
+    assert.equal(earlier?.leadSeconds, 0.5);
+    const timed = interpretCustomerProductionRequest(
+      "Maak een nieuwe korte montage van de bestaande tuinbeelden en de bestaande punchline van CHEFF. Laat CHEFF ongeveer 0,35 seconden voordat zijn close-up verschijnt al beginnen met spreken. Behoud de oorspronkelijke beweging en het geluid. Gebruik alleen bestaande bestanden. Maak geen nieuwe AI-generaties."
+    );
+    assert.equal(timed?.execute, true);
+    assert.equal(timed?.estimatedHc, 0);
+    assert.equal(timed?.leadSeconds, 0.35);
+    const sooner = interpretCustomerProductionRequest(
+      "Laat CHEFF nog iets eerder beginnen met spreken en verander verder niets."
+    );
+    assert.equal(sooner?.kind, "earlier-speech");
+    assert.equal(sooner?.leadSeconds, 0.6);
+    assert.equal(sooner?.estimatedHc, 0);
     const paid = interpretCustomerProductionRequest("Laat hem naar de tuin lopen en groente plukken");
     assert.equal(paid?.kind, "paid-character-motion");
     assert.equal(paid?.execute, false);
