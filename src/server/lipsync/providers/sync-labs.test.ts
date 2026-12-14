@@ -66,18 +66,15 @@ describe("sync-3 request", () => {
 
   it("reads a free allowance and hides account identity", () => {
     const view = syncAccountView({
-      account: {
-        email: "dev@example.com",
-        name: "Dev",
-        billingUrl: "https://sync.so/billing",
-        credentialType: "api_key",
-        billingModel: "free",
-        plan: { id: "free", name: "Free" },
-        freeAllowance: { generations: { used: 1, max: 3 } },
-        limits: { concurrency: 1, watermark: true },
-        activeJobs: { generations: 0, total: 0 },
-        apiKey: { id: "secret" },
-      },
+      account: { email: "dev@example.com", name: "Dev" },
+      credentialType: "api_key",
+      billingModel: "free",
+      plan: { id: "free", name: "Free" },
+      freeAllowance: { generations: { used: 1, max: 3 } },
+      limits: { concurrency: 1, watermark: true },
+      activeJobs: { generations: 0, total: 0 },
+      billingUrl: "https://sync.so/billing",
+      apiKey: { id: "secret" },
     });
     assert.equal(view?.billingModel, "free");
     assert.equal(view?.plan?.name, "Free");

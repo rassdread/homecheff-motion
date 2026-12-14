@@ -237,6 +237,7 @@ export type SyncAccountView = {
   limits: unknown;
   activeJobs: unknown;
   credentialType: string | null;
+  fields: string[];
 };
 
 function publicTree(value: unknown, depth = 0): unknown {
@@ -249,30 +250,54 @@ function publicTree(value: unknown, depth = 0): unknown {
   if (Array.isArray(value)) return value.slice(0, 12).map((item) => publicTree(item, depth + 1));
   const out: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-    if (/email|billing|api|secret|token|url/i.test(key)) continue;
+    if (/email|billingurl|apikey|secret|token|^url$/i.test(key)) continue;
     const next = publicTree(item, depth + 1);
     if (next !== undefined) out[key] = next;
   }
   return out;
 }
 
+function fieldPaths(value: unknown, prefix = "", depth = 0): string[] {
+  if (!value || typeof value !== "object" || depth > 3) return [];
+  const names: string[] = [];
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (/email|billingurl|apikey|secret|token|^name$|^id$|^url$/i.test(key)) continue;
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (item && typeof item === "object") names.push(...fieldPaths(item, path, depth + 1));
+    else names.push(`${path}:${item == null ? "null" : typeof item}`);
+  }
+  return names.slice(0, 60);
+}
+
+function billingSource(root: Record<string, unknown>): Record<string, unknown> | null {
+  const nested = root.account && typeof root.account === "object" && !Array.isArray(root.account)
+    ? root.account as Record<string, unknown>
+    : null;
+  if (typeof root.billingModel === "string" || root.plan || root.freeAllowance != null || root.limits || root.activeJobs) {
+    return root;
+  }
+  return nested;
+}
+
 export function syncAccountView(payload: unknown): SyncAccountView | null {
-  const root = payload && typeof payload === "object" ? payload as { account?: unknown } : null;
-  const account = root?.account && typeof root.account === "object" ? root.account as Record<string, unknown> : null;
-  if (!account) return null;
-  const plan = account.plan && typeof account.plan === "object" ? account.plan as { id?: unknown; name?: unknown } : null;
+  const root = payload && typeof payload === "object" && !Array.isArray(payload) ? payload as Record<string, unknown> : null;
+  const wrapped = root?.data && typeof root.data === "object" && !Array.isArray(root.data) ? root.data as Record<string, unknown> : null;
+  const source = root ? billingSource(root) ?? (wrapped ? billingSource(wrapped) : null) : null;
+  if (!source) return null;
+  const plan = source.plan && typeof source.plan === "object" ? source.plan as { id?: unknown; name?: unknown } : null;
   return {
-    billingModel: typeof account.billingModel === "string" ? account.billingModel : null,
+    billingModel: typeof source.billingModel === "string" ? source.billingModel : null,
     plan: plan
       ? {
           id: typeof plan.id === "string" ? plan.id : null,
           name: typeof plan.name === "string" ? plan.name : null,
         }
       : null,
-    freeAllowance: publicTree(account.freeAllowance) ?? null,
-    limits: publicTree(account.limits) ?? null,
-    activeJobs: publicTree(account.activeJobs) ?? null,
-    credentialType: typeof account.credentialType === "string" ? account.credentialType : null,
+    freeAllowance: publicTree(source.freeAllowance) ?? null,
+    limits: publicTree(source.limits) ?? null,
+    activeJobs: publicTree(source.activeJobs) ?? null,
+    credentialType: typeof source.credentialType === "string" ? source.credentialType : null,
+    fields: fieldPaths(source),
   };
 }
 
