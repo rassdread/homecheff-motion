@@ -9,6 +9,8 @@ type ProofStatus = {
   proofCompactPauseSeconds?: number | null;
   proofCompactDurationSeconds?: number | null;
   pronunciationReady?: boolean;
+  proofVerdict?: "rejected" | null;
+  proofVerdictReason?: string | null;
 };
 
 function media(projectId: string, kind: string, download = false): string {
@@ -44,6 +46,11 @@ export function DialogueProofPlayers(props: { projectId: string }) {
   return (
     <section className="space-y-3" data-testid="dialogue-proof-players">
       <h2 className="text-base font-semibold text-zinc-900">Dialoogproef</h2>
+      {status.proofVerdict === "rejected" ? (
+        <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-900">
+          Inhoudelijk afgekeurd. Tijdens CHEFFs tekst beweegt Rasta’s mond. De bestanden blijven staan voor onderzoek en vervangen Montage v2 niet.
+        </p>
+      ) : null}
       <p className="text-sm text-zinc-600">
         Gekozen Rasta-variant: langere dreadlocks. Korte mouwen en een open shirt wijken nog af van het portret en zijn geen nieuwe standaard. CHEFFs pixelverschil van 0 hoort bij het eerdere tuinbeeld, niet bij zijn portret. In de beweging en na lipsync blijven die kleren, de toppen en CHEFFs open hand zichtbaar.
       </p>
@@ -59,7 +66,7 @@ export function DialogueProofPlayers(props: { projectId: string }) {
               src={media(props.projectId, "proof-play")}
             />
             <figcaption className="text-sm text-zinc-600">
-              Dialoogproef. Reactiepauze 2,68 seconden. Totale duur 7,64 seconden. Dit vervangt Montage v2 niet.
+              Afgekeurde dialoogproef. Reactiepauze 2,68 seconden. Totale duur 7,64 seconden. Dit vervangt Montage v2 niet.
             </figcaption>
             <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-play", true)}>
               Dialoogproef downloaden
@@ -76,7 +83,7 @@ export function DialogueProofPlayers(props: { projectId: string }) {
               src={media(props.projectId, "proof-compact")}
             />
             <figcaption className="text-sm text-zinc-600">
-              Compactere montage. Reactiepauze {pause.toFixed(2).replace(".", ",")} seconden. Totale duur {duration.toFixed(2).replace(".", ",")} seconden. Beide stemmen blijven heel. Geen gekozen winnaar.
+              Afgekeurde compactere montage. Reactiepauze {pause.toFixed(2).replace(".", ",")} seconden. Totale duur {duration.toFixed(2).replace(".", ",")} seconden. Zelfde CHEFF-fout. Geen gekozen winnaar.
             </figcaption>
             <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-compact", true)}>
               Compactere montage downloaden

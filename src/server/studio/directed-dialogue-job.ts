@@ -89,6 +89,8 @@ export type DirectedDialogueJob = {
   proofCompactUrl?: string;
   proofCompactPauseSeconds?: number;
   proofCompactDurationSeconds?: number;
+  proofVerdict?: "rejected";
+  proofVerdictReason?: string;
   pronunciationUrl?: string;
   pronunciationRequest?: string;
   pronunciationHc?: number | null;
@@ -153,6 +155,8 @@ function publicJob(job: DirectedDialogueJob) {
     proofCompactReady: Boolean(job.proofCompactUrl),
     proofCompactPauseSeconds: job.proofCompactPauseSeconds ?? null,
     proofCompactDurationSeconds: job.proofCompactDurationSeconds ?? null,
+    proofVerdict: job.proofVerdict ?? null,
+    proofVerdictReason: job.proofVerdictReason ?? null,
     error: job.error ?? null,
     preview: directedDialoguePreview(),
   };
