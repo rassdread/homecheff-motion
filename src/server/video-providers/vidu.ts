@@ -6,6 +6,7 @@ import type {
   VideoJobStatusResult,
   VideoProvider,
 } from "./types";
+import { buildViduStartEndRequestBody } from "@/lib/vidu-start-end-request";
 import {
   assertViduApiKeyPresent,
   assertViduRealCallsEnabled,
@@ -281,20 +282,14 @@ export class ViduVideoProvider implements VideoProvider {
       input.providerDurationSeconds ?? null
     );
 
-    /** Caller (job service) always sends combined preset + optional user prompt. */
-    const prompt =
-      input.prompt?.trim() ||
-      "Smooth cinematic transition between the two frames, natural motion, no harsh cuts.";
-
-    const payload = {
+    const payload = buildViduStartEndRequestBody({
       model,
-      images: [startUrl, endUrl],
-      prompt,
+      startImageUrl: startUrl,
+      endImageUrl: endUrl,
+      prompt: input.prompt,
       duration,
       resolution,
-      audio: false,
-      off_peak: false,
-    };
+    });
 
     const { ok, status, json, text } = await viduRequestJson(
       "POST",

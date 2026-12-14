@@ -13,6 +13,7 @@ import {
   type MotionReferenceVisionSignals,
 } from "@/lib/motion-reference-vision-signals";
 import { strongestVisionSource } from "@/lib/motion-vision-requirement-evaluator";
+import { getMotionActionPreset } from "@/lib/motion-action-presets";
 import type { MotionActionPresetId } from "@/types/motion-action-presets";
 import type {
   MotionPresetEngineSnapshot,
@@ -131,8 +132,37 @@ export function evaluateMotionPresetPipeline(
   };
 }
 
-export function motionPresetCombinedPromptBlock(snapshot: MotionPresetEngineSnapshot): string {
+export function canonicalPresetInstructionBlock(
+  preset: { promptTemplate?: string | null; negativePrompt?: string | null } | null | undefined
+): string {
+  if (!preset?.promptTemplate?.trim()) {
+    return "";
+  }
   return [
+    `Canonical action: ${preset.promptTemplate.trim()}`,
+    preset.negativePrompt?.trim() ? `Creative constraints: ${preset.negativePrompt.trim()}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+export function composePresetExecutionInstruction(input: {
+  presetId: MotionActionPresetId;
+  customerText?: string | null;
+}): string {
+  const preset = getMotionActionPreset(input.presetId);
+  const customer = input.customerText?.trim() ?? "";
+  return [canonicalPresetInstructionBlock(preset), customer ? `Customer direction: ${customer}` : ""]
+    .filter(Boolean)
+    .join("\n");
+}
+
+export function motionPresetCombinedPromptBlock(snapshot: MotionPresetEngineSnapshot): string {
+  const preset = snapshot.storyboard?.presetId
+    ? getMotionActionPreset(snapshot.storyboard.presetId)
+    : null;
+  return [
+    canonicalPresetInstructionBlock(preset),
     motionIdentityLockPromptBlock(snapshot.identityProfile),
     snapshot.intelligenceProfile?.structuredPromptBlock,
     snapshot.storyboard?.structuredPromptBlock,

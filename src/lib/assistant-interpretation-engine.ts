@@ -14,6 +14,7 @@ import {
   detectMotionActionPresetFromMessage,
   getMotionActionPreset,
   isMotionActionPresetId,
+  resolveMotionPresetIntent,
 } from "@/lib/motion-action-presets";
 import type { AssistantPrefillIntent, AssistantPrefillPackage, AssistantPrefillInterpretationSummary } from "@/types/assistant-prefill";
 import type {
@@ -259,7 +260,15 @@ function detectRuleIntent(message: string): {
     includesAny(text, [
       "doelpunt",
       "scoor",
+      "scoren",
       "score goal",
+      "een goal",
+      "in de goal",
+      "in het doel",
+      "schiet de bal",
+      "strafschop",
+      "penalty",
+      "vrije trap",
       "voetbal",
       "football",
       "wedstrijd",
@@ -668,7 +677,50 @@ export function interpretAssistantRequest(
     case "prepare_motion_character":
       return buildMotionCharacterInterpretation(trimmed, context.locale);
     case "create_motion_video": {
-      const presetId = detectMotionActionPresetFromMessage(trimmed);
+      const resolved = resolveMotionPresetIntent(trimmed);
+      if (resolved.status === "missing" || resolved.status === "ambiguous") {
+        const nl = !context.locale || context.locale.startsWith("nl");
+        return {
+          originalMessage: trimmed,
+          understoodGoal: nl
+            ? "De gevraagde actie is herkend en wordt niet stil vervangen door een andere preset."
+            : "The requested action was recognized and is not silently replaced.",
+          detectedIntent: "create_motion_video",
+          confidence: "medium",
+          targetModule: "motion",
+          likelyActionId: "create_motion_video",
+          extractedEntities: {
+            actions: resolved.status === "missing" ? [resolved.capability] : ["ambiguous_football"],
+          },
+          inferredSettings: {
+            subtype: "action_preset",
+            actionPresetId: null,
+            missingCapability: resolved.status === "missing" ? resolved.capability : "ambiguous_football",
+            retainedPresetIds: resolved.status === "missing" ? resolved.retainedPresetIds : [],
+          },
+          missingInputs: [],
+          followUpQuestions: [
+            {
+              id: "football_action",
+              label: resolved.question,
+              reason: nl
+                ? "Scoren, vieren en een penalty zijn verschillende producties."
+                : "Scoring, celebrating and a penalty are different productions.",
+              options: nl ? ["Zelf scoren", "Doelpunt vieren", "Penalty"] : ["Score", "Celebrate", "Penalty"],
+              required: true,
+              affectsSettings: ["actionPresetId"],
+            },
+          ],
+          safetyOrFeasibilityNotes: [
+            nl
+              ? "Deze actie start geen generatie en rekent niets af."
+              : "This action does not start a generation and does not charge.",
+          ],
+          suggestedRoute: "/animate/instant",
+          source: "rules",
+        };
+      }
+      const presetId = resolved.status === "matched" ? resolved.presetId : detectMotionActionPresetFromMessage(trimmed);
       if (presetId) {
         const preset = getMotionActionPreset(presetId);
         if (preset) {

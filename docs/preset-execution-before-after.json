@@ -1,0 +1,1599 @@
+{
+  "generatedFrom": "existing production builders and buildViduStartEndRequestBody",
+  "realProviderRequests": 0,
+  "counts": {
+    "total": 65,
+    "beforePrompts": 0,
+    "afterPrompts": 65,
+    "beforeNegatives": 0,
+    "afterNegatives": 65,
+    "beforeGeneric": 58,
+    "afterGeneric": 0,
+    "verified": 65,
+    "partial": 0,
+    "qualityBlocked": 65
+  },
+  "missingCapabilitiesNotPresets": [
+    {
+      "capability": "score_goal",
+      "classification": "MISSING_EXECUTION_DEPENDENCY",
+      "reason": "No canonical preset scores a goal. Scoring requests are not mapped to goal_celebration."
+    },
+    {
+      "capability": "free_kick",
+      "classification": "MISSING_EXECUTION_DEPENDENCY",
+      "reason": "No canonical free-kick preset."
+    },
+    {
+      "capability": "reference2video",
+      "classification": "UNSUPPORTED_PROVIDER_CAPABILITY",
+      "reason": "Identity plus location or product is not sent as start and end frames."
+    },
+    {
+      "capability": "personalized_crowd_voice",
+      "classification": "UNSUPPORTED_PROVIDER_CAPABILITY",
+      "reason": "A shouted name is recorded as an audio requirement and is not sent to a voice provider."
+    }
+  ],
+  "classificationTotals": {
+    "EXECUTION_PATH_VERIFIED_OFFLINE": 65,
+    "EXECUTION_PATH_PARTIAL": 0,
+    "MISSING_EXECUTION_DEPENDENCY": 0,
+    "INVALID_PRESET_CONFIGURATION": 0,
+    "UNSUPPORTED_PROVIDER_CAPABILITY": 0,
+    "BLOCKED": 0,
+    "NOT_TESTED": 0
+  },
+  "qualityGateNote": "On the thin one-image fixture without an analyzed face, qualityValidation.blockRender stays true for every preset. That existing gate is separate from prompt survival. The offline request body is still constructed and is not transmitted.",
+  "rows": [
+    {
+      "id": "goal_celebration",
+      "title": "Doelpunt vieren",
+      "category": "sports",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": false
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "stadium_entrance",
+      "title": "Stadionopkomst",
+      "category": "sports",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "championship_celebration",
+      "title": "Kampioen vieren",
+      "category": "sports",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "basketball_dunk_celebration",
+      "title": "Dunk vieren",
+      "category": "sports",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "snowboard_jump",
+      "title": "Snowboard sprong",
+      "category": "sports",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "skateboard_trick",
+      "title": "Skate trick",
+      "category": "sports",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "cycling_finish",
+      "title": "Wielren finish",
+      "category": "sports",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "moonwalk",
+      "title": "Moonwalk",
+      "category": "dance",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": false
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "stage_performance",
+      "title": "Podium optreden",
+      "category": "dance",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "fashion_runway",
+      "title": "Catwalk lopen",
+      "category": "dance",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "fans_recognize_me",
+      "title": "Fans herkennen mij",
+      "category": "comedy",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "red_carpet_moment",
+      "title": "Rode loper moment",
+      "category": "comedy",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": false
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "street_interview",
+      "title": "Straatinterview",
+      "category": "comedy",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "beach_comedy_scene",
+      "title": "Strand comedy scene",
+      "category": "comedy",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "hero_entrance",
+      "title": "Hero entrance",
+      "category": "adventure",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "sports_car_arrival",
+      "title": "Uit sportwagen stappen",
+      "category": "adventure",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "mountain_summit",
+      "title": "Bergtop bereiken",
+      "category": "adventure",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "city_sprint",
+      "title": "Sprint door de stad",
+      "category": "adventure",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "penalty_kick",
+      "title": "Penalty nemen",
+      "category": "sports",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": false
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "goalkeeper_save",
+      "title": "Keeper redding",
+      "category": "sports",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "team_celebration",
+      "title": "Teamviering",
+      "category": "sports",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "high_five",
+      "title": "High five",
+      "category": "sports",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "handshake",
+      "title": "Hand geven",
+      "category": "business",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "group_photo",
+      "title": "Groepsfoto",
+      "category": "social",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "award_ceremony",
+      "title": "Award ceremony",
+      "category": "comedy",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "press_conference",
+      "title": "Persconferentie",
+      "category": "business",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "podcast_clip",
+      "title": "Podcast clip",
+      "category": "social",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": false
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "concert_moment",
+      "title": "Concert moment",
+      "category": "dance",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "cooking_tutorial",
+      "title": "Kookshow",
+      "category": "lifestyle",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "restaurant_service",
+      "title": "Restaurant service",
+      "category": "lifestyle",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "gardening_activity",
+      "title": "Tuinieren",
+      "category": "lifestyle",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "market_vendor",
+      "title": "Marktkraam",
+      "category": "lifestyle",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "shopping_trip",
+      "title": "Shopping trip",
+      "category": "lifestyle",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "walking_city",
+      "title": "Door de stad lopen",
+      "category": "lifestyle",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "influencer_reel",
+      "title": "Influencer reel",
+      "category": "social",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "vlog_intro",
+      "title": "Vlog intro",
+      "category": "social",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "creator_intro",
+      "title": "Creator intro",
+      "category": "social",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "product_unboxing",
+      "title": "Product uitpakken",
+      "category": "business",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "product_launch",
+      "title": "Product launch",
+      "category": "business",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": false
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "product_showcase",
+      "title": "Product showcase",
+      "category": "business",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "brand_reveal",
+      "title": "Brand reveal",
+      "category": "business",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "business_presentation",
+      "title": "Presentatie",
+      "category": "business",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "startup_pitch",
+      "title": "Startup pitch",
+      "category": "business",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "conference_speaker",
+      "title": "Conference speaker",
+      "category": "business",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "networking_event",
+      "title": "Networking event",
+      "category": "business",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "mascot_introduction",
+      "title": "Mascotte introductie",
+      "category": "mascots",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "mascot_greeting",
+      "title": "Mascotte begroeting",
+      "category": "mascots",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "mascot_celebration",
+      "title": "Mascotte viering",
+      "category": "mascots",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "mascot_presentation",
+      "title": "Mascotte presentatie",
+      "category": "mascots",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "mascot_commercial",
+      "title": "Mascotte commercial",
+      "category": "mascots",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": false
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "superhero_landing",
+      "title": "Superheld landing",
+      "category": "adventure",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "festival_appearance",
+      "title": "Festival optreden",
+      "category": "adventure",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "travel_vlog",
+      "title": "Reisvlog",
+      "category": "adventure",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "airport_arrival",
+      "title": "Luchthaven aankomst",
+      "category": "adventure",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "luxury_entrance",
+      "title": "Luxe entree",
+      "category": "adventure",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "photoshoot",
+      "title": "Fotoshoot",
+      "category": "social",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "wedding_entrance",
+      "title": "Bruiloft entree",
+      "category": "social",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "birthday_celebration",
+      "title": "Verjaardag vieren",
+      "category": "social",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "graduation_moment",
+      "title": "Diploma-uitreiking",
+      "category": "social",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "fitness_workout",
+      "title": "Fitness workout",
+      "category": "sports",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "running_challenge",
+      "title": "Hardloop challenge",
+      "category": "sports",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "boxing_entrance",
+      "title": "Boks entree",
+      "category": "sports",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "training_montage",
+      "title": "Training montage",
+      "category": "sports",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "EXPLICIT_INTELLIGENCE"
+      }
+    },
+    {
+      "id": "dance_challenge",
+      "title": "Dans challenge",
+      "category": "dance",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    },
+    {
+      "id": "tiktok_trend",
+      "title": "TikTok trend",
+      "category": "social",
+      "durationSeconds": 8,
+      "before": {
+        "promptTemplateInRequest": false,
+        "negativeInRequest": false,
+        "genericBeat": true
+      },
+      "after": {
+        "promptTemplateInRequest": true,
+        "negativeInRequest": true,
+        "genericBeat": false,
+        "providerRoute": "vidu-start-end",
+        "model": "viduq2-turbo",
+        "audio": false,
+        "negativeApiField": false,
+        "qualityBlocksThinFixture": true,
+        "classification": "EXECUTION_PATH_VERIFIED_OFFLINE",
+        "creativeCompleteness": "TEMPLATE_MOVEMENT"
+      }
+    }
+  ],
+  "representativePayloads": [
+    {
+      "id": "red_carpet_moment",
+      "model": "viduq2-turbo",
+      "images": [
+        "fixture://identity",
+        "fixture://identity"
+      ],
+      "duration": 8,
+      "resolution": "720p",
+      "audio": false,
+      "off_peak": false,
+      "promptExcerpt": "Customer fixture.\n\nCanonical action: The main character poses on a red carpet with camera flashes, confident celebrity moment, elegant stance, cinematic premiere style, realistic motion.\nCreative constraints: No distorted pose, broken limbs, identity drift, duplicate faces.\n\nMOTION IDENTITY LOCK\n\nTRANSFORM THE EXISTING SOURCE CHARACTER. DO NOT CREATE A NEW CHARACTER. KEEP THE SAME FACE STRUCTURE, HEAD SHAPE, BODY PROPORTIONS, SILHOUETTE, OUTLINE STYLE, COLOR PALETTE, AND BRAND IDENTITY. CHANGE ONLY THE REQUESTED ROLE, OUTFIT, AND ACCESSORIES.\n\nLocked traits: face, eyes, mouth, personality, brand identity, silhouette, body structure.\n\nBody identity: preserve body proportions.\n\nConsistency rul"
+    },
+    {
+      "id": "goal_celebration",
+      "model": "viduq2-turbo",
+      "images": [
+        "fixture://identity",
+        "fixture://identity"
+      ],
+      "duration": 8,
+      "resolution": "720p",
+      "audio": false,
+      "off_peak": false,
+      "promptExcerpt": "Customer fixture.\n\nCanonical action: The main character celebrates after scoring a goal in a football stadium. The character runs forward with energetic body language, raises fist into the air, crowd cheering in the background, cinematic sports broadcast style, realistic motion.\nCreative constraints: Do not show distorted limbs, extra legs, broken feet, unrealistic ball contact, duplicate faces, or identity drift.\n\nMOTION IDENTITY LOCK\n\nTRANSFORM THE EXISTING SOURCE CHARACTER. DO NOT CREATE A NEW CHARACTER. KEEP THE SAME FACE STRUCTURE, HEAD SHAPE, BODY PROPORTIONS, SILHOUETTE, OUTLINE STYLE, COLOR PALETTE, AND BRAND IDENTITY. CHANGE ONLY THE REQUESTED ROLE, OUTFIT, AND ACCESSORIES.\n\nLocked "
+    },
+    {
+      "id": "dance_challenge",
+      "model": "viduq2-turbo",
+      "images": [
+        "fixture://identity",
+        "fixture://identity"
+      ],
+      "duration": 8,
+      "resolution": "720p",
+      "audio": false,
+      "off_peak": false,
+      "promptExcerpt": "Customer fixture.\n\nCanonical action: The main character performs a trendy dance challenge choreography, energetic dance moves, studio mirrors, social dance style.\nCreative constraints: No distorted anatomy, duplicate faces, broken limbs, identity drift, or morphing character design.\n\nMOTION IDENTITY LOCK\n\nTRANSFORM THE EXISTING SOURCE CHARACTER. DO NOT CREATE A NEW CHARACTER. KEEP THE SAME FACE STRUCTURE, HEAD SHAPE, BODY PROPORTIONS, SILHOUETTE, OUTLINE STYLE, COLOR PALETTE, AND BRAND IDENTITY. CHANGE ONLY THE REQUESTED ROLE, OUTFIT, AND ACCESSORIES.\n\nLocked traits: face, eyes, mouth, personality, brand identity, silhouette, body structure.\n\nBody identity: preserve body proportions.\n\nConsis"
+    },
+    {
+      "id": "penalty_kick",
+      "model": "viduq2-turbo",
+      "images": [
+        "fixture://identity",
+        "fixture://identity"
+      ],
+      "duration": 8,
+      "resolution": "720p",
+      "audio": false,
+      "off_peak": false,
+      "promptExcerpt": "Customer fixture.\n\nCanonical action: The main character takes a penalty kick in a football stadium, focused run-up, powerful kick motion, crowd in background, cinematic sports broadcast, realistic motion.\nCreative constraints: No distorted anatomy, duplicate faces, broken limbs, identity drift, or morphing character design.\n\nMOTION IDENTITY LOCK\n\nTRANSFORM THE EXISTING SOURCE CHARACTER. DO NOT CREATE A NEW CHARACTER. KEEP THE SAME FACE STRUCTURE, HEAD SHAPE, BODY PROPORTIONS, SILHOUETTE, OUTLINE STYLE, COLOR PALETTE, AND BRAND IDENTITY. CHANGE ONLY THE REQUESTED ROLE, OUTFIT, AND ACCESSORIES.\n\nLocked traits: face, eyes, mouth, personality, brand identity, silhouette, body structure.\n\nBody id"
+    }
+  ]
+}

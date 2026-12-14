@@ -920,7 +920,7 @@ type PresetKeywordRule = {
 };
 
 const PRESET_KEYWORD_RULES: PresetKeywordRule[] = [
-  { id: "goal_celebration", keywords: ["doelpunt", "scoor", "score goal", "goal celebration", "ik scoor"] },
+  { id: "goal_celebration", keywords: ["doelpunt vieren", "doelpuntviering", "goal celebration", "juichen"] },
   { id: "stadium_entrance", keywords: ["stadion binnen", "stadium entrance", "tunnel", "stadionopkomst", "het stadion"] },
   { id: "championship_celebration", keywords: ["kampioen", "championship", "trofee", "trophy", "confetti"] },
   { id: "basketball_dunk_celebration", keywords: ["dunk", "basketbal", "basketball"] },
@@ -957,10 +957,84 @@ export function isMotionActionPresetId(value: unknown): value is MotionActionPre
   return typeof value === "string" && PRESET_BY_ID.has(value as MotionActionPresetId);
 }
 
-export function detectMotionActionPresetFromMessage(message: string): MotionActionPresetId | null {
+export type MotionPresetIntentResolution =
+  | { status: "matched"; presetId: MotionActionPresetId }
+  | { status: "ambiguous"; question: string }
+  | {
+      status: "missing";
+      capability: "score_goal" | "free_kick";
+      question: string;
+      retainedPresetIds: MotionActionPresetId[];
+    }
+  | { status: "none" };
+
+function footballIntent(text: string): MotionPresetIntentResolution | null {
+  const celebrate =
+    /doelpunt vieren|doelpuntviering|vier(?:t|en)? (?:een |mijn |zijn |haar )?doelpunt|juichen|goal celebration|celebrate(?: a| the)? goal|na een goal/.test(
+      text
+    );
+  const score =
+    /doelpunt maken|doelpunt maak|doelpunt scoren|zelf scoren|zelf een doelpunt|een goal maken|goal maken|bal in het doel|bal in de goal|schiet(?:en)? de bal|ik schiet|\bscoor|\bscoren\b|score a goal|score goal|want to score|laat mij scoren|ik wil scoren/.test(
+      text
+    );
+  const penalty = /penalty|strafschop/.test(text);
+  const freeKick = /vrije trap|free kick/.test(text);
+  const trophy = /beker|trofee|kampioen|championship/.test(text);
+  const entrance = /stadion binnen|binnenlopen|stadium entrance|stadionopkomst/.test(text);
+
+  if (penalty && !score) {
+    return { status: "matched", presetId: "penalty_kick" };
+  }
+  if (freeKick) {
+    return {
+      status: "missing",
+      capability: "free_kick",
+      question: "Een vrije trap bestaat nog niet als preset.",
+      retainedPresetIds: [],
+    };
+  }
+  if (score && celebrate) {
+    return {
+      status: "missing",
+      capability: "score_goal",
+      question: "Scoren bestaat nog niet als preset. Het vieren kan wel als aparte actie blijven.",
+      retainedPresetIds: ["goal_celebration"],
+    };
+  }
+  if (celebrate) {
+    return { status: "matched", presetId: "goal_celebration" };
+  }
+  if (trophy) {
+    return { status: "matched", presetId: "championship_celebration" };
+  }
+  if (entrance) {
+    return { status: "matched", presetId: "stadium_entrance" };
+  }
+  if (score) {
+    return {
+      status: "missing",
+      capability: "score_goal",
+      question: "Wil je zelf scoren of een doelpunt vieren?",
+      retainedPresetIds: [],
+    };
+  }
+  if (/\bdoelpunt\b|\bgoal\b/.test(text)) {
+    return {
+      status: "ambiguous",
+      question: "Wil je zelf scoren of een doelpunt vieren?",
+    };
+  }
+  return null;
+}
+
+export function resolveMotionPresetIntent(message: string): MotionPresetIntentResolution {
   const text = normalize(message);
   if (!text) {
-    return null;
+    return { status: "none" };
+  }
+  const football = footballIntent(text);
+  if (football) {
+    return football;
   }
 
   let best: { id: MotionActionPresetId; score: number } | null = null;
@@ -977,23 +1051,42 @@ export function detectMotionActionPresetFromMessage(message: string): MotionActi
   }
 
   if (best) {
-    return best.id;
+    return { status: "matched", presetId: best.id };
   }
 
-  if (text.includes("voetbal") || text.includes("football") || text.includes("wedstrijd")) {
-    return "goal_celebration";
-  }
   if (text.includes("stadion") || text.includes("stadium")) {
-    return "stadium_entrance";
+    return { status: "matched", presetId: "stadium_entrance" };
   }
   if (
     (text.includes("grappig") || text.includes("herkennen") || text.includes("straat")) &&
     (text.includes("video") || text.includes("filmpje") || text.includes("clip"))
   ) {
-    return "fans_recognize_me";
+    return { status: "matched", presetId: "fans_recognize_me" };
   }
 
-  return null;
+  return { status: "none" };
+}
+
+export function detectMotionActionPresetFromMessage(message: string): MotionActionPresetId | null {
+  const resolved = resolveMotionPresetIntent(message);
+  return resolved.status === "matched" ? resolved.presetId : null;
+}
+
+export function isExplicitCameraOnlyRequest(message: string): boolean {
+  const text = normalize(message);
+  const camera = /langzame camera|slow camera|camera zoom|inzomen|rustige zoom|calm drift|push in|pull out/.test(text);
+  const body = /lopen|rennen|dansen|schiet|trap|zwaai|walk|dance|kick/.test(text);
+  return camera && !body;
+}
+
+export function inspectPersonalizedVoiceRequest(message: string): {
+  requested: boolean;
+  providerCall: false;
+  additionalChargeApplied: false;
+} {
+  const text = normalize(message);
+  const requested = /roepen|roep |naam roep|call my name|shout/.test(text);
+  return { requested, providerCall: false, additionalChargeApplied: false };
 }
 
 export function buildMotionActionPresetMetadata(
@@ -1004,6 +1097,7 @@ export function buildMotionActionPresetMetadata(
     actionPresetCategory: preset.category,
     actionPresetTitle: preset.title,
     promptTemplate: preset.promptTemplate,
+    negativePrompt: preset.negativePrompt,
     feasibilityNote: preset.feasibilityNote,
   };
 }

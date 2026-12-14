@@ -171,6 +171,7 @@ export type MotionActionPresetMetadata = {
   actionPresetCategory: MotionActionPresetCategory;
   actionPresetTitle: string;
   promptTemplate: string;
+  negativePrompt?: string;
   feasibilityNote: string;
   requirementMetadata?: import("@/types/action-preset-requirements").ActionPresetRequirementMetadata;
   /** Client-side motion engine evaluation snapshot (identity + pricing + quality). */

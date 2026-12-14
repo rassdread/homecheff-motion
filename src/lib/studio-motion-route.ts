@@ -43,6 +43,8 @@ export function selectMotionEngine(input: {
   endImageUrl?: string | null;
   frameCount?: number;
   existingMediaOnly?: boolean;
+  /** Semantic roles of uploaded images. Identity plus a place is not a start/end pair. */
+  imageRoles?: string[] | null;
 }): MotionRoute {
   const text = input.requestText.toLowerCase();
   if (input.existingMediaOnly) {
@@ -64,6 +66,21 @@ export function selectMotionEngine(input: {
       missing: [],
       execute: false,
       reason: "Several approved frames use the existing multiframe job.",
+    };
+  }
+  const roles = (input.imageRoles ?? []).map((role) => role.toLowerCase());
+  const hasIdentity = roles.some((role) => /identity|person|character/.test(role));
+  const hasPlaceOrProduct = roles.some((role) => /location|environment|background|stadium|product/.test(role));
+  const explicitFrames = roles.some((role) => role === "start" || role === "end" || role === "start_frame" || role === "end_frame");
+  if (hasIdentity && hasPlaceOrProduct && !explicitFrames) {
+    return {
+      engine: "blocked_missing_assets",
+      kind: "character",
+      estimatedHc: 0,
+      missing: ["unsupported-reference-combination"],
+      execute: false,
+      reason:
+        "An identity reference and a place or product are not start and end frames. reference2video is not available, so this combination is not sent as a transformation.",
     };
   }
   const character = CHARACTER_ACTION.test(text);

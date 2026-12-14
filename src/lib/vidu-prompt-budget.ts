@@ -104,6 +104,11 @@ export function deduplicatePromptText(text: string, globalSeen?: Set<string>): s
     if (seen.has(norm)) {
       continue;
     }
+    if (/^(canonical action|creative constraints|customer direction):/i.test(line)) {
+      seen.add(norm);
+      kept.push(raw.trimEnd());
+      continue;
+    }
     const sigs = lineSignatures(line);
     if (sigs.length > 0 && sigs.every((s) => seen.has(`sig:${s}`))) {
       continue;

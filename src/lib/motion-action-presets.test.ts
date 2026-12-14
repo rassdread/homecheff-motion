@@ -20,14 +20,15 @@ import { shouldPromptMotionReadyForActionPreset } from "@/lib/motion-action-pres
 import { extractActionPresetFromPosterSettings } from "@/lib/library-consistency-completion";
 
 describe("motion action preset system v1", () => {
-  it("doelpunt maken maps to goal_celebration preset", () => {
+  it("doelpunt maken does not select goal celebration", () => {
     const interpretation = interpretAssistantRequest(
       "Ik wil zo'n filmpje maken waarin ik een doelpunt maak.",
       { locale: "nl" }
     );
     assert.ok(interpretation);
-    assert.equal(interpretation?.inferredSettings.actionPresetId, "goal_celebration");
     assert.equal(interpretation?.detectedIntent, "create_motion_video");
+    assert.equal(interpretation?.inferredSettings.actionPresetId, null);
+    assert.equal(interpretation?.inferredSettings.missingCapability, "score_goal");
   });
 
   it("moonwalk maps to moonwalk preset", () => {

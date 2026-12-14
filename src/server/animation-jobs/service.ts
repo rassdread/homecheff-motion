@@ -24,7 +24,10 @@ import {
   resolveStudioSemanticRecipeTextsBySceneIndex,
 } from "@/lib/build-studio-scene-motion-instructions";
 import { logBrandMotionLock, readBrandLockedAssetsFromHandoffJson } from "@/lib/brand-asset-motion-lock";
-import { motionPresetCombinedPromptBlock } from "@/lib/motion-preset-engine-orchestrator";
+import {
+  canonicalPresetInstructionBlock,
+  motionPresetCombinedPromptBlock,
+} from "@/lib/motion-preset-engine-orchestrator";
 import { parsePosterMotionSettings } from "@/lib/poster-motion-preserve";
 import {
   buildMotionProjectKeyframeBrandLog,
@@ -313,7 +316,7 @@ export async function startTransitionJob(transitionId: string): Promise<Animatio
   const posterParsed = parsePosterMotionSettings(polishSettings);
   const motionIdentityPromptBlock = posterParsed.hcActionPreset?.engineSnapshot
     ? motionPresetCombinedPromptBlock(posterParsed.hcActionPreset.engineSnapshot)
-    : undefined;
+    : canonicalPresetInstructionBlock(posterParsed.hcActionPreset) || undefined;
   const motionProfile = premiumMotionProfileFromPosterSettings(polishSettings);
   const polishProfile = resolvePremiumPolishProfile(polishSettings);
   let exactFrameContinuation = false;

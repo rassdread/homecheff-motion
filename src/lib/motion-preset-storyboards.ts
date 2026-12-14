@@ -1,3 +1,4 @@
+import { getMotionActionPreset } from "@/lib/motion-action-presets";
 import type { MotionActionPresetId } from "@/types/motion-action-presets";
 
 export type MotionPresetStoryboardScene = {
@@ -135,16 +136,18 @@ export function resolveMotionPresetStoryboard(presetId: MotionActionPresetId): M
   if (keyed) {
     return keyed;
   }
+  const preset = getMotionActionPreset(presetId);
+  const action = preset?.motionSettings.movement?.trim() || preset?.promptTemplate?.trim() || presetId.replace(/_/g, " ");
   return storyboard(
     presetId,
     GENERIC_SCENE_TITLES.map((title, index) => ({
       title,
-      motion: `Perform preset action beat ${index + 1}`,
-      camera: index < 2 ? "Medium shot" : "Full body tracking",
+      motion: index === 2 ? action : `${action}. Beat ${index + 1} keeps the same action.`,
+      camera: preset?.motionSettings.cameraMotion || (index < 2 ? "Medium shot" : "Full body tracking"),
       expression: index === 2 ? "Focused" : "Natural",
     })),
-    "Hold final pose",
-    `Uploaded subject completes ${presetId.replace(/_/g, " ")} with consistent identity`
+    "Hold the final moment of the same action",
+    preset?.promptTemplate?.trim() || `Uploaded subject completes ${action} with consistent identity`
   );
 }
 
