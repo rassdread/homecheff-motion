@@ -4,6 +4,7 @@
  * Sonic is not used.
  */
 
+import sharp from "sharp";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { CHEFF_CHARACTER_ID, RASTA_CHARACTER_ID } from "@/lib/studio-approved-character-voices";
@@ -56,6 +57,7 @@ export type DirectedDialogueJob = {
   slices?: Partial<Record<SpeakerId, string>>;
   passes?: Partial<Record<SpeakerId, DirectedSpeakerPass>>;
   sfx?: Partial<Record<"rustle" | "garden", { url: string; hc: number }>>;
+  playbackUrl?: string;
   error?: string;
   createdAt: string;
 };
@@ -91,6 +93,7 @@ function publicJob(job: DirectedDialogueJob) {
       cheff: passPublic(job.passes?.cheff),
     },
     sfxReady: { rustle: Boolean(job.sfx?.rustle?.url), garden: Boolean(job.sfx?.garden?.url) },
+    playbackReady: Boolean(job.playbackUrl),
     error: job.error ?? null,
     preview: directedDialoguePreview(),
   };
@@ -172,6 +175,7 @@ export async function directedMediaUrl(input: {
   if (input.kind === "lipsync-cheff") return job.passes?.cheff?.url ?? null;
   if (input.kind === "sfx-rustle") return job.sfx?.rustle?.url ?? null;
   if (input.kind === "sfx-garden") return job.sfx?.garden?.url ?? null;
+  if (input.kind === "play") return job.playbackUrl ?? null;
   return null;
 }
 
@@ -336,12 +340,47 @@ export async function storeDialogueSlice(input: {
     allowOverwrite: true,
     context: { projectId: input.projectId, uploadTarget: `trial-dialogue-slice-${input.speaker}`, provider: "vidu" },
   });
+  const previous = job.passes?.[input.speaker];
+  const passes = previous?.error && !previous.url
+    ? { ...job.passes, [input.speaker]: {} }
+    : job.passes;
   const next: DirectedDialogueJob = {
     ...job,
+    status: job.status === "failed" ? "motion_ready" : job.status,
     slices: { ...job.slices, [input.speaker]: stored.url },
+    passes,
+    error: previous?.error && !previous.url ? undefined : job.error,
   };
   await saveJob(input.projectId, next);
   return { ok: true as const, job: publicJob(next) };
+}
+
+async function faceStill(ownerId: string, projectId: string, speaker: SpeakerId, sliceUrl: string | undefined): Promise<string | null> {
+  if (!sliceUrl) return null;
+  try {
+  const response = await fetch(sliceUrl);
+  if (!response.ok) return null;
+  const source = Buffer.from(await response.arrayBuffer());
+  const meta = await sharp(source).metadata();
+  const width = meta.width ?? 0;
+  const height = meta.height ?? 0;
+  if (width < 200 || height < 200) return null;
+  const left = speaker === "cheff" ? Math.round(width * 0.5) : Math.round(width * 0.06);
+  const top = Math.round(height * 0.02);
+  const cropWidth = Math.min(width - left, Math.round(width * 0.42));
+  const cropHeight = Math.min(height - top, Math.round(height * 0.36));
+  const png = await sharp(source).extract({ left, top, width: cropWidth, height: cropHeight }).png().toBuffer();
+  const stored = await persistQuotaCheckedBlob(ownerId, {
+    pathname: `studio/${ownerId}/comedy/${projectId}/trial-dialogue-face-${speaker}.png`,
+    body: png,
+    contentType: "image/png",
+    allowOverwrite: true,
+    context: { projectId, uploadTarget: `trial-dialogue-face-${speaker}`, provider: "vidu" },
+  });
+  return stored.url;
+  } catch {
+    return null;
+  }
 }
 
 async function referenceUrl(userId: string, characterId: string): Promise<string | null> {
@@ -361,10 +400,13 @@ export async function startDialogueLipsync(input: { user: SessionUser; projectId
   let missing = "";
   for (const speaker of ["rasta", "cheff"] as const) {
     const existing = next.passes?.[speaker];
-    if (existing?.taskId || existing?.url) continue;
+    if (existing?.url || (existing?.taskId && !existing?.error)) continue;
     const slice = next.slices?.[speaker];
     const audio = handoff.performanceTrials?.[`${SPEAKERS[speaker].lineId}-${SPEAKERS[speaker].modelId}`]?.audioUrl;
-    const ref = await referenceUrl(input.user.id, SPEAKERS[speaker].characterId);
+    const portrait = await referenceUrl(input.user.id, SPEAKERS[speaker].characterId);
+    const ref = speaker === "cheff"
+      ? (await faceStill(input.user.id, input.projectId, speaker, slice)) ?? portrait
+      : portrait;
     if (!slice || !audio || !ref) {
       missing = !slice ? "SLICE_REQUIRED" : !audio ? "TRIAL_AUDIO_REQUIRED" : "REF_PHOTO_REQUIRED";
       continue;
@@ -411,8 +453,9 @@ export async function advanceDialogueLipsync(input: { user: SessionUser; project
     const state = viduState(polled.json);
     const credits = typeof polled.json.credits === "number" ? polled.json.credits : pass.credits ?? null;
     if (state === "failed" || state === "error") {
+      const detail = typeof polled.json.err_code === "string" ? polled.json.err_code : "";
       next.status = "failed";
-      next.error = `VIDU_LIPSYNC_${speaker}_FAILED`;
+      next.error = detail ? `VIDU_LIPSYNC_${speaker}_FAILED:${detail}` : `VIDU_LIPSYNC_${speaker}_FAILED`;
       next.passes = { ...next.passes, [speaker]: { ...pass, credits, error: next.error } };
       await saveJob(input.projectId, next);
       return { ok: true as const, job: publicJob(next) };
@@ -475,6 +518,27 @@ const SFX_PROMPTS = {
   rustle: { prompt: "One short soft rustle of dry plant flowers lifted in a hand. No voices, no music, no footsteps.", durationSeconds: 1.2 },
   garden: { prompt: "Quiet sunny garden ambience, soft wind and a few distant birds. No music, no voices, no footsteps.", durationSeconds: 8 },
 } as const;
+
+export async function storeDialoguePlayback(input: {
+  user: SessionUser;
+  projectId: string;
+  body: Buffer;
+}) {
+  if (input.body.length < 1000) return { ok: false as const, status: 400, code: "PLAYBACK_REQUIRED" };
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job) return { ok: false as const, status: 404, code: "PROJECT_NOT_FOUND" };
+  const stored = await persistQuotaCheckedBlob(input.user.id, {
+    pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-dialogue-playback.mp4`,
+    body: input.body,
+    contentType: "video/mp4",
+    allowOverwrite: true,
+    context: { projectId: input.projectId, uploadTarget: "trial-dialogue-playback", provider: "ffmpeg" },
+  });
+  const next: DirectedDialogueJob = { ...job, playbackUrl: stored.url };
+  await saveJob(input.projectId, next);
+  return { ok: true as const, job: publicJob(next) };
+}
 
 export async function generateDialogueSfx(input: { user: SessionUser; projectId: string }) {
   const handoff = await readOwned(input.user.id, input.projectId);

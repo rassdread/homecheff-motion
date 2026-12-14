@@ -42,10 +42,18 @@ export function ComedyMontageEditor(props: {
     proof: boolean;
     pose: boolean;
   } | null>(null);
+  const [dialoguePlayback, setDialoguePlayback] = useState(false);
 
   useEffect(() => {
     let stop = false;
     void (async () => {
+      const directed = await fetch(
+        `/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(props.projectId)}&directed=status`
+      );
+      if (directed.ok) {
+        const status = (await directed.json()) as { playbackReady?: boolean };
+        if (!stop) setDialoguePlayback(status.playbackReady === true);
+      }
       const res = await fetch(
         `/api/studio/comedy-performance-trial?projectId=${encodeURIComponent(props.projectId)}&asset=catalog`
       ).catch(() => null);
@@ -174,6 +182,22 @@ export function ComedyMontageEditor(props: {
           {downloads.pose ? (
             <a className="rounded-lg border border-zinc-300 px-3 py-2" href={`/api/studio/comedy-performance-trial?projectId=${encodeURIComponent(props.projectId)}&asset=pose&download=1`}>CHEFF-startpose</a>
           ) : null}
+        </div>
+      ) : null}
+      {dialoguePlayback ? (
+        <div className="space-y-2">
+          <video
+            className="w-full max-w-sm rounded-xl bg-black"
+            controls
+            playsInline
+            src={`/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(props.projectId)}&directed=play`}
+          />
+          <a
+            className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm"
+            href={`/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(props.projectId)}&directed=play&download=1`}
+          >
+            Dialoogproef downloaden
+          </a>
         </div>
       ) : null}
       {props.playbackUrl ?

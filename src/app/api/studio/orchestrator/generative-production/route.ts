@@ -34,6 +34,7 @@ import {
   startDialogueLipsync,
   startDialogueMotion,
   startDialoguePlate,
+  storeDialoguePlayback,
   storeDialogueSlice,
 } from "@/server/studio/directed-dialogue-job";
 
@@ -49,19 +50,20 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const directed = url.searchParams.get("directed")?.trim() ?? "";
   const projectId = url.searchParams.get("projectId")?.trim() ?? "";
-  if (directed.startsWith("plate") || directed.startsWith("motion") || directed.startsWith("slice-") || directed.startsWith("lipsync-") || directed.startsWith("sfx-")) {
+  if (directed === "play" || directed.startsWith("plate") || directed.startsWith("motion") || directed.startsWith("slice-") || directed.startsWith("lipsync-") || directed.startsWith("sfx-")) {
     const mediaUrl = await directedMediaUrl({ userId: user.id, projectId, kind: directed });
     if (!mediaUrl) {
       return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
     }
     const media = await fetch(mediaUrl);
     if (!media.ok) return NextResponse.json({ ok: false, code: "MEDIA_UNREADABLE" }, { status: 502 });
-    const filename = directed.includes("sfx") ? `${directed}.mp3` : directed === "plate" ? "dialogue-plate.png" : `${directed}.mp4`;
+    const filename = directed === "play" ? "dialogue-proof.mp4" : directed.includes("sfx") ? `${directed}.mp3` : directed === "plate" ? "dialogue-plate.png" : `${directed}.mp4`;
     const type = directed.includes("sfx") ? "audio/mpeg" : directed === "plate" ? "image/png" : "video/mp4";
+    const download = url.searchParams.get("download") === "1";
     return new NextResponse(media.body, {
       headers: {
         "Content-Type": type,
-        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Content-Disposition": download || directed !== "play" ? `attachment; filename="${filename}"` : "inline",
       },
     });
   }
@@ -172,17 +174,21 @@ export async function POST(request: Request) {
   if (contentType.includes("multipart/form-data")) {
     const form = await request.formData();
     const projectId = String(form.get("projectId") ?? "").trim();
+    const kind = String(form.get("kind") ?? "slice").trim();
     const speaker = String(form.get("speaker") ?? "").trim();
     const file = form.get("file");
     if (!(file instanceof File)) {
       return NextResponse.json({ ok: false, code: "SLICE_REQUIRED", providerCalls: 0, creditsConsumed: 0 }, { status: 400 });
     }
-    const stored = await storeDialogueSlice({
-      user,
-      projectId,
-      speaker,
-      body: Buffer.from(await file.arrayBuffer()),
-    });
+    const bodyBuffer = Buffer.from(await file.arrayBuffer());
+    const stored = kind === "playback"
+      ? await storeDialoguePlayback({ user, projectId, body: bodyBuffer })
+      : await storeDialogueSlice({
+          user,
+          projectId,
+          speaker,
+          body: bodyBuffer,
+        });
     return NextResponse.json(stored, { status: stored.ok ? 200 : stored.status });
   }
 
