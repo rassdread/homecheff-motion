@@ -1,0 +1,92 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { VideoPreview } from "@/components/ui/video-preview";
+
+type ProofStatus = {
+  proofPlaybackReady?: boolean;
+  proofCompactReady?: boolean;
+  proofCompactPauseSeconds?: number | null;
+  proofCompactDurationSeconds?: number | null;
+  pronunciationReady?: boolean;
+};
+
+function media(projectId: string, kind: string, download = false): string {
+  const base = `/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(projectId)}&directed=${kind}`;
+  return download ? `${base}&download=1` : base;
+}
+
+/**
+ * The existing project player, for the dialogue proof and its shorter montage.
+ * Download stays a separate link. Neither file replaces Montage v2.
+ */
+export function DialogueProofPlayers(props: { projectId: string }) {
+  const [status, setStatus] = useState<ProofStatus | null>(null);
+
+  useEffect(() => {
+    let stop = false;
+    void (async () => {
+      const res = await fetch(
+        `/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(props.projectId)}&directed=status`
+      );
+      if (!res.ok || stop) return;
+      setStatus((await res.json()) as ProofStatus);
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [props.projectId]);
+
+  if (!status?.proofPlaybackReady && !status?.proofCompactReady) return null;
+  const pause = status.proofCompactPauseSeconds ?? 0.85;
+  const duration = status.proofCompactDurationSeconds ?? 5.81;
+
+  return (
+    <section className="space-y-3" data-testid="dialogue-proof-players">
+      <h2 className="text-base font-semibold text-zinc-900">Dialoogproef</h2>
+      <p className="text-sm text-zinc-600">
+        Gekozen Rasta-variant: langere dreadlocks. Korte mouwen en een open shirt wijken nog af van het portret en zijn geen nieuwe standaard. CHEFFs pixelverschil van 0 hoort bij het eerdere tuinbeeld, niet bij zijn portret. In de beweging en na lipsync blijven die kleren, de toppen en CHEFFs open hand zichtbaar.
+      </p>
+      <p className="text-sm text-zinc-600">Ondertitel: “GROWN, mon ami. Niet blowen!”</p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {status.proofPlaybackReady ? (
+          <figure className="space-y-2">
+            <VideoPreview
+              variant="version"
+              controls
+              playsInline
+              preload="metadata"
+              src={media(props.projectId, "proof-play")}
+            />
+            <figcaption className="text-sm text-zinc-600">
+              Dialoogproef. Reactiepauze 2,68 seconden. Totale duur 7,64 seconden. Dit vervangt Montage v2 niet.
+            </figcaption>
+            <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-play", true)}>
+              Dialoogproef downloaden
+            </a>
+          </figure>
+        ) : null}
+        {status.proofCompactReady ? (
+          <figure className="space-y-2">
+            <VideoPreview
+              variant="version"
+              controls
+              playsInline
+              preload="metadata"
+              src={media(props.projectId, "proof-compact")}
+            />
+            <figcaption className="text-sm text-zinc-600">
+              Compactere montage. Reactiepauze {pause.toFixed(2).replace(".", ",")} seconden. Totale duur {duration.toFixed(2).replace(".", ",")} seconden. Beide stemmen blijven heel. Geen gekozen winnaar.
+            </figcaption>
+            <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-compact", true)}>
+              Compactere montage downloaden
+            </a>
+          </figure>
+        ) : null}
+      </div>
+      {status.pronunciationReady ? (
+        <p className="text-sm text-zinc-600">De punchline-opname in beide varianten is de bestaande opname. Er is geen nieuwe stem gemaakt.</p>
+      ) : null}
+    </section>
+  );
+}

@@ -14,6 +14,8 @@ import { runFfmpegCapture } from "@/lib/video-ffmpeg-capability";
 import { prisma } from "@/lib/prisma";
 import { CHEFF_CHARACTER_ID, RASTA_CHARACTER_ID } from "@/lib/studio-approved-character-voices";
 import { directedDialoguePreview } from "@/lib/studio-directed-comedy";
+import { PROOF_COMPACT_CUT, proofCompactTiming } from "@/lib/studio-proof-compact";
+import { requestWorkerDialogueFaceFrames } from "@/lib/video-worker-client";
 import { COMEDY_STILL_HC, COMEDY_STILL_PROVIDER_USD } from "@/lib/studio-comedy-sources";
 import { STUDIO_NL_HC_ACTION_TARGETS } from "@/lib/studio-nl-b2c-catalog";
 import { renderComedyDialoguePlate, renderRestoredDialoguePlate } from "@/server/studio/comedy-plate-sources";
@@ -81,7 +83,12 @@ export type DirectedDialogueJob = {
   proofSlices?: Partial<Record<SpeakerId, string>>;
   proofPasses?: Partial<Record<SpeakerId, DirectedSpeakerPass>>;
   proofFace?: Partial<Record<SpeakerId, string>>;
+  proofFaceHandoff?: Partial<Record<SpeakerId, string>>;
+  proofFaceHandoffBy?: "video-worker";
   proofPlaybackUrl?: string;
+  proofCompactUrl?: string;
+  proofCompactPauseSeconds?: number;
+  proofCompactDurationSeconds?: number;
   pronunciationUrl?: string;
   pronunciationRequest?: string;
   pronunciationHc?: number | null;
@@ -136,11 +143,16 @@ function publicJob(job: DirectedDialogueJob) {
     proofMotionCredits: job.proofMotionCredits ?? null,
     proofSlicesReady: { rasta: Boolean(job.proofSlices?.rasta), cheff: Boolean(job.proofSlices?.cheff) },
     proofFaceReady: { rasta: Boolean(job.proofFace?.rasta), cheff: Boolean(job.proofFace?.cheff) },
+    proofFaceHandoffReady: { rasta: Boolean(job.proofFaceHandoff?.rasta), cheff: Boolean(job.proofFaceHandoff?.cheff) },
+    proofFaceHandoffBy: job.proofFaceHandoffBy ?? null,
     proofPasses: {
       rasta: passPublic(job.proofPasses?.rasta),
       cheff: passPublic(job.proofPasses?.cheff),
     },
     proofPlaybackReady: Boolean(job.proofPlaybackUrl),
+    proofCompactReady: Boolean(job.proofCompactUrl),
+    proofCompactPauseSeconds: job.proofCompactPauseSeconds ?? null,
+    proofCompactDurationSeconds: job.proofCompactDurationSeconds ?? null,
     error: job.error ?? null,
     preview: directedDialoguePreview(),
   };
@@ -227,6 +239,7 @@ export async function directedMediaUrl(input: {
   if (input.kind === "pronunciation") return job.pronunciationUrl ?? null;
   if (input.kind === "proof-motion") return job.proofMotionUrl ?? null;
   if (input.kind === "proof-play") return job.proofPlaybackUrl ?? null;
+  if (input.kind === "proof-compact") return job.proofCompactUrl ?? null;
   if (input.kind === "ref-rasta" || input.kind === "ref-cheff") {
     const characterId = input.kind === "ref-cheff" ? CHEFF_CHARACTER_ID : RASTA_CHARACTER_ID;
     return referenceUrl(input.userId, characterId);
@@ -596,7 +609,13 @@ export async function storeDialogueSlice(input: {
   return { ok: true as const, job: publicJob(next) };
 }
 
-async function faceStill(ownerId: string, projectId: string, speaker: SpeakerId, sliceUrl: string | undefined, slot: "trial" | "proof"): Promise<string | null> {
+async function faceStill(
+  ownerId: string,
+  projectId: string,
+  speaker: SpeakerId,
+  sliceUrl: string | undefined,
+  slot: "trial" | "proof" | "handoff",
+): Promise<{ url: string; width: number; height: number } | null> {
   if (!sliceUrl) return null;
   const dir = await mkdtemp(path.join(tmpdir(), "hc-face-"));
   try {
@@ -624,6 +643,8 @@ async function faceStill(ownerId: string, projectId: string, speaker: SpeakerId,
     const cropWidth = Math.min(width - left, Math.round(width * 0.42));
     const cropHeight = Math.min(height - top, Math.round(height * 0.36));
     const png = await sharp(frame).extract({ left, top, width: cropWidth, height: cropHeight }).png().toBuffer();
+    const cropped = await sharp(png).metadata();
+    if (cropped.format !== "png" || !cropped.width || !cropped.height) return null;
     const stored = await persistQuotaCheckedBlob(ownerId, {
       pathname: `studio/${ownerId}/comedy/${projectId}/${slot}-dialogue-face-${speaker}.png`,
       body: png,
@@ -631,7 +652,7 @@ async function faceStill(ownerId: string, projectId: string, speaker: SpeakerId,
       allowOverwrite: true,
       context: { projectId, uploadTarget: `${slot}-dialogue-face-${speaker}`, provider: "ffmpeg" },
     });
-    return stored.url;
+    return { url: stored.url, width: cropped.width, height: cropped.height };
   } catch {
     return null;
   } finally {
@@ -659,7 +680,8 @@ export async function startDialogueLipsync(input: { user: SessionUser; projectId
     if (existing?.url || (existing?.taskId && !existing?.error)) continue;
     const slice = next.slices?.[speaker];
     const audio = handoff.performanceTrials?.[`${SPEAKERS[speaker].lineId}-${SPEAKERS[speaker].modelId}`]?.audioUrl;
-    const ref = await faceStill(input.user.id, input.projectId, speaker, slice, "trial");
+    const frame = await faceStill(input.user.id, input.projectId, speaker, slice, "trial");
+    const ref = frame?.url;
     if (!slice || !audio || !ref) {
       missing = !slice ? "SLICE_REQUIRED" : !audio ? "TRIAL_AUDIO_REQUIRED" : "FACE_FRAME_REQUIRED";
       continue;
@@ -860,7 +882,7 @@ export async function prepareProofFaceFrames(input: { user: SessionUser; project
     if (next.proofFace?.[speaker]) continue;
     const frame = await faceStill(input.user.id, input.projectId, speaker, next.proofSlices?.[speaker], "proof");
     if (!frame) return { ok: false as const, status: 409, code: "FACE_FRAME_REQUIRED", speaker };
-    next.proofFace = { ...next.proofFace, [speaker]: frame };
+    next.proofFace = { ...next.proofFace, [speaker]: frame.url };
   }
   await saveJob(input.projectId, next);
   return { ok: true as const, job: publicJob(next) };
@@ -877,7 +899,24 @@ export async function startProofLipsync(input: { user: SessionUser; projectId: s
     if (existing?.url || (existing?.taskId && !existing?.error)) continue;
     const slice = next.proofSlices?.[speaker];
     const audio = proofSpeechUrl(handoff, speaker);
-    const ref = next.proofFace?.[speaker] ?? await faceStill(input.user.id, input.projectId, speaker, slice, "proof");
+    let ref = next.proofFace?.[speaker] ?? null;
+    if (!ref) {
+      const local = await faceStill(input.user.id, input.projectId, speaker, slice, "proof");
+      ref = local?.url ?? null;
+      if (ref) next.proofFace = { ...next.proofFace, [speaker]: ref };
+    }
+    if (!ref) {
+      const handed = await requestWorkerDialogueFaceFrames({
+        userId: input.user.id,
+        projectId: input.projectId,
+        slot: "proof",
+      });
+      if (handed.ok) {
+        const refreshed = await readOwned(input.user.id, input.projectId);
+        ref = refreshed?.directedDialogue?.proofFace?.[speaker] ?? null;
+        if (ref) next.proofFace = { ...next.proofFace, [speaker]: ref };
+      }
+    }
     if (!slice || !audio || !ref) {
       missing = !slice ? "SLICE_REQUIRED" : !audio ? "PROOF_AUDIO_REQUIRED" : "FACE_FRAME_REQUIRED";
       continue;
@@ -1029,4 +1068,151 @@ export async function generateDialogueSfx(input: { user: SessionUser; projectId:
   }
   await saveJob(input.projectId, next);
   return { ok: true as const, job: publicJob(next) };
+}
+
+type FaceSlot = "proof" | "handoff";
+
+/**
+ * Video frame, then a PNG crop. Does not call a lipsync provider.
+ * The handoff slot is a separate check and does not replace the frames already sent.
+ */
+export async function extractDialogueFaceFrames(input: {
+  userId: string;
+  projectId: string;
+  slot: FaceSlot;
+}) {
+  const handoff = await readOwned(input.userId, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job?.proofSlices?.rasta || !job.proofSlices.cheff) {
+    return { ok: false as const, status: 409, code: "SLICE_REQUIRED", viduCalled: false as const };
+  }
+  const existing = input.slot === "handoff" ? job.proofFaceHandoff : job.proofFace;
+  if (existing?.rasta && existing.cheff) {
+    return { ok: true as const, already: true, viduCalled: false as const, faces: null, job: publicJob(job) };
+  }
+  const next: DirectedDialogueJob = {
+    ...job,
+    proofFace: { ...job.proofFace },
+    proofFaceHandoff: { ...job.proofFaceHandoff },
+  };
+  const faces: Record<SpeakerId, { width: number; height: number; png: true }> = {
+    rasta: { width: 0, height: 0, png: true },
+    cheff: { width: 0, height: 0, png: true },
+  };
+  for (const speaker of ["rasta", "cheff"] as const) {
+    const current = input.slot === "handoff" ? next.proofFaceHandoff?.[speaker] : next.proofFace?.[speaker];
+    if (current) continue;
+    const frame = await faceStill(input.userId, input.projectId, speaker, next.proofSlices?.[speaker], input.slot);
+    if (!frame) {
+      return { ok: false as const, status: 409, code: "FACE_FRAME_REQUIRED", speaker, viduCalled: false as const };
+    }
+    faces[speaker] = { width: frame.width, height: frame.height, png: true };
+    if (input.slot === "handoff") {
+      next.proofFaceHandoff = { ...next.proofFaceHandoff, [speaker]: frame.url };
+      next.proofFaceHandoffBy = "video-worker";
+    } else {
+      next.proofFace = { ...next.proofFace, [speaker]: frame.url };
+    }
+  }
+  await saveJob(input.projectId, next);
+  return { ok: true as const, already: false, viduCalled: false as const, faces, job: publicJob(next) };
+}
+
+async function downloadTo(url: string, dest: string): Promise<void> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("MEDIA_UNREADABLE");
+  await writeFile(dest, Buffer.from(await response.arrayBuffer()));
+}
+
+/** Trim the stored proof with ffmpeg. No new voice, motion, lipsync, or sound request. */
+export async function buildProofCompactPlayback(input: { userId: string; projectId: string }) {
+  const handoff = await readOwned(input.userId, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job) return { ok: false as const, status: 404, code: "PROJECT_NOT_FOUND", viduCalled: false as const };
+  if (job.proofCompactUrl) {
+    return { ok: true as const, already: true, viduCalled: false as const, job: publicJob(job) };
+  }
+  const rastaAudio = handoff.performanceTrials?.[`${SPEAKERS.rasta.lineId}-${SPEAKERS.rasta.modelId}`]?.audioUrl;
+  const cheffAudio = job.pronunciationUrl;
+  const rustle = job.sfx?.rustle?.url;
+  const garden = job.sfx?.garden?.url;
+  if (!job.proofPlaybackUrl || !rastaAudio || !cheffAudio || !rustle || !garden) {
+    return { ok: false as const, status: 409, code: "PROOF_MEDIA_REQUIRED", viduCalled: false as const };
+  }
+  const timing = proofCompactTiming();
+  const dir = await mkdtemp(path.join(tmpdir(), "hc-compact-"));
+  try {
+    const videoPath = path.join(dir, "proof.mp4");
+    const rastaPath = path.join(dir, "rasta.mp3");
+    const cheffPath = path.join(dir, "cheff.mp3");
+    const rustlePath = path.join(dir, "rustle.mp3");
+    const gardenPath = path.join(dir, "garden.mp3");
+    const outPath = path.join(dir, "compact.mp4");
+    await downloadTo(job.proofPlaybackUrl, videoPath);
+    await downloadTo(rastaAudio, rastaPath);
+    await downloadTo(cheffAudio, cheffPath);
+    await downloadTo(rustle, rustlePath);
+    await downloadTo(garden, gardenPath);
+    const cut = PROOF_COMPACT_CUT;
+    const ffmpeg = await requireFfmpegPath();
+    const cheffDelay = String(Math.round(timing.cheffAt * 1000));
+    const gardenAfter = String(Math.round(timing.punchTo * 1000));
+    const encoded = await runFfmpegCapture(
+      ffmpeg,
+      [
+        "-y",
+        "-i", videoPath,
+        "-i", rastaPath,
+        "-i", cheffPath,
+        "-i", rustlePath,
+        "-i", gardenPath,
+        "-filter_complex",
+        `[0:v]trim=start=0:end=${cut.rastaEnd},setpts=PTS-STARTPTS[v0];` +
+          `[0:v]trim=start=${cut.reactionFrom}:end=${cut.reactionTo},setpts=PTS-STARTPTS[v1];` +
+          `[0:v]trim=start=${cut.cheffFrom}:end=${cut.sourceEnd},setpts=PTS-STARTPTS[v2];` +
+          `[v0][v1][v2]concat=n=3:v=1:a=0[v];` +
+          `[1:a]aformat=sample_rates=44100:channel_layouts=stereo,apad=whole_dur=6[r];` +
+          `[2:a]aformat=sample_rates=44100:channel_layouts=stereo,adelay=${cheffDelay}|${cheffDelay},apad=whole_dur=6[c];` +
+          `[3:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=4.5,adelay=500|500,apad=whole_dur=6[s];` +
+          `[4:a]asplit=3[g1][g2][g3];` +
+          `[g1]atrim=0:${cut.rastaEnd},asetpts=PTS-STARTPTS,volume=0.85[ga];` +
+          `[g2]atrim=${cut.cheffFrom}:${(cut.cheffFrom + cut.punchGapStart).toFixed(3)},asetpts=PTS-STARTPTS,volume=0.85,adelay=${cheffDelay}|${cheffDelay}[gb];` +
+          `[g3]atrim=${(cut.cheffFrom + cut.punchGapEnd).toFixed(3)}:${cut.sourceEnd},asetpts=PTS-STARTPTS,volume=0.85,adelay=${gardenAfter}|${gardenAfter}[gc];` +
+          `[r][c][s][ga][gb][gc]amix=inputs=6:duration=longest:dropout_transition=0:normalize=0[a]`,
+        "-map", "[v]",
+        "-map", "[a]",
+        "-t", String(timing.durationSeconds),
+        "-c:v", "libx264",
+        "-pix_fmt", "yuv420p",
+        "-c:a", "aac",
+        "-b:a", "160k",
+        outPath,
+      ],
+      { timeoutMs: 120_000 },
+    );
+    if (encoded.code !== 0) {
+      return { ok: false as const, status: 500, code: "COMPACT_MONTAGE_FAILED", viduCalled: false as const };
+    }
+    const body = await readFile(outPath);
+    const stored = await persistQuotaCheckedBlob(input.userId, {
+      pathname: `studio/${input.userId}/comedy/${input.projectId}/trial-dialogue-proof-compact.mp4`,
+      body,
+      contentType: "video/mp4",
+      allowOverwrite: true,
+      context: { projectId: input.projectId, uploadTarget: "trial-dialogue-proof-compact", provider: "ffmpeg" },
+    });
+    const next: DirectedDialogueJob = {
+      ...job,
+      proofCompactUrl: stored.url,
+      proofCompactPauseSeconds: timing.pauseSeconds,
+      proofCompactDurationSeconds: timing.durationSeconds,
+    };
+    await saveJob(input.projectId, next);
+    return { ok: true as const, already: false, viduCalled: false as const, job: publicJob(next) };
+  } catch (error) {
+    const code = error instanceof Error && error.message === "MEDIA_UNREADABLE" ? "MEDIA_UNREADABLE" : "COMPACT_MONTAGE_FAILED";
+    return { ok: false as const, status: 500, code, viduCalled: false as const };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }

@@ -66,6 +66,7 @@ import {
 import { TextRerenderEditorModal } from "@/components/instant/text-rerender-editor-modal";
 import { FullRerenderEditorModal } from "@/components/instant/full-rerender-editor-modal";
 import { VideoPreview } from "@/components/ui/video-preview";
+import { DialogueProofPlayers } from "@/components/studio/dialogue-proof-players";
 import {
   ProjectDetailHeader,
   type ProjectDetailModeKind,
@@ -1227,6 +1228,7 @@ export default function VideoDetailPage() {
           {finalVideoPlaybackError ? (
             <p className="text-sm text-red-700">{t("videos.playbackError")}</p>
           ) : null}
+          {id ? <DialogueProofPlayers projectId={id} /> : null}
           {!hasMotionVersionCatalog && hasCompletedLanguageVersions ?
             <LanguagePlaybackSelector
               originalPlaybackUrl={originalPlaybackUrl}

@@ -41,6 +41,10 @@ describe("production errors audit fixes", () => {
     );
     assert.equal(resolvePlayableVideoSrc("https://cdn.example.com/render.mp4"), "https://cdn.example.com/render.mp4");
     assert.equal(resolvePlayableVideoSrc(""), null);
+    assert.equal(
+      resolvePlayableVideoSrc("/api/studio/orchestrator/generative-production?directed=proof-play"),
+      "/api/studio/orchestrator/generative-production?directed=proof-play"
+    );
   });
 
   it("showcase mapper sanitizes broken final.mp4 video URLs from admin DB items", () => {

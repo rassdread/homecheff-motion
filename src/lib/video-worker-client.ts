@@ -188,6 +188,47 @@ export async function probeWorkerComedyMontage(): Promise<boolean> {
   }
 }
 
+export async function requestWorkerDialogueFaceFrames(body: {
+  userId: string;
+  projectId: string;
+  slot: "proof" | "handoff";
+}): Promise<Record<string, unknown> & { ok: boolean; code?: string }> {
+  try {
+    const res = await fetch(`${workerBaseUrl()}/jobs/comedy-montage/face-frame`, {
+      method: "POST",
+      headers: workerHeaders(),
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(120_000),
+    });
+    const payload = (await res.json().catch(() => ({}))) as Record<string, unknown> & { ok?: boolean; code?: string };
+    if (res.status === 404) return { ok: false, code: "WORKER_FACE_NOT_DEPLOYED" };
+    if (!res.ok) return { ok: false, code: payload.code ?? "FACE_FRAME_REQUIRED" };
+    return { ...payload, ok: payload.ok !== false };
+  } catch {
+    return { ok: false, code: "WORKER_FACE_UNREACHABLE" };
+  }
+}
+
+export async function requestWorkerProofCompact(body: {
+  userId: string;
+  projectId: string;
+}): Promise<Record<string, unknown> & { ok: boolean; code?: string }> {
+  try {
+    const res = await fetch(`${workerBaseUrl()}/jobs/comedy-montage/proof-compact`, {
+      method: "POST",
+      headers: workerHeaders(),
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(180_000),
+    });
+    const payload = (await res.json().catch(() => ({}))) as Record<string, unknown> & { ok?: boolean; code?: string };
+    if (res.status === 404) return { ok: false, code: "WORKER_TIMELINE_NOT_DEPLOYED" };
+    if (!res.ok) return { ok: false, code: payload.code ?? "COMPACT_MONTAGE_FAILED" };
+    return { ...payload, ok: payload.ok !== false };
+  } catch {
+    return { ok: false, code: "WORKER_COMPACT_UNREACHABLE" };
+  }
+}
+
 export async function requestWorkerComedyMontage(body: {
   userId: string;
   projectId: string;

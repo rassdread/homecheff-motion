@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { AnimationProjectDetailResponse } from "@/types/animation-api";
+import { DialogueProofPlayers } from "@/components/studio/dialogue-proof-players";
 
 type Montage = NonNullable<AnimationProjectDetailResponse["comedyMontage"]>;
 
@@ -203,7 +204,7 @@ export function ComedyMontageEditor(props: {
       {restoredPlate ? (
         <div className="space-y-2">
           <p className="text-sm text-zinc-600">
-            Vergelijking. Het herstelde beeld is geen nieuwe characterreferentie. CHEFFs pixelverschil van 0 is gemeten tegen het eerdere tuinbeeld, niet tegen zijn portret. Rasta’s shirt blijft kort en open, anders dan het portret.
+            Bronbeeld. Het herstelde tuinbeeld is geen nieuwe characterreferentie. De langere dreadlocks zijn de gekozen Rasta-variant. Korte mouwen en een open shirt blijven een afwijking van het portret. CHEFFs pixelverschil van 0 is gemeten tegen het eerdere tuinbeeld, niet tegen zijn portret.
           </p>
           <div className="grid gap-3 sm:grid-cols-3">
             <figure className="space-y-2">
@@ -228,13 +229,7 @@ export function ComedyMontageEditor(props: {
           <p className="text-sm text-zinc-600">Bewegingsbron van de dialoogproef, vóór lipsync.</p>
         </div>
       ) : null}
-      {proofPlayback ? (
-        <div className="space-y-2">
-          <video className="w-full max-w-sm rounded-xl bg-black" controls playsInline src={`/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(props.projectId)}&directed=proof-play`} />
-          <p className="text-sm text-zinc-600">Dialoogproef. Dit is een proef, geen vervanging van Montage v2.</p>
-          <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={`/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(props.projectId)}&directed=proof-play&download=1`}>Dialoogproef downloaden</a>
-        </div>
-      ) : null}
+      {proofPlayback ? <DialogueProofPlayers projectId={props.projectId} /> : null}
       {pronunciation ? (
         <div className="space-y-2">
           <audio

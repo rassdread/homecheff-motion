@@ -15,6 +15,10 @@ import {
   type ReuseMediaSettings,
 } from "../src/server/studio/reuse-media-production";
 import { finishComedyMontage } from "../src/server/studio/generative-montage-production";
+import {
+  buildProofCompactPlayback,
+  extractDialogueFaceFrames,
+} from "../src/server/studio/directed-dialogue-job";
 import { runLanguageExportWorkerRender } from "../src/server/instant-premium/language-export-worker-job";
 import { installWorkerFfmpegPaths } from "../src/worker/video-tools/resolve-worker-ffmpeg";
 import {
@@ -251,6 +255,65 @@ app.post("/jobs/reuse-media/process", requireWorkerAuth, async (req, res) => {
           ? 422
           : 500;
     res.status(status).json(reuseRouteError(code));
+  } finally {
+    RUNNING.delete(jobKey);
+  }
+});
+
+app.post("/jobs/comedy-montage/face-frame", requireWorkerAuth, async (req, res) => {
+  const userId = String(req.body?.userId ?? "").trim();
+  const projectId = String(req.body?.projectId ?? "").trim();
+  const slot = req.body?.slot === "proof" ? "proof" : req.body?.slot === "handoff" ? "handoff" : "";
+  if (!userId || !projectId || !slot) {
+    res.status(400).json({ ok: false, code: "MALFORMED", viduCalled: false, creditsConsumed: 0 });
+    return;
+  }
+  try {
+    await installWorkerFfmpegPaths();
+    const result = await extractDialogueFaceFrames({ userId, projectId, slot });
+    res.status(result.ok ? 200 : result.status).json({
+      ok: result.ok,
+      already: result.ok ? result.already : false,
+      code: result.ok ? "FACE_FRAME_READY" : result.code,
+      viduCalled: false,
+      creditsConsumed: 0,
+      faces: result.ok ? result.faces : null,
+      proofFaceHandoffBy: result.ok ? result.job.proofFaceHandoffBy : null,
+    });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "FACE_FRAME_REQUIRED";
+    res.status(500).json({ ok: false, code, viduCalled: false, creditsConsumed: 0 });
+  }
+});
+
+app.post("/jobs/comedy-montage/proof-compact", requireWorkerAuth, async (req, res) => {
+  const userId = String(req.body?.userId ?? "").trim();
+  const projectId = String(req.body?.projectId ?? "").trim();
+  if (!userId || !projectId) {
+    res.status(400).json({ ok: false, code: "MALFORMED", viduCalled: false, creditsConsumed: 0 });
+    return;
+  }
+  const jobKey = `compact:${projectId}`;
+  if (RUNNING.has(jobKey)) {
+    res.status(200).json({ ok: true, code: "RUNNING", viduCalled: false, creditsConsumed: 0 });
+    return;
+  }
+  RUNNING.add(jobKey);
+  try {
+    await installWorkerFfmpegPaths();
+    const result = await buildProofCompactPlayback({ userId, projectId });
+    res.status(result.ok ? 200 : result.status).json({
+      ok: result.ok,
+      already: result.ok ? result.already : false,
+      code: result.ok ? "COMPACT_READY" : result.code,
+      viduCalled: false,
+      creditsConsumed: 0,
+      pauseSeconds: result.ok ? result.job.proofCompactPauseSeconds : null,
+      durationSeconds: result.ok ? result.job.proofCompactDurationSeconds : null,
+    });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "COMPACT_MONTAGE_FAILED";
+    res.status(500).json({ ok: false, code, viduCalled: false, creditsConsumed: 0 });
   } finally {
     RUNNING.delete(jobKey);
   }

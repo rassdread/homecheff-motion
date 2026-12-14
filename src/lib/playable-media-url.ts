@@ -27,5 +27,8 @@ export function resolvePlayableVideoSrc(value: string | null | undefined): strin
   if (isValidHttpUrl(trimmed)) {
     return trimmed;
   }
+  if (trimmed.startsWith("/api/") && !trimmed.includes("..")) {
+    return trimmed;
+  }
   return null;
 }

@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/motion-studio-primitives";
 import { VersionIntelligencePanel } from "@/components/videos/version-intelligence-panel";
 import { VersionCenterComparePanel } from "@/components/videos/version-center-compare-panel";
+import { DialogueProofPlayers } from "@/components/studio/dialogue-proof-players";
 import { VersionCenterLineagePanel } from "@/components/videos/version-center-lineage-panel";
 import { isStudioAiAssistantEnabled } from "@/lib/studio-ai-assistant-flag";
 import { useStudioProductionUiMode } from "@/lib/studio-advanced-features";
@@ -283,6 +284,8 @@ export function VersionCenterPage() {
             </Link>
           </div>
         </div>
+
+        {id ? <DialogueProofPlayers projectId={id} /> : null}
 
         {detail ?
           <VersionCenterLineagePanel detail={detail} />
