@@ -11,6 +11,9 @@ type ProofStatus = {
   pronunciationReady?: boolean;
   proofVerdict?: "rejected" | null;
   proofVerdictReason?: string | null;
+  proofCheffIsolateReady?: boolean;
+  proofCheffLipsyncReady?: boolean;
+  proofCheffRestoreReady?: boolean;
 };
 
 function media(projectId: string, kind: string, download = false): string {
@@ -91,8 +94,34 @@ export function DialogueProofPlayers(props: { projectId: string }) {
           </figure>
         ) : null}
       </div>
+      {status.proofCheffIsolateReady || status.proofCheffLipsyncReady || status.proofCheffRestoreReady ? (
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold text-zinc-900">CHEFF apart, daarna teruggeplaatst</h3>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {status.proofCheffIsolateReady ? (
+              <figure className="space-y-2">
+                <VideoPreview variant="version" controls playsInline preload="metadata" src={media(props.projectId, "proof-cheff-isolate")} />
+                <figcaption className="text-sm text-zinc-600">Provider-invoer. Alleen CHEFF, zonder Rasta’s gezicht.</figcaption>
+              </figure>
+            ) : null}
+            {status.proofCheffLipsyncReady ? (
+              <figure className="space-y-2">
+                <VideoPreview variant="version" controls playsInline preload="metadata" src={media(props.projectId, "proof-cheff-lipsync")} />
+                <figcaption className="text-sm text-zinc-600">Ruwe lipsync van die uitsnede.</figcaption>
+              </figure>
+            ) : null}
+            {status.proofCheffRestoreReady ? (
+              <figure className="space-y-2">
+                <VideoPreview variant="version" controls playsInline preload="metadata" src={media(props.projectId, "proof-cheff-restore")} />
+                <figcaption className="text-sm text-zinc-600">Teruggeplaatst in het gezamenlijke shot. Beide personages blijven zichtbaar.</figcaption>
+                <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-cheff-restore", true)}>Herstelde proef downloaden</a>
+              </figure>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
       {status.pronunciationReady ? (
-        <p className="text-sm text-zinc-600">De punchline-opname in beide varianten is de bestaande opname. Er is geen nieuwe stem gemaakt.</p>
+        <p className="text-sm text-zinc-600">De punchline-opname is de bestaande opname. Er is geen nieuwe stem gemaakt.</p>
       ) : null}
     </section>
   );

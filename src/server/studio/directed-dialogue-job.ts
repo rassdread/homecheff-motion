@@ -91,6 +91,14 @@ export type DirectedDialogueJob = {
   proofCompactDurationSeconds?: number;
   proofVerdict?: "rejected";
   proofVerdictReason?: string;
+  proofCheffIsolateUrl?: string;
+  proofCheffIsolateRefUrl?: string;
+  proofCheffIsolateTaskId?: string;
+  proofCheffIsolateCredits?: number | null;
+  proofCheffIsolateHc?: number | null;
+  proofCheffIsolateError?: string;
+  proofCheffLipsyncUrl?: string;
+  proofCheffRestoreUrl?: string;
   pronunciationUrl?: string;
   pronunciationRequest?: string;
   pronunciationHc?: number | null;
@@ -157,6 +165,12 @@ function publicJob(job: DirectedDialogueJob) {
     proofCompactDurationSeconds: job.proofCompactDurationSeconds ?? null,
     proofVerdict: job.proofVerdict ?? null,
     proofVerdictReason: job.proofVerdictReason ?? null,
+    proofCheffIsolateReady: Boolean(job.proofCheffIsolateUrl),
+    proofCheffLipsyncReady: Boolean(job.proofCheffLipsyncUrl),
+    proofCheffRestoreReady: Boolean(job.proofCheffRestoreUrl),
+    proofCheffIsolateHc: job.proofCheffIsolateHc ?? null,
+    proofCheffIsolateCredits: job.proofCheffIsolateCredits ?? null,
+    proofCheffIsolateError: job.proofCheffIsolateError ?? null,
     error: job.error ?? null,
     preview: directedDialoguePreview(),
   };
@@ -244,6 +258,9 @@ export async function directedMediaUrl(input: {
   if (input.kind === "proof-motion") return job.proofMotionUrl ?? null;
   if (input.kind === "proof-play") return job.proofPlaybackUrl ?? null;
   if (input.kind === "proof-compact") return job.proofCompactUrl ?? null;
+  if (input.kind === "proof-cheff-isolate") return job.proofCheffIsolateUrl ?? null;
+  if (input.kind === "proof-cheff-lipsync") return job.proofCheffLipsyncUrl ?? null;
+  if (input.kind === "proof-cheff-restore") return job.proofCheffRestoreUrl ?? null;
   if (input.kind === "ref-rasta" || input.kind === "ref-cheff") {
     const characterId = input.kind === "ref-cheff" ? CHEFF_CHARACTER_ID : RASTA_CHARACTER_ID;
     return referenceUrl(input.userId, characterId);
@@ -1026,6 +1043,171 @@ export async function advanceProofLipsync(input: { user: SessionUser; projectId:
       },
     };
   }
+  await saveJob(input.projectId, next);
+  return { ok: true as const, job: publicJob(next) };
+}
+
+/** Stores the CHEFF-only crop and its single-face reference. Does not start a provider call. */
+export async function storeIsolatedCheffInput(input: {
+  user: SessionUser;
+  projectId: string;
+  video: Buffer;
+  ref: Buffer;
+}) {
+  if (input.video.length < 1000 || input.ref.length < 1000) {
+    return { ok: false as const, status: 400, code: "ISOLATE_REQUIRED" };
+  }
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job) return { ok: false as const, status: 404, code: "PROJECT_NOT_FOUND" };
+  const video = await persistQuotaCheckedBlob(input.user.id, {
+    pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-dialogue-cheff-isolate.mp4`,
+    body: input.video,
+    contentType: "video/mp4",
+    allowOverwrite: true,
+    context: { projectId: input.projectId, uploadTarget: "trial-dialogue-cheff-isolate", provider: "ffmpeg" },
+  });
+  const ref = await persistQuotaCheckedBlob(input.user.id, {
+    pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-dialogue-cheff-isolate-ref.png`,
+    body: input.ref,
+    contentType: "image/png",
+    allowOverwrite: true,
+    context: { projectId: input.projectId, uploadTarget: "trial-dialogue-cheff-isolate-ref", provider: "ffmpeg" },
+  });
+  const next: DirectedDialogueJob = {
+    ...job,
+    proofCheffIsolateUrl: video.url,
+    proofCheffIsolateRefUrl: ref.url,
+  };
+  await saveJob(input.projectId, next);
+  return { ok: true as const, job: publicJob(next) };
+}
+
+/** One lipsync of the CHEFF-only crop. Does not replace the rejected two-face result. */
+export async function startIsolatedCheffLipsync(input: { user: SessionUser; projectId: string }) {
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job?.proofCheffIsolateUrl || !job.proofCheffIsolateRefUrl || !job.pronunciationUrl) {
+    return { ok: false as const, status: 409, code: "ISOLATE_REQUIRED" };
+  }
+  if (job.proofCheffIsolateTaskId || job.proofCheffLipsyncUrl) {
+    return { ok: true as const, already: true, job: publicJob(job) };
+  }
+  const started = await viduJson("POST", "/ent/v2/lip-sync", {
+    video_url: job.proofCheffIsolateUrl,
+    audio_url: job.pronunciationUrl,
+    ref_photo_url: job.proofCheffIsolateRefUrl,
+  });
+  if (!started.ok || typeof started.json.task_id !== "string") {
+    const detail = typeof started.json.err_code === "string" ? started.json.err_code : String(started.status);
+    const next: DirectedDialogueJob = {
+      ...job,
+      proofCheffIsolateError: `VIDU_CHEFF_ISOLATE_${detail}`,
+      proofCheffIsolateCredits: typeof started.json.credits === "number" ? started.json.credits : null,
+    };
+    await saveJob(input.projectId, next);
+    return { ok: false as const, status: 502, code: next.proofCheffIsolateError, job: publicJob(next) };
+  }
+  const next: DirectedDialogueJob = {
+    ...job,
+    proofCheffIsolateTaskId: started.json.task_id,
+    proofCheffIsolateCredits: typeof started.json.credits === "number" ? started.json.credits : null,
+    proofCheffIsolateError: undefined,
+  };
+  await saveJob(input.projectId, next);
+  return { ok: true as const, job: publicJob(next) };
+}
+
+export async function advanceIsolatedCheffLipsync(input: { user: SessionUser; projectId: string }) {
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job?.proofCheffIsolateTaskId) {
+    return { ok: false as const, status: 404, code: "ISOLATE_NOT_STARTED" };
+  }
+  if (job.proofCheffLipsyncUrl) {
+    return { ok: true as const, already: true, job: publicJob(job) };
+  }
+  const polled = await viduJson("GET", `/ent/v2/tasks/${encodeURIComponent(job.proofCheffIsolateTaskId)}/creations`);
+  const state = viduState(polled.json);
+  const credits = typeof polled.json.credits === "number" ? polled.json.credits : job.proofCheffIsolateCredits ?? null;
+  if (state === "failed" || state === "error") {
+    const detail = typeof polled.json.err_code === "string" ? polled.json.err_code : "";
+    const next: DirectedDialogueJob = {
+      ...job,
+      proofCheffIsolateCredits: credits,
+      proofCheffIsolateError: detail ? `VIDU_CHEFF_ISOLATE_FAILED:${detail}` : "VIDU_CHEFF_ISOLATE_FAILED",
+    };
+    await saveJob(input.projectId, next);
+    return { ok: true as const, job: publicJob(next) };
+  }
+  const url = creationUrl(polled.json);
+  if (state !== "success" || !url) {
+    const next: DirectedDialogueJob = { ...job, proofCheffIsolateCredits: credits };
+    await saveJob(input.projectId, next);
+    return { ok: true as const, pending: true, job: publicJob(next) };
+  }
+  const video = await fetch(url);
+  const body = Buffer.from(await video.arrayBuffer());
+  const stored = await persistQuotaCheckedBlob(input.user.id, {
+    pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-dialogue-cheff-isolate-lipsync.mp4`,
+    body,
+    contentType: "video/mp4",
+    allowOverwrite: true,
+    context: { projectId: input.projectId, uploadTarget: "trial-dialogue-cheff-isolate-lipsync", provider: "vidu" },
+  });
+  const gated = await withStudioCreditGate({
+    user: input.user,
+    actionType: "lipsync_talking_avatar",
+    projectId: input.projectId,
+    confirmed: true,
+    overrideCredits: LIPSYNC_HC,
+    relatedJobId: job.proofCheffIsolateTaskId,
+    storage: { kind: "none" },
+    execute: async () => ({ ok: true }),
+    buildCostEvent: () => ({
+      provider: "vidu",
+      costActionType: COST_ACTION.VIDU_RENDER,
+      unitType: credits != null ? COST_UNIT.CREDITS : COST_UNIT.REQUEST,
+      unitsUsed: credits ?? 1,
+      unitCostUsd: UNIT_COST_USD.vidu_credit,
+      userId: input.user.id,
+      projectId: input.projectId,
+      relatedJobId: job.proofCheffIsolateTaskId,
+      isEstimated: true,
+      estimateReason: credits != null ? "provider_reported_credits_invoice_missing" : "invoice_missing",
+      metadataJson: {
+        invoicedUsd: null,
+        test: "comedy_cheff_isolate_lipsync",
+        measuredCredits: credits,
+        catalogHc: LIPSYNC_HC,
+        durationRule: "20 credits per 5 seconds",
+      },
+    }),
+  });
+  const next: DirectedDialogueJob = {
+    ...job,
+    proofCheffLipsyncUrl: stored.url,
+    proofCheffIsolateCredits: credits,
+    proofCheffIsolateHc: "blocked" in gated ? null : gated.estimatedCredits ?? LIPSYNC_HC,
+    proofCheffIsolateError: "blocked" in gated ? "LIPSYNC_CHARGE_FAILED" : undefined,
+  };
+  await saveJob(input.projectId, next);
+  return { ok: true as const, job: publicJob(next) };
+}
+
+export async function storeCheffRestore(input: { user: SessionUser; projectId: string; body: Buffer }) {
+  if (input.body.length < 1000) return { ok: false as const, status: 400, code: "PLAYBACK_REQUIRED" };
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job) return { ok: false as const, status: 404, code: "PROJECT_NOT_FOUND" };
+  const stored = await persistQuotaCheckedBlob(input.user.id, {
+    pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-dialogue-cheff-restore.mp4`,
+    body: input.body,
+    contentType: "video/mp4",
+    allowOverwrite: true,
+    context: { projectId: input.projectId, uploadTarget: "trial-dialogue-cheff-restore", provider: "ffmpeg" },
+  });
+  const next: DirectedDialogueJob = { ...job, proofCheffRestoreUrl: stored.url };
   await saveJob(input.projectId, next);
   return { ok: true as const, job: publicJob(next) };
 }
