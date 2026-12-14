@@ -35,6 +35,7 @@ import {
   startDialogueMotion,
   startDialoguePlate,
   startRestoredDialoguePlate,
+  recordDialogueRepairCharge,
   storeDialoguePlayback,
   storeDialogueSlice,
 } from "@/server/studio/directed-dialogue-job";
@@ -162,7 +163,7 @@ type Body = {
   projectId?: string;
   assignPlates?: ComedyPlateAssignment;
   confirmStill?: { slot?: "garden" | "basket" | "cheff"; hc?: number; replace?: boolean };
-  directedDialogue?: "preview" | "plate" | "restore-plate" | "pronunciation" | "motion" | "advance" | "lipsync" | "advance-lipsync" | "sfx";
+  directedDialogue?: "preview" | "plate" | "restore-plate" | "record-repair" | "pronunciation" | "motion" | "advance" | "lipsync" | "advance-lipsync" | "sfx";
 };
 
 /**
@@ -221,6 +222,8 @@ export async function POST(request: Request) {
       ? await startDialoguePlate({ user, projectId })
       : body.directedDialogue === "restore-plate"
         ? await startRestoredDialoguePlate({ user, projectId })
+      : body.directedDialogue === "record-repair"
+        ? await recordDialogueRepairCharge({ user, projectId })
       : body.directedDialogue === "pronunciation"
         ? await createPronunciationTake({ user, projectId })
       : body.directedDialogue === "motion"
@@ -232,8 +235,11 @@ export async function POST(request: Request) {
             : body.directedDialogue === "sfx"
               ? await generateDialogueSfx({ user, projectId })
               : await advanceDialogueMotion({ user, projectId });
+    const providerCalls = body.directedDialogue === "record-repair"
+      ? 0
+      : result.ok && "already" in result && result.already ? 0 : result.ok ? 1 : 0;
     return NextResponse.json(
-      { ...result, providerCalls: result.ok && "already" in result && result.already ? 0 : result.ok ? 1 : 0, creditsConsumed: 0 },
+      { ...result, providerCalls, creditsConsumed: 0 },
       { status: result.ok ? 200 : "status" in result ? result.status : 500 },
     );
   }

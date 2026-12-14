@@ -61,6 +61,10 @@ export type DirectedDialogueJob = {
   restoredPlateUrl?: string;
   restoredPlateModel?: string;
   restoredPlateHc?: number | null;
+  rejectedPlateUrl?: string;
+  repairRequests?: number;
+  repairRequestsCharged?: number;
+  repairHc?: number | null;
   pronunciationUrl?: string;
   pronunciationRequest?: string;
   pronunciationHc?: number | null;
@@ -103,6 +107,8 @@ function publicJob(job: DirectedDialogueJob) {
     playbackReady: Boolean(job.playbackUrl),
     restoredPlateReady: Boolean(job.restoredPlateUrl),
     restoredPlateHc: job.restoredPlateHc ?? null,
+    repairRequests: job.repairRequests ?? null,
+    repairHc: job.repairHc ?? null,
     pronunciationReady: Boolean(job.pronunciationUrl),
     pronunciationRequest: job.pronunciationRequest ?? null,
     pronunciationHc: job.pronunciationHc ?? null,
@@ -282,6 +288,57 @@ export async function startRestoredDialoguePlate(input: { user: SessionUser; pro
   };
   await saveJob(input.projectId, next);
   return { ok: true as const, already: false, job: publicJob(next) };
+}
+
+const REPAIR_REQUESTS = 3;
+
+/** Record the masked edits that already ran. Does not call the image provider again. */
+export async function recordDialogueRepairCharge(input: { user: SessionUser; projectId: string }) {
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const existing = handoff?.directedDialogue;
+  if (!handoff || !existing?.restoredPlateUrl) return { ok: false as const, status: 404, code: "PROJECT_NOT_FOUND" };
+  let job = existing;
+  let charged = job.repairRequestsCharged ?? 0;
+  if (charged >= REPAIR_REQUESTS) return { ok: true as const, already: true, job: publicJob(job) };
+  let hc = job.repairHc ?? 0;
+  while (charged < REPAIR_REQUESTS) {
+    const attempt = charged + 1;
+    const gated = await withStudioCreditGate({
+      user: input.user,
+      actionType: "image_generation",
+      projectId: input.projectId,
+      confirmed: true,
+      overrideCredits: COMEDY_STILL_HC,
+      storage: { kind: "none" },
+      execute: async () => ({ ok: true as const }),
+      isFailure: () => false,
+      buildCostEvent: () => ({
+        provider: "openai",
+        costActionType: COST_ACTION.OPENAI_SCENE_IMAGE,
+        unitType: COST_UNIT.REQUEST,
+        unitsUsed: 1,
+        unitCostUsd: COMEDY_STILL_PROVIDER_USD,
+        userId: input.user.id,
+        projectId: input.projectId,
+        status: "completed",
+        isEstimated: true,
+        estimateReason: "registry_0.04_usd_invoice_missing",
+        metadataJson: {
+          invoicedUsd: null,
+          test: "comedy_dialogue_plate_repair",
+          model: "gpt-image-2.5-sunburst",
+          alreadyGenerated: true,
+          attempt,
+        },
+      }),
+    });
+    if ("blocked" in gated) return { ok: false as const, status: gated.blocked.status, code: "REPAIR_CHARGE_BLOCKED", job: publicJob(job) };
+    hc += gated.estimatedCredits ?? COMEDY_STILL_HC;
+    charged += 1;
+    job = { ...job, repairRequests: REPAIR_REQUESTS, repairRequestsCharged: charged, repairHc: hc };
+    await saveJob(input.projectId, job);
+  }
+  return { ok: true as const, already: false, job: publicJob(job) };
 }
 
 export async function startDialogueMotion(input: { user: SessionUser; projectId: string }) {

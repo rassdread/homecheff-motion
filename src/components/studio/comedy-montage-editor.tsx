@@ -202,7 +202,7 @@ export function ComedyMontageEditor(props: {
             src={`/api/studio/orchestrator/generative-production?projectId=${encodeURIComponent(props.projectId)}&directed=restored-plate`}
           />
           <figcaption className="text-sm text-zinc-600">
-            Nieuw bronbeeld ter controle. De eerdere dialoogproef en de portretten blijven staan.
+            Hersteld bronbeeld. Alleen Rasta’s kleding is bewerkt; CHEFF is het oorspronkelijke tuinbeeld. Dit is nog geen Motion-bron.
           </figcaption>
         </figure>
       ) : null}
