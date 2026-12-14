@@ -481,6 +481,7 @@ export function StudioAiHomeComposer() {
         nextPlan.quoteOnly = !edit.execute;
         nextPlan.reuseExistingMedia = edit.execute;
         nextPlan.billingActionType = null;
+        nextPlan.generativeProduction = false;
       }
 
       if (nextPlan.missingRequired.length > 0 && nextPlan.missingQuestionKey) {
@@ -507,6 +508,10 @@ export function StudioAiHomeComposer() {
         }
       } else if (!nextPlan.free && !auth.user) {
         canProceed = false;
+      }
+      if (edit && knownProject && !edit.execute) {
+        credits = edit.estimatedHc;
+        canProceed = true;
       }
 
       setEstimatedCredits(credits);
