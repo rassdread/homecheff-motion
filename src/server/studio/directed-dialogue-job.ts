@@ -848,6 +848,24 @@ function proofSpeechUrl(handoff: Handoff, speaker: SpeakerId): string | null {
   return typeof trial === "string" ? trial : null;
 }
 
+/** Extract one PNG frame with ffmpeg, then crop it. An MP4 is never passed to Sharp. */
+export async function prepareProofFaceFrames(input: { user: SessionUser; projectId: string }) {
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job?.proofSlices?.rasta || !job.proofSlices.cheff) {
+    return { ok: false as const, status: 409, code: "SLICE_REQUIRED" };
+  }
+  const next: DirectedDialogueJob = { ...job, proofFace: { ...job.proofFace } };
+  for (const speaker of ["rasta", "cheff"] as const) {
+    if (next.proofFace?.[speaker]) continue;
+    const frame = await faceStill(input.user.id, input.projectId, speaker, next.proofSlices?.[speaker], "proof");
+    if (!frame) return { ok: false as const, status: 409, code: "FACE_FRAME_REQUIRED", speaker };
+    next.proofFace = { ...next.proofFace, [speaker]: frame };
+  }
+  await saveJob(input.projectId, next);
+  return { ok: true as const, job: publicJob(next) };
+}
+
 export async function startProofLipsync(input: { user: SessionUser; projectId: string }) {
   const handoff = await readOwned(input.user.id, input.projectId);
   const job = handoff?.directedDialogue;
@@ -859,7 +877,7 @@ export async function startProofLipsync(input: { user: SessionUser; projectId: s
     if (existing?.url || (existing?.taskId && !existing?.error)) continue;
     const slice = next.proofSlices?.[speaker];
     const audio = proofSpeechUrl(handoff, speaker);
-    const ref = await faceStill(input.user.id, input.projectId, speaker, slice, "proof");
+    const ref = next.proofFace?.[speaker] ?? await faceStill(input.user.id, input.projectId, speaker, slice, "proof");
     if (!slice || !audio || !ref) {
       missing = !slice ? "SLICE_REQUIRED" : !audio ? "PROOF_AUDIO_REQUIRED" : "FACE_FRAME_REQUIRED";
       continue;
