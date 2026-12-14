@@ -16,6 +16,10 @@ type ProofStatus = {
   proofCheffRestoreReady?: boolean;
   proofCheffMouthReady?: boolean;
   proofCheffCompareReady?: boolean;
+  proofViduCheffReady?: boolean;
+  proofSync3Ready?: boolean;
+  proofSync3SourceReady?: boolean;
+  proofSync3FrameReady?: boolean;
 };
 
 function media(projectId: string, kind: string, download = false): string {
@@ -66,6 +70,40 @@ export function DialogueProofPlayers(props: { projectId: string }) {
             Vergelijking downloaden
           </a>
         </figure>
+      ) : null}
+      {status.proofSync3SourceReady || status.proofViduCheffReady || status.proofSync3Ready ? (
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold text-zinc-900">Punchline, drie keer</h3>
+          {status.proofSync3FrameReady ? (
+            <figure className="max-w-sm space-y-2">
+              <img className="w-full rounded-xl bg-black" alt="Geselecteerd frame met CHEFF als doelgezicht" src={media(props.projectId, "proof-sync3-frame")} />
+              <figcaption className="text-sm text-zinc-600">Frame 10 van de bron, 782×1174. Het aangewezen punt ligt op CHEFFs gezicht.</figcaption>
+            </figure>
+          ) : null}
+          <div className="grid gap-4 sm:grid-cols-3">
+            {status.proofSync3SourceReady ? (
+              <figure className="space-y-2">
+                <VideoPreview variant="version" controls playsInline preload="metadata" src={media(props.projectId, "proof-sync3-source")} />
+                <figcaption className="text-sm text-zinc-600">A. Oorspronkelijke beweging, met de bestaande punchline.</figcaption>
+                <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-sync3-source", true)}>Bron downloaden</a>
+              </figure>
+            ) : null}
+            {status.proofViduCheffReady ? (
+              <figure className="space-y-2">
+                <VideoPreview variant="version" controls playsInline preload="metadata" src={media(props.projectId, "proof-vidu-cheff")} />
+                <figcaption className="text-sm text-zinc-600">B. Afgekeurde Vidu-lipsync van dezelfde passage.</figcaption>
+                <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-vidu-cheff", true)}>Vidu downloaden</a>
+              </figure>
+            ) : null}
+            {status.proofSync3Ready ? (
+              <figure className="space-y-2">
+                <VideoPreview variant="version" controls playsInline preload="metadata" src={media(props.projectId, "proof-sync3")} />
+                <figcaption className="text-sm text-zinc-600">C. Sync-3. Nog niet creatief goedgekeurd. De audio is niet opnieuw beoordeeld.</figcaption>
+                <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-sync3", true)}>Sync-3 downloaden</a>
+              </figure>
+            ) : null}
+          </div>
+        </div>
       ) : null}
       <p className="text-sm text-zinc-600">
         Gekozen Rasta-variant: langere dreadlocks. Korte mouwen en een open shirt wijken nog af van het portret en zijn geen nieuwe standaard. CHEFFs pixelverschil van 0 hoort bij het eerdere tuinbeeld, niet bij zijn portret. In de beweging en na lipsync blijven die kleren, de toppen en CHEFFs open hand zichtbaar.

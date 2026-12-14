@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  SYNC3_MODEL,
+  SYNC3_PUNCHLINE_SELECTION,
+  buildSync3VideoRequest,
+  listedGenerationCount,
+  listedModelIds,
+  sync3RequestIsLocked,
+} from "@/server/lipsync/providers/sync-labs";
+import { estimateSync3Usd, estimateViduLipsyncUsd, proposeSync3Hc } from "@/lib/lipsync/sync3-pricing";
+
+describe("sync-3 request", () => {
+  it("locks the model, the speaker, and leaves expressiveness to sync-3", () => {
+    const body = buildSync3VideoRequest({
+      videoUrl: "https://example.com/garden.mp4",
+      audioUrl: "https://example.com/punchline.mp3",
+      frameNumber: SYNC3_PUNCHLINE_SELECTION.frameNumber,
+      coordinates: SYNC3_PUNCHLINE_SELECTION.coordinates,
+    });
+    assert.equal(body.model, SYNC3_MODEL);
+    assert.equal(body.options.active_speaker_detection.auto_detect, false);
+    assert.equal(body.options.active_speaker_detection.frame_number, 10);
+    assert.deepEqual(body.options.active_speaker_detection.coordinates, [611, 277]);
+    assert.equal(body.options.sync_mode, "cut_off");
+    assert.equal(sync3RequestIsLocked(body), true);
+    assert.equal(JSON.stringify(body).includes("lipsync-2"), false);
+    assert.equal(JSON.stringify(body).includes("react-1"), false);
+  });
+
+  it("reads model ids and generation counts without treating another model as sync-3", () => {
+    assert.deepEqual(listedModelIds([{ id: "lipsync-2" }, { name: "sync-3" }]), ["lipsync-2", "sync-3"]);
+    assert.equal(listedModelIds([{ id: "lipsync-2-pro" }]).includes(SYNC3_MODEL), false);
+    assert.equal(listedGenerationCount([{ id: "a" }]), 1);
+    assert.equal(listedGenerationCount({ total: 3, data: [] }), 3);
+    assert.equal(listedGenerationCount({ unexpected: true }), null);
+  });
+});
+
+describe("sync-3 commercial estimate", () => {
+  it("prices the measured 24 fps source and the published 25 fps card", () => {
+    assert.equal(estimateSync3Usd({ durationSeconds: 2.4, framesPerSecond: 25 }), 0.3192);
+    assert.equal(estimateSync3Usd({ durationSeconds: 2.4, framesPerSecond: 24 }), 0.3064);
+    assert.equal(proposeSync3Hc({ durationSeconds: 2.4, framesPerSecond: 25 }), 160);
+    assert.equal(estimateViduLipsyncUsd(2.4), 0.1);
+    assert.equal(estimateViduLipsyncUsd(60), 1.2);
+  });
+});

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import type { Prisma } from "@prisma/client";
-import { requireFfmpegPath } from "@/lib/ffmpeg/resolve-app-ffmpeg";
+import { requireFfmpegPath, requireFfprobePath } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { runFfmpegCapture } from "@/lib/video-ffmpeg-capability";
 import { prisma } from "@/lib/prisma";
 import { CHEFF_CHARACTER_ID, RASTA_CHARACTER_ID } from "@/lib/studio-approved-character-voices";
@@ -22,6 +22,15 @@ import { renderComedyDialoguePlate, renderRestoredDialoguePlate } from "@/server
 import { withStudioCreditGate } from "@/server/studio-account/with-studio-credit-gate";
 import { generateElevenLabsSfx } from "@/lib/elevenlabs-music-sfx";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
+import {
+  SYNC3_MODEL,
+  SYNC3_PUNCHLINE_SELECTION,
+  createSync3Generation,
+  listSyncGenerationCount,
+  listSyncModels,
+  readSyncGeneration,
+  syncApiKeyPresent,
+} from "@/server/lipsync/providers/sync-labs";
 import {
   assertViduApiKeyPresent,
   assertViduRealCallsEnabled,
@@ -102,6 +111,16 @@ export type DirectedDialogueJob = {
   proofCheffMouthUrl?: string;
   proofCheffMouthHc?: number | null;
   proofCheffCompareUrl?: string;
+  proofSync3TaskId?: string;
+  proofSync3Url?: string;
+  proofSync3SourceUrl?: string;
+  proofSync3FrameUrl?: string;
+  proofSync3Status?: string;
+  proofSync3Error?: string;
+  proofSync3Hc?: 0;
+  proofSync3ProviderUsd?: 0;
+  proofSync3GenerationsBefore?: number | null;
+  proofSync3GenerationsAfter?: number | null;
   pronunciationUrl?: string;
   pronunciationRequest?: string;
   pronunciationHc?: number | null;
@@ -174,6 +193,16 @@ function publicJob(job: DirectedDialogueJob) {
     proofCheffMouthReady: Boolean(job.proofCheffMouthUrl),
     proofCheffMouthHc: job.proofCheffMouthHc ?? null,
     proofCheffCompareReady: Boolean(job.proofCheffCompareUrl),
+    proofViduCheffReady: Boolean(job.proofPasses?.cheff?.url),
+    proofSync3Ready: Boolean(job.proofSync3Url),
+    proofSync3SourceReady: Boolean(job.proofSync3SourceUrl),
+    proofSync3FrameReady: Boolean(job.proofSync3FrameUrl),
+    proofSync3Status: job.proofSync3Status ?? null,
+    proofSync3Error: job.proofSync3Error ?? null,
+    proofSync3Hc: job.proofSync3Hc ?? null,
+    proofSync3ProviderUsd: job.proofSync3ProviderUsd ?? null,
+    proofSync3GenerationsBefore: job.proofSync3GenerationsBefore ?? null,
+    proofSync3GenerationsAfter: job.proofSync3GenerationsAfter ?? null,
     proofCheffIsolateHc: job.proofCheffIsolateHc ?? null,
     proofCheffIsolateCredits: job.proofCheffIsolateCredits ?? null,
     proofCheffIsolateError: job.proofCheffIsolateError ?? null,
@@ -269,6 +298,10 @@ export async function directedMediaUrl(input: {
   if (input.kind === "proof-cheff-restore") return job.proofCheffRestoreUrl ?? null;
   if (input.kind === "proof-cheff-mouth") return job.proofCheffMouthUrl ?? null;
   if (input.kind === "proof-cheff-compare") return job.proofCheffCompareUrl ?? null;
+  if (input.kind === "proof-vidu-cheff") return job.proofPasses?.cheff?.url ?? null;
+  if (input.kind === "proof-sync3") return job.proofSync3Url ?? null;
+  if (input.kind === "proof-sync3-source") return job.proofSync3SourceUrl ?? null;
+  if (input.kind === "proof-sync3-frame") return job.proofSync3FrameUrl ?? null;
   if (input.kind === "ref-rasta" || input.kind === "ref-cheff") {
     const characterId = input.kind === "ref-cheff" ? CHEFF_CHARACTER_ID : RASTA_CHARACTER_ID;
     return referenceUrl(input.userId, characterId);
@@ -1251,6 +1284,204 @@ export async function storeCheffCompare(input: { user: SessionUser; projectId: s
     context: { projectId: input.projectId, uploadTarget: "trial-dialogue-cheff-compare", provider: "ffmpeg" },
   });
   const next: DirectedDialogueJob = { ...job, proofCheffCompareUrl: stored.url };
+  await saveJob(input.projectId, next);
+  return { ok: true as const, job: publicJob(next) };
+}
+
+const SYNC3_FREE_CAP = 3;
+
+async function saveRemoteFile(url: string, file: string) {
+  const response = await fetch(url);
+  if (!response.ok) return false;
+  await writeFile(file, Buffer.from(await response.arrayBuffer()));
+  return true;
+}
+
+async function probeJson(binary: string, file: string, entries: string, video: boolean) {
+  const args = ["-v", "error"];
+  if (video) args.push("-select_streams", "v:0");
+  args.push("-show_entries", entries, "-of", "json", file);
+  const probed = await runFfmpegCapture(binary, args, { timeoutMs: 30_000 });
+  if (probed.code !== 0) return null;
+  try {
+    return JSON.parse(probed.output) as {
+      streams?: Array<{ width?: number; height?: number; r_frame_rate?: string; nb_frames?: string; duration?: string }>;
+      format?: { duration?: string };
+    };
+  } catch {
+    return null;
+  }
+}
+
+function punchlineSourceMatches(json: {
+  streams?: Array<{ width?: number; height?: number; r_frame_rate?: string; nb_frames?: string }>;
+}) {
+  const stream = json.streams?.[0];
+  if (!stream) return false;
+  const [num, den] = (stream.r_frame_rate ?? "0/1").split("/").map(Number);
+  const fps = den ? num / den : num;
+  return (
+    stream.width === SYNC3_PUNCHLINE_SELECTION.width &&
+    stream.height === SYNC3_PUNCHLINE_SELECTION.height &&
+    Math.round(fps) === SYNC3_PUNCHLINE_SELECTION.frameRate &&
+    Number(stream.nb_frames) === SYNC3_PUNCHLINE_SELECTION.frames
+  );
+}
+
+/**
+ * One free sync-3 generation of the stored punchline source.
+ * Does not debit HC and does not start a second generation.
+ */
+export async function startSync3Proof(input: { user: SessionUser; projectId: string }) {
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job) return { ok: false as const, status: 404, code: "PROJECT_NOT_FOUND" };
+  if (job.proofSync3TaskId || job.proofSync3Url) {
+    return { ok: true as const, already: true, job: publicJob(job) };
+  }
+  if (!syncApiKeyPresent()) return { ok: false as const, status: 409, code: "SYNC_NOT_CONFIGURED" };
+  const videoUrl = job.proofSlices?.cheff;
+  const audioUrl = job.pronunciationUrl;
+  if (!videoUrl || !audioUrl) return { ok: false as const, status: 409, code: "SYNC3_SOURCE_REQUIRED" };
+
+  const dir = await mkdtemp(path.join(tmpdir(), "sync3-"));
+  try {
+    const videoFile = path.join(dir, "source.mp4");
+    const audioFile = path.join(dir, "voice.mp3");
+    if (!(await saveRemoteFile(videoUrl, videoFile)) || !(await saveRemoteFile(audioUrl, audioFile))) {
+      return { ok: false as const, status: 502, code: "SYNC3_SOURCE_UNREADABLE" };
+    }
+    const ffprobe = await requireFfprobePath();
+    const video = await probeJson(ffprobe, videoFile, "stream=width,height,r_frame_rate,nb_frames,duration", true);
+    const audio = await probeJson(ffprobe, audioFile, "format=duration", false);
+    const audioSeconds = Number(audio?.format?.duration ?? 0);
+    if (!video || !punchlineSourceMatches(video) || audioSeconds < 2.2 || audioSeconds > 2.6) {
+      return { ok: false as const, status: 409, code: "SYNC3_SOURCE_MISMATCH" };
+    }
+    const models = await listSyncModels();
+    if (!models.ok) return { ok: false as const, status: 502, code: models.code };
+    if (!models.data.includes(SYNC3_MODEL)) return { ok: false as const, status: 409, code: "SYNC3_UNAVAILABLE" };
+    const used = await listSyncGenerationCount();
+    if (!used.ok) return { ok: false as const, status: 502, code: used.code };
+    if (used.data >= SYNC3_FREE_CAP) return { ok: false as const, status: 409, code: "SYNC3_FREE_CAP" };
+
+    const ffmpeg = await requireFfmpegPath();
+    const frameFile = path.join(dir, "frame.png");
+    const sourceFile = path.join(dir, "source-audio.mp4");
+    const framed = await runFfmpegCapture(ffmpeg, [
+      "-v", "error", "-i", videoFile, "-vf", `select=eq(n\\,${SYNC3_PUNCHLINE_SELECTION.frameNumber})`, "-frames:v", "1", frameFile,
+    ], { timeoutMs: 30_000 });
+    const mixed = await runFfmpegCapture(ffmpeg, [
+      "-v", "error", "-i", videoFile, "-i", audioFile, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-shortest", sourceFile,
+    ], { timeoutMs: 30_000 });
+    if (framed.code !== 0 || mixed.code !== 0) return { ok: false as const, status: 502, code: "SYNC3_PREPARE_FAILED" };
+    const [x, y] = SYNC3_PUNCHLINE_SELECTION.coordinates;
+    const marked = await sharp(frameFile)
+      .composite([{
+        input: Buffer.from(
+          `<svg width="${SYNC3_PUNCHLINE_SELECTION.width}" height="${SYNC3_PUNCHLINE_SELECTION.height}"><circle cx="${x}" cy="${y}" r="18" fill="none" stroke="white" stroke-width="4"/></svg>`,
+        ),
+        top: 0,
+        left: 0,
+      }])
+      .png()
+      .toBuffer();
+    const frame = await persistQuotaCheckedBlob(input.user.id, {
+      pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-sync3-frame.png`,
+      body: marked,
+      contentType: "image/png",
+      allowOverwrite: true,
+      context: { projectId: input.projectId, uploadTarget: "trial-sync3-frame", provider: "ffmpeg" },
+    });
+    const source = await persistQuotaCheckedBlob(input.user.id, {
+      pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-sync3-source.mp4`,
+      body: await readFile(sourceFile),
+      contentType: "video/mp4",
+      allowOverwrite: true,
+      context: { projectId: input.projectId, uploadTarget: "trial-sync3-source", provider: "ffmpeg" },
+    });
+    const created = await createSync3Generation({
+      videoUrl,
+      audioUrl,
+      frameNumber: SYNC3_PUNCHLINE_SELECTION.frameNumber,
+      coordinates: SYNC3_PUNCHLINE_SELECTION.coordinates,
+      idempotencyKey: `hc-${input.projectId}-sync3-punchline`,
+    });
+    if (!created.ok) {
+      const failed: DirectedDialogueJob = {
+        ...job,
+        proofSync3SourceUrl: source.url,
+        proofSync3FrameUrl: frame.url,
+        proofSync3Error: created.code,
+        proofSync3Hc: 0,
+        proofSync3ProviderUsd: 0,
+        proofSync3GenerationsBefore: used.data,
+      };
+      await saveJob(input.projectId, failed);
+      return { ok: false as const, status: 502, code: created.code, job: publicJob(failed) };
+    }
+    const next: DirectedDialogueJob = {
+      ...job,
+      proofSync3TaskId: created.data.id,
+      proofSync3Status: created.data.status,
+      proofSync3SourceUrl: source.url,
+      proofSync3FrameUrl: frame.url,
+      proofSync3Hc: 0,
+      proofSync3ProviderUsd: 0,
+      proofSync3GenerationsBefore: used.data,
+      proofSync3Error: undefined,
+    };
+    await saveJob(input.projectId, next);
+    return { ok: true as const, job: publicJob(next) };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+export async function advanceSync3Proof(input: { user: SessionUser; projectId: string }) {
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job?.proofSync3TaskId) return { ok: false as const, status: 404, code: "SYNC3_NOT_STARTED" };
+  if (job.proofSync3Url) return { ok: true as const, already: true, job: publicJob(job) };
+  const read = await readSyncGeneration(job.proofSync3TaskId);
+  if (!read.ok) {
+    const next: DirectedDialogueJob = { ...job, proofSync3Error: read.code };
+    await saveJob(input.projectId, next);
+    return { ok: false as const, status: 502, code: read.code, job: publicJob(next) };
+  }
+  if (read.data.status !== "COMPLETED" && read.data.status !== "FAILED" && read.data.status !== "REJECTED" && read.data.status !== "NO_OP") {
+    const next: DirectedDialogueJob = { ...job, proofSync3Status: read.data.status };
+    await saveJob(input.projectId, next);
+    return { ok: true as const, pending: true, job: publicJob(next) };
+  }
+  if (read.data.status !== "COMPLETED" || !read.data.outputUrl) {
+    const next: DirectedDialogueJob = {
+      ...job,
+      proofSync3Status: read.data.status,
+      proofSync3Error: read.data.errorCode ?? read.data.status,
+    };
+    await saveJob(input.projectId, next);
+    return { ok: true as const, job: publicJob(next) };
+  }
+  const video = await fetch(read.data.outputUrl);
+  if (!video.ok) return { ok: false as const, status: 502, code: "SYNC3_OUTPUT_UNREADABLE" };
+  const stored = await persistQuotaCheckedBlob(input.user.id, {
+    pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-sync3-lipsync.mp4`,
+    body: Buffer.from(await video.arrayBuffer()),
+    contentType: "video/mp4",
+    allowOverwrite: true,
+    context: { projectId: input.projectId, uploadTarget: "trial-sync3-lipsync", provider: "sync" },
+  });
+  const after = await listSyncGenerationCount();
+  const next: DirectedDialogueJob = {
+    ...job,
+    proofSync3Url: stored.url,
+    proofSync3Status: "COMPLETED",
+    proofSync3Error: undefined,
+    proofSync3Hc: 0,
+    proofSync3ProviderUsd: 0,
+    proofSync3GenerationsAfter: after.ok ? after.data : null,
+  };
   await saveJob(input.projectId, next);
   return { ok: true as const, job: publicJob(next) };
 }
