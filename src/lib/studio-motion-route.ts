@@ -75,13 +75,20 @@ export function selectMotionEngine(input: {
   if (character) {
     if (!distinctEnds) {
       const segments = characterSegments(text);
+      const stills = segments + 1;
+      const missing = ["approved-start-frame"];
+      if (segments > 1) missing.push("approved-intermediate-frame");
+      missing.push("approved-end-frame");
       return {
         engine: "blocked_missing_assets",
         kind: "character",
-        estimatedHc: segments * (STILL_HC * 2 + MOTION_HC),
-        missing: ["approved-start-frame", "approved-end-frame"],
+        estimatedHc: stills * STILL_HC + segments * MOTION_HC,
+        missing,
         execute: false,
-        reason: "Character movement needs two different approved frames. The same frame is not sent as a push-in.",
+        reason:
+          segments > 1
+            ? "Consecutive actions share the frame between them. Each still is counted once, then each action uses start-end."
+            : "Character movement needs two different approved frames. The same frame is not sent as a push-in.",
       };
     }
     return {

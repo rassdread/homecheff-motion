@@ -98,8 +98,16 @@ describe("motion route", () => {
     const earlier = interpretCustomerProductionRequest("Laat de stem iets eerder beginnen");
     assert.equal(earlier?.kind, "earlier-speech");
     const paid = interpretCustomerProductionRequest("Laat hem naar de tuin lopen en groente plukken");
+    assert.equal(paid?.kind, "paid-character-motion");
     assert.equal(paid?.execute, false);
-    assert.ok((paid?.estimatedHc ?? 0) >= 160);
+    assert.equal(paid?.estimatedHc, 196);
+    if (paid?.kind === "paid-character-motion") {
+      assert.deepEqual(paid.missing, [
+        "approved-start-frame",
+        "approved-intermediate-frame",
+        "approved-end-frame",
+      ]);
+    }
     const join = buildCastContinuityJoins([
       { members: [observed("a", 0.2), observed("b", 0.8)], directionText: "both stay" },
       { members: [observed("a", 0.5), observed("b", 0.8)], directionText: "only the first walks" },
