@@ -31,6 +31,10 @@ describe("sync-3 request", () => {
   it("reads model ids and generation counts without treating another model as sync-3", () => {
     assert.deepEqual(listedModelIds([{ id: "lipsync-2" }, { name: "sync-3" }]), ["lipsync-2", "sync-3"]);
     assert.deepEqual(listedModelIds({ data: [{ id: "sync-3" }] }), ["sync-3"]);
+    assert.equal(
+      listedModelIds([{ id: "ad6ff05f-1343-43f4-b457-432beb7f8f78", name: "sync-3" }]).includes(SYNC3_MODEL),
+      true,
+    );
     assert.equal(listedModelIds([{ id: "lipsync-2-pro" }]).includes(SYNC3_MODEL), false);
     assert.equal(listedGenerationCount([{ id: "a" }]), 1);
     assert.equal(listedGenerationCount({ total: 3, data: [] }), 3);

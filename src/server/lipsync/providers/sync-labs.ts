@@ -68,13 +68,19 @@ export function listedModelIds(payload: unknown): string[] {
       : Array.isArray(record?.data)
         ? record.data
         : [];
-  return rows
-    .map((row) => {
-      if (!row || typeof row !== "object") return "";
-      const id = (row as { id?: unknown; name?: unknown }).id ?? (row as { name?: unknown }).name;
-      return typeof id === "string" ? id : "";
-    })
-    .filter(Boolean);
+  const labels: string[] = [];
+  for (const row of rows) {
+    if (typeof row === "string" && row.trim()) {
+      labels.push(row.trim());
+      continue;
+    }
+    if (!row || typeof row !== "object") continue;
+    for (const key of ["name", "id", "model"] as const) {
+      const value = (row as Record<string, unknown>)[key];
+      if (typeof value === "string" && value.trim()) labels.push(value.trim());
+    }
+  }
+  return [...new Set(labels)];
 }
 
 export function listedGenerationCount(payload: unknown): number | null {
