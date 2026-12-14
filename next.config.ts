@@ -13,6 +13,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/studio/orchestrator/generative-production/route": [
       "./src/server/lipsync/fixtures/cheff-face-control.mp4",
+      "./src/server/lipsync/fixtures/cheff-mouth-compare.mp4",
     ],
   },
   serverExternalPackages: [

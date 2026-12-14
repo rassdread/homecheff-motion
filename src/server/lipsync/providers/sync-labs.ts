@@ -332,12 +332,65 @@ export async function readSyncAccount(): Promise<SyncLabsResult<SyncAccountView>
   return { ok: true, status: result.status, data: view };
 }
 
+export type SyncGenerationRecord = {
+  httpStatus: number;
+  status: string | null;
+  error: string | null;
+  errorCode: string | null;
+  warnings: string[];
+  outputDuration: number | null;
+  hasOutput: boolean;
+};
+
+function shortProviderText(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
+  if (!text || text.includes("@")) return null;
+  return text.slice(0, 180);
+}
+
+/** Reads the generation record without treating COMPLETED as proof of mouth animation. */
+export function syncGenerationRecord(payload: unknown, httpStatus: number): SyncGenerationRecord {
+  const row = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
+  const warnings = Array.isArray(row.warnings)
+    ? row.warnings.flatMap((item) => {
+        if (typeof item === "string") {
+          const text = shortProviderText(item);
+          return text ? [text] : [];
+        }
+        if (!item || typeof item !== "object") return [];
+        const record = item as Record<string, unknown>;
+        const text = shortProviderText(record.code) ?? shortProviderText(record.errorCode) ?? shortProviderText(record.message);
+        return text ? [text] : [];
+      }).slice(0, 8)
+    : [];
+  return {
+    httpStatus,
+    status: typeof row.status === "string" ? row.status : null,
+    error: shortProviderText(row.error),
+    errorCode: shortProviderText(row.errorCode),
+    warnings,
+    outputDuration: typeof row.outputDuration === "number" ? row.outputDuration : null,
+    hasOutput: typeof row.outputUrl === "string" && row.outputUrl.startsWith("http"),
+  };
+}
+
+/** Until 17 December 2026 an API generation can finish as COMPLETED while no frame was lip-synced. */
+export function syncCompletedMayBeUnchanged(at = Date.now()): boolean {
+  return at < Date.parse("2026-12-17T00:00:00Z");
+}
+
+/** A provider status, including COMPLETED, is not evidence that the mouth changed. */
+export function syncStatusProvesLipsync(_status: string | null, _errorCode: string | null, _at = Date.now()): boolean {
+  return false;
+}
+
 export async function createSync3BoxGeneration(input: {
   videoUrl: string;
   audioUrl: string;
   boundingBoxes: Array<[number, number, number, number]>;
   idempotencyKey: string;
-}): Promise<SyncLabsResult<{ id: string; status: string }>> {
+}): Promise<SyncLabsResult<{ id: string; status: string; record: SyncGenerationRecord }>> {
   const body = buildSync3BoxRequest(input);
   if (!sync3BoxRequestIsLocked(body)) return { ok: false, status: 0, code: "SYNC3_BOXES_INVALID" };
   const result = await syncFetch("/v2/generate", {
@@ -353,10 +406,11 @@ export async function createSync3BoxGeneration(input: {
   if (typeof row.id !== "string" || !row.id) {
     return { ok: false, status: result.status, code: "SYNC3_ID_MISSING" };
   }
+  const record = syncGenerationRecord(result.data, result.status);
   return {
     ok: true,
     status: result.status,
-    data: { id: row.id, status: typeof row.status === "string" ? row.status : "PENDING" },
+    data: { id: row.id, status: record.status ?? "PENDING", record },
   };
 }
 
@@ -364,20 +418,23 @@ export async function readSyncGeneration(id: string): Promise<SyncLabsResult<{
   status: string;
   outputUrl: string | null;
   errorCode: string | null;
+  record: SyncGenerationRecord;
 }>> {
   const result = await syncFetch(`/v2/generate/${encodeURIComponent(id)}`);
   if (!result.ok) return result;
-  const row = result.data as { status?: unknown; outputUrl?: unknown; errorCode?: unknown; model?: unknown };
+  const row = result.data as { status?: unknown; outputUrl?: unknown; model?: unknown };
   if (row.model != null && row.model !== SYNC3_MODEL) {
     return { ok: false, status: result.status, code: "SYNC3_MODEL_MISMATCH" };
   }
+  const record = syncGenerationRecord(result.data, result.status);
   return {
     ok: true,
     status: result.status,
     data: {
-      status: typeof row.status === "string" ? row.status : "PENDING",
+      status: record.status ?? "PENDING",
       outputUrl: typeof row.outputUrl === "string" && row.outputUrl.startsWith("http") ? row.outputUrl : null,
-      errorCode: typeof row.errorCode === "string" ? row.errorCode : null,
+      errorCode: record.errorCode,
+      record,
     },
   };
 }

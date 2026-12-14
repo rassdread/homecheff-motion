@@ -11,6 +11,9 @@ import {
   sync3BoxRequestIsLocked,
   sync3RequestIsLocked,
   syncAccountView,
+  syncCompletedMayBeUnchanged,
+  syncGenerationRecord,
+  syncStatusProvesLipsync,
 } from "@/server/lipsync/providers/sync-labs";
 import { CHEFF_ISOLATE_TRACK } from "@/server/lipsync/fixtures/cheff-isolate-track";
 import { faceTrackInside } from "@/server/lipsync/face-box";
@@ -83,6 +86,26 @@ describe("sync-3 request", () => {
     assert.equal(JSON.stringify(view).includes("sync.so"), false);
     assert.equal(freeGenerationsRemaining(null), null);
     assert.equal(freeGenerationsRemaining({ credits: { used: 1, max: 9 } }), null);
+  });
+});
+
+describe("sync-3 generation record", () => {
+  it("keeps warnings and does not treat COMPLETED before 17 December 2026 as lipsync", () => {
+    const record = syncGenerationRecord({
+      status: "COMPLETED",
+      error: null,
+      errorCode: null,
+      outputDuration: 2.375,
+      warnings: [{ message: "Face selection was adjusted https://api.sync.so/secret" }],
+    }, 201);
+    assert.equal(record.httpStatus, 201);
+    assert.deepEqual(record.warnings, ["Face selection was adjusted"]);
+    assert.equal(record.outputDuration, 2.375);
+    assert.equal(syncCompletedMayBeUnchanged(Date.parse("2026-12-14T16:00:00Z")), true);
+    assert.equal(syncCompletedMayBeUnchanged(Date.parse("2026-12-18T00:00:00Z")), false);
+    assert.equal(syncStatusProvesLipsync("COMPLETED", null, Date.parse("2026-12-14T16:00:00Z")), false);
+    assert.equal(syncStatusProvesLipsync("COMPLETED", null, Date.parse("2026-12-18T00:00:00Z")), false);
+    assert.equal(syncStatusProvesLipsync("NO_OP", null), false);
   });
 });
 

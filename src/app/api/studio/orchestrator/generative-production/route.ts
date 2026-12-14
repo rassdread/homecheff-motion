@@ -52,6 +52,7 @@ import {
   startSync3BoxProof,
   advanceSync3BoxProof,
   correctCheffSpeakerFace,
+  reviewSync3BoxProof,
 } from "@/server/studio/directed-dialogue-job";
 import {
   requestWorkerDialogueFaceFrames,
@@ -71,7 +72,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const directed = url.searchParams.get("directed")?.trim() ?? "";
   const projectId = url.searchParams.get("projectId")?.trim() ?? "";
-  if (directed === "play" || directed === "proof-play" || directed === "proof-compact" || directed === "proof-cheff-isolate" || directed === "proof-cheff-lipsync" || directed === "proof-cheff-restore" || directed === "proof-cheff-mouth" || directed === "proof-cheff-compare" || directed === "proof-slice-cheff" || directed === "proof-sync3" || directed === "proof-sync3-source" || directed === "proof-sync3-frame" || directed === "proof-sync3-boxes" || directed === "proof-sync3-box" || directed === "proof-vidu-cheff" || directed === "proof-motion" || directed === "restored-plate" || directed === "pronunciation" || directed === "ref-rasta" || directed === "ref-cheff" || directed.startsWith("plate") || directed.startsWith("motion") || directed.startsWith("slice-") || directed.startsWith("lipsync-") || directed.startsWith("sfx-")) {
+  if (directed === "play" || directed === "proof-play" || directed === "proof-compact" || directed === "proof-cheff-isolate" || directed === "proof-cheff-lipsync" || directed === "proof-cheff-restore" || directed === "proof-cheff-mouth" || directed === "proof-cheff-compare" || directed === "proof-slice-cheff" || directed === "proof-sync3" || directed === "proof-sync3-source" || directed === "proof-sync3-frame" || directed === "proof-sync3-boxes" || directed === "proof-sync3-box" || directed === "proof-sync3-mouth" || directed === "proof-vidu-cheff" || directed === "proof-motion" || directed === "restored-plate" || directed === "pronunciation" || directed === "ref-rasta" || directed === "ref-cheff" || directed.startsWith("plate") || directed.startsWith("motion") || directed.startsWith("slice-") || directed.startsWith("lipsync-") || directed.startsWith("sfx-")) {
     const mediaUrl = await directedMediaUrl({ userId: user.id, projectId, kind: directed });
     if (!mediaUrl) {
       return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
@@ -81,7 +82,7 @@ export async function GET(request: Request) {
     const filename = directed === "play" || directed === "proof-play" ? "dialogue-proof.mp4" : directed === "proof-compact" ? "dialogue-proof-compact.mp4" : directed === "proof-cheff-restore" ? "dialogue-cheff-restore.mp4" : directed === "proof-cheff-mouth" ? "dialogue-cheff-mouth.mp4" : directed === "proof-cheff-compare" ? "dialogue-cheff-compare.mp4" : directed === "proof-sync3" ? "dialogue-sync3.mp4" : directed === "proof-sync3-source" ? "dialogue-sync3-source.mp4" : directed === "proof-sync3-frame" ? "dialogue-sync3-frame.png" : directed === "proof-vidu-cheff" ? "dialogue-vidu-cheff.mp4" : directed === "pronunciation" ? "punchline-pronunciation.mp3" : directed === "restored-plate" ? "dialogue-plate-restored.png" : directed.startsWith("ref-") ? `${directed}.png` : directed.includes("sfx") ? `${directed}.mp3` : directed === "plate" ? "dialogue-plate.png" : `${directed}.mp4`;
     const type = directed === "pronunciation" || directed.includes("sfx") ? "audio/mpeg" : directed === "plate" || directed === "restored-plate" || directed.startsWith("ref-") || directed === "proof-sync3-frame" ? "image/png" : "video/mp4";
     const download = url.searchParams.get("download") === "1";
-    const inline = directed === "play" || directed === "proof-play" || directed === "proof-compact" || directed === "proof-cheff-isolate" || directed === "proof-cheff-lipsync" || directed === "proof-cheff-restore" || directed === "proof-cheff-mouth" || directed === "proof-cheff-compare" || directed === "proof-slice-cheff" || directed === "proof-sync3" || directed === "proof-sync3-source" || directed === "proof-sync3-frame" || directed === "proof-sync3-boxes" || directed === "proof-sync3-box" || directed === "proof-vidu-cheff" || directed === "proof-motion" || directed === "restored-plate" || directed === "pronunciation" || directed.startsWith("ref-");
+    const inline = directed === "play" || directed === "proof-play" || directed === "proof-compact" || directed === "proof-cheff-isolate" || directed === "proof-cheff-lipsync" || directed === "proof-cheff-restore" || directed === "proof-cheff-mouth" || directed === "proof-cheff-compare" || directed === "proof-slice-cheff" || directed === "proof-sync3" || directed === "proof-sync3-source" || directed === "proof-sync3-frame" || directed === "proof-sync3-boxes" || directed === "proof-sync3-box" || directed === "proof-sync3-mouth" || directed === "proof-vidu-cheff" || directed === "proof-motion" || directed === "restored-plate" || directed === "pronunciation" || directed.startsWith("ref-");
     return new NextResponse(media.body, {
       headers: {
         "Content-Type": type,
@@ -181,7 +182,7 @@ type Body = {
   projectId?: string;
   assignPlates?: ComedyPlateAssignment;
   confirmStill?: { slot?: "garden" | "basket" | "cheff"; hc?: number; replace?: boolean };
-  directedDialogue?: "preview" | "plate" | "restore-plate" | "record-repair" | "proof-motion" | "advance-proof" | "proof-lipsync" | "advance-proof-lipsync" | "proof-face" | "proof-compact" | "proof-cheff-isolate" | "advance-cheff-isolate" | "charge-cheff-mouth" | "proof-sync3" | "advance-proof-sync3" | "proof-sync3-boxes" | "advance-proof-sync3-boxes" | "correct-speaker-face" | "pronunciation" | "motion" | "advance" | "lipsync" | "advance-lipsync" | "sfx";
+  directedDialogue?: "preview" | "plate" | "restore-plate" | "record-repair" | "proof-motion" | "advance-proof" | "proof-lipsync" | "advance-proof-lipsync" | "proof-face" | "proof-compact" | "proof-cheff-isolate" | "advance-cheff-isolate" | "charge-cheff-mouth" | "proof-sync3" | "advance-proof-sync3" | "proof-sync3-boxes" | "advance-proof-sync3-boxes" | "correct-speaker-face" | "review-sync3-mouth" | "pronunciation" | "motion" | "advance" | "lipsync" | "advance-lipsync" | "sfx";
   point?: [number, number];
 };
 
@@ -274,6 +275,13 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: false, code: "SPEAKER_FACE_OUTSIDE", providerCalls: 0, creditsConsumed: 0, viduCalled: false }, { status: 400 });
       }
       const result = await correctCheffSpeakerFace({ user, projectId, point: [point[0], point[1]] });
+      return NextResponse.json(
+        { ...result, providerCalls: 0, creditsConsumed: 0, viduCalled: false },
+        { status: result.ok ? 200 : "status" in result ? result.status : 500 },
+      );
+    }
+    if (body.directedDialogue === "review-sync3-mouth") {
+      const result = await reviewSync3BoxProof({ user, projectId });
       return NextResponse.json(
         { ...result, providerCalls: 0, creditsConsumed: 0, viduCalled: false },
         { status: result.ok ? 200 : "status" in result ? result.status : 500 },

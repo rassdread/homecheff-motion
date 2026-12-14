@@ -156,6 +156,14 @@ export type DirectedDialogueJob = {
   proofSync3BoxHc?: 0;
   proofSync3BoxProviderUsd?: 0;
   proofSync3BoxAttempted?: boolean;
+  proofSync3BoxCreateSaved?: boolean;
+  proofSync3BoxCreateHttp?: number | null;
+  proofSync3BoxWarnings?: string[];
+  proofSync3BoxErrorCode?: string | null;
+  proofSync3BoxProviderError?: string | null;
+  proofSync3BoxOutputDuration?: number | null;
+  proofSync3BoxMouthVerified?: false;
+  proofSync3MouthCompareUrl?: string;
   proofSync3Account?: SyncAccountView;
   proofSync3AccountAfter?: SyncAccountView;
   pronunciationUrl?: string;
@@ -250,6 +258,13 @@ function publicJob(job: DirectedDialogueJob) {
     proofSync3BoxError: job.proofSync3BoxError ?? null,
     proofSync3BoxHc: job.proofSync3BoxHc ?? null,
     proofSync3BoxProviderUsd: job.proofSync3BoxProviderUsd ?? null,
+    proofSync3BoxCreateSaved: job.proofSync3BoxCreateSaved === true,
+    proofSync3BoxWarnings: job.proofSync3BoxWarnings ?? null,
+    proofSync3BoxErrorCode: job.proofSync3BoxErrorCode ?? null,
+    proofSync3BoxProviderError: job.proofSync3BoxProviderError ?? null,
+    proofSync3BoxOutputDuration: job.proofSync3BoxOutputDuration ?? null,
+    proofSync3BoxMouthVerified: false,
+    proofSync3MouthCompareReady: Boolean(job.proofSync3MouthCompareUrl),
     proofSync3Account: job.proofSync3Account ?? null,
     proofSync3AccountAfter: job.proofSync3AccountAfter ?? null,
     proofCheffIsolateHc: job.proofCheffIsolateHc ?? null,
@@ -354,6 +369,7 @@ export async function directedMediaUrl(input: {
   if (input.kind === "proof-sync3-frame") return job.proofSync3FrameUrl ?? null;
   if (input.kind === "proof-sync3-boxes") return job.proofSync3BoxControlUrl ?? null;
   if (input.kind === "proof-sync3-box") return job.proofSync3BoxUrl ?? null;
+  if (input.kind === "proof-sync3-mouth") return job.proofSync3MouthCompareUrl ?? null;
   if (input.kind === "ref-rasta" || input.kind === "ref-cheff") {
     const characterId = input.kind === "ref-cheff" ? CHEFF_CHARACTER_ID : RASTA_CHARACTER_ID;
     return referenceUrl(input.userId, characterId);
@@ -1749,6 +1765,13 @@ export async function startSync3BoxProof(input: { user: SessionUser; projectId: 
     proofSync3BoxAttempted: true,
     proofSync3BoxTaskId: created.data.id,
     proofSync3BoxStatus: created.data.status,
+    proofSync3BoxCreateSaved: true,
+    proofSync3BoxCreateHttp: created.data.record.httpStatus,
+    proofSync3BoxWarnings: created.data.record.warnings,
+    proofSync3BoxErrorCode: created.data.record.errorCode,
+    proofSync3BoxProviderError: created.data.record.error,
+    proofSync3BoxOutputDuration: created.data.record.outputDuration,
+    proofSync3BoxMouthVerified: false,
     proofSync3BoxHc: 0,
     proofSync3BoxProviderUsd: 0,
     proofSync3BoxError: undefined,
@@ -1802,13 +1825,54 @@ export async function advanceSync3BoxProof(input: { user: SessionUser; projectId
     ...job,
     proofSync3BoxUrl: stored.url,
     proofSync3BoxStatus: "COMPLETED",
-    proofSync3BoxError: undefined,
+    proofSync3BoxErrorCode: read.data.record.errorCode,
+    proofSync3BoxProviderError: read.data.record.error,
+    proofSync3BoxWarnings: read.data.record.warnings,
+    proofSync3BoxOutputDuration: read.data.record.outputDuration,
+    proofSync3BoxMouthVerified: false,
+    proofSync3BoxError: read.data.record.errorCode ?? undefined,
     proofSync3BoxHc: 0,
     proofSync3BoxProviderUsd: 0,
     ...(account.ok ? { proofSync3AccountAfter: account.data } : {}),
   };
   await saveJob(input.projectId, next);
   return { ok: true as const, job: publicJob(next), account: account.ok ? account.data : null };
+}
+
+/**
+ * Reads the existing sync-3 job and stores the mouth comparison.
+ * Does not create a generation and does not debit HC.
+ */
+export async function reviewSync3BoxProof(input: { user: SessionUser; projectId: string }) {
+  const handoff = await readOwned(input.user.id, input.projectId);
+  const job = handoff?.directedDialogue;
+  if (!handoff || !job) return { ok: false as const, status: 404, code: "PROJECT_NOT_FOUND" };
+  let next: DirectedDialogueJob = { ...job, proofSync3BoxMouthVerified: false, proofSync3BoxCreateSaved: job.proofSync3BoxCreateSaved === true };
+  if (job.proofSync3BoxTaskId) {
+    const read = await readSyncGeneration(job.proofSync3BoxTaskId);
+    if (!read.ok) return { ok: false as const, status: 502, code: read.code, job: publicJob(job) };
+    next = {
+      ...next,
+      proofSync3BoxStatus: read.data.status,
+      proofSync3BoxErrorCode: read.data.record.errorCode,
+      proofSync3BoxProviderError: read.data.record.error,
+      proofSync3BoxWarnings: read.data.record.warnings,
+      proofSync3BoxOutputDuration: read.data.record.outputDuration,
+      proofSync3BoxMouthVerified: false,
+    };
+  }
+  if (!next.proofSync3MouthCompareUrl) {
+    const stored = await persistQuotaCheckedBlob(input.user.id, {
+      pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-sync3-mouth-compare.mp4`,
+      body: await readFile(path.join(process.cwd(), "src/server/lipsync/fixtures/cheff-mouth-compare.mp4")),
+      contentType: "video/mp4",
+      allowOverwrite: true,
+      context: { projectId: input.projectId, uploadTarget: "trial-sync3-mouth-compare", provider: "ffmpeg" },
+    });
+    next = { ...next, proofSync3MouthCompareUrl: stored.url };
+  }
+  await saveJob(input.projectId, next);
+  return { ok: true as const, job: publicJob(next) };
 }
 
 /** Stores a customer correction. Does not start a generation. */

@@ -22,6 +22,8 @@ type ProofStatus = {
   proofSync3SourceReady?: boolean;
   proofSync3FrameReady?: boolean;
   proofSync3BoxReady?: boolean;
+  proofSync3MouthCompareReady?: boolean;
+  proofSync3BoxMouthVerified?: false;
   proofSync3BoxControlReady?: boolean;
   proofSync3BoxStatus?: string | null;
   proofSync3BoxError?: string | null;
@@ -173,11 +175,18 @@ export function DialogueProofPlayers(props: { projectId: string }) {
             {status.proofSync3BoxReady ? (
               <figure className="space-y-2">
                 <VideoPreview variant="version" controls playsInline preload="metadata" src={media(props.projectId, "proof-sync3-box")} />
-                <figcaption className="text-sm text-zinc-600">D. Sync-3 met gezichtskaders. De audio is niet beluisterd en niet fonetisch goedgekeurd.</figcaption>
+                <figcaption className="text-sm text-zinc-600">D. Sync-3 gaf COMPLETED terug. Dat is geen bewijs van mondanimatie. De mond is niet gecontroleerd als veranderd. De audio is niet beluisterd.</figcaption>
                 <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-sync3-box", true)}>Sync-3 downloaden</a>
               </figure>
             ) : status.proofSync3BoxError ? (
               <p className="text-sm text-red-800">Sync-3 is afgewezen: {status.proofSync3BoxError}. Er is geen nieuwe aanvraag gestart.</p>
+            ) : null}
+            {status.proofSync3MouthCompareReady ? (
+              <figure className="space-y-2 sm:col-span-2 xl:col-span-4">
+                <VideoPreview variant="version" controls playsInline preload="metadata" src={media(props.projectId, "proof-sync3-mouth")} />
+                <figcaption className="text-sm text-zinc-600">Vergroting van dezelfde mond. Links de oorspronkelijke glimlach, rechts Sync-3. Beide kanten blijven open.</figcaption>
+                <a className="inline-block rounded-lg border border-zinc-300 px-3 py-2 text-sm" href={media(props.projectId, "proof-sync3-mouth", true)}>Vergelijking downloaden</a>
+              </figure>
             ) : null}
           </div>
         </div>
