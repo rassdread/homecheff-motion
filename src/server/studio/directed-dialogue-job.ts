@@ -1368,7 +1368,10 @@ export async function startSync3Proof(input: { user: SessionUser; projectId: str
     if (!sourceMatches) return { ok: false as const, status: 409, code: "SYNC3_SOURCE_MISMATCH" };
     const models = await listSyncModels();
     if (!models.ok) return { ok: false as const, status: 502, code: models.code };
-    if (!models.data.includes(SYNC3_MODEL)) return { ok: false as const, status: 409, code: "SYNC3_UNAVAILABLE" };
+    if (models.data.length === 0) return { ok: false as const, status: 502, code: "SYNC_MODELS_UNREADABLE" };
+    if (!models.data.includes(SYNC3_MODEL)) {
+      return { ok: false as const, status: 409, code: "SYNC3_UNAVAILABLE", models: models.data };
+    }
     const used = await listSyncGenerationCount();
     if (!used.ok) return { ok: false as const, status: 502, code: used.code };
     if (used.data >= SYNC3_FREE_CAP) return { ok: false as const, status: 409, code: "SYNC3_FREE_CAP" };

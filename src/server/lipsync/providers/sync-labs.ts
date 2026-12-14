@@ -60,11 +60,14 @@ export function sync3RequestIsLocked(body: ReturnType<typeof buildSync3VideoRequ
 }
 
 export function listedModelIds(payload: unknown): string[] {
+  const record = payload && typeof payload === "object" ? payload as { models?: unknown; data?: unknown } : null;
   const rows = Array.isArray(payload)
     ? payload
-    : payload && typeof payload === "object" && Array.isArray((payload as { models?: unknown }).models)
-      ? (payload as { models: unknown[] }).models
-      : [];
+    : Array.isArray(record?.models)
+      ? record.models
+      : Array.isArray(record?.data)
+        ? record.data
+        : [];
   return rows
     .map((row) => {
       if (!row || typeof row !== "object") return "";
