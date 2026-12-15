@@ -1,0 +1,6002 @@
+{
+  "total": 67,
+  "presets": [
+    {
+      "presetId": "goal_celebration",
+      "title": "Doelpunt vieren",
+      "category": "sports",
+      "intendedResult": "Vier je doelpunt voor een juichend stadion.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar wil je spelen?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je een eigen tenue?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 104,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "goal_celebration",
+        "benefitsFrom": [
+          "ambience",
+          "sfx",
+          "music"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "stadium_entrance",
+      "title": "Stadionopkomst",
+      "category": "sports",
+      "intendedResult": "Loop het stadion binnen terwijl het publiek opstaat.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar wil je spelen?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je een eigen tenue?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 104,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "stadium_entrance",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "championship_celebration",
+      "title": "Kampioen vieren",
+      "category": "sports",
+      "intendedResult": "Houd de beker omhoog voor het publiek.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar wil je spelen?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je een eigen tenue?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 104,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "championship_celebration",
+        "benefitsFrom": [
+          "sfx"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "basketball_dunk_celebration",
+      "title": "Dunk vieren",
+      "category": "sports",
+      "intendedResult": "Vier een dunk onder de basket.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar wil je spelen?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je een eigen tenue?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 104,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "basketball_dunk_celebration",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "snowboard_jump",
+      "title": "Snowboard sprong",
+      "category": "sports",
+      "intendedResult": "Spring met je snowboard en land weer op de piste.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar wil je spelen?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je een eigen tenue?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 104,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "snowboard_jump",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "skateboard_trick",
+      "title": "Skate trick",
+      "category": "sports",
+      "intendedResult": "Doe een skate-trick en land op de plank.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar wil je spelen?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je een eigen tenue?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 104,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "skateboard_trick",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "cycling_finish",
+      "title": "Wielren finish",
+      "category": "sports",
+      "intendedResult": "Kom over de finish op de fiets.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar wil je spelen?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je een eigen tenue?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 104,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "cycling_finish",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "moonwalk",
+      "title": "Moonwalk",
+      "category": "dance",
+      "intendedResult": "Doe een moonwalk over het podium.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "moonwalk",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "stage_performance",
+      "title": "Podium optreden",
+      "category": "dance",
+      "intendedResult": "Sta op het podium en beweeg met het publiek mee.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "stage_performance",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "fashion_runway",
+      "title": "Catwalk lopen",
+      "category": "dance",
+      "intendedResult": "Loop de catwalk, pauzeer, draai en loop door.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "fashion_runway",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "fans_recognize_me",
+      "title": "Fans herkennen mij",
+      "category": "comedy",
+      "intendedResult": "Loop over straat en laat fans je herkennen.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "fans_recognize_me",
+        "benefitsFrom": [
+          "speech"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "red_carpet_moment",
+      "title": "Rode loper moment",
+      "category": "comedy",
+      "intendedResult": "Loop als een ster over de rode loper, terwijl fotografen foto's maken en fans je toejuichen.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "name",
+          "role": "VOICE_REFERENCE",
+          "required": false,
+          "titleNl": "Hoe mogen we je noemen?",
+          "guidanceNl": "Eén naamregel is optioneel. Omstanders krijgen geen eigen lipsync.",
+          "sources": [],
+          "accept": "text",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "red_carpet_moment",
+        "benefitsFrom": [
+          "ambience",
+          "sfx",
+          "personalized_name"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "street_interview",
+      "title": "Straatinterview",
+      "category": "comedy",
+      "intendedResult": "Geef een kort straatinterview.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "second",
+          "role": "SECONDARY_CHARACTER",
+          "required": false,
+          "titleNl": "Wie speelt er nog meer mee?",
+          "guidanceNl": "Optioneel. Deze persoon blijft een ander gezicht. Losse besturing per persoon is nog niet beschikbaar.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten.",
+        "Twee personen worden niet apart geanimeerd. De tweede foto is een referentie."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "street_interview",
+        "benefitsFrom": [
+          "speech"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "beach_comedy_scene",
+      "title": "Strand comedy scene",
+      "category": "comedy",
+      "intendedResult": "Een korte grap op het strand: aanloop, misstap, herstel.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "beach_comedy_scene",
+        "benefitsFrom": [
+          "speech"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "hero_entrance",
+      "title": "Hero entrance",
+      "category": "adventure",
+      "intendedResult": "Kom binnen als de held van de scène.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "hero_entrance",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "sports_car_arrival",
+      "title": "Uit sportwagen stappen",
+      "category": "adventure",
+      "intendedResult": "Stap uit een sportwagen en loop weg.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "sports_car_arrival",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "mountain_summit",
+      "title": "Bergtop bereiken",
+      "category": "adventure",
+      "intendedResult": "Bereik de top en kijk over het dal.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "mountain_summit",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "city_sprint",
+      "title": "Sprint door de stad",
+      "category": "adventure",
+      "intendedResult": "Ren een stuk door de stad.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "city_sprint",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "score_goal",
+      "title": "Zelf scoren",
+      "category": "sports",
+      "intendedResult": "Je schiet zelf en de bal gaat in het doel.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar wil je spelen?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je een eigen tenue?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "name",
+          "role": "VOICE_REFERENCE",
+          "required": false,
+          "titleNl": "Hoe mogen we je noemen?",
+          "guidanceNl": "Eén naamregel is optioneel. Omstanders krijgen geen eigen lipsync.",
+          "sources": [],
+          "accept": "text",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": false,
+      "inputFit": "full_body",
+      "portraitHc": 288,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "score_goal",
+        "benefitsFrom": [
+          "ambience",
+          "sfx"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "free_kick",
+      "title": "Vrije trap",
+      "category": "sports",
+      "intendedResult": "Je neemt een vrije trap en schiet op doel.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar wil je spelen?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je een eigen tenue?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "name",
+          "role": "VOICE_REFERENCE",
+          "required": false,
+          "titleNl": "Hoe mogen we je noemen?",
+          "guidanceNl": "Eén naamregel is optioneel. Omstanders krijgen geen eigen lipsync.",
+          "sources": [],
+          "accept": "text",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": false,
+      "inputFit": "full_body",
+      "portraitHc": 196,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "free_kick",
+        "benefitsFrom": [
+          "ambience",
+          "sfx"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "penalty_kick",
+      "title": "Penalty nemen",
+      "category": "sports",
+      "intendedResult": "Neem zelf plaats achter de bal en schiet op doel.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar wil je spelen?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je een eigen tenue?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 104,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "penalty_kick",
+        "benefitsFrom": [
+          "ambience",
+          "sfx"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "goalkeeper_save",
+      "title": "Keeper redding",
+      "category": "sports",
+      "intendedResult": "Duik als keeper en houd de bal tegen.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar wil je spelen?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je een eigen tenue?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 104,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "goalkeeper_save",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "team_celebration",
+      "title": "Teamviering",
+      "category": "sports",
+      "intendedResult": "Vier samen met je team, jij blijft herkenbaar.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "second",
+          "role": "SECONDARY_CHARACTER",
+          "required": false,
+          "titleNl": "Wie speelt er nog meer mee?",
+          "guidanceNl": "Optioneel. Deze persoon blijft een ander gezicht. Losse besturing per persoon is nog niet beschikbaar.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar wil je spelen?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je een eigen tenue?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten.",
+        "Twee personen worden niet apart geanimeerd. De tweede foto is een referentie."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "team_celebration",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "high_five",
+      "title": "High five",
+      "category": "sports",
+      "intendedResult": "Geef een high five aan iemand anders.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "second",
+          "role": "SECONDARY_CHARACTER",
+          "required": false,
+          "titleNl": "Wie speelt er nog meer mee?",
+          "guidanceNl": "Optioneel. Deze persoon blijft een ander gezicht. Losse besturing per persoon is nog niet beschikbaar.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar wil je spelen?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je een eigen tenue?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten.",
+        "Twee personen worden niet apart geanimeerd. De tweede foto is een referentie."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "high_five",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "handshake",
+      "title": "Hand geven",
+      "category": "business",
+      "intendedResult": "Geef iemand anders een hand.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "second",
+          "role": "SECONDARY_CHARACTER",
+          "required": false,
+          "titleNl": "Wie speelt er nog meer mee?",
+          "guidanceNl": "Optioneel. Deze persoon blijft een ander gezicht. Losse besturing per persoon is nog niet beschikbaar.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten.",
+        "Twee personen worden niet apart geanimeerd. De tweede foto is een referentie."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "handshake",
+        "benefitsFrom": [
+          "music"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "group_photo",
+      "title": "Groepsfoto",
+      "category": "social",
+      "intendedResult": "Ga in een groep staan en kijk naar de camera.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "second",
+          "role": "SECONDARY_CHARACTER",
+          "required": false,
+          "titleNl": "Wie speelt er nog meer mee?",
+          "guidanceNl": "Optioneel. Deze persoon blijft een ander gezicht. Losse besturing per persoon is nog niet beschikbaar.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten.",
+        "Twee personen worden niet apart geanimeerd. De tweede foto is een referentie."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "group_photo",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "award_ceremony",
+      "title": "Award ceremony",
+      "category": "comedy",
+      "intendedResult": "Loop het podium op en neem een award aan.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "award_ceremony",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "press_conference",
+      "title": "Persconferentie",
+      "category": "business",
+      "intendedResult": "Zit aan de perstafel en antwoord.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "press_conference",
+        "benefitsFrom": [
+          "music"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "podcast_clip",
+      "title": "Podcast clip",
+      "category": "social",
+      "intendedResult": "Praat in de microfoon aan tafel.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "podcast_clip",
+        "benefitsFrom": [
+          "speech"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "concert_moment",
+      "title": "Concert moment",
+      "category": "dance",
+      "intendedResult": "Zing of speel een moment op het concert.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "concert_moment",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "cooking_tutorial",
+      "title": "Kookshow",
+      "category": "lifestyle",
+      "intendedResult": "Roer in de pan en laat het gerecht zien.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "cooking_tutorial",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "restaurant_service",
+      "title": "Restaurant service",
+      "category": "lifestyle",
+      "intendedResult": "Zet een bord neer aan een tafel.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "restaurant_service",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "gardening_activity",
+      "title": "Tuinieren",
+      "category": "lifestyle",
+      "intendedResult": "Buk, pluk iets uit de tuin en leg het in de mand.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "gardening_activity",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "market_vendor",
+      "title": "Marktkraam",
+      "category": "lifestyle",
+      "intendedResult": "Sta achter je kraam en geef iets aan.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "market_vendor",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "shopping_trip",
+      "title": "Shopping trip",
+      "category": "lifestyle",
+      "intendedResult": "Loop langs de rekken en pak één ding.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "shopping_trip",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "walking_city",
+      "title": "Door de stad lopen",
+      "category": "lifestyle",
+      "intendedResult": "Loop rustig een straat door.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "walking_city",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "influencer_reel",
+      "title": "Influencer reel",
+      "category": "social",
+      "intendedResult": "Kijk in de camera en wijs naar iets naast je.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "influencer_reel",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "vlog_intro",
+      "title": "Vlog intro",
+      "category": "social",
+      "intendedResult": "Open je vlog met een zwaai.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "vlog_intro",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "creator_intro",
+      "title": "Creator intro",
+      "category": "social",
+      "intendedResult": "Stel jezelf voor aan de camera.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "creator_intro",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "product_unboxing",
+      "title": "Product uitpakken",
+      "category": "business",
+      "intendedResult": "Open de doos en til het product eruit.",
+      "minimumCustomerInputs": [
+        "Welk product wil je laten zien?"
+      ],
+      "minimumProductionInputs": [
+        "PRODUCT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Houd het product volledig in beeld.",
+      "slots": [
+        {
+          "id": "product",
+          "role": "PRODUCT_REFERENCE",
+          "required": true,
+          "titleNl": "Welk product wil je laten zien?",
+          "guidanceNl": "Eén product. Extra hoeken blijven hetzelfde product.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "products",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "product"
+        },
+        {
+          "id": "logo",
+          "role": "LOGO_REFERENCE",
+          "required": false,
+          "titleNl": "Logo toevoegen?",
+          "guidanceNl": "Het logo blijft een aparte laag. Het wordt niet in het product getekend.",
+          "sources": [
+            "file",
+            "brand",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "presenter",
+          "role": "PRIMARY_CHARACTER",
+          "required": false,
+          "titleNl": "Wil je zelf in beeld?",
+          "guidanceNl": "Optioneel. Jouw foto wordt niet het product.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "offer",
+          "role": "REFERENCE_ONLY",
+          "required": false,
+          "titleNl": "Prijs of actietekst",
+          "guidanceNl": "Tekst blijft bewerkbaar. Die wordt niet in de afbeelding gebakken.",
+          "sources": [],
+          "accept": "text",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "product",
+      "portraitHc": null,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "product_unboxing",
+        "benefitsFrom": [
+          "music"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "product_launch",
+      "title": "Product launch",
+      "category": "business",
+      "intendedResult": "Onthul het product op een tafel.",
+      "minimumCustomerInputs": [
+        "Welk product wil je laten zien?"
+      ],
+      "minimumProductionInputs": [
+        "PRODUCT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Houd het product volledig in beeld.",
+      "slots": [
+        {
+          "id": "product",
+          "role": "PRODUCT_REFERENCE",
+          "required": true,
+          "titleNl": "Welk product wil je laten zien?",
+          "guidanceNl": "Eén product. Extra hoeken blijven hetzelfde product.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "products",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "product"
+        },
+        {
+          "id": "logo",
+          "role": "LOGO_REFERENCE",
+          "required": false,
+          "titleNl": "Logo toevoegen?",
+          "guidanceNl": "Het logo blijft een aparte laag. Het wordt niet in het product getekend.",
+          "sources": [
+            "file",
+            "brand",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "presenter",
+          "role": "PRIMARY_CHARACTER",
+          "required": false,
+          "titleNl": "Wil je zelf in beeld?",
+          "guidanceNl": "Optioneel. Jouw foto wordt niet het product.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "offer",
+          "role": "REFERENCE_ONLY",
+          "required": false,
+          "titleNl": "Prijs of actietekst",
+          "guidanceNl": "Tekst blijft bewerkbaar. Die wordt niet in de afbeelding gebakken.",
+          "sources": [],
+          "accept": "text",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "product",
+      "portraitHc": null,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "product_launch",
+        "benefitsFrom": [
+          "music"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "product_showcase",
+      "title": "Product showcase",
+      "category": "business",
+      "intendedResult": "Laat het product zien zonder het ontwerp te veranderen.",
+      "minimumCustomerInputs": [
+        "Welk product wil je laten zien?"
+      ],
+      "minimumProductionInputs": [
+        "PRODUCT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Houd het product volledig in beeld.",
+      "slots": [
+        {
+          "id": "product",
+          "role": "PRODUCT_REFERENCE",
+          "required": true,
+          "titleNl": "Welk product wil je laten zien?",
+          "guidanceNl": "Eén product. Extra hoeken blijven hetzelfde product.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "products",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "product"
+        },
+        {
+          "id": "logo",
+          "role": "LOGO_REFERENCE",
+          "required": false,
+          "titleNl": "Logo toevoegen?",
+          "guidanceNl": "Het logo blijft een aparte laag. Het wordt niet in het product getekend.",
+          "sources": [
+            "file",
+            "brand",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "presenter",
+          "role": "PRIMARY_CHARACTER",
+          "required": false,
+          "titleNl": "Wil je zelf in beeld?",
+          "guidanceNl": "Optioneel. Jouw foto wordt niet het product.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "offer",
+          "role": "REFERENCE_ONLY",
+          "required": false,
+          "titleNl": "Prijs of actietekst",
+          "guidanceNl": "Tekst blijft bewerkbaar. Die wordt niet in de afbeelding gebakken.",
+          "sources": [],
+          "accept": "text",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "product",
+      "portraitHc": null,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "product_showcase",
+        "benefitsFrom": [
+          "music"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "brand_reveal",
+      "title": "Brand reveal",
+      "category": "business",
+      "intendedResult": "Laat het logo in beeld komen.",
+      "minimumCustomerInputs": [
+        "Welk logo moet hetzelfde blijven?"
+      ],
+      "minimumProductionInputs": [
+        "LOGO_REFERENCE"
+      ],
+      "photoGuidanceNl": "Gebruik een scherp logo op een rustige achtergrond.",
+      "slots": [
+        {
+          "id": "logo",
+          "role": "LOGO_REFERENCE",
+          "required": true,
+          "titleNl": "Welk logo moet hetzelfde blijven?",
+          "guidanceNl": "Gebruik het logo uit je huisstijl, of upload het bestand.",
+          "sources": [
+            "file",
+            "brand",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "logo"
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "logo",
+      "portraitHc": null,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "brand_reveal",
+        "benefitsFrom": [],
+        "defaultBehavior": "intentional_silence",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "business_presentation",
+      "title": "Presentatie",
+      "category": "business",
+      "intendedResult": "Wijs naar je presentatie en leg één punt uit.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "business_presentation",
+        "benefitsFrom": [
+          "music"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "startup_pitch",
+      "title": "Startup pitch",
+      "category": "business",
+      "intendedResult": "Pitch staand voor een kleine tafel.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "startup_pitch",
+        "benefitsFrom": [
+          "music"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "conference_speaker",
+      "title": "Conference speaker",
+      "category": "business",
+      "intendedResult": "Spreek vanaf het congrespodium.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "conference_speaker",
+        "benefitsFrom": [
+          "music"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "networking_event",
+      "title": "Networking event",
+      "category": "business",
+      "intendedResult": "Praat met één persoon op een borrel.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "second",
+          "role": "SECONDARY_CHARACTER",
+          "required": false,
+          "titleNl": "Wie speelt er nog meer mee?",
+          "guidanceNl": "Optioneel. Deze persoon blijft een ander gezicht. Losse besturing per persoon is nog niet beschikbaar.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten.",
+        "Twee personen worden niet apart geanimeerd. De tweede foto is een referentie."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "networking_event",
+        "benefitsFrom": [
+          "music"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "mascot_introduction",
+      "title": "Mascotte introductie",
+      "category": "mascots",
+      "intendedResult": "Laat de mascotte binnenkomen en zwaaien.",
+      "minimumCustomerInputs": [
+        "Welke mascotte speelt mee?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "De mascotte moet herkenbaar in beeld staan.",
+      "slots": [
+        {
+          "id": "mascot",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Welke mascotte speelt mee?",
+          "guidanceNl": "Kies een bestaand personage of een duidelijke mascottefoto.",
+          "sources": [
+            "characters",
+            "library",
+            "file",
+            "gallery"
+          ],
+          "accept": "character",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "mascot",
+      "portraitHc": null,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "mascot_introduction",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "mascot_greeting",
+      "title": "Mascotte begroeting",
+      "category": "mascots",
+      "intendedResult": "De mascotte begroet de camera.",
+      "minimumCustomerInputs": [
+        "Welke mascotte speelt mee?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "De mascotte moet herkenbaar in beeld staan.",
+      "slots": [
+        {
+          "id": "mascot",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Welke mascotte speelt mee?",
+          "guidanceNl": "Kies een bestaand personage of een duidelijke mascottefoto.",
+          "sources": [
+            "characters",
+            "library",
+            "file",
+            "gallery"
+          ],
+          "accept": "character",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "mascot",
+      "portraitHc": null,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "mascot_greeting",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "mascot_celebration",
+      "title": "Mascotte viering",
+      "category": "mascots",
+      "intendedResult": "De mascotte juicht.",
+      "minimumCustomerInputs": [
+        "Welke mascotte speelt mee?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "De mascotte moet herkenbaar in beeld staan.",
+      "slots": [
+        {
+          "id": "mascot",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Welke mascotte speelt mee?",
+          "guidanceNl": "Kies een bestaand personage of een duidelijke mascottefoto.",
+          "sources": [
+            "characters",
+            "library",
+            "file",
+            "gallery"
+          ],
+          "accept": "character",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "mascot",
+      "portraitHc": null,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "mascot_celebration",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "mascot_presentation",
+      "title": "Mascotte presentatie",
+      "category": "mascots",
+      "intendedResult": "De mascotte houdt het product vast.",
+      "minimumCustomerInputs": [
+        "Welke mascotte speelt mee?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "De mascotte moet herkenbaar in beeld staan.",
+      "slots": [
+        {
+          "id": "mascot",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Welke mascotte speelt mee?",
+          "guidanceNl": "Kies een bestaand personage of een duidelijke mascottefoto.",
+          "sources": [
+            "characters",
+            "library",
+            "file",
+            "gallery"
+          ],
+          "accept": "character",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "mascot",
+      "portraitHc": null,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "mascot_presentation",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "mascot_commercial",
+      "title": "Mascotte commercial",
+      "category": "mascots",
+      "intendedResult": "De mascotte wijst naar het product.",
+      "minimumCustomerInputs": [
+        "Welke mascotte speelt mee?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "De mascotte moet herkenbaar in beeld staan.",
+      "slots": [
+        {
+          "id": "mascot",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Welke mascotte speelt mee?",
+          "guidanceNl": "Kies een bestaand personage of een duidelijke mascottefoto.",
+          "sources": [
+            "characters",
+            "library",
+            "file",
+            "gallery"
+          ],
+          "accept": "character",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "mascot",
+      "portraitHc": null,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "mascot_commercial",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "superhero_landing",
+      "title": "Superheld landing",
+      "category": "adventure",
+      "intendedResult": "Land vanuit een sprong en kom omhoog.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "superhero_landing",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "festival_appearance",
+      "title": "Festival optreden",
+      "category": "adventure",
+      "intendedResult": "Loop het festivalpodium op.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "festival_appearance",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "travel_vlog",
+      "title": "Reisvlog",
+      "category": "adventure",
+      "intendedResult": "Draai je om en wijs de plek aan waar je bent.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "travel_vlog",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "airport_arrival",
+      "title": "Luchthaven aankomst",
+      "category": "adventure",
+      "intendedResult": "Kom de aankomsthal uit met je tas.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "airport_arrival",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "luxury_entrance",
+      "title": "Luxe entree",
+      "category": "adventure",
+      "intendedResult": "Kom aan bij een luxe entree en loop naar binnen.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "luxury_entrance",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "photoshoot",
+      "title": "Fotoshoot",
+      "category": "social",
+      "intendedResult": "Draai je hoofd voor de foto.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "photoshoot",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "wedding_entrance",
+      "title": "Bruiloft entree",
+      "category": "social",
+      "intendedResult": "Loop het pad af tussen de gasten.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "wedding_entrance",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "birthday_celebration",
+      "title": "Verjaardag vieren",
+      "category": "social",
+      "intendedResult": "Blaas de kaarsjes uit.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER"
+      ],
+      "photoGuidanceNl": "Gezicht duidelijk zichtbaar. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "portrait",
+      "portraitHc": 80,
+      "preparationRequiredOnPortrait": false,
+      "audio": {
+        "presetId": "birthday_celebration",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "graduation_moment",
+      "title": "Diploma-uitreiking",
+      "category": "social",
+      "intendedResult": "Neem je diploma aan en draai naar de zaal.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "graduation_moment",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "fitness_workout",
+      "title": "Fitness workout",
+      "category": "sports",
+      "intendedResult": "Doe een herhaling van een oefening.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar wil je spelen?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je een eigen tenue?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "fitness_workout",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "running_challenge",
+      "title": "Hardloop challenge",
+      "category": "sports",
+      "intendedResult": "Ren een stuk en kijk even naar de camera.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar wil je spelen?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je een eigen tenue?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 104,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "running_challenge",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "boxing_entrance",
+      "title": "Boks entree",
+      "category": "sports",
+      "intendedResult": "Loop de ring in met je handschoenen.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar wil je spelen?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je een eigen tenue?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 104,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "boxing_entrance",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "training_montage",
+      "title": "Training montage",
+      "category": "sports",
+      "intendedResult": "Eén trainingshandeling, klaar voor een vervolgbeeld.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar wil je spelen?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je een eigen tenue?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 104,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "training_montage",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "dance_challenge",
+      "title": "Dans challenge",
+      "category": "dance",
+      "intendedResult": "Kom in beweging met een dans die past bij jouw stijl.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "dance_challenge",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    },
+    {
+      "presetId": "tiktok_trend",
+      "title": "TikTok trend",
+      "category": "social",
+      "intendedResult": "Doe een korte trendbeweging op de maat.",
+      "minimumCustomerInputs": [
+        "Wie speelt de hoofdrol?"
+      ],
+      "minimumProductionInputs": [
+        "PRIMARY_CHARACTER",
+        "BODY_REFERENCE",
+        "ENVIRONMENT_REFERENCE"
+      ],
+      "photoGuidanceNl": "Liefst van top tot teen. Eén persoon in beeld.",
+      "slots": [
+        {
+          "id": "primary",
+          "role": "PRIMARY_CHARACTER",
+          "required": true,
+          "titleNl": "Wie speelt de hoofdrol?",
+          "guidanceNl": "Een foto van jou, of een personage dat al in Studio staat.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "characters",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": "primary"
+        },
+        {
+          "id": "place",
+          "role": "ENVIRONMENT_REFERENCE",
+          "required": false,
+          "titleNl": "Waar speelt het zich af?",
+          "guidanceNl": "Niet verplicht. Zonder foto maakt Studio de omgeving. Een tv-foto vraagt een handmatige uitsnede.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "locations",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "clothing",
+          "role": "CLOTHING_REFERENCE",
+          "required": false,
+          "titleNl": "Heb je een eigen outfit?",
+          "guidanceNl": "De kleding verandert het gezicht niet.",
+          "sources": [
+            "camera",
+            "gallery",
+            "file",
+            "library"
+          ],
+          "accept": "image",
+          "alternativeGroup": null
+        },
+        {
+          "id": "music",
+          "role": "MUSIC_REFERENCE",
+          "required": false,
+          "titleNl": "Wil je eigen muziek gebruiken?",
+          "guidanceNl": "Kies bestaande muziek, of laat dit leeg. Leeg betekent geen extra muziekregel.",
+          "sources": [
+            "audio",
+            "library"
+          ],
+          "accept": "audio",
+          "alternativeGroup": null
+        }
+      ],
+      "unsupported": [
+        "Twee foto's worden niet vanzelf een begin- en eindbeeld.",
+        "Het gezicht van de hoofdpersoon gaat niet naar figuranten."
+      ],
+      "safeFallbackNl": "Je uploads blijven bewaard. Er start geen generatie tot je een prijs bevestigt.",
+      "executionReady": true,
+      "inputFit": "full_body",
+      "portraitHc": 92,
+      "preparationRequiredOnPortrait": true,
+      "audio": {
+        "presetId": "tiktok_trend",
+        "benefitsFrom": [
+          "ambience"
+        ],
+        "defaultBehavior": "offer",
+        "paidByDefault": false,
+        "reusableBeforeGeneration": true
+      }
+    }
+  ]
+}
