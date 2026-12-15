@@ -7,10 +7,15 @@ const THEME_EVENT = "hc-studio-theme";
 
 export type StudioTheme = "light" | "dark";
 
+/** Light is the default. The operating-system color scheme is not consulted. */
+export function studioThemeFromStorage(stored: string | null, query: string | null): StudioTheme {
+  if (query === "dark" || query === "light") return query;
+  return stored === "dark" ? "dark" : "light";
+}
+
 function readTheme(): StudioTheme {
   const requested = new URLSearchParams(window.location.search).get("theme");
-  if (requested === "dark" || requested === "light") return requested;
-  return window.localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
+  return studioThemeFromStorage(window.localStorage.getItem(THEME_KEY), requested);
 }
 
 function subscribe(onStoreChange: () => void) {

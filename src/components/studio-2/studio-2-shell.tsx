@@ -45,6 +45,7 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
   const [locale] = useLocale();
   const [theme, setTheme] = useStudioTheme();
   const [balance, setBalance] = useState<string>("…");
+  const [balanceAttempt, setBalanceAttempt] = useState(0);
   const [ecosystemOpen, setEcosystemOpen] = useState(false);
   const ecosystemOpener = useRef<HTMLButtonElement | null>(null);
 
@@ -59,15 +60,16 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
         if (!response.ok) throw new Error("unavailable");
         const body = (await response.json()) as { availableHc?: number | null };
         if (cancelled) return;
-        setBalance(typeof body.availableHc === "number" ? `${body.availableHc} HC` : "Onbekend");
+        const unavailable = locale === "en" ? "Balance unavailable" : "Saldo niet beschikbaar";
+        setBalance(typeof body.availableHc === "number" ? `${body.availableHc} HC` : unavailable);
       })
       .catch(() => {
-        if (!cancelled) setBalance("Onbekend");
+        if (!cancelled) setBalance(locale === "en" ? "Balance unavailable" : "Saldo niet beschikbaar");
       });
     return () => {
       cancelled = true;
     };
-  }, [pathname]);
+  }, [pathname, balanceAttempt, locale]);
 
   function openEcosystem(event: React.MouseEvent<HTMLButtonElement>) {
     ecosystemOpener.current = event.currentTarget;
@@ -100,7 +102,7 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
           </Link>
         ))}
         <div className="s2-grow" />
-        <div className="s2-balance">{balance}</div>
+        <button type="button" className="s2-balance" onClick={() => setBalanceAttempt((value) => value + 1)}>{balance}</button>
         <button type="button" className="s2-theme" onClick={toggleTheme}>
           {theme === "dark" ? "Licht" : "Donker"}
         </button>
@@ -108,7 +110,7 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
       <div className="s2-stage">
         <div className="s2-top">
           <button type="button" className="s2-quiet" aria-expanded={ecosystemOpen} aria-haspopup="dialog" onClick={openEcosystem}>Meer van HomeCheff</button>
-          <span>{balance}</span>
+          <button type="button" className="s2-quiet" onClick={() => setBalanceAttempt((value) => value + 1)}>{balance}</button>
         </div>
         <div className="s2-view">{children}</div>
       </div>

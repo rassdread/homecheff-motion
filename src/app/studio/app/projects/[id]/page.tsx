@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useLocale } from "@/i18n/client";
+import { customerProjectStatus } from "@/lib/studio-2-customer-status";
 
 type Version = { id: string; number: number; status: string; url: string | null; note: string | null; isDefault: boolean };
 type FamilyProject = { projectId: string; title: string | null; status: string; versions: Version[] };
@@ -21,9 +23,11 @@ type Detail = {
 export default function ProjectPage() {
   const params = useParams<{ id: string }>();
   const projectId = params.id;
+  const [locale] = useLocale();
   const [detail, setDetail] = useState<Detail | null>(null);
   const [active, setActive] = useState<string>("");
   const [name, setName] = useState("");
+  const [change, setChange] = useState<"name" | "music" | "volume" | null>(null);
   const [quoteHc, setQuoteHc] = useState<number | null>(null);
   const [quotedChange, setQuotedChange] = useState<"name" | "music" | "volume" | null>(null);
   const [message, setMessage] = useState("");
@@ -33,8 +37,12 @@ export default function ProjectPage() {
     void fetch(`/api/studio/creative-production?projectId=${projectId}`, { cache: "no-store" })
       .then(async (response) => {
         if (cancelled) return;
+        if (response.status === 401) {
+          setMessage(locale === "en" ? "Sign in to open this project." : "Log in om dit project te openen.");
+          return;
+        }
         if (!response.ok) {
-          setMessage("Dit project hoort niet bij dit account.");
+          setMessage(locale === "en" ? "This project is not available." : "Dit project is niet beschikbaar.");
           return;
         }
         const body = (await response.json()) as Detail;
@@ -48,7 +56,7 @@ export default function ProjectPage() {
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, locale]);
 
   async function decideScene(stage: "approve" | "reject") {
     if (!detail?.fingerprint) return;
@@ -145,12 +153,23 @@ export default function ProjectPage() {
     ? detail.family.flatMap((row) => row.versions.map((version) => ({ ...version, id: `${row.projectId}-${version.id}` })))
     : [...(detail?.earlierVersions ?? []), ...(detail?.versions ?? [])]);
 
+  if (!detail) {
+    return (
+      <main>
+        <p><Link href="/studio/app/projects">{locale === "en" ? "Projects" : "Mijn projecten"}</Link></p>
+        <h1>{locale === "en" ? "Project" : "Project"}</h1>
+        <p>{message || (locale === "en" ? "Loading…" : "Laden…")}</p>
+        {message.includes("Log in") || message.includes("Sign in") ? <p><Link href={`/login?next=${encodeURIComponent(`/studio/app/projects/${projectId}`)}`}>{locale === "en" ? "Sign in" : "Inloggen"}</Link></p> : null}
+      </main>
+    );
+  }
+
   return (
     <main>
-      <p><Link href="/studio/app/projects">Projecten</Link></p>
-      <h1>{detail?.title || "Project"}</h1>
-      <p className="s2-muted">{detail?.status}</p>
-      <p className="s2-note">Het beeld is lokaal testmateriaal, geen echte rode loper.</p>
+      <p><Link href="/studio/app/projects">{locale === "en" ? "Projects" : "Mijn projecten"}</Link></p>
+      <h1>{detail.title || "Project"}</h1>
+      <p className="s2-muted">{customerProjectStatus({ status: detail.status, sceneDecision: detail.sceneDecision, locale })}</p>
+      {detail.presetId === "red_carpet_moment" ? <p className="s2-note">Het beeld is lokaal testmateriaal, geen echte rode loper.</p> : null}
       {detail?.sceneDecision === "pending" && detail.sceneUrl ? (
         <section>
           <h2>Je scène staat klaar</h2>
@@ -179,22 +198,26 @@ export default function ProjectPage() {
           </button>
         ))}
       </div>
-      <h2>Bewerken</h2>
-      <label className="s2-field">
-        Naam
-        <input value={name} onChange={(event) => { setName(event.target.value); setQuoteHc(null); setQuotedChange(null); }} />
-      </label>
+      <h2>{locale === "en" ? "Adjust" : "Aanpassen"}</h2>
       <div className="s2-actions">
-        <button type="button" className="s2-quiet" onClick={() => void quote("name")}>Prijs naam</button>
-        <button type="button" className="s2-quiet" onClick={() => void quote("music")}>Prijs muziek</button>
-        <button type="button" className="s2-quiet" onClick={() => void quote("volume")}>Prijs volume</button>
+        <button type="button" className={change === "name" ? "s2-primary" : "s2-quiet"} onClick={() => { setChange("name"); setQuoteHc(null); }}>Naam aanpassen</button>
+        <button type="button" className={change === "music" ? "s2-primary" : "s2-quiet"} onClick={() => { setChange("music"); setQuoteHc(null); }}>Muziek wijzigen</button>
+        <button type="button" className={change === "volume" ? "s2-primary" : "s2-quiet"} onClick={() => { setChange("volume"); setQuoteHc(null); }}>Volume aanpassen</button>
       </div>
-      {quoteHc != null ? <p className="s2-price">Totaal {quoteHc} HC</p> : null}
-      <div className="s2-actions">
-        <button type="button" className="s2-primary" disabled={quotedChange !== "name"} onClick={() => void apply("name")}>Naam wijzigen</button>
-        <button type="button" className="s2-quiet" disabled={quotedChange !== "music"} onClick={() => void apply("music")}>Muziek toevoegen</button>
-        <button type="button" className="s2-quiet" disabled={quotedChange !== "volume"} onClick={() => void apply("volume")}>Volume zacht</button>
-      </div>
+      {change === "name" ? (
+        <label className="s2-field">
+          Naam
+          <input value={name} onChange={(event) => { setName(event.target.value); setQuoteHc(null); setQuotedChange(null); }} />
+        </label>
+      ) : null}
+      {change ? (
+        <div className="s2-actions">
+          <button type="button" className="s2-quiet" onClick={() => void quote(change)}>Prijs bekijken</button>
+          {quotedChange === change && quoteHc != null ? (
+            <button type="button" className="s2-primary" onClick={() => void apply(change)}>{quoteHc === 0 ? "Gratis bevestigen" : `Bevestigen · ${quoteHc} HC`}</button>
+          ) : null}
+        </div>
+      ) : null}
       {message ? <p>{message}</p> : null}
     </main>
   );

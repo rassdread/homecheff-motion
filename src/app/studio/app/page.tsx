@@ -13,9 +13,18 @@ import {
   type LibraryPick,
   type StudioAssetRole,
 } from "@/lib/studio-2-library";
+import { customerProjectStatus } from "@/lib/studio-2-customer-status";
 import { editIntentFromPrompt } from "@/lib/studio-2-media-edit";
 
-type Project = { id: string; title: string | null; status: string; sourceProjectId?: string | null };
+type Project = {
+  id: string;
+  title: string | null;
+  status: string;
+  sourceProjectId?: string | null;
+  sceneDecision?: string | null;
+  previewUrl?: string | null;
+  previewKind?: "image" | "video" | null;
+};
 
 const ROLES: { id: string; role: StudioAssetRole; nl: string; en: string }[] = [
   { id: "primary", role: "PRIMARY_CHARACTER", nl: "Personage", en: "Character" },
@@ -190,10 +199,17 @@ export default function StudioHomePage() {
       <div className="s2-grid">
         {projects?.filter((project) => !project.sourceProjectId).map((project) => (
           <Link key={project.id} className="s2-card" href={`/studio/app/projects/${project.id}`}>
-            <div className="s2-vis" />
+            <div className="s2-vis">
+              {project.previewKind === "image" && project.previewUrl ? (
+                <div role="img" aria-label={project.title || "Project"} style={{ height: "100%", background: `center / cover no-repeat url(${project.previewUrl})` }} />
+              ) : null}
+              {project.previewKind === "video" && project.previewUrl ? (
+                <video src={`${project.previewUrl}#t=0.2`} muted playsInline preload="metadata" />
+              ) : null}
+            </div>
             <div className="s2-cap">
               <strong>{project.title || "Project"}</strong>
-              <div className="s2-muted">{project.status}</div>
+              <div className="s2-muted">{customerProjectStatus({ status: project.status, sceneDecision: project.sceneDecision, locale })}</div>
             </div>
           </Link>
         ))}

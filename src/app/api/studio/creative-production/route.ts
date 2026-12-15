@@ -116,9 +116,42 @@ export async function GET(request: Request) {
     where: { ownerId: user.id, userPrompt: { startsWith: "creative-preset:" } },
     orderBy: { createdAt: "desc" },
     take: 20,
-    select: { id: true, title: true, status: true, sourceProjectId: true, createdAt: true },
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      sourceProjectId: true,
+      updatedAt: true,
+      instantOutputDurationSeconds: true,
+      studioHandoffJson: true,
+      renderVersions: {
+        orderBy: { renderVersionNumber: "desc" },
+        take: 1,
+        select: { finalVideoUrl: true },
+      },
+    },
   });
-  return NextResponse.json({ ok: true, projects });
+  return NextResponse.json({
+    ok: true,
+    projects: projects.map((project) => {
+      const handoff = project.studioHandoffJson as { creativeProduction?: { preparedImagePath?: string; sceneDecision?: string } } | null;
+      const scene = handoff?.creativeProduction?.preparedImagePath
+        ? `/api/studio/creative-production/media?projectId=${project.id}&scene=prepared`
+        : null;
+      const video = project.renderVersions[0]?.finalVideoUrl ?? null;
+      return {
+        id: project.id,
+        title: project.title,
+        status: project.status,
+        sourceProjectId: project.sourceProjectId,
+        updatedAt: project.updatedAt.toISOString(),
+        durationSeconds: project.instantOutputDurationSeconds,
+        sceneDecision: handoff?.creativeProduction?.sceneDecision ?? null,
+        previewUrl: scene ?? video,
+        previewKind: scene ? "image" : video ? "video" : null,
+      };
+    }),
+  });
 }
 
 export async function POST(request: Request) {

@@ -11,7 +11,7 @@ export default function AccountPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [avatar, setAvatar] = useState<string | null>(null);
-  const [balance, setBalance] = useState("Onbekend");
+  const [balance, setBalance] = useState("…");
   const [plan, setPlan] = useState("");
   const [signedOut, setSignedOut] = useState(false);
 
@@ -31,11 +31,14 @@ export default function AccountPage() {
       .catch(() => undefined);
     void fetch("/api/me/hc-wallet", { cache: "no-store" })
       .then(async (response) => {
-        if (!response.ok) return;
+        if (!response.ok) {
+          setBalance("Saldo niet beschikbaar");
+          return;
+        }
         const body = (await response.json()) as { availableHc?: number | null };
-        setBalance(typeof body.availableHc === "number" ? `${body.availableHc} HC` : "Onbekend");
+        setBalance(typeof body.availableHc === "number" ? `${body.availableHc} HC` : "Saldo niet beschikbaar");
       })
-      .catch(() => setBalance("Onbekend"));
+      .catch(() => setBalance("Saldo niet beschikbaar"));
     void fetch("/api/me/studio-account?view=summary", { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) return;

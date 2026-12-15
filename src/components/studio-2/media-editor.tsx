@@ -184,7 +184,7 @@ export function MediaEditor({ assetId }: { assetId: string }) {
         <strong>{recipe.title}</strong>
         <span data-testid="editor-save-state">{saveState}</span>
       </div>
-      <div className="s2-stage" ref={stageRef}>
+      <div className="s2-media-stage" ref={stageRef}>
         {image ? (
           <div role="img" aria-label={recipe.title} style={{ height: "52dvh", background: `center / contain no-repeat url(${recipe.originalUrl})` }} />
         ) : (

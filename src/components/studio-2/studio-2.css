@@ -21,9 +21,11 @@
   grid-template-columns: 92px minmax(0, 1fr);
   background: var(--bg);
   color: var(--text);
+  color-scheme: light;
   font-family: var(--font-geist-sans), Geist, ui-sans-serif, system-ui, sans-serif;
 }
 .s2[data-theme="dark"] {
+  color-scheme: dark;
   --bg: #071410;
   --surface: #10211c;
   --line: #243833;
@@ -85,7 +87,7 @@
 }
 .s2-primary { background: var(--green); color: white; font-weight: 620; }
 .s2-primary:hover { background: var(--green-hover); }
-.s2-quiet { background: transparent; border-color: var(--line); }
+.s2-quiet { background: var(--surface); color: var(--text); border-color: var(--line); }
 .s2-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .s2-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .s2-tile {
@@ -95,7 +97,8 @@
 }
 .s2-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
 .s2-card { border: 1px solid var(--line); background: var(--surface); border-radius: 16px; overflow: hidden; text-decoration: none; display: block; }
-.s2-vis { height: 92px; background: #1d4a34; }
+.s2-vis { height: 120px; background: var(--green-soft); }
+.s2-vis video, .s2-vis img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .s2-cap { padding: 8px 10px 12px; }
 .s2-drop {
   border: 1px dashed var(--line); background: var(--surface); border-radius: 16px;
@@ -154,8 +157,8 @@
   .s2-view { padding-left: 12px; padding-right: 12px; }
 }
 .s2-editor { display: grid; gap: 12px; }
-.s2-stage { position: relative; background: #041428; border-radius: 16px; overflow: hidden; }
-.s2-stage video, .s2-stage img { width: 100%; max-height: 52dvh; display: block; object-fit: contain; background: #041428; }
+.s2-media-stage { position: relative; background: #041428; border-radius: 16px; overflow: hidden; }
+.s2-media-stage video, .s2-media-stage img { width: 100%; max-height: 52dvh; display: block; object-fit: contain; background: #041428; }
 .s2-layer { position: absolute; transform: translate(-50%, -50%); color: white; background: rgba(4, 20, 40, 0.55); border: 0; border-radius: 8px; padding: 4px 8px; max-width: 86%; touch-action: none; }
 .s2-layer.is-on { outline: 2px solid #1f9a72; }
 .s2-editor video { width: 100%; border-radius: 16px; }
