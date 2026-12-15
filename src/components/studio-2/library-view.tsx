@@ -1,0 +1,462 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { useLocale } from "@/i18n/client";
+import {
+  LIBRARY_CATEGORIES,
+  assignLibraryPick,
+  favoriteTarget,
+  isLibraryCategoryId,
+  itemFitsRole,
+  removeLibraryPick,
+  STUDIO_HOME_PICKS_KEY,
+  type LibraryCategoryId,
+  type LibraryItem,
+  type LibraryPick,
+  type StudioAssetRole,
+} from "@/lib/studio-2-library";
+import { loadLibraryCatalog, searchLibrary, type LibraryCatalog, type LibraryCollection } from "@/lib/studio-2-library-client";
+
+function text(locale: string, nl: string, en: string) {
+  return locale === "en" ? en : nl;
+}
+
+function readPicks(): LibraryPick[] {
+  try {
+    const raw = sessionStorage.getItem(STUDIO_HOME_PICKS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as LibraryPick[]) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeHomePicks(picks: LibraryPick[]) {
+  sessionStorage.setItem(STUDIO_HOME_PICKS_KEY, JSON.stringify(picks));
+  window.dispatchEvent(new Event("hc-studio-home-picks"));
+}
+
+function Thumb({ item }: { item: LibraryItem }) {
+  if (item.previewUrl && item.kind !== "video" && item.kind !== "audio") {
+    return <span style={{ background: `center / cover no-repeat url(${JSON.stringify(item.previewUrl)})` }} />;
+  }
+  return <span>{item.kind === "video" ? "▶" : item.kind === "audio" ? "♪" : item.name.slice(0, 1)}</span>;
+}
+
+function Detail({
+  item,
+  locale,
+  collections,
+  favorite,
+  onClose,
+  onUse,
+  onChanged,
+}: {
+  item: LibraryItem;
+  locale: string;
+  collections: LibraryCollection[];
+  favorite: boolean;
+  onClose: () => void;
+  onUse?: (item: LibraryItem) => void;
+  onChanged: () => void;
+}) {
+  const target = favoriteTarget(item);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  async function toggleFavorite() {
+    if (!target) return;
+    setBusy(true);
+    const response = await fetch("/api/studio/library/favorites", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...target, favorite: !favorite }),
+    });
+    setBusy(false);
+    if (!response.ok) {
+      setMessage(text(locale, "Favoriet is niet opgeslagen.", "The favorite was not saved."));
+      return;
+    }
+    onChanged();
+  }
+
+  async function addToCollection(collectionId: string) {
+    setBusy(true);
+    const response = await fetch("/api/studio/library/collections", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "add_member", collectionId, assetId: item.id }),
+    });
+    setBusy(false);
+    setMessage(response.ok ? text(locale, "Toegevoegd aan de collectie.", "Added to the collection.") : text(locale, "De collectie weigerde dit bestand.", "The collection refused this file."));
+    if (response.ok) onChanged();
+  }
+
+  async function remove() {
+    setBusy(true);
+    const response = await fetch(`/api/studio/library/assets/${item.id}/delete`, { method: "POST" });
+    setBusy(false);
+    if (response.status === 409) {
+      setMessage(text(locale, "Dit bestand hoort nog bij een project.", "This file is still used by a project."));
+      return;
+    }
+    if (!response.ok) {
+      setMessage(text(locale, "Verwijderen is niet gelukt.", "Could not remove it."));
+      return;
+    }
+    onChanged();
+    onClose();
+  }
+
+  const editor =
+    item.kind === "character" ? `/studio/characters/${item.id}` :
+    item.kind === "location" ? `/studio/locations/${item.id}` :
+    item.kind === "world" ? `/studio/worlds/${item.id}` :
+    item.kind === "prop" ? `/studio/props/${item.id}` :
+    item.kind === "preset" ? `/studio/creative?preset=${item.id}` :
+    null;
+
+  return (
+    <div className="s2-sheet-back" role="presentation" onClick={onClose}>
+      <div className="s2-sheet" role="dialog" aria-modal="true" aria-label={item.name} onClick={(event) => event.stopPropagation()}>
+        <div className="s2-handle" />
+        <div className="s2-detail-preview">
+          {item.kind === "video" && item.previewUrl ? (
+            <video src={item.previewUrl} controls playsInline preload="metadata" onPlay={(event) => pauseOthers(event.currentTarget)} />
+          ) : item.kind === "audio" && item.previewUrl ? (
+            <audio src={item.previewUrl} controls preload="metadata" onPlay={(event) => pauseOthers(event.currentTarget)} />
+          ) : item.previewUrl ? (
+            <div role="img" aria-label={item.name} style={{ width: "100%", height: "100%", background: `center / contain no-repeat url(${JSON.stringify(item.previewUrl)})` }} />
+          ) : (
+            <div className="s2-vis" />
+          )}
+        </div>
+        <h2>{item.name}</h2>
+        {item.width && item.height ? <p className="s2-muted">{item.width} × {item.height}</p> : null}
+        {item.durationSeconds ? <p className="s2-muted">{Math.round(item.durationSeconds)}s</p> : null}
+        <div className="s2-actions">
+          {onUse ? <button type="button" className="s2-primary" onClick={() => onUse(item)}>{text(locale, "Gebruiken", "Use")}</button> : null}
+          {editor ? <Link className="s2-quiet" href={editor}>{text(locale, "Openen", "Open")}</Link> : null}
+          {target ? (
+            <button type="button" className="s2-quiet" disabled={busy} onClick={() => void toggleFavorite()}>
+              {favorite ? text(locale, "Favoriet weg", "Unfavorite") : text(locale, "Favoriet", "Favorite")}
+            </button>
+          ) : null}
+          {item.downloadUrl ? <a className="s2-quiet" href={item.downloadUrl}>{text(locale, "Downloaden", "Download")}</a> : null}
+          {target?.targetKind === "asset" ? (
+            <button type="button" className="s2-quiet" disabled={busy} onClick={() => void remove()}>{text(locale, "Verwijderen", "Remove")}</button>
+          ) : null}
+        </div>
+        {target?.targetKind === "asset" && collections.length > 0 ? (
+          <label className="s2-field">
+            {text(locale, "Collectie", "Collection")}
+            <select onChange={(event) => { if (event.target.value) void addToCollection(event.target.value); }}>
+              <option value="">{text(locale, "Kies", "Choose")}</option>
+              {collections.map((collection) => <option key={collection.id} value={collection.id}>{collection.name}</option>)}
+            </select>
+          </label>
+        ) : null}
+        {message ? <p role="status">{message}</p> : null}
+        <button type="button" className="s2-quiet" onClick={onClose}>{text(locale, "Sluiten", "Close")}</button>
+      </div>
+    </div>
+  );
+}
+
+function pauseOthers(current: HTMLMediaElement) {
+  document.querySelectorAll("audio, video").forEach((node) => {
+    if (node !== current && node instanceof HTMLMediaElement) node.pause();
+  });
+}
+
+export function LibraryPicker({
+  role,
+  locale,
+  onClose,
+  onUse,
+}: {
+  role: StudioAssetRole;
+  locale: string;
+  onClose: () => void;
+  onUse: (item: LibraryItem) => void;
+}) {
+  const [catalog, setCatalog] = useState<LibraryCatalog | null>(null);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<LibraryItem[] | null>(null);
+  const [searchFor, setSearchFor] = useState("");
+
+  useEffect(() => {
+    void loadLibraryCatalog().then(setCatalog);
+  }, []);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (!catalog || !q) return;
+    const handle = window.setTimeout(() => {
+      void searchLibrary(q, catalog.items).then((rows) => {
+        setSearchFor(q);
+        setResults(rows);
+      });
+    }, 250);
+    return () => window.clearTimeout(handle);
+  }, [catalog, query]);
+
+  const items = ((query.trim() && searchFor === query.trim() ? results : null) ?? catalog?.items ?? []).filter((item) => itemFitsRole(item, role));
+
+  return (
+    <div className="s2-sheet-back" role="presentation" onClick={onClose}>
+      <div className="s2-sheet" role="dialog" aria-modal="true" aria-label={text(locale, "Bibliotheek", "Library")} onClick={(event) => event.stopPropagation()}>
+        <div className="s2-handle" />
+        <div className="s2-lib-head">
+          <strong>{text(locale, "Uit mijn bibliotheek", "From my library")}</strong>
+          <button type="button" className="s2-quiet" onClick={onClose}>{text(locale, "Annuleren", "Cancel")}</button>
+        </div>
+        <label className="s2-field">
+          <span className="s2-muted">{text(locale, "Zoek in je bibliotheek", "Search your library")}</span>
+          <input value={query} onChange={(event) => setQuery(event.target.value)} />
+        </label>
+        {items.length === 0 ? <p className="s2-muted">{text(locale, "Niets gevonden voor deze keuze.", "Nothing matches this choice.")}</p> : null}
+        <div className="s2-grid">
+          {items.slice(0, 40).map((item) => (
+            <button key={item.key} type="button" className="s2-card s2-pick" onClick={() => onUse(item)}>
+              <div className="s2-vis s2-thumb"><Thumb item={item} /></div>
+              <div className="s2-cap"><strong>{item.name}</strong></div>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function LibraryExperience({ category }: { category?: LibraryCategoryId }) {
+  const [locale] = useLocale();
+  const [catalog, setCatalog] = useState<LibraryCatalog | null>(null);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<LibraryItem[] | null>(null);
+  const [searchFor, setSearchFor] = useState("");
+  const [open, setOpen] = useState<LibraryItem | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [filter, setFilter] = useState("all");
+
+  function reload() {
+    void loadLibraryCatalog().then(setCatalog);
+  }
+
+  useEffect(() => {
+    reload();
+  }, []);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (!catalog || !q) return;
+    const handle = window.setTimeout(() => {
+      void searchLibrary(q, catalog.items).then((rows) => {
+        setSearchFor(q);
+        setResults(rows);
+      });
+    }, 250);
+    return () => window.clearTimeout(handle);
+  }, [catalog, query]);
+
+  const favoriteKeys = useMemo(() => new Set(catalog?.favorites.map((item) => item.key) ?? []), [catalog]);
+  const visible = useMemo(() => {
+    const source = (query.trim() && searchFor === query.trim() ? results : null) ?? catalog?.items ?? [];
+    const scoped = category ? source.filter((item) => item.categoryId === category) : source;
+    if (filter === "all") return scoped;
+    const collection = catalog?.collections.find((row) => row.id === filter);
+    if (collection) return scoped.filter((item) => collection.assetIds.includes(item.id));
+    return scoped.filter((item) => item.subtitle === filter || item.kind === filter);
+  }, [catalog, category, filter, query, results, searchFor]);
+
+  if (!catalog) return <p>{text(locale, "Bibliotheek laden…", "Loading library…")}</p>;
+  if (catalog.unauthorized) {
+    return <p><Link href="/login?next=%2Fstudio%2Fapp%2Flibrary">{text(locale, "Log in", "Log in")}</Link></p>;
+  }
+
+  const title = category ? LIBRARY_CATEGORIES.find((row) => row.id === category) : null;
+
+  return (
+    <main className="s2-library">
+      <div className="s2-lib-head">
+        <h1 className="s2-lib-title">{title ? text(locale, title.nl, title.en) : text(locale, "Bibliotheek", "Library")}</h1>
+        {category ? <Link className="s2-quiet" href="/studio/app/library">{text(locale, "Terug", "Back")}</Link> : (
+          <button type="button" className="s2-primary" onClick={() => setAdding(true)}>+ {text(locale, "Toevoegen", "Add")}</button>
+        )}
+      </div>
+      <label className="s2-field">
+        <span className="s2-muted">{text(locale, "Zoek in je bibliotheek", "Search your library")}</span>
+        <input value={query} onChange={(event) => setQuery(event.target.value)} />
+      </label>
+
+      {!category && !query.trim() && catalog.recent.length > 0 ? (
+        <>
+          <h2>{text(locale, "Recent gebruikt", "Recently used")}</h2>
+          <div className="s2-scroll">
+            {catalog.recent.map((item) => (
+              <button key={item.key} type="button" className="s2-card s2-pick" onClick={() => setOpen(item)}>
+                <div className="s2-vis s2-thumb"><Thumb item={item} /></div>
+                <div className="s2-cap"><strong>{item.name}</strong></div>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+
+      {!category && !query.trim() ? (
+        <div className="s2-cats">
+          {LIBRARY_CATEGORIES.map((row) => {
+            const preview = catalog.items.find((item) => item.categoryId === row.id && item.previewUrl && item.kind !== "video" && item.kind !== "audio");
+            return (
+              <Link key={row.id} className={`s2-cat s2-cat-${row.id}`} href={`/studio/app/library/${row.id}`}>
+                <span className="s2-cat-preview">{preview?.previewUrl ? <span style={{ background: `center / cover no-repeat url(${JSON.stringify(preview.previewUrl)})` }} /> : row.nl.slice(0, 1)}</span>
+                <strong>{text(locale, row.nl, row.en)}</strong>
+                <span className="s2-muted">{catalog.counts[row.id]}</span>
+              </Link>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {!category && !query.trim() && catalog.favorites.length > 0 ? (
+        <>
+          <h2>{text(locale, "Favorieten", "Favorites")}</h2>
+          <ItemGrid items={catalog.favorites} onOpen={setOpen} />
+        </>
+      ) : null}
+
+      {!category && !query.trim() && catalog.collections.length > 0 ? (
+        <>
+          <h2>{text(locale, "Collecties", "Collections")}</h2>
+          <div className="s2-stack">
+            {catalog.collections.map((collection) => (
+              <button key={collection.id} type="button" className="s2-row" onClick={() => setFilter(collection.id)}>
+                <span>{collection.name}</span>
+                <span className="s2-muted">{collection.assetIds.length}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+
+      {!category && !query.trim() ? (
+        <p className="s2-muted"><Link href="/studio/app/account/storage">{text(locale, "Opslag", "Storage")}</Link></p>
+      ) : null}
+
+      {category ? <CategoryFilters category={category} locale={locale} filter={filter} onFilter={setFilter} /> : null}
+
+      {(category || query.trim() || filter !== "all") ? (
+        visible.length === 0 ? (
+          <EmptyCategory category={category} locale={locale} searched={Boolean(query.trim())} />
+        ) : (
+          <ItemGrid items={visible} onOpen={setOpen} />
+        )
+      ) : null}
+
+      {open ? (
+        <Detail
+          item={open}
+          locale={locale}
+          collections={catalog.collections}
+          favorite={favoriteKeys.has(open.key)}
+          onClose={() => setOpen(null)}
+          onChanged={reload}
+          onUse={(item) => {
+            sessionStorage.setItem("hc-studio-pending-item", JSON.stringify(item));
+            window.location.assign("/studio/app");
+          }}
+        />
+      ) : null}
+
+      {adding ? (
+        <div className="s2-sheet-back" role="presentation" onClick={() => setAdding(false)}>
+          <div className="s2-sheet" role="dialog" aria-modal="true" aria-label={text(locale, "Toevoegen", "Add")} onClick={(event) => event.stopPropagation()}>
+            <div className="s2-handle" />
+            <div className="s2-stack">
+              <Link href="/studio/characters/new">{text(locale, "Nieuw personage", "New character")}</Link>
+              <Link href="/studio/assets">{text(locale, "Media toevoegen", "Add media")}</Link>
+              <Link href="/studio/locations/new">{text(locale, "Nieuwe locatie", "New location")}</Link>
+              <Link href="/studio/worlds/new">{text(locale, "Nieuwe wereld", "New world")}</Link>
+              <Link href="/studio/props/new">{text(locale, "Nieuw object", "New object")}</Link>
+            </div>
+            <button type="button" className="s2-quiet" onClick={() => setAdding(false)}>{text(locale, "Annuleren", "Cancel")}</button>
+          </div>
+        </div>
+      ) : null}
+    </main>
+  );
+}
+
+function ItemGrid({ items, onOpen }: { items: LibraryItem[]; onOpen: (item: LibraryItem) => void }) {
+  return (
+    <div className="s2-grid">
+      {items.slice(0, 40).map((item) => (
+        <button key={item.key} type="button" className="s2-card s2-pick" onClick={() => onOpen(item)}>
+          <div className="s2-vis s2-thumb"><Thumb item={item} /></div>
+          <div className="s2-cap">
+            <strong>{item.name}</strong>
+            {item.subtitle ? <div className="s2-muted">{item.subtitle}</div> : null}
+          </div>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function CategoryFilters({
+  category,
+  locale,
+  filter,
+  onFilter,
+}: {
+  category: LibraryCategoryId;
+  locale: string;
+  filter: string;
+  onFilter: (value: string) => void;
+}) {
+  const filters: Record<LibraryCategoryId, [string, string, string][]> = {
+    personages: [["all", "Mijn personages", "My characters"]],
+    media: [["all", "Alles", "All"], ["image", "Foto's", "Photos"], ["video", "Video's", "Videos"], ["audio", "Audio", "Audio"]],
+    audio: [["all", "Alles", "All"], ["audio", "Muziek", "Music"]],
+    plaatsen: [["all", "Alles", "All"], ["world", "Werelden", "Worlds"], ["location", "Locaties", "Locations"], ["prop", "Objecten", "Objects"]],
+    merk: [["all", "Huisstijl", "Brand"]],
+    presets: [["all", "Ontdekken", "Discover"], ["Mijn preset", "Mijn presets", "My presets"]],
+  };
+  return (
+    <div className="s2-actions">
+      {filters[category].map(([id, nl, en]) => (
+        <button key={id} type="button" className={filter === id ? "s2-primary" : "s2-quiet"} onClick={() => onFilter(id)}>{text(locale, nl, en)}</button>
+      ))}
+      {category === "personages" ? <Link className="s2-quiet" href="/studio/characters/new">{text(locale, "Nieuw personage", "New character")}</Link> : null}
+      {category === "audio" ? <p className="s2-muted">{text(locale, "De gedeelde muziekcatalogus staat uit.", "The shared music catalog is off.")}</p> : null}
+    </div>
+  );
+}
+
+function EmptyCategory({ category, locale, searched }: { category?: LibraryCategoryId; locale: string; searched: boolean }) {
+  if (searched) return <p className="s2-muted">{text(locale, "Niets gevonden.", "Nothing found.")}</p>;
+  if (category === "audio") {
+    return <p className="s2-muted">{text(locale, "Nog geen eigen audio. Gedeelde muziek blijft uit tot de rechten gecontroleerd zijn.", "No audio yet. Shared music stays off until the rights are checked.")}</p>;
+  }
+  if (category === "merk") return <p className="s2-muted">{text(locale, "Nog geen huisstijl.", "No brand kit yet.")}</p>;
+  if (category === "plaatsen") {
+    return <p><Link href="/studio/locations/new">{text(locale, "Nieuwe locatie", "New location")}</Link></p>;
+  }
+  if (category === "media") return <p><Link href="/studio/assets">{text(locale, "Media toevoegen", "Add media")}</Link></p>;
+  return <p className="s2-muted">{text(locale, "Nog niets in deze groep.", "Nothing in this group yet.")}</p>;
+}
+
+export function libraryCategoryFromParam(value: string): LibraryCategoryId | null {
+  return isLibraryCategoryId(value) ? value : null;
+}
+
+export function replaceHomePick(slotId: string, role: StudioAssetRole, item: LibraryItem): LibraryPick[] | null {
+  const next = assignLibraryPick(readPicks(), { slotId, role, item });
+  if (next) writeHomePicks(next);
+  return next;
+}
+
+export function clearHomePick(slotId: string) {
+  writeHomePicks(removeLibraryPick(readPicks(), slotId));
+}

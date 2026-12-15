@@ -153,3 +153,27 @@
 @media (max-width: 359px) {
   .s2-view { padding-left: 12px; padding-right: 12px; }
 }
+.s2-lib-title { font-size: 28px; }
+.s2-lib-head, .s2-picks { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.s2-picks { list-style: none; margin: 12px 0; padding: 0; }
+.s2-picks li { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; }
+.s2-cats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.s2-cat {
+  display: grid; gap: 4px; min-height: 112px; padding: 10px; border-radius: 16px;
+  background: var(--surface); border: 1px solid var(--line); text-decoration: none;
+}
+.s2-cat-preview, .s2-thumb {
+  width: 100%; height: 64px; border-radius: 12px; overflow: hidden; background: var(--green-soft);
+  display: grid; place-items: center; color: var(--green); font-weight: 650;
+}
+.s2-cat-preview span, .s2-thumb span, .s2-detail-preview video { width: 100%; height: 100%; display: block; }
+.s2-thumb-sm { width: 44px; height: 44px; flex: 0 0 auto; }
+.s2-pick { width: 100%; text-align: left; padding: 0; }
+.s2-scroll { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+.s2-scroll .s2-card { min-width: 140px; }
+.s2-detail-preview { height: 220px; border-radius: 16px; overflow: hidden; background: #041428; }
+.s2-detail-preview audio { width: 100%; margin-top: 88px; }
+.s2 select { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+@media (min-width: 768px) {
+  .s2-cats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

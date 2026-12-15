@@ -42,6 +42,10 @@ Offertes blijven de bestaande prijsacties. Een keuze uit de bibliotheek start ge
 
 Een opgeslagen track, portret of locatie voorkomt een nieuwe `music_generation`, `sfx_generation` of beeldactie. De mapping bevat schattingen in USD en geen gefactureerde kosten. Bij 10, 100 of 1.000 producties is de vermeden provideropdracht het mechanisme. Opslag, worker en licentie blijven kosten en zijn hier UNKNOWN. Promotietegoed is geen omzet.
 
+## 4F.2A vastgezet
+
+De Studio 2-bibliotheek staat op `/studio/app/library`. Zes groepen lezen de bestaande APIs. Een keuze bewaart `{ kind, id, role }` en maakt geen nieuw bestand. De offertelogica is ongewijzigd. Een bibliotheekverwijzing start geen productie en reserveert geen HC. Deduplicatie en personagevoorbereiding blijven latere fasen. De CC0-catalogus blijft uit.
+
 ## Acceptatie voor 4F.2A, later
 
 - Zes groepen op 390 px, zonder horizontale scroll.

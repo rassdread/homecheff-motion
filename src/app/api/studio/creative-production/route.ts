@@ -9,6 +9,8 @@ import {
   quoteCreativeCustomerProduction,
   resumeCreativeCustomerProduction,
 } from "@/server/studio/creative-customer-production";
+import { customerOwnsLibraryReference } from "@/server/studio-library/library-selection-guard";
+import { isPersistedLibraryId, type LibraryItemKind } from "@/lib/studio-2-library";
 
 export const maxDuration = 300;
 
@@ -85,6 +87,7 @@ export async function POST(request: Request) {
     generateSounds?: boolean;
     includeMusic?: boolean;
     reusePreparedPlate?: boolean;
+    references?: Array<{ kind?: string; id?: string }>;
     idempotencyKey?: string;
     confirmed?: boolean;
     projectId?: string;
@@ -115,6 +118,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, code: "CUSTOMER_ROLE_REQUIRED" }, { status: 403 });
   }
   const presetId = body.presetId?.trim() || "red_carpet_moment";
+  const references = Array.isArray(body.references) ? body.references : [];
+  for (const ref of references) {
+    const id = typeof ref?.id === "string" ? ref.id : "";
+    const kind = typeof ref?.kind === "string" ? ref.kind : "";
+    if (!isPersistedLibraryId(id)) continue;
+    const owned = await customerOwnsLibraryReference(user.id, { kind: kind as LibraryItemKind, id });
+    if (!owned) return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
+  }
   if (body.stage === "quote") {
     return NextResponse.json({
       ok: true,
@@ -145,6 +156,9 @@ export async function POST(request: Request) {
   }
   if (body.confirmed !== true) {
     return NextResponse.json({ ok: false, code: "CONFIRMATION_REQUIRED" }, { status: 409 });
+  }
+  if (references.length > 0) {
+    return NextResponse.json({ ok: false, code: "LIBRARY_REFERENCE_NOT_READY" }, { status: 409 });
   }
   if (!fixtureOn()) {
     return NextResponse.json({ ok: false, code: "REAL_PROVIDER_NOT_AUTHORIZED" }, { status: 409 });

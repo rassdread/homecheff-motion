@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, useSyncExternalStore } from "react";
+import { LibraryPicker } from "@/components/studio-2/library-view";
 import { getMotionActionPreset, isMotionActionPresetId } from "@/lib/motion-action-presets";
-import { resolvePresetInputConfigurationById } from "@/lib/motion-preset-input-config";
+import { resolvePresetInputConfigurationById, type PresetInputSlot } from "@/lib/motion-preset-input-config";
+import { isPersistedLibraryId, itemFitsRole, selectionReference, type LibraryItem, type LibraryPick } from "@/lib/studio-2-library";
 
 type Quote = { totalHc: number; operations: Array<{ action: string; hc: number }> };
 
@@ -49,6 +51,8 @@ function CreativeScreen() {
   }
   const [imageBase64, setImageBase64] = useState("");
   const [preview, setPreview] = useState("");
+  const [picks, setPicks] = useState<LibraryPick[]>([]);
+  const [pickerSlot, setPickerSlot] = useState<PresetInputSlot | null>(null);
   const [reuseSounds, setReuseSounds] = useState(true);
   const [generateSounds, setGenerateSounds] = useState(false);
   const [includeMusic, setIncludeMusic] = useState(false);
@@ -56,7 +60,11 @@ function CreativeScreen() {
   const [quoteKey, setQuoteKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const inputKey = JSON.stringify({ requested, name, image: Boolean(imageBase64), reuseSounds, generateSounds, includeMusic });
+  const references = picks
+    .map(selectionReference)
+    .filter((ref) => isPersistedLibraryId(ref.id));
+  const libraryPortrait = references.length > 0;
+  const inputKey = JSON.stringify({ requested, name, image: Boolean(imageBase64), references, reuseSounds, generateSounds, includeMusic });
   const quoteMatches = quote != null && quoteKey === inputKey;
 
   async function readFile(file: File) {
@@ -73,6 +81,7 @@ function CreativeScreen() {
       presetId: requested,
       name,
       imageBase64,
+      references,
       reuseSounds,
       generateSounds,
       includeMusic,
@@ -141,14 +150,28 @@ function CreativeScreen() {
       <h1>{copy.title}</h1>
       <p>{inputs?.intendedResult || copy.text}</p>
       {inputs ? (
-        <ul>
-          {inputs.slots.map((slot) => (
-            <li key={slot.id}>
-              {slot.required ? "Nodig" : "Optioneel"}: {slot.titleNl}. {slot.guidanceNl}
-              {slot.id !== "primary" && slot.id !== "name" && slot.id !== "music" ? " Deze keuze wordt in deze productie nog niet uitgevoerd." : ""}
-            </li>
-          ))}
-        </ul>
+        <div className="s2-stack">
+          {inputs.slots.filter((slot) => slot.accept !== "text").map((slot) => {
+            const pick = picks.find((row) => row.slotId === slot.id);
+            const canBrowse = slot.sources.some((source) => source === "library" || source === "characters" || source === "locations" || source === "products" || source === "brand" || source === "audio");
+            return (
+              <section key={slot.id}>
+                <h2>{slot.titleNl}</h2>
+                <p className="s2-muted">{slot.required ? "Nodig" : "Optioneel"}. {slot.guidanceNl}</p>
+                {pick ? (
+                  <div className="s2-row">
+                    <span>{pick.item.name}</span>
+                    <button type="button" className="s2-quiet" onClick={() => setPickerSlot(slot)}>Vervangen</button>
+                    <button type="button" className="s2-quiet" onClick={() => { setPicks((prev) => prev.filter((row) => row.slotId !== slot.id)); if (slot.id === "primary") { setPreview(""); setImageBase64(""); } setQuote(null); }}>Weg</button>
+                  </div>
+                ) : null}
+                {pick?.item.previewUrl && pick.item.kind !== "audio" ? <div className="s2-preview" role="img" aria-label={pick.item.name} style={{ height: 160, background: `center / cover no-repeat url(${pick.item.previewUrl})` }} /> : null}
+                {canBrowse ? <button type="button" className="s2-quiet" onClick={() => setPickerSlot(slot)}>Uit mijn bibliotheek</button> : null}
+                {slot.id !== "primary" ? <p className="s2-muted">Deze keuze blijft een {slot.role === "ENVIRONMENT_REFERENCE" ? "omgeving" : "aparte verwijzing"} en wordt niet het begin- of eindbeeld.</p> : null}
+              </section>
+            );
+          })}
+        </div>
       ) : null}
       <h2>Jouw foto</h2>
       <label className="s2-drop">
@@ -158,7 +181,10 @@ function CreativeScreen() {
           capture="environment"
           onChange={(event) => {
             const file = event.target.files?.[0];
-            if (file) void readFile(file);
+            if (file) {
+              setPicks((prev) => prev.filter((row) => row.slotId !== "primary"));
+              void readFile(file);
+            }
           }}
         />
         <span>{preview ? "Andere foto kiezen" : "Maak een foto of kies uit foto's"}</span>
@@ -172,7 +198,7 @@ function CreativeScreen() {
         </div>
       ) : null}
       <p className="s2-muted">Gebruik een scherpe foto waarop je gezicht goed te zien is.</p>
-      <p className="s2-muted">Mijn personages en Mijn bibliotheek zijn in deze eerste ervaring nog niet gekoppeld.</p>
+      {libraryPortrait ? <p className="s2-note">De bibliotheekkeuze blijft bewaard. Die start geen productie en kost geen HC.</p> : null}
       <details>
         <summary>Meer personaliseren</summary>
         <label className="s2-field">
@@ -193,7 +219,7 @@ function CreativeScreen() {
       </details>
       <div className="s2-actions">
         <button type="button" className="s2-quiet" onClick={() => void review()}>Bekijk prijs</button>
-        <button type="button" className="s2-primary" disabled={!quoteMatches || busy} onClick={() => void confirm()}>
+        <button type="button" className="s2-primary" disabled={!quoteMatches || busy || libraryPortrait} onClick={() => void confirm()}>
           {quoteMatches && quote ? `Maken · ${quote.totalHc} HC` : "Maken"}
         </button>
       </div>
@@ -212,6 +238,23 @@ function CreativeScreen() {
       ) : null}
       {busy ? <div className="s2-note" role="status">Bezig. De voortgang is nog niet in procenten beschikbaar.</div> : null}
       {message ? <p role="status">{message}</p> : null}
+      {pickerSlot ? (
+        <LibraryPicker
+          role={pickerSlot.role}
+          locale="nl"
+          onClose={() => setPickerSlot(null)}
+          onUse={(item: LibraryItem) => {
+            if (!itemFitsRole(item, pickerSlot.role)) return;
+            setPicks((prev) => [...prev.filter((row) => row.slotId !== pickerSlot.id), { slotId: pickerSlot.id, role: pickerSlot.role, item }]);
+            if (pickerSlot.id === "primary") {
+              setImageBase64("");
+              setPreview(item.previewUrl ?? "");
+            }
+            setQuote(null);
+            setPickerSlot(null);
+          }}
+        />
+      ) : null}
     </main>
   );
 }
