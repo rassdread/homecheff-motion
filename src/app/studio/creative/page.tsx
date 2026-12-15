@@ -61,6 +61,7 @@ function CreativeScreen() {
   const [quoteKey, setQuoteKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [sceneApproved, setSceneApproved] = useState(false);
   const references = picks
     .map(selectionReference)
     .filter((ref) => isPersistedLibraryId(ref.id));
@@ -136,10 +137,11 @@ function CreativeScreen() {
     }
     setQuote(body.quote);
     setQuoteKey(inputKey);
+    setSceneApproved(!body.quote.operations.some((row: { action?: string }) => row.action === "image"));
   }
 
   async function confirm() {
-    if (!quoteMatches || !quote) return;
+    if (!quoteMatches || !quote || !sceneApproved) return;
     setBusy(true);
     setMessage("Je foto wordt voorbereid. Daarna volgen scène, beweging en geluid.");
     const response = await fetch("/api/studio/creative-production", {
@@ -253,10 +255,20 @@ function CreativeScreen() {
       </details>
       <div className="s2-actions">
         <button type="button" className="s2-quiet" onClick={() => void review()}>Bekijk prijs</button>
-        <button type="button" className="s2-primary" disabled={!quoteMatches || busy || blockedMix || (!imageBase64 && !characterReady)} onClick={() => void confirm()}>
+        <button type="button" className="s2-primary" disabled={!quoteMatches || busy || blockedMix || !sceneApproved || (!imageBase64 && !characterReady)} onClick={() => void confirm()}>
           {quoteMatches && quote ? `Maken · ${quote.totalHc} HC` : "Maken"}
         </button>
       </div>
+      {quoteMatches && quote?.operations.some((row) => row.action === "image") ? (
+        <section className="s2-sheet" aria-label="Controleer je scène">
+          <h2 className="s2-lib-title">Controleer je scène</h2>
+          <p className="s2-muted">De voorbereiding kost {quote.operations.find((row) => row.action === "image")?.hc ?? 0} HC. Beweging start pas nadat je doorgaat. Afwijzen maakt van dit beeld geen nieuw uiterlijk en start geen beweging.</p>
+          <div className="s2-actions">
+            <button type="button" className="s2-primary" onClick={() => setSceneApproved(true)}>Goed zo, doorgaan</button>
+            <button type="button" className="s2-quiet" onClick={() => { setSceneApproved(false); setQuote(null); setMessage("De scène is niet gebruikt. Er is niets gegenereerd."); }}>Niet gebruiken</button>
+          </div>
+        </section>
+      ) : null}
       {quoteMatches && quote ? (
         <>
           <p className="s2-price">Totaal {quote.totalHc} HC</p>

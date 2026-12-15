@@ -241,3 +241,104 @@ export function interpretCustomerProductionRequest(text: string): CustomerProduc
   }
   return null;
 }
+
+export type StudioGenerationMethod =
+  | "img2video"
+  | "prepare_then_img2video"
+  | "start_end"
+  | "multiframe"
+  | "blocked";
+
+export type StudioGenerationPlan = {
+  method: StudioGenerationMethod;
+  estimatedHc: number;
+  execute: false;
+  reason: string;
+  /** Documented native route. It is not called. */
+  nativeReferenceAvailable: boolean;
+};
+
+const IMAGE_HC = STUDIO_NL_HC_ACTION_TARGETS.image_generation;
+
+/**
+ * Uses selectMotionEngine. A person plus a place is prepared first.
+ * It is not sent as a start frame and an end frame. reference2video stays off.
+ */
+export function routeStudioGeneration(input: {
+  requestText: string;
+  characterCount?: number;
+  hasLocation?: boolean;
+  hasProduct?: boolean;
+  hasPreparedPlate?: boolean;
+  startFrame?: string | null;
+  endFrame?: string | null;
+  frameCount?: number;
+}): StudioGenerationPlan {
+  const characters = input.characterCount ?? 0;
+  const engine = selectMotionEngine({
+    requestText: input.requestText,
+    startImageUrl: input.startFrame,
+    endImageUrl: input.endFrame,
+    frameCount: input.frameCount,
+    imageRoles:
+      input.startFrame && input.endFrame
+        ? ["start_frame", "end_frame"]
+        : [
+            ...(characters > 0 ? ["character"] : []),
+            ...(input.hasLocation ? ["location"] : []),
+            ...(input.hasProduct ? ["product"] : []),
+          ],
+  });
+  if (engine.engine === "multiframe") {
+    return {
+      method: "multiframe",
+      estimatedHc: engine.estimatedHc,
+      execute: false,
+      reason: engine.reason,
+      nativeReferenceAvailable: false,
+    };
+  }
+  if (engine.engine === "start_end" && engine.kind === "continuous") {
+    return {
+      method: "start_end",
+      estimatedHc: engine.estimatedHc,
+      execute: false,
+      reason: engine.reason,
+      nativeReferenceAvailable: false,
+    };
+  }
+  if ((characters >= 2) || input.hasLocation || input.hasProduct) {
+    if (input.hasPreparedPlate) {
+      return {
+        method: "img2video",
+        estimatedHc: MOTION_HC,
+        execute: false,
+        reason: "An approved plate already exists. Motion uses that one image. A new scene is not generated.",
+        nativeReferenceAvailable: true,
+      };
+    }
+    return {
+      method: "prepare_then_img2video",
+      estimatedHc: IMAGE_HC + MOTION_HC,
+      execute: false,
+      reason: "Identity and a place or a second character are prepared into one plate. reference2video is documented and not called.",
+      nativeReferenceAvailable: true,
+    };
+  }
+  if (input.hasPreparedPlate || input.startFrame) {
+    return {
+      method: "img2video",
+      estimatedHc: MOTION_HC,
+      execute: false,
+      reason: "One photograph uses image-to-video. No new portrait is generated.",
+      nativeReferenceAvailable: false,
+    };
+  }
+  return {
+    method: "blocked",
+    estimatedHc: engine.estimatedHc,
+    execute: false,
+    reason: engine.reason,
+    nativeReferenceAvailable: false,
+  };
+}
