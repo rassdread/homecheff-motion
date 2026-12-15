@@ -17,6 +17,7 @@ import {
   type StudioAssetRole,
 } from "@/lib/studio-2-library";
 import { loadLibraryCatalog, searchLibrary, type LibraryCatalog, type LibraryCollection } from "@/lib/studio-2-library-client";
+import { mediaUseDestinations } from "@/lib/studio-2-media";
 
 function text(locale: string, nl: string, en: string) {
   return locale === "en" ? en : nl;
@@ -133,6 +134,29 @@ function Detail({
           )}
         </div>
         <h2>{item.name}</h2>
+        {item.previewUrl?.startsWith("/api/studio/library/media/") ? (
+          <form
+            className="s2-actions"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const title = String(new FormData(event.currentTarget).get("title") ?? "").trim();
+              if (!title || title === item.name) return;
+              setBusy(true);
+              void fetch(`/api/studio/library/assets/${item.id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ title }),
+              }).then((response) => {
+                setBusy(false);
+                setMessage(response.ok ? text(locale, "Naam opgeslagen.", "Name saved.") : text(locale, "De naam is niet opgeslagen.", "The name was not saved."));
+                if (response.ok) onChanged();
+              });
+            }}
+          >
+            <input name="title" defaultValue={item.name} aria-label={text(locale, "Naam", "Name")} />
+            <button type="submit" className="s2-quiet" disabled={busy}>{text(locale, "Naam", "Name")}</button>
+          </form>
+        ) : null}
         {item.width && item.height ? <p className="s2-muted">{item.width} × {item.height}</p> : null}
         {item.durationSeconds ? <p className="s2-muted">{Math.round(item.durationSeconds)}s</p> : null}
         <div className="s2-actions">
@@ -157,9 +181,108 @@ function Detail({
             </select>
           </label>
         ) : null}
+        {item.previewUrl?.startsWith("/api/studio/library/media/") ? (
+          <MediaTools item={item} locale={locale} onChanged={onChanged} onMessage={setMessage} />
+        ) : null}
         {message ? <p role="status">{message}</p> : null}
         <button type="button" className="s2-quiet" onClick={onClose}>{text(locale, "Sluiten", "Close")}</button>
       </div>
+    </div>
+  );
+}
+
+function MediaTools({
+  item,
+  locale,
+  onChanged,
+  onMessage,
+}: {
+  item: LibraryItem;
+  locale: string;
+  onChanged: () => void;
+  onMessage: (value: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const kind = item.kind === "video" || item.kind === "audio" ? item.kind : "image";
+  const destinations = mediaUseDestinations(kind);
+
+  async function run(body: Record<string, unknown>, done: string) {
+    setBusy(true);
+    const response = await fetch(`/api/studio/library/media/${item.id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const payload = (await response.json().catch(() => null)) as { messageNl?: string } | null;
+    setBusy(false);
+    onMessage(response.ok ? done : payload?.messageNl || text(locale, "Dit is niet gelukt.", "That did not work."));
+    if (response.ok) onChanged();
+  }
+
+  function chooseRole(role: string) {
+    const destination = destinations.find((row) => row.role === role);
+    if (!destination) return;
+    const picks = readPicks().filter((pick) => pick.slotId !== destination.id);
+    const assigned = assignLibraryPick(picks, { slotId: destination.id, role: role as StudioAssetRole, item });
+    if (!assigned) {
+      onMessage(text(locale, "Deze keuze past niet bij die rol.", "This file does not fit that role."));
+      return;
+    }
+    writeHomePicks(assigned);
+    const preset = role === "PRODUCT_REFERENCE" ? "product_showcase" : role === "ENVIRONMENT_REFERENCE" || role === "CLOTHING_REFERENCE" ? "score_goal" : "red_carpet_moment";
+    window.location.assign(role === "REFERENCE_ONLY" ? "/studio/app/library/media" : `/studio/creative?preset=${preset}`);
+  }
+
+  return (
+    <div className="s2-stack">
+      <p className="s2-muted">{text(locale, "Het origineel blijft staan. Een bewerking wordt een nieuw bestand.", "The original stays. An edit becomes a new file.")}</p>
+      <label className="s2-field">
+        {text(locale, "Gebruiken voor", "Use for")}
+        <select defaultValue="" onChange={(event) => { if (event.target.value) chooseRole(event.target.value); }}>
+          <option value="">{text(locale, "Kies", "Choose")}</option>
+          {destinations.map((row) => <option key={row.role} value={row.role}>{text(locale, row.nl, row.en)}</option>)}
+        </select>
+      </label>
+      <div className="s2-actions">
+        {kind === "image" ? <button type="button" className="s2-quiet" disabled={busy} onClick={() => void run({ op: "crop" }, text(locale, "Vierkant opgeslagen. Het origineel blijft.", "Square saved. The original remains."))}>{text(locale, "Vierkant", "Square")}</button> : null}
+        {kind === "video" ? <button type="button" className="s2-quiet" disabled={busy} onClick={() => void run({ op: "frame" }, text(locale, "Beeld opgeslagen.", "Frame saved."))}>{text(locale, "Beeld pakken", "Grab a frame")}</button> : null}
+        {kind === "video" ? <button type="button" className="s2-quiet" disabled={busy} onClick={() => void run({ op: "trim" }, text(locale, "Eerste seconde opgeslagen.", "First second saved."))}>{text(locale, "Eerste seconde", "First second")}</button> : null}
+        {kind === "video" ? <button type="button" className="s2-quiet" disabled={busy} onClick={() => void run({ op: "audio" }, text(locale, "Geluid apart opgeslagen.", "Audio saved separately."))}>{text(locale, "Geluid apart", "Audio apart")}</button> : null}
+        <button type="button" className="s2-quiet" disabled={busy} onClick={() => void run({ confirm: false }, text(locale, "Inhoudelijke analyse is niet gestart.", "Content analysis was not started."))}>{text(locale, "Analyse niet starten", "Do not analyse")}</button>
+      </div>
+      {kind === "video" ? <p className="s2-muted">{text(locale, "Beweging overnemen en een persoon vervangen zijn nog niet beschikbaar.", "Taking over movement and replacing a person are not available yet.")}</p> : null}
+    </div>
+  );
+}
+
+function MediaUpload({ locale, onUploaded }: { locale: string; onUploaded: () => void }) {
+  const [message, setMessage] = useState("");
+
+  async function send(list: FileList | null) {
+    const files = [...(list ?? [])];
+    if (files.length === 0) return;
+    setMessage(text(locale, "Bezig met opslaan…", "Saving…"));
+    let saved = 0;
+    let note = "";
+    for (const file of files) {
+      const body = new FormData();
+      body.set("file", file);
+      const response = await fetch("/api/studio/library/media", { method: "POST", body });
+      const payload = (await response.json().catch(() => null)) as { messageNl?: string; reused?: boolean } | null;
+      if (response.ok) saved += 1;
+      else note = payload?.messageNl || text(locale, "Een bestand is geweigerd.", "One file was refused.");
+    }
+    setMessage(note || text(locale, `${saved} opgeslagen.`, `${saved} saved.`));
+    if (saved > 0) onUploaded();
+  }
+
+  return (
+    <div className="s2-stack">
+      <label className="s2-drop">
+        <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,audio/*" multiple capture="environment" onChange={(event) => void send(event.target.files)} />
+        <span>{text(locale, "Foto, video of geluid toevoegen", "Add a photo, video or sound")}</span>
+      </label>
+      {message ? <p role="status">{message}</p> : null}
     </div>
   );
 }
@@ -263,7 +386,9 @@ export function LibraryExperience({ category }: { category?: LibraryCategoryId }
   const favoriteKeys = useMemo(() => new Set(catalog?.favorites.map((item) => item.key) ?? []), [catalog]);
   const visible = useMemo(() => {
     const source = (query.trim() && searchFor === query.trim() ? results : null) ?? catalog?.items ?? [];
-    const scoped = category ? source.filter((item) => item.categoryId === category) : source;
+    const scoped = category
+      ? source.filter((item) => item.categoryId === category || (category === "media" && item.previewUrl?.startsWith("/api/studio/library/media/")))
+      : source;
     if (filter === "all") return scoped;
     const collection = catalog?.collections.find((row) => row.id === filter);
     if (collection) return scoped.filter((item) => collection.assetIds.includes(item.id));
@@ -344,6 +469,7 @@ export function LibraryExperience({ category }: { category?: LibraryCategoryId }
         <p className="s2-muted"><Link href="/studio/app/account/storage">{text(locale, "Opslag", "Storage")}</Link></p>
       ) : null}
 
+      {category === "media" ? <MediaUpload locale={locale} onUploaded={reload} /> : null}
       {category ? <CategoryFilters category={category} locale={locale} filter={filter} onFilter={setFilter} /> : null}
 
       {(category || query.trim() || filter !== "all") ? (
@@ -443,7 +569,7 @@ function EmptyCategory({ category, locale, searched }: { category?: LibraryCateg
   if (category === "plaatsen") {
     return <p><Link href="/studio/locations/new">{text(locale, "Nieuwe locatie", "New location")}</Link></p>;
   }
-  if (category === "media") return <p><Link href="/studio/assets">{text(locale, "Media toevoegen", "Add media")}</Link></p>;
+  if (category === "media") return <p className="s2-muted">{text(locale, "Nog geen foto of video.", "No photo or video yet.")}</p>;
   return <p className="s2-muted">{text(locale, "Nog niets in deze groep.", "Nothing in this group yet.")}</p>;
 }
 

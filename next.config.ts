@@ -3,6 +3,9 @@ import type { NextConfig } from "next";
 const buildTime = new Date().toISOString();
 
 const nextConfig: NextConfig = {
+  experimental: {
+    proxyClientMaxBodySize: "52mb",
+  },
   env: {
     NEXT_PUBLIC_BUILD_TIME: buildTime,
     NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA: process.env.VERCEL_GIT_COMMIT_SHA ?? "",
