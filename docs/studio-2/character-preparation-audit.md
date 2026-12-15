@@ -41,3 +41,11 @@ Tot die actie bestaat, blijft voorbereiding beperkt tot metadata en bestanden di
 De Studio 2-pagina `/studio/app/library/personages` gebruikt het bestaande `StudioCharacter`-record. Een personage bewaart één hoofdportret, kledingtekst, een optionele extra foto in `referenceNotes`, een bestaand stemprofiel en een uitspraakregel `uitspraak: geschreven = gesproken`. De geschreven regel blijft de zichtbare tekst. Er is geen aparte variantentabel: een andere look voor één video blijft in de sessie, en alleen een bewuste actie wijzigt de standaardkleding.
 
 Een opgeslagen lokaal portret kan de bestaande creatieve testketen in als bronbeeld. Een omgeving of een tweede personage start die keten niet, zodat een stadion geen personage wordt. De offerte blijft de bestaande prijs. Bevestigen op deze machine gebruikt de lokale fixture-ledger en de lokale worker, geen echte provider. Mondvormen blijven velden. Vier gevulde URL's betekenen niet dat lipsync is goedgekeurd. Het pakket van 84 HC blijft uit.
+
+## 4F.2B.1 vastgezet
+
+Varianten staan in `appearanceMemory` achter `[identity:looks]`. Referenties gebruiken het bestaande bundel `[identity:refs]` met rollen `face`, `outfit` en `style`. Kapsel en accessoire delen de rol `style` en blijven uit elkaar door hun label. Een variant hoort bij hetzelfde personage.
+
+De historische functie `characterGenerationReferences` blijft de bron. `buildViduImageToVideoRequestBody` stuurt één plaat. Een kleding- of kapsel-URL komt in de instructie en niet als tweede Vidu-beeld. `reference2video` blijft uit. Een promptregel is een opgeslagen voorkeur, geen gemeten gelijkenis.
+
+De identiteitslock uit `motion-identity-lock.ts` en de comedy-plaat uit `comedy-plate-sources.ts` blijven bestaan. De comedy-plaat stuurt referenties naar de beeldbouwer, niet naar Vidu. Die route is niet opnieuw aangeroepen.

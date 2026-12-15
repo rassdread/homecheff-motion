@@ -255,6 +255,7 @@ export async function confirmCreativeCustomerProduction(input: {
   libraryCharacterId?: string;
   voiceProfile?: string;
   pronunciations?: Array<{ spoken: string; audible: string }>;
+  characterMotionPrompt?: string;
 }): Promise<{ projectId: string; state: CreativeCustomerState; status: string }> {
   const existingJob = await prisma.studioGenerationJob.findUnique({
     where: { ownerId_idempotencyKey: { ownerId: input.userId, idempotencyKey: input.idempotencyKey } },
@@ -380,7 +381,10 @@ export async function confirmCreativeCustomerProduction(input: {
         if (!imageUrl) throw new Error("PREPARED_IMAGE_REQUIRED");
         const motion = await submitViduImageToVideo({
           imageUrl,
-          prompt: canonicalPresetInstructionBlock(getMotionActionPreset(input.presetId as MotionActionPresetId)),
+          prompt: [
+            canonicalPresetInstructionBlock(getMotionActionPreset(input.presetId as MotionActionPresetId)),
+            input.characterMotionPrompt?.trim() ?? "",
+          ].filter(Boolean).join("\n\n"),
           duration: 5,
           outputPath: join(dir, "motion.mp4"),
         });
@@ -469,7 +473,13 @@ export async function confirmCreativeCustomerProduction(input: {
         sourceImageSetId: sourceImage?.id ?? project.id,
         isDefault: true,
         finalVideoUrl: `/api/studio/creative-production/media?projectId=${project.id}&version=${versionNumber}`,
-        promptSnapshot: { presetId: input.presetId, testMedia: true, libraryCharacterId: input.libraryCharacterId ?? null },
+        promptSnapshot: {
+          presetId: input.presetId,
+          testMedia: true,
+          libraryCharacterId: input.libraryCharacterId ?? null,
+          motionImages: 1,
+          characterMotionPrompt: input.characterMotionPrompt?.trim() || null,
+        },
         storyboardSnapshot: { spoken },
         settingsSnapshot: { quoteHc: quote.totalHc, change: input.change ?? null },
         versionNote: input.change ?? "Eerste versie",

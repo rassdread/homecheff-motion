@@ -99,3 +99,128 @@ export function localPublicPortraitPath(referenceImageUrl: string, publicRoot: s
   if (file !== root && !file.startsWith(`${root}/`)) return null;
   return file;
 }
+
+const LOOKS_MARKER = "[identity:looks]";
+const REFS_MARKER = "[identity:refs]";
+
+export type StoredLook = {
+  id: string;
+  name: string;
+  clothing: string;
+  hair: string;
+  accessories: string;
+  isDefault: boolean;
+};
+
+export type StoredReferenceRole = "face" | "outfit" | "style" | "expression";
+
+export type StoredReference = {
+  id: string;
+  role: StoredReferenceRole;
+  imageUrl: string;
+  storageKey: string;
+  label: string;
+  uploadedAt: string;
+  status: "active" | "archived";
+};
+
+type ReferenceBundle = {
+  version: 1;
+  primarySetAt: string | null;
+  supporting: StoredReference[];
+  archive: unknown[];
+};
+
+/** A saved look lives on the character record. A video-only change is not written here. */
+export function parseCharacterLooks(memory: string): { text: string; looks: StoredLook[] } {
+  const trimmed = memory.trim();
+  const index = trimmed.indexOf(LOOKS_MARKER);
+  if (index === -1) return { text: trimmed, looks: [] };
+  const text = trimmed.slice(0, index).trim();
+  try {
+    const parsed = JSON.parse(trimmed.slice(index + LOOKS_MARKER.length).trim()) as { looks?: StoredLook[] };
+    const looks = Array.isArray(parsed.looks) ? parsed.looks.filter(isLook) : [];
+    return { text, looks };
+  } catch {
+    return { text, looks: [] };
+  }
+}
+
+function isLook(value: unknown): value is StoredLook {
+  if (!value || typeof value !== "object") return false;
+  const row = value as StoredLook;
+  return typeof row.id === "string" && typeof row.name === "string" && typeof row.clothing === "string";
+}
+
+export function serializeCharacterLooks(text: string, looks: StoredLook[]): string {
+  if (looks.length === 0) return text.trim();
+  return [text.trim(), LOOKS_MARKER, JSON.stringify({ looks })].filter(Boolean).join("\n");
+}
+
+export function upsertCharacterLook(memory: string, look: StoredLook): string {
+  const current = parseCharacterLooks(memory);
+  const looks = current.looks.filter((row) => row.id !== look.id && row.name !== look.name);
+  const next = look.isDefault ? looks.map((row) => ({ ...row, isDefault: false })) : looks;
+  next.push({ ...look, hair: look.hair ?? "", accessories: look.accessories ?? "" });
+  return serializeCharacterLooks(current.text, next);
+}
+
+export function defaultLook(memory: string): StoredLook | null {
+  return parseCharacterLooks(memory).looks.find((look) => look.isDefault) ?? null;
+}
+
+function parseReferenceBundle(notes: string): { human: string; bundle: ReferenceBundle } {
+  const trimmed = notes.trim();
+  const index = trimmed.indexOf(REFS_MARKER);
+  if (index === -1) {
+    return { human: trimmed, bundle: { version: 1, primarySetAt: null, supporting: [], archive: [] } };
+  }
+  const human = trimmed.slice(0, index).trim();
+  try {
+    const parsed = JSON.parse(trimmed.slice(index + REFS_MARKER.length).trim()) as Partial<ReferenceBundle>;
+    return {
+      human,
+      bundle: {
+        version: 1,
+        primarySetAt: typeof parsed.primarySetAt === "string" ? parsed.primarySetAt : null,
+        supporting: Array.isArray(parsed.supporting) ? parsed.supporting.filter(isReference) : [],
+        archive: Array.isArray(parsed.archive) ? parsed.archive : [],
+      },
+    };
+  } catch {
+    return { human, bundle: { version: 1, primarySetAt: null, supporting: [], archive: [] } };
+  }
+}
+
+function isReference(value: unknown): value is StoredReference {
+  if (!value || typeof value !== "object") return false;
+  const row = value as StoredReference;
+  return row.status === "active" || row.status === "archived";
+}
+
+export function activeCharacterReferences(notes: string): StoredReference[] {
+  return parseReferenceBundle(notes).bundle.supporting.filter((ref) => ref.status === "active");
+}
+
+/** Writes the same reference bundle the existing character resolver already reads. */
+export function attachCharacterReference(
+  notes: string,
+  reference: Omit<StoredReference, "status" | "uploadedAt" | "id"> & { id?: string },
+): string {
+  const current = parseReferenceBundle(notes);
+  const supporting = current.bundle.supporting.filter(
+    (ref) => !(ref.status === "active" && ref.role === reference.role && ref.label === reference.label),
+  );
+  supporting.push({
+    id: reference.id ?? `ref-${supporting.length + 1}`,
+    role: reference.role,
+    imageUrl: reference.imageUrl,
+    storageKey: reference.storageKey,
+    label: reference.label,
+    uploadedAt: new Date().toISOString(),
+    status: "active",
+  });
+  return [current.human, REFS_MARKER, JSON.stringify({ ...current.bundle, version: 1, supporting })]
+    .filter(Boolean)
+    .join("\n");
+}

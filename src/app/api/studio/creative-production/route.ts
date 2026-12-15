@@ -12,6 +12,7 @@ import {
 import { readOwnedCharacterPortrait } from "@/server/studio-library/character-portrait";
 import { customerOwnsLibraryReference } from "@/server/studio-library/library-selection-guard";
 import { isPersistedLibraryId, type LibraryItemKind } from "@/lib/studio-2-library";
+import { characterMotionInstruction } from "@/lib/studio-2-character-motion";
 
 export const maxDuration = 300;
 
@@ -93,6 +94,7 @@ export async function POST(request: Request) {
     confirmed?: boolean;
     projectId?: string;
     change?: "name" | "music" | "background" | "volume" | null;
+    productionClothing?: string;
   } | null;
   if (!body) return NextResponse.json({ ok: false, code: "INVALID_JSON" }, { status: 400 });
 
@@ -194,6 +196,19 @@ export async function POST(request: Request) {
     libraryCharacterId: portrait?.characterId,
     voiceProfile: portrait?.voiceProfile,
     pronunciations: portrait?.pronunciations,
+    characterMotionPrompt: portrait
+      ? characterMotionInstruction({
+          characters: [{
+            id: portrait.characterId,
+            name: portrait.name,
+            referenceImageUrl: portrait.referenceImageUrl,
+            referenceNotes: portrait.referenceNotes,
+            appearanceMemory: portrait.appearanceMemory,
+            defaultClothing: portrait.defaultClothing,
+          }],
+          productionClothing: body.productionClothing,
+        })
+      : undefined,
   });
   return NextResponse.json({
     ok: true,

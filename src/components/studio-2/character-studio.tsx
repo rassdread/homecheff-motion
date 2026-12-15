@@ -7,11 +7,15 @@ import { useLocale } from "@/i18n/client";
 import { postWizardImageUpload } from "@/lib/instant-image-upload-client";
 import {
   CHARACTER_VOICE_CHOICES,
+  activeCharacterReferences,
+  attachCharacterReference,
   characterReadiness,
+  parseCharacterLooks,
   pronunciationNote,
   readExtraReference,
   readPronunciation,
   referenceNoteWithExtra,
+  upsertCharacterLook,
 } from "@/lib/studio-2-character";
 import { createStudioCharacterApi, fetchStudioCharacter, fetchStudioCharacters, updateStudioCharacterApi } from "@/lib/studio-characters-client";
 import type { StudioCharacterRole } from "@/lib/studio-character-roles";
@@ -289,6 +293,11 @@ export function CharacterDetail({ id }: { id: string }) {
   const [spoken, setSpoken] = useState("");
   const [saved, setSaved] = useState("");
   const [message, setMessage] = useState("");
+  const [lookName, setLookName] = useState("");
+  const [lookHair, setLookHair] = useState("");
+  const [lookAccessories, setLookAccessories] = useState("");
+  const [purpose, setPurpose] = useState<"face" | "outfit" | "hair" | "accessory">("outfit");
+  const [libraryPhotos, setLibraryPhotos] = useState<Photo[]>([]);
 
   useEffect(() => {
     let gone = false;
@@ -309,10 +318,32 @@ export function CharacterDetail({ id }: { id: string }) {
     };
   }, [id]);
 
+  useEffect(() => {
+    let gone = false;
+    void fetch("/api/studio/library/assets?family=image&limit=12", { credentials: "same-origin" })
+      .then((res) => res.json())
+      .then((body: { assets?: Array<{ title?: string; previewUrl?: string; storageKey?: string; id: string }> }) => {
+        if (gone) return;
+        setLibraryPhotos((body.assets ?? []).map((asset) => ({
+          name: asset.title || "Foto",
+          url: httpUrl(asset.previewUrl || ""),
+          key: asset.storageKey || asset.id,
+        })).filter((asset) => asset.url));
+      })
+      .catch(() => {
+        if (!gone) setLibraryPhotos([]);
+      });
+    return () => {
+      gone = true;
+    };
+  }, [id]);
+
   if (!character) return <main><p>{label(locale, "Personage laden…", "Loading character…")}</p></main>;
 
   const extra = readExtraReference(character.referenceNotes);
   const readiness = characterReadiness(character);
+  const looks = parseCharacterLooks(character.appearanceMemory).looks;
+  const references = activeCharacterReferences(character.referenceNotes);
   const voice = CHARACTER_VOICE_CHOICES.find((choice) => choice.id === voiceId);
 
   function cancel() {
@@ -348,6 +379,55 @@ export function CharacterDetail({ id }: { id: string }) {
     setMessage(label(locale, "Opgeslagen. Dit kost geen HC.", "Saved. This costs no HC."));
   }
 
+  async function saveLook(makeDefault: boolean) {
+    if (!character) return;
+    const nameValue = lookName.trim();
+    if (!nameValue) return;
+    const memory = upsertCharacterLook(character.appearanceMemory, {
+      id: nameValue.toLowerCase().replace(/\s+/g, "-"),
+      name: nameValue,
+      clothing,
+      hair: lookHair,
+      accessories: lookAccessories,
+      isDefault: makeDefault,
+    });
+    const res = await updateStudioCharacterApi(id, {
+      appearanceMemory: memory,
+      ...(makeDefault ? { defaultClothing: clothing } : {}),
+    });
+    if (!res.ok) {
+      setMessage(label(locale, "De variant is niet opgeslagen.", "The variant was not saved."));
+      return;
+    }
+    setCharacter(res.data.character);
+    if (makeDefault) setClothing(res.data.character.defaultClothing);
+    setMessage(label(locale, "Variant opgeslagen. Dit kost geen HC.", "Variant saved. This costs no HC."));
+  }
+
+  async function addReference(photo: Photo) {
+    if (!character) return;
+    const stored = purpose === "face"
+      ? { role: "face" as const, label: "Gezicht" }
+      : purpose === "outfit"
+        ? { role: "outfit" as const, label: "Kleding" }
+        : purpose === "hair"
+          ? { role: "style" as const, label: "Kapsel" }
+          : { role: "style" as const, label: "Accessoire" };
+    const notes = attachCharacterReference(character.referenceNotes, {
+      role: stored.role,
+      imageUrl: photo.url,
+      storageKey: photo.key,
+      label: stored.label,
+    });
+    const res = await updateStudioCharacterApi(id, { referenceNotes: notes });
+    if (!res.ok) {
+      setMessage(label(locale, "De foto is niet gekoppeld.", "The photo was not attached."));
+      return;
+    }
+    setCharacter(res.data.character);
+    setMessage(label(locale, "Foto gekoppeld. Dit vervangt het gezicht niet vanzelf.", "Photo attached. This does not replace the face by itself."));
+  }
+
   function openPreset(preset: string) {
     window.location.assign(`/studio/creative?preset=${preset}&characterId=${encodeURIComponent(id)}`);
   }
@@ -366,6 +446,43 @@ export function CharacterDetail({ id }: { id: string }) {
         <button type="button" className="s2-quiet" onClick={() => { sessionStorage.setItem(`hc-scene-look-${id}`, sceneLook); setMessage(label(locale, "Deze kleding blijft bij deze sessie.", "This clothing stays with this session.")); }}>{label(locale, "Alleen voor deze video", "Only for this video")}</button>
         <button type="button" className="s2-quiet" onClick={() => void save(clothing)}>{label(locale, "Als standaard instellen", "Set as default")}</button>
       </div>
+      <h2>{label(locale, "Uitstraling", "Appearance")}</h2>
+      <p className="s2-muted">{label(locale, "Een opgeslagen voorkeur. Geen gemeten gelijkenis.", "A stored preference. Not a measured likeness.")}</p>
+      {looks.length === 0 ? <p>{label(locale, "Nog geen opgeslagen variant.", "No saved variant yet.")}</p> : null}
+      <ul>
+        {looks.map((look) => (
+          <li key={look.id}>{look.name}{look.isDefault ? " · standaard" : ""} · {look.clothing}</li>
+        ))}
+      </ul>
+      <label className="s2-field">{label(locale, "Nieuwe variant", "New variant")}<input value={lookName} onChange={(event) => setLookName(event.target.value)} /></label>
+      <label className="s2-field">{label(locale, "Kapsel", "Hairstyle")}<input value={lookHair} onChange={(event) => setLookHair(event.target.value)} /></label>
+      <label className="s2-field">{label(locale, "Accessoires", "Accessories")}<input value={lookAccessories} onChange={(event) => setLookAccessories(event.target.value)} /></label>
+      <div className="s2-actions">
+        <button type="button" className="s2-quiet" onClick={() => void saveLook(false)}>{label(locale, "Opslaan als variant", "Save as variant")}</button>
+        <button type="button" className="s2-quiet" onClick={() => void saveLook(true)}>{label(locale, "Als standaard gebruiken", "Use as default")}</button>
+      </div>
+      <div className="s2-actions">
+        {([
+          ["face", "Gezicht"],
+          ["outfit", "Kleding"],
+          ["hair", "Kapsel"],
+          ["accessory", "Accessoire"],
+        ] as const).map(([value, text]) => (
+          <button key={value} type="button" className={purpose === value ? "s2-primary" : "s2-quiet"} onClick={() => setPurpose(value)}>{text}</button>
+        ))}
+      </div>
+      <div className="s2-actions">
+        {libraryPhotos.slice(0, 4).map((photo) => (
+          <button key={photo.key} type="button" className="s2-quiet" onClick={() => void addReference(photo)}>{photo.name}</button>
+        ))}
+      </div>
+      {references.length > 0 ? (
+        <ul>
+          {references.map((ref) => (
+            <li key={ref.id}>{ref.label}</li>
+          ))}
+        </ul>
+      ) : null}
       <h2>{label(locale, "Stem", "Voice")}</h2>
       <div className="s2-actions">
         <button type="button" className={voiceId === "" ? "s2-primary" : "s2-quiet"} onClick={() => setVoiceId("")}>{label(locale, "Geen stem", "No voice")}</button>

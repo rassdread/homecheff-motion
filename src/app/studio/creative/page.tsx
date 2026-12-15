@@ -111,6 +111,9 @@ function CreativeScreen() {
       reuseSounds,
       generateSounds,
       includeMusic,
+      productionClothing: characterRefs[0]
+        ? window.sessionStorage.getItem(`hc-scene-look-${characterRefs[0].id}`) ?? ""
+        : "",
     };
   }
 

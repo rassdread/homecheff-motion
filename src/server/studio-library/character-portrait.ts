@@ -12,6 +12,10 @@ export type OwnedCharacterPortrait = {
   voiceProfile: string;
   voiceNotes: string;
   pronunciations: Array<{ spoken: string; audible: string }>;
+  referenceImageUrl: string;
+  referenceNotes: string;
+  appearanceMemory: string;
+  defaultClothing: string;
 };
 
 /** Reads an owned character portrait from the local public folder. Does not fetch a remote host. */
@@ -27,6 +31,9 @@ export async function readOwnedCharacterPortrait(
       referenceImageUrl: true,
       voiceProfile: true,
       voiceNotes: true,
+      referenceNotes: true,
+      appearanceMemory: true,
+      defaultClothing: true,
     },
   });
   if (!row) return null;
@@ -42,6 +49,10 @@ export async function readOwnedCharacterPortrait(
       voiceProfile: row.voiceProfile,
       voiceNotes: row.voiceNotes,
       pronunciations: pronunciationPairs(row.voiceNotes),
+      referenceImageUrl: row.referenceImageUrl,
+      referenceNotes: row.referenceNotes,
+      appearanceMemory: row.appearanceMemory,
+      defaultClothing: row.defaultClothing,
     };
   } catch {
     return null;
