@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useLocale } from "@/i18n/client";
 import {
   BECOME_AFFILIATE_HREF,
   CENTRAL_AFFILIATE_DASHBOARD_HREF,
@@ -51,6 +51,8 @@ export default function AffiliatePage() {
       .catch(() => setState("unknown"));
   }, []);
 
+  const [locale] = useLocale();
+  const en = locale === "en";
   const href = state === "active" ? CENTRAL_AFFILIATE_DASHBOARD_HREF : BECOME_AFFILIATE_HREF;
   const referral =
     dash?.affiliateCentralUserId
@@ -59,32 +61,31 @@ export default function AffiliatePage() {
 
   return (
     <main>
-      <p><Link href="/studio/app/account">Account</Link></p>
-      <h1>Affiliate en verdiensten</h1>
-      {state === "guest" ? <p>Log in om je affiliatestatus te zien.</p> : null}
-      {state === "inactive" ? <p>Je hebt nog geen affiliate-dashboard. Aanmelden loopt via het bestaande HomeCheff-programma. Studio maakt niemand automatisch affiliate.</p> : null}
-      {state === "active" ? <p>Je bent affiliate. Cijfers komen alleen uit het bestaande dashboard.</p> : null}
-      {state === "unknown" ? <p>De affiliatestatus is nu niet beschikbaar. Er worden geen cijfers verzonnen.</p> : null}
+      <h1>{en ? "Affiliate" : "Affiliate en verdiensten"}</h1>
+      {state === "guest" ? <p>{en ? "Log in to see your affiliate status." : "Log in om je affiliatestatus te zien."}</p> : null}
+      {state === "inactive" ? <p>{en ? "You do not have an affiliate dashboard yet. Joining uses the existing HomeCheff programme. Studio does not make anyone an affiliate automatically." : "Je hebt nog geen affiliate-dashboard. Aanmelden loopt via het bestaande HomeCheff-programma. Studio maakt niemand automatisch affiliate."}</p> : null}
+      {state === "active" ? <p>{en ? "You are an affiliate. Figures come only from the existing dashboard." : "Je bent affiliate. Cijfers komen alleen uit het bestaande dashboard."}</p> : null}
+      {state === "unknown" ? <p>{en ? "Affiliate status is not available right now." : "De affiliatestatus is nu niet beschikbaar."}</p> : null}
       {dash?.kpis ? (
         <div className="s2-stack">
-          <div className="s2-row"><span>Totaal</span><span>{eur(dash.kpis.totalEarnedCents)}</span></div>
-          <div className="s2-row"><span>In afwachting</span><span>{eur(dash.kpis.pendingCents)}</span></div>
-          <div className="s2-row"><span>Beschikbaar</span><span>{eur(dash.kpis.availableCents)}</span></div>
-          <div className="s2-row"><span>Uitbetaald</span><span>{eur(dash.kpis.paidCents)}</span></div>
+          <div className="s2-row"><span>{en ? "Total" : "Totaal"}</span><span>{eur(dash.kpis.totalEarnedCents)}</span></div>
+          <div className="s2-row"><span>{en ? "Pending" : "In afwachting"}</span><span>{eur(dash.kpis.pendingCents)}</span></div>
+          <div className="s2-row"><span>{en ? "Available" : "Beschikbaar"}</span><span>{eur(dash.kpis.availableCents)}</span></div>
+          <div className="s2-row"><span>{en ? "Paid" : "Uitbetaald"}</span><span>{eur(dash.kpis.paidCents)}</span></div>
         </div>
       ) : null}
       {referral ? <p className="s2-muted">{referral}</p> : null}
       <div className="s2-actions">
-        <a className="s2-primary" href={href}>{state === "active" ? "Open het dashboard" : "Naar het programma"}</a>
+        <a className="s2-primary" href={href}>{state === "active" ? (en ? "Open the dashboard" : "Open het dashboard") : (en ? "Go to the programme" : "Naar het programma")}</a>
         {referral ? (
           <button
             type="button"
             className="s2-quiet"
             onClick={() => {
-              void navigator.clipboard.writeText(referral).then(() => setCopied("Link gekopieerd."));
+              void navigator.clipboard.writeText(referral).then(() => setCopied(en ? "Link copied." : "Link gekopieerd."));
             }}
           >
-            Link kopiëren
+            {en ? "Copy link" : "Link kopiëren"}
           </button>
         ) : null}
       </div>

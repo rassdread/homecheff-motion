@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import { useLocale } from "@/i18n/client";
 import { LibraryPicker } from "@/components/studio-2/library-view";
 import { getMotionActionPreset, isMotionActionPresetId } from "@/lib/motion-action-presets";
 import { resolvePresetInputConfigurationById, type PresetInputSlot } from "@/lib/motion-preset-input-config";
@@ -25,15 +25,25 @@ type PreparedScene = {
   motionHc: number;
 };
 
-function roleNote(role: string): string {
-  if (role === "ENVIRONMENT_REFERENCE") return "Deze foto blijft de omgeving.";
-  if (role === "CLOTHING_REFERENCE") return "Deze foto blijft kleding en wordt geen tweede persoon.";
-  if (role === "SECONDARY_CHARACTER") return "Dit blijft een ander persoon.";
-  if (role === "PRODUCT_REFERENCE") return "Dit blijft het product.";
-  if (role === "LOGO_REFERENCE" || role === "BRAND_REFERENCE") return "Dit blijft het logo.";
-  if (role === "REFERENCE_ONLY") return "Dit blijft een aparte verwijzing, bijvoorbeeld een voertuig.";
-  return "Dit wordt niet het begin- of eindbeeld.";
+function roleNote(role: string, en: boolean): string {
+  if (role === "ENVIRONMENT_REFERENCE") return en ? "This photo stays the place." : "Deze foto blijft de omgeving.";
+  if (role === "CLOTHING_REFERENCE") return en ? "This photo stays clothing and does not become a second person." : "Deze foto blijft kleding en wordt geen tweede persoon.";
+  if (role === "SECONDARY_CHARACTER") return en ? "This stays another person." : "Dit blijft een ander persoon.";
+  if (role === "PRODUCT_REFERENCE") return en ? "This stays the product." : "Dit blijft het product.";
+  if (role === "LOGO_REFERENCE" || role === "BRAND_REFERENCE") return en ? "This stays the logo." : "Dit blijft het logo.";
+  if (role === "REFERENCE_ONLY") return en ? "This stays a separate reference, for example a vehicle." : "Dit blijft een aparte verwijzing, bijvoorbeeld een voertuig.";
+  return en ? "This does not become the start or end frame." : "Dit wordt niet het begin- of eindbeeld.";
 }
+
+const SLOT_EN: Record<string, string> = {
+  primary: "Your photo",
+  second: "Add another person",
+  place: "Where does it take place?",
+  clothing: "Your own outfit",
+  product: "Which product do you want to show?",
+  logo: "Which logo should stay the same?",
+  name: "Name to call out",
+};
 
 const LABELS: Record<string, string> = {
   image: "Foto voorbereiden",
@@ -44,23 +54,33 @@ const LABELS: Record<string, string> = {
   music: "Muziek",
 };
 
-const COPY: Record<string, { title: string; text: string }> = {
+const COPY: Record<string, { nl: { title: string; text: string }; en: { title: string; text: string } }> = {
   red_carpet_moment: {
-    title: "Rode loper",
-    text: "Loop als een ster over de rode loper, terwijl fotografen foto's maken en fans je toejuichen.",
+    nl: { title: "Rode loper", text: "Loop als een ster over de rode loper, terwijl fotografen foto's maken en fans je toejuichen." },
+    en: { title: "Red carpet", text: "Walk the red carpet while photographers take pictures and fans cheer." },
+  },
+  score_goal: {
+    nl: { title: "Zelf scoren", text: "Je loopt de bal op, schiet, en de bal gaat in het doel." },
+    en: { title: "Score a goal", text: "You take the ball, shoot, and it goes into the goal." },
   },
 };
 
 function CreativeScreen() {
   const params = useSearchParams();
   const router = useRouter();
+  const [locale] = useLocale();
+  const en = locale === "en";
+  const say = (nl: string, english: string) => (en ? english : nl);
   const requested = params.get("preset") || "red_carpet_moment";
   const preset = isMotionActionPresetId(requested) ? getMotionActionPreset(requested) : null;
   const inputs = preset ? resolvePresetInputConfigurationById(preset.id) : null;
-  const copy = COPY[requested] ?? {
-    title: preset?.title ?? "Ervaring",
-    text: preset?.userFacingDescription ?? "Kies een foto en maak de video.",
-  };
+  const known = COPY[requested];
+  const copy = known
+    ? (en ? known.en : known.nl)
+    : {
+        title: preset?.title ?? say("Ervaring", "Experience"),
+        text: preset?.userFacingDescription ?? say("Kies een foto en maak de video.", "Choose a photo and make the video."),
+      };
   const draftKey = `hc-draft-name-${requested}`;
   const name = useSyncExternalStore(
     (onStoreChange) => {
@@ -315,16 +335,13 @@ function CreativeScreen() {
   if (!preset) {
     return (
       <main>
-        <h1>Deze ervaring is niet beschikbaar</h1>
-        <Link href="/studio/app/presets">Terug naar presets</Link>
+        <h1>{say("Deze ervaring is niet beschikbaar", "This experience is not available")}</h1>
       </main>
     );
   }
 
   return (
     <main>
-      <p><Link href={preset?.category === "sports" ? "/studio/app/presets?group=sport" : preset && ["red_carpet_moment", "fashion_runway", "fans_recognize_me"].includes(preset.id) ? "/studio/app/presets?group=glamour" : "/studio/app/presets"}>{preset?.category === "sports" ? "Sport" : preset && ["red_carpet_moment", "fashion_runway", "fans_recognize_me"].includes(preset.id) ? "Beroemd & glamour" : "Ervaringen"}</Link></p>
-      <div className="s2-vis" style={{ height: 180, borderRadius: 16 }} aria-hidden />
       <h1>{copy.title}</h1>
       <p>{inputs?.intendedResult || copy.text}</p>
       {inputs ? (
@@ -334,21 +351,21 @@ function CreativeScreen() {
             const canBrowse = slot.sources.some((source) => source === "library" || source === "characters" || source === "locations" || source === "products" || source === "brand" || source === "audio");
             return (
               <section key={slot.id}>
-                <h2>{slot.titleNl}</h2>
-                <p className="s2-muted">Nodig. {slot.guidanceNl}</p>
+                <h2>{en ? (slot.id === "place" && preset.category === "sports" ? "Where do you want to play?" : slot.id === "clothing" && preset.category === "sports" ? "Your own kit" : (SLOT_EN[slot.id] ?? slot.titleNl)) : slot.titleNl}</h2>
+                <p className="s2-muted">{say("Nodig.", "Required.")} {slot.guidanceNl}</p>
                 {pick ? (
                   <div className="s2-row">
                     <span>{pick.item.name}</span>
-                    <button type="button" className="s2-quiet" onClick={() => setPickerSlot(slot)}>Vervangen</button>
-                    <button type="button" className="s2-quiet" onClick={() => { setPicks((prev) => prev.filter((row) => row.slotId !== slot.id)); if (slot.id === "primary") { setPreview(""); setImageBase64(""); } setQuote(null); }}>Weg</button>
+                    <button type="button" className="s2-quiet" onClick={() => setPickerSlot(slot)}>{say("Vervangen", "Replace")}</button>
+                    <button type="button" className="s2-quiet" onClick={() => { setPicks((prev) => prev.filter((row) => row.slotId !== slot.id)); if (slot.id === "primary") { setPreview(""); setImageBase64(""); } setQuote(null); }}>{say("Weg", "Remove")}</button>
                   </div>
                 ) : null}
                 {pick?.item.previewUrl && pick.item.kind !== "audio" ? <div className="s2-preview" role="img" aria-label={pick.item.name} style={{ height: 160, background: `center / cover no-repeat url(${pick.item.previewUrl})` }} /> : null}
-                {canBrowse ? <button type="button" className="s2-quiet" onClick={() => setPickerSlot(slot)}>Uit mijn bibliotheek</button> : null}
+                {canBrowse ? <button type="button" className="s2-quiet" onClick={() => setPickerSlot(slot)}>{say("Uit mijn bibliotheek", "From my library")}</button> : null}
                 {slot.id === "primary" && !pick ? (
                   <label className="s2-drop">
                     <input type="file" accept="image/*" capture="user" onChange={(event) => { const file = event.target.files?.[0]; if (file) void readFile(file); }} />
-                    <span>{preview ? "Andere foto kiezen" : "Maak een foto of kies uit foto's"}</span>
+                    <span>{preview ? say("Andere foto kiezen", "Choose another photo") : say("Maak een foto of kies uit foto's", "Take a photo or choose one")}</span>
                   </label>
                 ) : null}
                 {slot.id === "primary" && preview && !pick ? <div className="s2-preview" role="img" aria-label="Gekozen foto" style={{ height: 220, background: `center / cover no-repeat url(${preview})` }} /> : null}
@@ -356,24 +373,24 @@ function CreativeScreen() {
             );
           })}
           <details>
-            <summary>Meer toevoegen</summary>
+            <summary>{say("Meer toevoegen", "Add more")}</summary>
             {inputs.slots.filter((slot) => !slot.required && slot.accept !== "text").map((slot) => {
               const pick = picks.find((row) => row.slotId === slot.id);
               const canBrowse = slot.sources.some((source) => source === "library" || source === "characters" || source === "locations" || source === "products" || source === "brand" || source === "audio");
               return (
                 <section key={slot.id}>
-                  <h2>{slot.titleNl}</h2>
-                  <p className="s2-muted">{slot.guidanceNl.startsWith("Optioneel") ? slot.guidanceNl : `Optioneel. ${slot.guidanceNl}`}</p>
+                  <h2>{en ? (slot.id === "place" && preset.category === "sports" ? "Where do you want to play?" : slot.id === "clothing" && preset.category === "sports" ? "Your own kit" : (SLOT_EN[slot.id] ?? slot.titleNl)) : slot.titleNl}</h2>
+                  <p className="s2-muted">{slot.guidanceNl.startsWith("Optioneel") ? slot.guidanceNl : `${say("Optioneel.", "Optional.")} ${slot.guidanceNl}`}</p>
                   {pick ? (
                     <div className="s2-row">
                       <span>{pick.item.name}</span>
-                      <button type="button" className="s2-quiet" onClick={() => setPickerSlot(slot)}>Vervangen</button>
-                      <button type="button" className="s2-quiet" onClick={() => { setPicks((prev) => prev.filter((row) => row.slotId !== slot.id)); setQuote(null); }}>Weg</button>
+                      <button type="button" className="s2-quiet" onClick={() => setPickerSlot(slot)}>{say("Vervangen", "Replace")}</button>
+                      <button type="button" className="s2-quiet" onClick={() => { setPicks((prev) => prev.filter((row) => row.slotId !== slot.id)); setQuote(null); }}>{say("Weg", "Remove")}</button>
                     </div>
                   ) : null}
                   {pick?.item.previewUrl && pick.item.kind !== "audio" ? <div className="s2-preview" role="img" aria-label={pick.item.name} style={{ height: 160, background: `center / cover no-repeat url(${pick.item.previewUrl})` }} /> : null}
-                  {canBrowse ? <button type="button" className="s2-quiet" onClick={() => setPickerSlot(slot)}>Uit mijn bibliotheek</button> : null}
-                  <p className="s2-muted">{roleNote(slot.role)}</p>
+                  {canBrowse ? <button type="button" className="s2-quiet" onClick={() => setPickerSlot(slot)}>{say("Uit mijn bibliotheek", "From my library")}</button> : null}
+                  <p className="s2-muted">{roleNote(slot.role, en)}</p>
                 </section>
               );
             })}
@@ -382,7 +399,7 @@ function CreativeScreen() {
       ) : null}
       {characterReady ? <p className="s2-note">Het opgeslagen portret wordt gebruikt. Kiezen zelf kost geen HC.</p> : <p className="s2-muted">Gebruik een scherpe foto waarop je gezicht goed te zien is.</p>}
       <details>
-        <summary>Personaliseer</summary>
+        <summary>{say("Personaliseer", "Personalise")}</summary>
         {inputs?.slots.some((slot) => slot.id === "name") ? (
         <label className="s2-field">
           Naam laten roepen
@@ -400,7 +417,7 @@ function CreativeScreen() {
         </label>
       </details>
       <div className="s2-actions">
-        <button type="button" className="s2-quiet" onClick={() => void review()}>Bekijk prijs</button>
+        <button type="button" className="s2-quiet" onClick={() => void review()}>{say("Bekijk prijs", "See price")}</button>
         <button type="button" className="s2-primary" disabled={!quoteMatches || busy || !canStart || (quote?.approvalRequired ? Boolean(prepared) : !sceneApproved)} onClick={() => void (quote?.approvalRequired ? prepareScene() : confirm())}>
           {quoteMatches && quote?.approvalRequired ? `Scène maken · ${quote.operations.find((row) => row.action === "image")?.hc ?? 0} HC` : quoteMatches && quote ? `Maken · ${quote.totalHc} HC` : "Maken"}
         </button>
@@ -457,7 +474,7 @@ function CreativeScreen() {
       {pickerSlot ? (
         <LibraryPicker
           role={pickerSlot.role}
-          locale="nl"
+          locale={locale}
           onClose={() => setPickerSlot(null)}
           onUse={(item: LibraryItem) => {
             if (!itemFitsRole(item, pickerSlot.role)) return;

@@ -25,8 +25,7 @@ export default function SubscriptionPage() {
 
   return (
     <main>
-      <p><Link href="/studio/app/account">Account</Link></p>
-      <h1>Mijn abonnement</h1>
+      <h1>{locale === "en" ? "My subscription" : "Mijn abonnement"}</h1>
       <p>{locale === "en" ? "Current plan" : "Huidig plan"}: {plan === "Onbekend" && !status ? (locale === "en" ? "Unknown" : "Onbekend") : customerPlanLabel(plan, status, locale)}</p>
       <div className="s2-stack">
         <div className="s2-row"><span>Creator</span><span>€{OFFICIAL_SUBSCRIPTION_MONTHLY_EUR.creator} · {OFFICIAL_PLAN_STORAGE_GB.creator} GB</span></div>

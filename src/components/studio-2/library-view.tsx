@@ -407,9 +407,9 @@ export function LibraryExperience({ category }: { category?: LibraryCategoryId }
     <main className="s2-library">
       <div className="s2-lib-head">
         <h1 className="s2-lib-title">{title ? text(locale, title.nl, title.en) : text(locale, "Bibliotheek", "Library")}</h1>
-        {category ? <Link className="s2-quiet" href="/studio/app/library">{text(locale, "Terug", "Back")}</Link> : (
+        {!category ? (
           <button type="button" className="s2-primary" onClick={() => setAdding(true)}>+ {text(locale, "Toevoegen", "Add")}</button>
-        )}
+        ) : null}
       </div>
       <label className="s2-field">
         <span className="s2-muted">{text(locale, "Zoek in je bibliotheek", "Search your library")}</span>
@@ -501,8 +501,8 @@ export function LibraryExperience({ category }: { category?: LibraryCategoryId }
           <div className="s2-sheet" role="dialog" aria-modal="true" aria-label={text(locale, "Toevoegen", "Add")} onClick={(event) => event.stopPropagation()}>
             <div className="s2-handle" />
             <div className="s2-stack">
-              <Link href="/studio/characters/new">{text(locale, "Nieuw personage", "New character")}</Link>
-              <Link href="/studio/assets">{text(locale, "Media toevoegen", "Add media")}</Link>
+              <Link href="/studio/app/library/personages/new">{text(locale, "Nieuw personage", "New character")}</Link>
+              <Link href="/studio/app/library/media">{text(locale, "Media toevoegen", "Add media")}</Link>
               <Link href="/studio/locations/new">{text(locale, "Nieuwe locatie", "New location")}</Link>
               <Link href="/studio/worlds/new">{text(locale, "Nieuwe wereld", "New world")}</Link>
               <Link href="/studio/props/new">{text(locale, "Nieuw object", "New object")}</Link>
@@ -562,7 +562,7 @@ function CategoryFilters({
       {filters[category].map(([id, nl, en]) => (
         <button key={id} type="button" className={filter === id ? "s2-primary" : "s2-quiet"} onClick={() => onFilter(id)}>{text(locale, nl, en)}</button>
       ))}
-      {category === "personages" ? <Link className="s2-quiet" href="/studio/characters/new">{text(locale, "Nieuw personage", "New character")}</Link> : null}
+      {category === "personages" ? <Link className="s2-quiet" href="/studio/app/library/personages/new">{text(locale, "Nieuw personage", "New character")}</Link> : null}
       {category === "audio" ? <p className="s2-muted">{text(locale, "De gedeelde muziekcatalogus staat uit.", "The shared music catalog is off.")}</p> : null}
     </div>
   );

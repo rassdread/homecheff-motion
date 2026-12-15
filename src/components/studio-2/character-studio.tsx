@@ -194,7 +194,6 @@ export function CharacterCreator() {
 
   return (
     <main>
-      <p><Link href="/studio/app/library/personages">{label(locale, "Personages", "Characters")}</Link></p>
       <h1>{label(locale, "Nieuw personage", "New character")}</h1>
       {step === 0 ? (
         <section>
@@ -434,7 +433,6 @@ export function CharacterDetail({ id }: { id: string }) {
 
   return (
     <main>
-      <p><Link href="/studio/app/library/personages">{label(locale, "Personages", "Characters")}</Link></p>
       <Portrait url={character.referenceImageUrl} name={character.name} />
       <label className="s2-field">{label(locale, "Naam", "Name")}<input value={name} onChange={(event) => setName(event.target.value)} /></label>
       <p>{character.description}</p>

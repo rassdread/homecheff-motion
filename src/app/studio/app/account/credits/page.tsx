@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useLocale } from "@/i18n/client";
 
 type Transaction = {
   id: string;
@@ -12,7 +13,9 @@ type Transaction = {
 };
 
 export default function CreditsPage() {
-  const [balance, setBalance] = useState("Onbekend");
+  const [locale] = useLocale();
+  const en = locale === "en";
+  const [balance, setBalance] = useState("…");
   const [reserved, setReserved] = useState<number | null>(null);
   const [known, setKnown] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[] | null>(null);
@@ -22,7 +25,7 @@ export default function CreditsPage() {
     void fetch("/api/me/hc-wallet", { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) {
-          setHistoryNote("Het saldo en de transacties zijn nu niet beschikbaar.");
+          setHistoryNote(en ? "The balance and transactions are not available right now." : "Het saldo en de transacties zijn nu niet beschikbaar.");
           return;
         }
         const body = (await response.json()) as {
@@ -41,26 +44,25 @@ export default function CreditsPage() {
           setHistoryNote("");
         } else {
           setTransactions(null);
-          setHistoryNote("De centrale transactielijst is nu niet beschikbaar. Er wordt geen geschiedenis verzonnen.");
+          setHistoryNote(en ? "The transaction list is not available right now." : "De transactielijst is nu niet beschikbaar.");
         }
       })
       .catch(() => {
-        setBalance("Onbekend");
-        setHistoryNote("Het saldo en de transacties zijn nu niet beschikbaar.");
+        setBalance("…");
+        setHistoryNote(en ? "The balance and transactions are not available right now." : "Het saldo en de transacties zijn nu niet beschikbaar.");
       });
-  }, []);
+  }, [en]);
 
   return (
     <main>
-      <p><Link href="/studio/app/account">Account</Link></p>
-      <h1>Mijn HC</h1>
-      <p className="s2-price">{balance}</p>
-      {known && reserved != null ? <p className="s2-muted">Gereserveerd: {reserved} HC</p> : null}
+      <h1>{en ? "My HC" : "Mijn HC"}</h1>
+      <p className="s2-price">{known ? balance : (historyNote ? (en ? "Balance unavailable" : "Saldo niet beschikbaar") : balance)}</p>
+      {known && reserved != null ? <p className="s2-muted">{en ? "Reserved" : "Gereserveerd"}: {reserved} HC</p> : null}
       <div className="s2-actions">
-        <Link className="s2-quiet" href="/pricing">HC kopen</Link>
+        <Link className="s2-quiet" href="/pricing">{en ? "Buy HC" : "HC kopen"}</Link>
       </div>
-      <p className="s2-muted">Een aankoop wordt op deze pagina niet gestart.</p>
-      <h2>Transacties</h2>
+      <p className="s2-muted">{en ? "This page does not start a purchase." : "Een aankoop wordt op deze pagina niet gestart."}</p>
+      <h2>{en ? "Transactions" : "Transacties"}</h2>
       {transactions && transactions.length > 0 ? (
         <div className="s2-stack">
           {transactions.map((row) => (
@@ -76,9 +78,9 @@ export default function CreditsPage() {
           ))}
         </div>
       ) : null}
-      {transactions && transactions.length === 0 ? <p className="s2-muted">Nog geen transacties.</p> : null}
+      {transactions && transactions.length === 0 ? <p className="s2-muted">{en ? "No transactions yet." : "Nog geen transacties."}</p> : null}
       {historyNote ? <p className="s2-muted">{historyNote}</p> : null}
-      <p className="s2-muted">Affiliateverdiensten, providerkosten en ontvangen omzet staan hier niet bij.</p>
+      <p className="s2-muted">{en ? "Affiliate earnings are not listed here." : "Affiliateverdiensten staan hier niet bij."}</p>
     </main>
   );
 }

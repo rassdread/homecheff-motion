@@ -11,7 +11,6 @@ export default async function StoragePage() {
   if (!user) {
     return (
       <main>
-        <p><Link href="/studio/app/account">Account</Link></p>
         <h1>Mijn opslag</h1>
         <p><Link href="/login?next=%2Fstudio%2Fapp%2Faccount%2Fstorage">Log in</Link> om je opslag te zien.</p>
       </main>
@@ -26,12 +25,11 @@ export default async function StoragePage() {
 
   return (
     <main>
-      <p><Link href="/studio/app/account">Account</Link></p>
-      <h1>Mijn opslag</h1>
+      <h1>{locale === "en" ? "My storage" : "Mijn opslag"}</h1>
       <p>{locale === "en" ? "Plan" : "Plan"}: {customerPlanLabel(String(usage.planId), "", locale)}</p>
-      <p>Gebruikt: {usedGb.toFixed(2)} GB{limitGb == null ? "" : ` van ${limitGb} GB`}</p>
-      {usage.reservedBytes > 0 ? <p className="s2-muted">Gereserveerd: {(usage.reservedBytes / DECIMAL_GB_BYTES).toFixed(2)} GB</p> : null}
-      <p className="s2-muted">Marketplace-video en de gedeelde muziekcatalogus tellen niet mee voor deze Studio-opslag.</p>
+      <p>{locale === "en" ? "Used" : "Gebruikt"}: {usedGb.toFixed(2)} GB{limitGb == null ? "" : ` ${locale === "en" ? "of" : "van"} ${limitGb} GB`}</p>
+      {usage.reservedBytes > 0 ? <p className="s2-muted">{locale === "en" ? "Reserved" : "Gereserveerd"}: {(usage.reservedBytes / DECIMAL_GB_BYTES).toFixed(2)} GB</p> : null}
+      <p className="s2-muted">{locale === "en" ? "Marketplace video and the shared music catalogue do not count toward this Studio storage." : "Marketplace-video en de gedeelde muziekcatalogus tellen niet mee voor deze Studio-opslag."}</p>
     </main>
   );
 }

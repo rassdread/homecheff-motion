@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadLibraryCatalog } from "@/lib/studio-2-library-client";
 import { applyEditCommand, applyOwnLines } from "@/lib/studio-2-direction";
@@ -180,7 +179,6 @@ export function MediaEditor({ assetId }: { assetId: string }) {
   return (
     <main className="s2-editor">
       <div className="s2-lib-head">
-        <Link href="/studio/app/library/media">Terug</Link>
         <strong>{recipe.title}</strong>
         <span data-testid="editor-save-state">{saveState}</span>
       </div>

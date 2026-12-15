@@ -24,6 +24,8 @@ export default function ProjectPage() {
   const params = useParams<{ id: string }>();
   const projectId = params.id;
   const [locale] = useLocale();
+  const en = locale === "en";
+  const say = (nl: string, english: string) => (en ? english : nl);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [active, setActive] = useState<string>("");
   const [name, setName] = useState("");
@@ -51,12 +53,12 @@ export default function ProjectPage() {
         if (playable?.url) setActive(playable.url);
       })
       .catch(() => {
-        if (!cancelled) setMessage("Het project kon niet geladen worden.");
+        if (!cancelled) setMessage(en ? "The project could not be loaded." : "Het project kon niet geladen worden.");
       });
     return () => {
       cancelled = true;
     };
-  }, [projectId, locale]);
+  }, [projectId, locale, en]);
 
   async function decideScene(stage: "approve" | "reject") {
     if (!detail?.fingerprint) return;
@@ -156,7 +158,6 @@ export default function ProjectPage() {
   if (!detail) {
     return (
       <main>
-        <p><Link href="/studio/app/projects">{locale === "en" ? "Projects" : "Mijn projecten"}</Link></p>
         <h1>{locale === "en" ? "Project" : "Project"}</h1>
         <p>{message || (locale === "en" ? "Loading…" : "Laden…")}</p>
         {message.includes("Log in") || message.includes("Sign in") ? <p><Link href={`/login?next=${encodeURIComponent(`/studio/app/projects/${projectId}`)}`}>{locale === "en" ? "Sign in" : "Inloggen"}</Link></p> : null}
@@ -166,21 +167,20 @@ export default function ProjectPage() {
 
   return (
     <main>
-      <p><Link href="/studio/app/projects">{locale === "en" ? "Projects" : "Mijn projecten"}</Link></p>
       <h1>{detail.title || "Project"}</h1>
       <p className="s2-muted">{customerProjectStatus({ status: detail.status, sceneDecision: detail.sceneDecision, locale })}</p>
       {detail?.sceneDecision === "pending" && detail.sceneUrl ? (
         <section>
-          <h2>Je scène staat klaar</h2>
-          <div className="s2-preview" role="img" aria-label="Voorbereide scène" style={{ height: 220, background: `center / cover no-repeat url(${detail.sceneUrl})` }} />
-          <p className="s2-muted">Beweging start pas als je deze scène gebruikt. Sluiten van de browser bewaart deze keuze.</p>
+          <h2>{say("Je scène staat klaar", "Your scene is ready")}</h2>
+          <div className="s2-preview" role="img" aria-label={say("Voorbereide scène", "Prepared scene")} style={{ height: 220, background: `center / cover no-repeat url(${detail.sceneUrl})` }} />
+          <p className="s2-muted">{say("Beweging start pas als je deze scène gebruikt. Sluiten van de browser bewaart deze keuze.", "Motion starts only after you use this scene. Closing the browser keeps this choice.")}</p>
           <div className="s2-actions">
-            <button type="button" className="s2-primary" onClick={() => void decideScene("approve")}>Gebruik deze scène</button>
-            <button type="button" className="s2-quiet" onClick={() => void decideScene("reject")}>Niet gebruiken</button>
+            <button type="button" className="s2-primary" onClick={() => void decideScene("approve")}>{say("Gebruik deze scène", "Use this scene")}</button>
+            <button type="button" className="s2-quiet" onClick={() => void decideScene("reject")}>{say("Niet gebruiken", "Do not use it")}</button>
           </div>
         </section>
       ) : null}
-      {detail?.sceneDecision === "rejected" ? <p>Deze scène is niet gebruikt. Beweging is niet gestart.</p> : null}
+      {detail?.sceneDecision === "rejected" ? <p>{say("Deze scène is niet gebruikt. Beweging is niet gestart.", "This scene was not used. Motion did not start.")}</p> : null}
       {active ? (
         <div className="s2-player">
           <video src={active} controls playsInline />
@@ -190,31 +190,31 @@ export default function ProjectPage() {
           </div>
         </div>
       ) : null}
-      <h2>Versies</h2>
+      <h2>{say("Versies", "Versions")}</h2>
       <div className="s2-actions">
         {versions.map((version) => (
           <button key={version.id} type="button" className="s2-quiet" onClick={() => version.url && setActive(version.url)}>
-            Versie {version.number}{version.note ? ` · ${version.note}` : ""}
+            {say("Versie", "Version")} {version.number}{version.note ? ` · ${version.note}` : ""}
           </button>
         ))}
       </div>
-      <h2>{locale === "en" ? "Adjust" : "Aanpassen"}</h2>
+      <h2>{say("Aanpassen", "Change")}</h2>
       <div className="s2-actions">
-        <button type="button" className={change === "name" ? "s2-primary" : "s2-quiet"} onClick={() => { setChange("name"); setQuoteHc(null); }}>Naam aanpassen</button>
-        <button type="button" className={change === "music" ? "s2-primary" : "s2-quiet"} onClick={() => { setChange("music"); setQuoteHc(null); }}>Muziek wijzigen</button>
-        <button type="button" className={change === "volume" ? "s2-primary" : "s2-quiet"} onClick={() => { setChange("volume"); setQuoteHc(null); }}>Volume aanpassen</button>
+        <button type="button" className={change === "name" ? "s2-primary" : "s2-quiet"} onClick={() => { setChange("name"); setQuoteHc(null); }}>{say("Naam aanpassen", "Change name")}</button>
+        <button type="button" className={change === "music" ? "s2-primary" : "s2-quiet"} onClick={() => { setChange("music"); setQuoteHc(null); }}>{say("Muziek wijzigen", "Change music")}</button>
+        <button type="button" className={change === "volume" ? "s2-primary" : "s2-quiet"} onClick={() => { setChange("volume"); setQuoteHc(null); }}>{say("Volume aanpassen", "Change volume")}</button>
       </div>
       {change === "name" ? (
         <label className="s2-field">
-          Naam
+          {say("Naam", "Name")}
           <input value={name} onChange={(event) => { setName(event.target.value); setQuoteHc(null); setQuotedChange(null); }} />
         </label>
       ) : null}
       {change ? (
         <div className="s2-actions">
-          <button type="button" className="s2-quiet" onClick={() => void quote(change)}>Prijs bekijken</button>
+          <button type="button" className="s2-quiet" onClick={() => void quote(change)}>{say("Prijs bekijken", "See price")}</button>
           {quotedChange === change && quoteHc != null ? (
-            <button type="button" className="s2-primary" onClick={() => void apply(change)}>{quoteHc === 0 ? "Gratis bevestigen" : `Bevestigen · ${quoteHc} HC`}</button>
+            <button type="button" className="s2-primary" onClick={() => void apply(change)}>{quoteHc === 0 ? say("Gratis bevestigen", "Confirm for free") : `${say("Bevestigen", "Confirm")} · ${quoteHc} HC`}</button>
           ) : null}
         </div>
       ) : null}

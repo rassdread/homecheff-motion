@@ -1,0 +1,16 @@
+---
+description: Permanent Studio 2.0 customer navigation. Back buttons, shell, and context.
+alwaysApply: true
+---
+
+# Studio 2.0 navigation
+
+Every customer page inside the Studio 2.0 shell keeps the same four destinations: Studio, Projecten, Bibliotheek, Account.
+
+Secondary pages get one back link from `studioBackTarget` in `src/lib/studio-2-back.ts`, rendered by `Studio2Shell`. Do not add a second back link on the page. The link goes to the logical parent, not always home. A direct URL uses that same parent when there is no browser history.
+
+Do not send the customer to a legacy website layout from these destinations. Public marketing, pricing, and legal pages stay outside the shell.
+
+Back navigation must not start a generation, charge HC, or discard a saved draft. The editor keeps its own autosave.
+
+Light mode stays the default. A saved `hc-studio-theme` choice is the only way to open dark mode.

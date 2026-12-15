@@ -14,7 +14,9 @@ export default function AccountPage() {
   const [email, setEmail] = useState("");
   const [avatar, setAvatar] = useState<string | null>(null);
   const [balance, setBalance] = useState("…");
+  const [balanceKnown, setBalanceKnown] = useState(false);
   const [locale] = useLocale();
+  const en = locale === "en";
   const [planRaw, setPlanRaw] = useState({ plan: "", status: "" });
   const plan = planRaw.plan || planRaw.status ? customerPlanLabel(planRaw.plan, planRaw.status, locale) : "";
   const [signedOut, setSignedOut] = useState(false);
@@ -36,13 +38,23 @@ export default function AccountPage() {
     void fetch("/api/me/hc-wallet", { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) {
-          setBalance("Saldo niet beschikbaar");
+          setBalance("");
+          setBalanceKnown(false);
           return;
         }
         const body = (await response.json()) as { availableHc?: number | null };
-        setBalance(typeof body.availableHc === "number" ? `${body.availableHc} HC` : "Saldo niet beschikbaar");
+        if (typeof body.availableHc === "number") {
+          setBalance(`${body.availableHc} HC`);
+          setBalanceKnown(true);
+        } else {
+          setBalance("");
+          setBalanceKnown(false);
+        }
       })
-      .catch(() => setBalance("Saldo niet beschikbaar"));
+      .catch(() => {
+        setBalance("");
+        setBalanceKnown(false);
+      });
     void fetch("/api/me/studio-account?view=summary", { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) return;
@@ -65,6 +77,7 @@ export default function AccountPage() {
   }
 
   const initial = (name || email || "?").slice(0, 1).toUpperCase();
+  const balanceLabel = balanceKnown ? balance : (balance === "…" ? "…" : (en ? "Balance unavailable" : "Saldo niet beschikbaar"));
 
   return (
     <main>
@@ -77,55 +90,55 @@ export default function AccountPage() {
           ) : initial}
         </div>
         <div>
-          <strong>{signedOut ? "Niet ingelogd" : name || "HomeCheff-account"}</strong>
+          <strong>{signedOut ? (en ? "Not signed in" : "Niet ingelogd") : name || "HomeCheff"}</strong>
           <div className="s2-muted">
             {signedOut ? (
-              <Link href="/login?next=%2Fstudio%2Fapp%2Faccount">Log in</Link>
+              <Link href="/login?next=%2Fstudio%2Fapp%2Faccount">{en ? "Log in" : "Log in"}</Link>
             ) : (
-              email || "Gegevens laden…"
+              email || (en ? "Loading…" : "Gegevens laden…")
             )}
           </div>
-          <div className="s2-muted">{balance}{plan ? ` · ${plan}` : ""}</div>
+          <div className="s2-muted">{balanceLabel}{plan ? ` · ${plan}` : ""}</div>
         </div>
       </div>
 
-      <h2>Mijn account</h2>
+      <h2>{en ? "My account" : "Mijn account"}</h2>
       <div className="s2-stack">
-        <Link className="s2-row" href="/studio/app/account/profile"><span>Mijn profiel</span></Link>
-        <Link className="s2-row" href="/studio/app/account/credits"><span>Mijn HC en transacties</span><span>{balance}</span></Link>
-        <Link className="s2-row" href="/studio/app/account/subscription"><span>Mijn abonnementen</span></Link>
-        <Link className="s2-row" href="/studio/app/account/storage"><span>Mijn opslag</span></Link>
+        <Link className="s2-row" href="/studio/app/account/profile"><span>{en ? "Profile" : "Mijn profiel"}</span></Link>
+        <Link className="s2-row" href="/studio/app/account/credits"><span>{en ? "HC and transactions" : "Mijn HC en transacties"}</span><span>{balanceLabel}</span></Link>
+        <Link className="s2-row" href="/studio/app/account/subscription"><span>{en ? "Subscription" : "Mijn abonnement"}</span></Link>
+        <Link className="s2-row" href="/studio/app/account/storage"><span>{en ? "Storage" : "Mijn opslag"}</span></Link>
       </div>
 
-      <h2>Verdienen</h2>
+      <h2>{en ? "Earn" : "Verdienen"}</h2>
       <div className="s2-stack">
-        <Link className="s2-row" href="/studio/app/account/affiliate"><span>Affiliate en verdiensten</span></Link>
+        <Link className="s2-row" href="/studio/app/account/affiliate"><span>{en ? "Affiliate" : "Affiliate en verdiensten"}</span></Link>
       </div>
 
-      <h2>Meer van HomeCheff</h2>
+      <h2>{en ? "More from HomeCheff" : "Meer van HomeCheff"}</h2>
       <div className="s2-stack">
-        <a className="s2-row" href="https://homecheff.eu"><span>HomeCheff</span><span className="s2-muted">Ontdek lokaal talent</span></a>
-        <Link className="s2-row" href="/studio/app"><span>Studio</span><span className="s2-muted">Je bent hier</span></Link>
-        <a className="s2-row" href="https://growth.homecheff.eu/auth/sso/silent?mode=ecosystem&returnTo=%2F"><span>Growth</span><span className="s2-muted">Laat je onderneming groeien</span></a>
+        <a className="s2-row" href="https://homecheff.eu"><span>HomeCheff</span><span className="s2-muted">{en ? "Discover local talent" : "Ontdek lokaal talent"}</span></a>
+        <Link className="s2-row" href="/studio/app"><span>Studio</span><span className="s2-muted">{en ? "You are here" : "Je bent hier"}</span></Link>
+        <a className="s2-row" href="https://growth.homecheff.eu/auth/sso/silent?mode=ecosystem&returnTo=%2F"><span>Growth</span><span className="s2-muted">{en ? "Grow your business" : "Laat je onderneming groeien"}</span></a>
       </div>
 
-      <h2>Voorkeuren</h2>
+      <h2>{en ? "Preferences" : "Voorkeuren"}</h2>
       <div className="s2-stack">
-        <Link className="s2-row" href="/studio/app/account/preferences"><span>Taal en weergave</span></Link>
+        <Link className="s2-row" href="/studio/app/account/preferences"><span>{en ? "Language and appearance" : "Taal en weergave"}</span></Link>
       </div>
 
-      <h2>Ondersteuning</h2>
+      <h2>{en ? "Support" : "Ondersteuning"}</h2>
       <div className="s2-stack">
         <Link className="s2-row" href="/help"><span>Help</span></Link>
-        <a className="s2-row" href="mailto:support@homecheff.eu"><span>Contact</span></a>
+        <a className="s2-row" href="mailto:support@homecheff.eu"><span>{en ? "Contact" : "Contact"}</span></a>
         <Link className="s2-row" href="/privacy"><span>Privacy</span></Link>
-        <Link className="s2-row" href="/terms"><span>Voorwaarden</span></Link>
-        <Link className="s2-row" href="/cookies"><span>Cookie-instellingen</span></Link>
+        <Link className="s2-row" href="/terms"><span>{en ? "Terms" : "Voorwaarden"}</span></Link>
+        <Link className="s2-row" href="/cookies"><span>{en ? "Cookie settings" : "Cookie-instellingen"}</span></Link>
       </div>
 
-      <h2>Accountbeheer</h2>
+      <h2>{en ? "Account management" : "Accountbeheer"}</h2>
       <div className="s2-stack">
-        <Link className="s2-row" href="/studio/app/account/security"><span>Beveiliging</span></Link>
+        <Link className="s2-row" href="/studio/app/account/security"><span>{en ? "Security" : "Beveiliging"}</span></Link>
       </div>
       {signedOut ? (
         <div className="s2-actions">
@@ -134,9 +147,9 @@ export default function AccountPage() {
       ) : (
         <>
           <div className="s2-actions">
-            <button type="button" className="s2-quiet" onClick={() => void signOut()}>Uitloggen bij Studio</button>
+            <button type="button" className="s2-quiet" onClick={() => void signOut()}>{en ? "Sign out of Studio" : "Uitloggen bij Studio"}</button>
           </div>
-          <p className="s2-muted">Dit sluit alleen de Studio-sessie. Een knop om overal uit te loggen staat hier niet, omdat die centrale afmelding nog niet in deze omgeving is gecontroleerd.</p>
+          <p className="s2-muted">{en ? "This signs out of Studio only." : "Dit sluit alleen de Studio-sessie."}</p>
         </>
       )}
     </main>

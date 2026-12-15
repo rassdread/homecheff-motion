@@ -20,11 +20,11 @@ function groupOf(preset: CatalogPreset): string {
 }
 
 const FUN = [
-  { id: "sport", label: "Sport" },
-  { id: "glamour", label: "Beroemd & glamour" },
-  { id: "humor", label: "Humor" },
-  { id: "dance", label: "Dans & muziek" },
-  { id: "adventure", label: "Avontuur" },
+  { id: "sport", nl: "Sport", en: "Sport" },
+  { id: "glamour", nl: "Beroemd & glamour", en: "Famous & glamour" },
+  { id: "humor", nl: "Humor", en: "Humour" },
+  { id: "dance", nl: "Dans & muziek", en: "Dance & music" },
+  { id: "adventure", nl: "Avontuur", en: "Adventure" },
 ];
 
 const FAVORITES_KEY = "hc-preset-favorites";
@@ -45,6 +45,7 @@ function readFavorites() {
 function PresetLibrary() {
   const params = useSearchParams();
   const [locale] = useLocale();
+  const en = locale === "en";
   const group = params.get("group") || "fun";
   const [query, setQuery] = useState(params.get("q") ?? "");
   const storedFavorites = useSyncExternalStore(subscribeFavorites, readFavorites, () => "");
@@ -61,27 +62,24 @@ function PresetLibrary() {
 
   return (
     <main>
-      <p><Link href="/studio/app">Studio</Link></p>
-      <h1>{locale === "en" ? "Experiences" : "Ervaringen"}</h1>
-      <p className="s2-muted">{presets.length} ervaringen in de catalogus.</p>
-      <input className="s2-field" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Zoeken" aria-label="Zoeken" style={{ minHeight: 44, borderRadius: 12, border: "1px solid var(--line)", padding: "0 12px", background: "var(--surface)" }} />
+      <h1>{en ? "Experiences" : "Ervaringen"}</h1>
+      <p className="s2-muted">{en ? `${presets.length} experiences` : `${presets.length} ervaringen`}</p>
+      <input className="s2-field" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={en ? "Search" : "Zoeken"} aria-label={en ? "Search" : "Zoeken"} style={{ minHeight: 44, borderRadius: 12, border: "1px solid var(--line)", padding: "0 12px", background: "var(--surface)" }} />
       <div className="s2-actions">
         <Link className="s2-quiet" href="/studio/app/presets?group=fun">Fun</Link>
-        <Link className="s2-quiet" href="/studio/app/presets?group=favorites">Favorieten</Link>
+        <Link className="s2-quiet" href="/studio/app/presets?group=favorites">{en ? "Favourites" : "Favorieten"}</Link>
         {FUN.map((item) => (
-          <Link key={item.id} className="s2-quiet" href={`/studio/app/presets?group=${item.id}`}>{item.label}</Link>
+          <Link key={item.id} className="s2-quiet" href={`/studio/app/presets?group=${item.id}`}>{en ? item.en : item.nl}</Link>
         ))}
       </div>
-      {group === "business" ? <p className="s2-note">Zakelijke presets staan nog niet als bewezen ervaringen in deze catalogus.</p> : null}
+      {group === "business" ? <p className="s2-note">{en ? "Business experiences are not in this catalogue yet." : "Zakelijke ervaringen staan nog niet in deze catalogus."}</p> : null}
       <div className="s2-grid">
         {visible.map((preset) => (
           <article key={preset.id} className="s2-card">
-            <Link href={`/studio/creative?preset=${preset.id}`}>
-              <div className="s2-vis" />
+            <Link href={`/studio/creative?preset=${preset.id}&group=${groupOf(preset)}`}>
               <div className="s2-cap">
-                <strong>{preset.id === "red_carpet_moment" ? "Rode loper" : preset.title}</strong>
+                <strong>{preset.id === "red_carpet_moment" ? (en ? "Red carpet" : "Rode loper") : preset.id === "score_goal" ? (en ? "Score a goal" : "Zelf scoren") : preset.title}</strong>
                 <div className="s2-muted">{preset.shortDescription}</div>
-                {preset.creativePlan?.executionReady === false ? <div className="s2-note">Nog niet visueel gecontroleerd</div> : null}
               </div>
             </Link>
             <button
@@ -93,7 +91,7 @@ function PresetLibrary() {
                 window.dispatchEvent(new Event(FAVORITES_KEY));
               }}
             >
-              {favorites.includes(preset.id) ? "Bewaard" : "Bewaar"}
+              {favorites.includes(preset.id) ? (en ? "Saved" : "Bewaard") : (en ? "Save" : "Bewaar")}
             </button>
           </article>
         ))}

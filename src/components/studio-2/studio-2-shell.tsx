@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Studio2Ecosystem } from "@/components/studio-2/studio-2-ecosystem";
 import { useStudioTheme } from "@/components/studio-2/use-studio-theme";
 import { useLocale } from "@/i18n/client";
 import { alignStudioLocaleWhenUnset } from "@/i18n";
+import { studioBackTarget } from "@/lib/studio-2-back";
 import "./studio-2.css";
 
 const NAV = [
@@ -42,6 +43,12 @@ function current(pathname: string, href: string): boolean {
 
 export function Studio2Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
+  const search = useSyncExternalStore(
+    () => () => undefined,
+    () => window.location.search,
+    () => "",
+  );
+  const back = studioBackTarget(pathname, search);
   const [locale] = useLocale();
   const [theme, setTheme] = useStudioTheme();
   const [balance, setBalance] = useState<string>("…");
@@ -112,7 +119,10 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
           <button type="button" className="s2-quiet" aria-expanded={ecosystemOpen} aria-haspopup="dialog" onClick={openEcosystem}>{locale === "en" ? "More from HomeCheff" : "Meer van HomeCheff"}</button>
           <button type="button" className="s2-quiet" onClick={() => setBalanceAttempt((value) => value + 1)}>{balance}</button>
         </div>
-        <div className="s2-view">{children}</div>
+        <div className="s2-view">
+          {back ? <Link className="s2-back" href={back.href}>← {locale === "en" ? back.en : back.nl}</Link> : null}
+          {children}
+        </div>
       </div>
       <nav className="s2-tabbar" aria-label="Hoofdmenu">
         {NAV.map((item) => (

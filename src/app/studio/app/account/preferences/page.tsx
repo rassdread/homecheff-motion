@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { useLocale } from "@/i18n/client";
 import { useStudioTheme } from "@/components/studio-2/use-studio-theme";
@@ -25,7 +24,6 @@ export default function PreferencesPage() {
 
   return (
     <main>
-      <p><Link href="/studio/app/account">Account</Link></p>
       <h1>{en ? "Preferences" : "Voorkeuren"}</h1>
       <h2>{en ? "Language" : "Taal"}</h2>
       <div className="s2-actions">
