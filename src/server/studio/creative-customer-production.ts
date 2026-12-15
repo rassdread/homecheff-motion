@@ -266,6 +266,7 @@ export async function confirmCreativeCustomerProduction(input: {
   additionalImages?: OpenAiImageEditReferenceImage[];
   referenceTrace?: Array<{ role: string; destination: string }>;
   approvalFingerprint?: string;
+  correctionNote?: string;
 }): Promise<{ projectId: string; state: CreativeCustomerState; status: string }> {
   const existingJob = await prisma.studioGenerationJob.findUnique({
     where: { ownerId_idempotencyKey: { ownerId: input.userId, idempotencyKey: input.idempotencyKey } },
@@ -370,7 +371,7 @@ export async function confirmCreativeCustomerProduction(input: {
           apiKey: "local-fixture",
           edit: {
             model,
-            prompt: `${prompt} Keep the attached person. The plate is not a new identity. A location stays a location. A product stays a product. Another attached person stays a separate character.`,
+            prompt: `${prompt} Keep the attached person. The plate is not a new identity. A location stays a location. A product stays a product. Another attached person stays a separate character. ${input.correctionNote?.trim() ? `Customer correction: ${input.correctionNote.trim().slice(0, 400)}` : ""}`,
             size: "1024x1536",
             imageBuffer: input.imageBytes ?? Buffer.from("missing"),
             imageFilename: "customer.png",

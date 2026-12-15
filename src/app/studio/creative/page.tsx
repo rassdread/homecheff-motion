@@ -79,6 +79,8 @@ function CreativeScreen() {
   const [prepared, setPrepared] = useState<PreparedScene | null>(null);
   const [compareOriginal, setCompareOriginal] = useState(false);
   const [correction, setCorrection] = useState("");
+  const [correcting, setCorrecting] = useState(false);
+  const [reuseSceneId, setReuseSceneId] = useState("");
   const references = picks
     .map(selectionReference)
     .filter((ref) => isPersistedLibraryId(ref.id));
@@ -86,7 +88,7 @@ function CreativeScreen() {
   const characterReady = characterRefs.length >= 1;
   const canStart = Boolean(imageBase64) || characterReady;
   const portraitPreview = picks.find((pick) => pick.role === "PRIMARY_CHARACTER")?.item.previewUrl ?? preview;
-  const inputKey = JSON.stringify({ requested, name, image: Boolean(imageBase64), references, reuseSounds, generateSounds, includeMusic });
+  const inputKey = JSON.stringify({ requested, name, image: Boolean(imageBase64), references, reuseSounds, generateSounds, includeMusic, reuseSceneId, correction });
   const quoteMatches = quote != null && quoteKey === inputKey;
 
   async function readFile(file: File) {
@@ -132,8 +134,36 @@ function CreativeScreen() {
       productionClothing: characterRefs[0]
         ? window.sessionStorage.getItem(`hc-scene-look-${characterRefs[0].id}`) ?? ""
         : "",
+      correctionNote: correction,
+      reuseSceneProjectId: reuseSceneId,
     };
   }
+
+  useEffect(() => {
+    const pending = window.sessionStorage.getItem(`hc-pending-scene-${requested}`);
+    const approved = window.sessionStorage.getItem(`hc-approved-scene-${requested}`);
+    let gone = false;
+    void (async () => {
+      await Promise.resolve();
+      if (gone) return;
+      if (approved) setReuseSceneId(approved);
+      if (!pending) return;
+      const response = await fetch(`/api/studio/creative-production?projectId=${encodeURIComponent(pending)}`);
+      const body = await response.json();
+      if (gone || body.sceneDecision !== "pending" || !body.sceneUrl) return;
+      setPrepared({
+        projectId: body.projectId,
+        sceneUrl: body.sceneUrl,
+        fingerprint: body.fingerprint,
+        imageHc: 12,
+        motionHc: 80,
+      });
+      setMessage("Je scène staat nog klaar. Beweging is nog niet gestart.");
+    })();
+    return () => {
+      gone = true;
+    };
+  }, [requested]);
 
   async function review() {
     setMessage("");
@@ -170,7 +200,8 @@ function CreativeScreen() {
         confirmed: true,
         ...payload(),
         fingerprint: quote.fingerprint,
-        idempotencyKey: `scene-${quote.fingerprint}-${imageBase64.length}`,
+        correctionNote: correction,
+        idempotencyKey: `scene-${quote.fingerprint}-${correction.length}-${imageBase64.length}`,
       }),
     });
     const body = await response.json();
@@ -186,6 +217,8 @@ function CreativeScreen() {
       imageHc: body.imageHc,
       motionHc: body.motionHc,
     });
+    window.sessionStorage.setItem(`hc-pending-scene-${requested}`, body.projectId);
+    setCorrecting(false);
     setMessage("Klopt je scène? Beweging start pas als je deze scène gebruikt.");
   }
 
@@ -200,6 +233,7 @@ function CreativeScreen() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ stage: "reject", projectId: prepared.projectId, fingerprint: prepared.fingerprint }),
     });
+    window.sessionStorage.removeItem(`hc-pending-scene-${requested}`);
     setPrepared(null);
     setSceneApproved(false);
     setMessage(`De scène is niet gebruikt. De voorbereiding van ${prepared.imageHc} HC blijft gelden. Beweging is niet gestart.`);
@@ -234,6 +268,8 @@ function CreativeScreen() {
       setMessage("Beweging is niet gestart.");
       return;
     }
+    window.sessionStorage.removeItem(`hc-pending-scene-${requested}`);
+    window.sessionStorage.setItem(`hc-approved-scene-${requested}`, prepared.projectId);
     router.push(`/studio/app/projects/${body.projectId}`);
   }
 
@@ -365,7 +401,7 @@ function CreativeScreen() {
           <div className="s2-actions">
             <button type="button" className="s2-quiet" onClick={() => setCompareOriginal((value) => !value)}>Vergelijk met je foto</button>
           </div>
-          <p className="s2-muted">De voorbereiding kostte {prepared.imageHc} HC. Beweging kost daarna {prepared.motionHc} HC. Afwijzen start geen beweging en maakt dit geen nieuw uiterlijk.</p>
+          <p className="s2-muted">Scène gemaakt. {prepared.imageHc} HC gebruikt. Beweging maken kost {prepared.motionHc} HC. Samen {prepared.imageHc + prepared.motionHc} HC. Afwijzen start geen beweging.</p>
           <div className="s2-actions">
             {["Gezicht", "Haar", "Kleding", "Accessoires", "Houding", "Omgeving", "Verkeerd personage", "Persoon dubbel in beeld"].map((label) => (
               <button key={label} type="button" className="s2-quiet" onClick={() => setCorrection((value) => value.includes(label) ? value : `${value} ${label}`.trim())}>{label}</button>
@@ -377,9 +413,16 @@ function CreativeScreen() {
           </label>
           <div className="s2-actions">
             <button type="button" className="s2-primary" disabled={busy} onClick={() => void acceptScene()}>Gebruik deze scène</button>
-            <button type="button" className="s2-quiet" onClick={() => { setPrepared(null); setMessage("Een nieuwe scène kost opnieuw de voorbereiding. Er is nog niets extra's gemaakt."); }}>Aanpassen</button>
+            <button type="button" className="s2-quiet" onClick={() => setCorrecting(true)}>Aanpassen</button>
             <button type="button" className="s2-quiet" onClick={() => void rejectScene()}>Niet gebruiken</button>
           </div>
+          {correcting ? (
+            <div className="s2-actions">
+              <p className="s2-muted">Een nieuwe scène kost opnieuw {prepared.imageHc} HC. De huidige scène blijft staan tot je dat bevestigt.</p>
+              <button type="button" className="s2-primary" disabled={busy || correction.trim().length === 0} onClick={() => void prepareScene()}>Nieuwe scène · {prepared.imageHc} HC</button>
+              <button type="button" className="s2-quiet" onClick={() => setCorrecting(false)}>Terug</button>
+            </div>
+          ) : null}
         </section>
       ) : null}
       {quoteMatches && quote ? (

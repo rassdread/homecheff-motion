@@ -18,6 +18,7 @@ import { isPersistedLibraryId, type LibraryItemKind } from "@/lib/studio-2-libra
 import { localPublicPortraitPath } from "@/lib/studio-2-character";
 import { characterMotionInstruction } from "@/lib/studio-2-character-motion";
 import { planCustomerProduction } from "@/lib/studio-2-customer-plan";
+import { rankCharacterReferences } from "@/lib/studio-2-reference-selection";
 import type { OpenAiImageEditReferenceImage } from "@/lib/openai-image-generation";
 
 export const maxDuration = 300;
@@ -103,6 +104,11 @@ export async function GET(request: Request) {
         status: row.status,
         versions: row.renderVersions.map(mapVersion),
       })),
+      sceneDecision: (project.studioHandoffJson as { creativeProduction?: { sceneDecision?: string; approvalFingerprint?: string } } | null)?.creativeProduction?.sceneDecision ?? null,
+      fingerprint: (project.studioHandoffJson as { creativeProduction?: { approvalFingerprint?: string } } | null)?.creativeProduction?.approvalFingerprint ?? null,
+      sceneUrl: (project.studioHandoffJson as { creativeProduction?: { preparedImagePath?: string } } | null)?.creativeProduction?.preparedImagePath
+        ? `/api/studio/creative-production/media?projectId=${project.id}&scene=prepared`
+        : null,
     });
   }
   const projects = await prisma.animationProject.findMany({
@@ -255,16 +261,34 @@ export async function POST(request: Request) {
     if (!portrait) return NextResponse.json({ ok: false, code: "CHARACTER_PORTRAIT_NOT_LOCAL" }, { status: 409 });
     portraits.push(portrait);
   }
-  const additionalImages: OpenAiImageEditReferenceImage[] = [];
+  const ranked = rankCharacterReferences({
+    characters: portraits.map((portrait) => ({
+      id: portrait.characterId,
+      name: portrait.name,
+      referenceImageUrl: portrait.referenceImageUrl,
+      referenceNotes: portrait.referenceNotes,
+    })),
+    intent: presetId === "score_goal" || presetId === "red_carpet_moment" ? "full_body" : "product",
+    maxAdditional: 4,
+  });
+  const candidates: Array<OpenAiImageEditReferenceImage & { semantic: string }> = [];
   for (const ref of persisted.filter((row) => row.kind !== "character")) {
     const bytes = await localReferenceBytes(user.id, String(ref.kind), String(ref.id));
     if (!bytes) return NextResponse.json({ ok: false, code: "REFERENCE_FILE_UNAVAILABLE" }, { status: 409 });
     const role = ref.role === "ENVIRONMENT_REFERENCE" ? "background" : ref.role === "PRODUCT_REFERENCE" ? "product" : "reference";
-    additionalImages.push({ buffer: bytes, role, filename: `${role}.png` });
+    candidates.push({ buffer: bytes, role, filename: `${role}.png`, semantic: role });
   }
-  for (const extra of portraits.slice(1)) {
-    additionalImages.push({ buffer: extra.bytes, role: "reference", filename: `${extra.characterId}.png` });
+  for (const item of ranked.kept) {
+    const file = localPublicPortraitPath(item.url, path.join(process.cwd(), "public"));
+    if (!file) return NextResponse.json({ ok: false, code: "REFERENCE_FILE_UNAVAILABLE" }, { status: 409 });
+    const bytes = await readFile(file);
+    candidates.push({ buffer: bytes, role: "reference", filename: `${item.semantic}.png`, semantic: item.semantic });
   }
+  const additionalImages = candidates.slice(0, 4);
+  const omitted = [
+    ...ranked.omitted.map((item) => item.semantic),
+    ...candidates.slice(4).map((item) => item.semantic),
+  ];
   if (!fixtureOn()) {
     return NextResponse.json({ ok: false, code: "REAL_PROVIDER_NOT_AUTHORIZED" }, { status: 409 });
   }
@@ -291,7 +315,8 @@ export async function POST(request: Request) {
     voiceProfile: portraits[0]?.voiceProfile,
     pronunciations: portraits[0]?.pronunciations,
     additionalImages,
-    referenceTrace: plan.trace,
+    referenceTrace: [...plan.trace, ...omitted.map((semantic) => ({ role: semantic, destination: "unsupported" }))],
+    correctionNote: body.correctionNote,
     approvalFingerprint: plan.fingerprint,
     characterMotionPrompt: portraits.length
       ? characterMotionInstruction({

@@ -7,6 +7,7 @@ import type {
   VideoProvider,
 } from "./types";
 import { buildViduStartEndRequestBody } from "@/lib/vidu-start-end-request";
+import { buildViduReferenceToVideoRequest, reference2VideoLiveEnabled } from "@/lib/vidu-reference-request";
 import {
   assertViduApiKeyPresent,
   assertViduRealCallsEnabled,
@@ -340,7 +341,40 @@ export class ViduVideoProvider implements VideoProvider {
     };
   }
 
+  /**
+   * Reference-to-video stays off for customers.
+   * The local fixture records the official body and does not call Vidu.
+   */
+  async createReferenceToVideoJob(input: {
+    images: string[];
+    prompt: string;
+    duration?: number;
+  }): Promise<CreateStartEndVideoJobResult & { request: ReturnType<typeof buildViduReferenceToVideoRequest> }> {
+    const request = buildViduReferenceToVideoRequest({
+      action: input.prompt,
+      duration: input.duration,
+      references: input.images.map((url) => ({ url, role: "identity" as const })),
+    });
+    if (!reference2VideoLiveEnabled()) {
+      if (process.env.HC_LOCAL_CREATIVE_FIXTURE !== "1") {
+        throw new Error("REFERENCE2VIDEO_DISABLED");
+      }
+      return { providerJobId: "fixture-reference-local", status: "queued", providerKey: "vidu", request };
+    }
+    assertViduRealCallsEnabled();
+    assertViduApiKeyPresent();
+    const { ok, status, json, text } = await viduRequestJson("POST", "/ent/v2/reference2video", request.body);
+    if (!ok) throw new Error(`Vidu reference2video failed (${status}): ${extractErrMessage(json) ?? text.slice(0, 300)}`);
+    const body = json as Record<string, unknown> | null;
+    const taskId = typeof body?.task_id === "string" ? body.task_id : "";
+    if (!taskId) throw new Error("Vidu reference2video response missing task_id.");
+    return { providerJobId: taskId, status: mapViduStateToLifecycle(typeof body?.state === "string" ? body.state : "created"), providerKey: "vidu", request };
+  }
+
   async getVideoJobStatus(providerJobId: string): Promise<VideoJobStatusResult> {
+    if (providerJobId.startsWith("fixture-reference-")) {
+      return { status: "completed", progress: 100 };
+    }
     if (!isViduRealCallsEnabled()) {
       return {
         status: "failed",

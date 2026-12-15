@@ -82,15 +82,21 @@ export function readExtraReference(notes: string): string {
 
 /** Local public files only. Remote hosts and path escapes are refused. */
 export function localPublicPortraitPath(referenceImageUrl: string, publicRoot: string): string | null {
-  let url: URL;
-  try {
-    url = new URL(referenceImageUrl.trim());
-  } catch {
-    return null;
+  const trimmed = referenceImageUrl.trim();
+  let relative = "";
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    relative = decodeURIComponent(trimmed.split(/[?#]/, 1)[0] ?? "");
+  } else {
+    let url: URL;
+    try {
+      url = new URL(trimmed);
+    } catch {
+      return null;
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost") return null;
+    relative = decodeURIComponent(url.pathname);
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-  if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost") return null;
-  const relative = decodeURIComponent(url.pathname);
   if (!relative.startsWith("/") || relative.includes("\0")) return null;
   const parts = relative.split("/").filter(Boolean);
   if (parts.some((part) => part === "..")) return null;

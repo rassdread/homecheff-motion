@@ -43,6 +43,8 @@ test("only a local public portrait path can be read", () => {
     localPublicPortraitPath("http://127.0.0.1:3100/homecheff-globe-man.png", root),
     "/tmp/public/homecheff-globe-man.png",
   );
+  assert.equal(localPublicPortraitPath("/icon-192.png", root), "/tmp/public/icon-192.png");
   assert.equal(localPublicPortraitPath("https://cdn.example/a.png", root), null);
+  assert.equal(localPublicPortraitPath("//cdn.example/a.png", root), null);
   assert.equal(localPublicPortraitPath("http://127.0.0.1:3100/../secret.png", root), "/tmp/public/secret.png");
 });

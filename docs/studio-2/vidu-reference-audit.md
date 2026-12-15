@@ -73,6 +73,18 @@ Tien producties van voorbereiding plus 5s-beweging: 920 HC. Honderd: 9200 HC. Du
 
 Op `/studio/creative` verschijnt "Controleer je scène" wanneer de prijs een beeldstap bevat. Maken blijft uit tot "Goed zo, doorgaan". "Niet gebruiken" wist de prijs en roept geen bevestiging aan. Er is geen automatische terugbetaling beloofd.
 
+## Referenties en reference-to-video (fase 4F.2B.4)
+
+`rankCharacterReferences` kiest echte beeldbestanden: het portret blijft het eerste beeld. Gezicht, kleding, kapsel, lichaam en accessoire volgen zolang het model extra beelden aanvaardt. De grens in de voorbereiding is vier extra beelden, dezelfde grens als de bestaande gpt-image-1-edit. Wat er niet in past, staat als `unsupported` in de trace en wordt niet stilletjes het portret.
+
+`ViduVideoProvider.createReferenceToVideoJob` bouwt `POST /ent/v2/reference2video` en voert die alleen uit als de live-schakelaar aan staat. Die schakelaar staat uit. Met het lokale fixture-vlaggetje komt er een taak terug zonder netwerk. De klantroute kiest deze methode niet.
+
+Een bibliotheekfoto met een lokaal pad zoals `/icon-192.png` wordt nu als echt extra beeld gelezen, samen met het portret. Een externe URL blijft geweigerd. De lokale test van een doelpunt met een stadion stuurde twee beelden naar de bestaande gpt-image-1-voorbereiding: portret en locatie. De trace houdt die rollen apart.
+
+De voorbereide scène in de lokale fixture is `public/fixtures/phase4f2b4-scene.png`, geen pixel van één bij één. Een correctie maakt pas een nieuwe scène na een nieuwe bevestiging van 12 HC. Een afgewezen scène start geen beweging. Een goedgekeurde scène kan bij een volgend bezoek de beeldstap overslaan.
+
+De $0,24 uit de vorige fase is alleen Q2-turbo-beweging van 5 seconden. De beeldvoorbereiding via gpt-image-1 heeft geen nagetrokken dollarprijs in deze fase. Het gecombineerde providerbedrag is daarom onbekend, niet $0,24.
+
 ## Klantroute (fase 4F.2B.3)
 
 `planCustomerProduction` in `src/lib/studio-2-customer-plan.ts` is de enige prijs- en routekeuze voor de creatieve bevestiging. De pagina toont die prijs. Een aanvraag met een beeldstap kan niet meteen door naar beweging: de server antwoordt `APPROVAL_REQUIRED`.
