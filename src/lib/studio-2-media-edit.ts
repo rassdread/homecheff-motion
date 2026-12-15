@@ -1,0 +1,185 @@
+/**
+ * Customer edit recipe for an uploaded photo or video.
+ * The original file stays. Timing here is the same data the preview and the export use.
+ */
+
+export type StudioEditLayer = {
+  id: string;
+  kind: "text" | "subtitle";
+  text: string;
+  x: number;
+  y: number;
+  start: number;
+  end: number;
+  size: number;
+};
+
+export type StudioMediaEdit = {
+  version: 1;
+  trimStart: number;
+  trimEnd: number | null;
+  originalVolume: number;
+  musicAssetId: string | null;
+  musicVolume: number;
+  voiceAssetId: string | null;
+  voiceVolume: number;
+  voiceStart: number;
+  layers: StudioEditLayer[];
+};
+
+export type StudioEditExport = {
+  id: string;
+  key: string;
+  clean: boolean;
+  title: string;
+};
+
+const LAYER_KINDS = new Set(["text", "subtitle"]);
+
+export function emptyMediaEdit(): StudioMediaEdit {
+  return {
+    version: 1,
+    trimStart: 0,
+    trimEnd: null,
+    originalVolume: 1,
+    musicAssetId: null,
+    musicVolume: 0.35,
+    voiceAssetId: null,
+    voiceVolume: 1,
+    voiceStart: 0,
+    layers: [],
+  };
+}
+
+function num(value: unknown, fallback: number, min: number, max: number): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+export function parseMediaEdit(value: unknown): StudioMediaEdit {
+  const base = emptyMediaEdit();
+  if (!value || typeof value !== "object" || Array.isArray(value)) return base;
+  const row = value as Record<string, unknown>;
+  const layers = Array.isArray(row.layers) ? row.layers : [];
+  return {
+    version: 1,
+    trimStart: num(row.trimStart, 0, 0, 600),
+    trimEnd: row.trimEnd == null || row.trimEnd === "" ? null : num(row.trimEnd, 0, 0, 600),
+    originalVolume: num(row.originalVolume, 1, 0, 1),
+    musicAssetId: typeof row.musicAssetId === "string" && row.musicAssetId ? row.musicAssetId : null,
+    musicVolume: num(row.musicVolume, 0.35, 0, 1),
+    voiceAssetId: typeof row.voiceAssetId === "string" && row.voiceAssetId ? row.voiceAssetId : null,
+    voiceVolume: num(row.voiceVolume, 1, 0, 1),
+    voiceStart: num(row.voiceStart, 0, 0, 600),
+    layers: layers.slice(0, 8).flatMap((item) => {
+      if (!item || typeof item !== "object") return [];
+      const layer = item as Record<string, unknown>;
+      const kind = layer.kind === "subtitle" ? "subtitle" : layer.kind === "text" ? "text" : null;
+      if (!kind || !LAYER_KINDS.has(kind)) return [];
+      const start = num(layer.start, 0, 0, 600);
+      const end = Math.max(start + 0.2, num(layer.end, start + 3, 0, 600));
+      return [{
+        id: typeof layer.id === "string" && layer.id ? layer.id.slice(0, 40) : `laag-${start}`,
+        kind,
+        text: typeof layer.text === "string" ? layer.text.replace(/[\r\n]/g, " ").slice(0, 80) : "",
+        x: num(layer.x, 0.5, 0, 1),
+        y: num(layer.y, kind === "subtitle" ? 0.82 : 0.22, 0, 1),
+        start,
+        end,
+        size: num(layer.size, kind === "subtitle" ? 3 : 4, 1, 8),
+      }];
+    }),
+  };
+}
+
+export function layerVisibleAt(layer: Pick<StudioEditLayer, "start" | "end">, timeSeconds: number): boolean {
+  return timeSeconds >= layer.start && timeSeconds < layer.end;
+}
+
+export function outputWindow(input: {
+  trimStart: number;
+  trimEnd: number | null;
+  duration: number;
+}): { start: number; end: number; seconds: number } {
+  const duration = Math.max(0, input.duration);
+  const start = Math.min(Math.max(0, input.trimStart), duration);
+  const requested = input.trimEnd == null ? duration : input.trimEnd;
+  const end = Math.min(duration, Math.max(start, requested));
+  const seconds = Math.max(0, end - start);
+  return { start, end, seconds: seconds < 0.4 && duration >= 0.4 ? Math.min(duration - start, Math.max(seconds, 0.4)) : seconds };
+}
+
+export function layerOnOutput(
+  layer: Pick<StudioEditLayer, "start" | "end">,
+  trimStart: number,
+  trimEnd: number
+): { start: number; end: number } | null {
+  const start = Math.max(layer.start, trimStart);
+  const end = Math.min(layer.end, trimEnd);
+  if (end - start < 0.15) return null;
+  return { start: start - trimStart, end: end - trimStart };
+}
+
+export function editIntentFromPrompt(prompt: string): "text" | "subtitle" | "trim" | "logo" | "music" | null {
+  const value = prompt.toLocaleLowerCase("nl");
+  if (/ondertitel/.test(value)) return "subtitle";
+  if (/tekst|titel/.test(value)) return "text";
+  if (/korter|inkort|snij/.test(value)) return "trim";
+  if (/logo/.test(value)) return "logo";
+  if (/muziek|voice|stem/.test(value)) return "music";
+  return null;
+}
+
+export function cropRectFrom(input: {
+  left: unknown;
+  top: unknown;
+  width: unknown;
+  height: unknown;
+  imageWidth: number;
+  imageHeight: number;
+}): { left: number; top: number; width: number; height: number } | null {
+  const left = Math.floor(num(input.left, -1, 0, input.imageWidth));
+  const top = Math.floor(num(input.top, -1, 0, input.imageHeight));
+  const width = Math.floor(num(input.width, 0, 1, input.imageWidth));
+  const height = Math.floor(num(input.height, 0, 1, input.imageHeight));
+  if (input.left == null || input.top == null || input.width == null || input.height == null) return null;
+  if (left + width > input.imageWidth || top + height > input.imageHeight) return null;
+  if (width < 8 || height < 8) return null;
+  return { left, top, width, height };
+}
+
+export function findExportByKey(rows: StudioEditExport[], key: string): StudioEditExport | null {
+  return rows.find((row) => row.key === key) ?? null;
+}
+
+function escapeDrawtext(text: string): string {
+  return text.replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "'\\''").replace(/%/g, "\\%");
+}
+
+function escapeFilterPath(filePath: string): string {
+  return filePath.replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "'\\''");
+}
+
+export function drawtextChain(input: {
+  layers: StudioEditLayer[];
+  trimStart: number;
+  trimEnd: number;
+  fontPath: string;
+  clean: boolean;
+}): string {
+  if (input.clean) return "scale=trunc(iw/2)*2:trunc(ih/2)*2";
+  const font = escapeFilterPath(input.fontPath);
+  const parts = ["scale=trunc(iw/2)*2:trunc(ih/2)*2"];
+  for (const layer of input.layers) {
+    const text = layer.text.trim();
+    const window = layerOnOutput(layer, input.trimStart, input.trimEnd);
+    if (!text || !window) continue;
+    const size = Math.round(14 + layer.size * 2);
+    const y = layer.kind === "subtitle" ? Math.max(layer.y, 0.72) : layer.y;
+    parts.push(
+      `drawtext=fontfile='${font}':text='${escapeDrawtext(text)}':fontsize=${size}:fontcolor=white:borderw=2:bordercolor=black@0.65:x=(w*${layer.x.toFixed(3)}-text_w/2):y=(h*${y.toFixed(3)}-text_h/2):enable='between(t\\,${window.start.toFixed(2)}\\,${window.end.toFixed(2)})'`
+    );
+  }
+  return parts.join(",");
+}

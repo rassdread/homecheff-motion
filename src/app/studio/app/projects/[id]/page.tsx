@@ -79,6 +79,25 @@ export default function ProjectPage() {
     window.location.href = `/studio/app/projects/${body.projectId ?? projectId}`;
   }
 
+  async function openInEditor(url: string) {
+    setMessage("Video openen in de editor. Dit start geen nieuwe beweging.");
+    const fileResponse = await fetch(url);
+    if (!fileResponse.ok) {
+      setMessage("De video kon niet worden geopend.");
+      return;
+    }
+    const blob = await fileResponse.blob();
+    const body = new FormData();
+    body.set("file", new File([blob], "studio-video.mp4", { type: blob.type || "video/mp4" }));
+    const saved = await fetch("/api/studio/library/media", { method: "POST", body });
+    const payload = (await saved.json().catch(() => null)) as { asset?: { id?: string }; messageNl?: string } | null;
+    if (!saved.ok || !payload?.asset?.id) {
+      setMessage(payload?.messageNl || "De editor is niet geopend.");
+      return;
+    }
+    window.location.assign(`/studio/app/library/media/${payload.asset.id}/edit`);
+  }
+
   async function quote(change: "name" | "music" | "volume") {
     const response = await fetch("/api/studio/creative-production", {
       method: "POST",
@@ -147,6 +166,9 @@ export default function ProjectPage() {
       {active ? (
         <div className="s2-player">
           <video src={active} controls playsInline />
+          <div className="s2-actions">
+            <button type="button" className="s2-primary" onClick={() => void openInEditor(active)}>Video bewerken</button>
+          </div>
         </div>
       ) : null}
       <h2>Versies</h2>

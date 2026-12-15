@@ -13,6 +13,7 @@ import {
   type LibraryPick,
   type StudioAssetRole,
 } from "@/lib/studio-2-library";
+import { editIntentFromPrompt } from "@/lib/studio-2-media-edit";
 
 type Project = { id: string; title: string | null; status: string; sourceProjectId?: string | null };
 
@@ -86,6 +87,7 @@ export default function StudioHomePage() {
   const [roleMenu, setRoleMenu] = useState(false);
   const [picking, setPicking] = useState<(typeof ROLES)[number] | null>(null);
   const [roleNote, setRoleNote] = useState("");
+  const [notice, setNotice] = useState("");
   const pending = useSyncExternalStore(
     (onStoreChange) => {
       window.addEventListener("hc-studio-pending-item", onStoreChange);
@@ -136,6 +138,17 @@ export default function StudioHomePage() {
         className="s2-field"
         onSubmit={(event) => {
           event.preventDefault();
+          const intent = editIntentFromPrompt(prompt);
+          const media = picks.find((pick) => pick.item.previewUrl?.startsWith("/api/studio/library/media/") && pick.item.kind !== "audio");
+          if (intent) {
+            if (!media) {
+              setNotice(en ? "Choose a photo or video first. This does not start a new video." : "Kies eerst een foto of video. Dit start geen nieuwe video.");
+              return;
+            }
+            router.push(`/studio/app/library/media/${media.item.id}/edit?focus=${intent}`);
+            return;
+          }
+          setNotice("");
           router.push(`/studio/app/presets?q=${encodeURIComponent(prompt)}`);
         }}
       >
@@ -151,6 +164,7 @@ export default function StudioHomePage() {
           <button className="s2-primary" type="submit">{en ? "Find an experience" : "Zoek een ervaring"}</button>
         </div>
       </form>
+      {notice ? <p>{notice}</p> : null}
       {picks.length > 0 ? (
         <ul className="s2-picks">
           {picks.map((pick) => (

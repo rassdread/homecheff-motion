@@ -65,6 +65,10 @@ export type PhotoVideoTextOverlay = {
   font: PhotoVideoFontId;
   align: PhotoVideoAlign;
   background: PhotoVideoTextBackground;
+  /** Source time. Missing bounds stay visible for the whole clip. */
+  startSeconds?: number;
+  endSeconds?: number;
+  role?: "text" | "subtitle";
 };
 
 export function createTextOverlay(input: {
@@ -143,6 +147,14 @@ export function overlayVisibleForPhoto(
   activePhotoId: string | null
 ): boolean {
   return Boolean(activePhotoId) && overlay.photoId === activePhotoId;
+}
+
+/** Timed text and subtitles hide outside their window. Untimed overlays stay visible. */
+export function overlayActiveAt(overlay: Pick<PhotoVideoTextOverlay, "startSeconds" | "endSeconds">, timeSeconds: number): boolean {
+  const start = overlay.startSeconds;
+  const end = overlay.endSeconds;
+  if (typeof start !== "number" || typeof end !== "number" || !Number.isFinite(start) || !Number.isFinite(end)) return true;
+  return timeSeconds >= start && timeSeconds < end;
 }
 
 export function clientPointToNormalized(input: {

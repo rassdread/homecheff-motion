@@ -13,10 +13,11 @@ import { renderTransitionFrame } from "@/lib/photo-video/render-transition";
 import { styleRecipe } from "@/lib/photo-video/styles";
 import { hashTransitionSeed } from "@/lib/photo-video/transition-kind";
 import { motionKindForClip, playheadAt } from "@/lib/photo-video/timeline";
-import { isVideoPhoto } from "@/lib/photo-video/media-clip";
+import { isVideoPhoto, videoSourceTime } from "@/lib/photo-video/media-clip";
 import {
   canvasFontShorthand,
   fontSizePx,
+  overlayActiveAt,
   overlayVisibleForPhoto,
   type OverlayBox,
   type PhotoVideoTextOverlay,
@@ -260,7 +261,9 @@ export function drawPhotoVideoFrame(input: {
     const fit = clip.photo.video?.fit === "contain" ? "contain" : "cover";
     drawCoverImage(target, source, w, h, motion.zoom, motion.panX, motion.panY, alpha, fit);
     if (!withText) return;
+    const sourceTime = isVideoPhoto(clip.photo) ? videoSourceTime(clip.photo, progress) : input.timeSeconds;
     for (const overlay of overlaysForPhoto(input.composition, clip.photo.id)) {
+      if (!overlayActiveAt(overlay, sourceTime)) continue;
       drawOverlay(target, overlay, w, h, false, input.placeholderText);
     }
   };

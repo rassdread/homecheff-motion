@@ -4,11 +4,20 @@
  */
 
 import { spawn } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
+import { resolveConfiguredFontPath } from "@/lib/video-ffmpeg-capability";
+import {
+  cropRectFrom,
+  drawtextChain,
+  findExportByKey,
+  outputWindow,
+  parseMediaEdit,
+  type StudioEditExport,
+} from "@/lib/studio-2-media-edit";
 import {
   aspectLabel,
   classifyCustomerMedia,
@@ -327,6 +336,7 @@ export async function deriveCustomerMedia(input: {
   ownerId: string;
   assetId: string;
   op: "crop" | "frame" | "trim" | "audio";
+  crop?: { left?: unknown; top?: unknown; width?: unknown; height?: unknown };
 }): Promise<{ ok: true; asset: StudioLibraryAssetRow } | { ok: false; status: number; messageNl: string }> {
   const parent = await prisma.studioLibraryAsset.findFirst({
     where: { id: input.assetId, ownerId: input.ownerId, deletedAt: null, backingStore: "local_media" },
@@ -341,17 +351,29 @@ export async function deriveCustomerMedia(input: {
     if (!parent.mimeType.startsWith("image/") || !parent.width || !parent.height) {
       return { ok: false, status: 400, messageNl: "Van deze foto kan geen vierkant worden gemaakt." };
     }
+    const chosen = cropRectFrom({
+      left: input.crop?.left,
+      top: input.crop?.top,
+      width: input.crop?.width,
+      height: input.crop?.height,
+      imageWidth: parent.width,
+      imageHeight: parent.height,
+    });
     const side = Math.min(parent.width, parent.height);
-    const left = Math.floor((parent.width - side) / 2);
-    const top = Math.floor((parent.height - side) / 2);
+    const rect = chosen ?? {
+      left: Math.floor((parent.width - side) / 2),
+      top: Math.floor((parent.height - side) / 2),
+      width: side,
+      height: side,
+    };
     const sharp = (await import("sharp")).default;
-    const bytes = await sharp(source).extract({ left, top, width: side, height: side }).png().toBuffer();
+    const bytes = await sharp(source).extract(rect).png().toBuffer();
     const asset = await saveDerived({
       ownerId: input.ownerId,
       parent,
       bytes,
-      fileName: `${hash}-crop.png`,
-      title: `${parent.title} vierkant`,
+      fileName: `${sha256Hex(bytes)}-crop.png`,
+      title: chosen ? `${parent.title} uitsnede` : `${parent.title} vierkant`,
       family: "image",
       mimeType: "image/png",
       kind: "image",
@@ -382,4 +404,223 @@ export async function deriveCustomerMedia(input: {
     kind: input.op === "audio" ? "audio" : input.op === "frame" ? "image" : "video",
   });
   return { ok: true, asset };
+}
+
+type MediaBag = Record<string, unknown>;
+
+function mediaBag(value: unknown): MediaBag {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const root = value as Record<string, unknown>;
+  const media = root.media;
+  if (!media || typeof media !== "object" || Array.isArray(media)) return {};
+  return { ...(media as MediaBag) };
+}
+
+function exportRows(media: MediaBag): StudioEditExport[] {
+  if (!Array.isArray(media.exports)) return [];
+  return media.exports.flatMap((row) => {
+    if (!row || typeof row !== "object") return [];
+    const item = row as Record<string, unknown>;
+    if (typeof item.id !== "string" || typeof item.key !== "string") return [];
+    return [{ id: item.id, key: item.key, clean: item.clean === true, title: typeof item.title === "string" ? item.title : "Versie" }];
+  });
+}
+
+async function ownedLocalAsset(ownerId: string, assetId: string) {
+  return prisma.studioLibraryAsset.findFirst({
+    where: { id: assetId, ownerId, deletedAt: null, backingStore: "local_media" },
+  });
+}
+
+async function writeMedia(assetId: string, metadataJson: unknown, patch: MediaBag) {
+  const root = metadataJson && typeof metadataJson === "object" && !Array.isArray(metadataJson)
+    ? { ...(metadataJson as Record<string, unknown>) }
+    : {};
+  root.media = { ...mediaBag(root), ...patch };
+  await prisma.studioLibraryAsset.update({
+    where: { id: assetId },
+    data: { metadataJson: root as Prisma.InputJsonValue, creditsSpent: 0 },
+  });
+}
+
+export async function readCustomerMediaEdit(ownerId: string, assetId: string) {
+  const asset = await ownedLocalAsset(ownerId, assetId);
+  if (!asset) return null;
+  const media = mediaBag(asset.metadataJson);
+  return {
+    title: asset.title,
+    mimeType: asset.mimeType,
+    width: asset.width,
+    height: asset.height,
+    durationSeconds: asset.durationSeconds,
+    edit: parseMediaEdit(media.customerEdit),
+    exportStatus: typeof media.exportStatus === "string" ? media.exportStatus : "idle",
+    exportMessage: typeof media.exportMessage === "string" ? media.exportMessage : "",
+    exports: exportRows(media),
+    originalUrl: `/api/studio/library/media/${asset.id}`,
+  };
+}
+
+export async function saveCustomerMediaEdit(ownerId: string, assetId: string, value: unknown) {
+  const asset = await ownedLocalAsset(ownerId, assetId);
+  if (!asset) return { ok: false as const, status: 404 };
+  const edit = parseMediaEdit(value);
+  await writeMedia(asset.id, asset.metadataJson, { customerEdit: edit });
+  return { ok: true as const, edit, chargedHc: 0 as const };
+}
+
+const runningExports = new Set<string>();
+
+async function readableFont(): Promise<string> {
+  const candidates = [
+    resolveConfiguredFontPath(),
+    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "/Library/Fonts/Arial.ttf",
+  ];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      await access(candidate);
+      return candidate;
+    } catch {
+      /* Try the next installed font. */
+    }
+  }
+  throw new Error("font");
+}
+
+async function localAudioPath(ownerId: string, assetId: string | null): Promise<string | null> {
+  if (!assetId) return null;
+  const asset = await ownedLocalAsset(ownerId, assetId);
+  if (!asset) return null;
+  if (!asset.mimeType.startsWith("audio/") && !asset.mimeType.startsWith("video/")) return null;
+  return resolveStoredMediaFile(asset.storageKey, ownerId);
+}
+
+export async function startCustomerMediaExport(input: {
+  ownerId: string;
+  assetId: string;
+  exportKey: string;
+  clean: boolean;
+}) {
+  const key = input.exportKey.trim().slice(0, 80);
+  if (!/^[a-zA-Z0-9_-]{8,80}$/.test(key)) {
+    return { ok: false as const, status: 400, messageNl: "De exportopdracht is ongeldig." };
+  }
+  const asset = await ownedLocalAsset(input.ownerId, input.assetId);
+  if (!asset || !asset.mimeType.startsWith("video/")) {
+    return { ok: false as const, status: 404, messageNl: "Deze video is niet gevonden." };
+  }
+  const media = mediaBag(asset.metadataJson);
+  const existing = findExportByKey(exportRows(media), key);
+  if (existing) return { ok: true as const, status: "ready" as const, assetId: existing.id, reused: true, chargedHc: 0 as const };
+  const flight = `${asset.id}:${key}`;
+  if (runningExports.has(flight) || media.exportStatus === "rendering" && media.exportKey === key) {
+    return { ok: true as const, status: "rendering" as const, reused: true, chargedHc: 0 as const };
+  }
+  runningExports.add(flight);
+  await writeMedia(asset.id, asset.metadataJson, { exportStatus: "rendering", exportKey: key, exportMessage: "" });
+  void finishCustomerExport({ ownerId: input.ownerId, asset, exportKey: key, clean: input.clean, flight }).catch(() => undefined);
+  return { ok: true as const, status: "rendering" as const, reused: false, chargedHc: 0 as const };
+}
+
+async function finishCustomerExport(input: {
+  ownerId: string;
+  asset: StudioLibraryAssetRow;
+  exportKey: string;
+  clean: boolean;
+  flight: string;
+}) {
+  try {
+    if (process.env.HC_LOCAL_CREATIVE_FIXTURE === "1") {
+      await new Promise((resolve) => setTimeout(resolve, 8000));
+    }
+    const fresh = await ownedLocalAsset(input.ownerId, input.asset.id);
+    if (!fresh) throw new Error("missing");
+    const edit = parseMediaEdit(mediaBag(fresh.metadataJson).customerEdit);
+    const source = resolveStoredMediaFile(fresh.storageKey, input.ownerId);
+    const bins = await resolveFfmpegBinaries().catch(() => null);
+    if (!source || !bins?.ffmpegExists) throw new Error("ffmpeg");
+    const font = await readableFont();
+    const duration = fresh.durationSeconds ?? edit.trimEnd ?? 0;
+    const window = outputWindow({ trimStart: edit.trimStart, trimEnd: edit.trimEnd, duration });
+    if (window.seconds < 0.4) throw new Error("trim");
+    const voice = input.clean ? null : await localAudioPath(input.ownerId, edit.voiceAssetId);
+    const music = input.clean ? null : await localAudioPath(input.ownerId, edit.musicAssetId);
+    const fileName = `${sha256Hex(Buffer.from(`${fresh.id}:${input.exportKey}`))}-${input.clean ? "clean" : "edit"}.mp4`;
+    const target = ownedMediaPath(input.ownerId, fileName);
+    if (!target) throw new Error("path");
+    const chain = drawtextChain({
+      layers: edit.layers,
+      trimStart: window.start,
+      trimEnd: window.end,
+      fontPath: font,
+      clean: input.clean,
+    });
+    const args = ["-y", "-i", source];
+    if (voice) args.push("-i", voice);
+    if (music) args.push("-i", music);
+    const hasSourceAudio = mediaBag(fresh.metadataJson).hasAudio !== false;
+    const parts = [
+      `[0:v]trim=start=${window.start.toFixed(3)}:end=${window.end.toFixed(3)},setpts=PTS-STARTPTS,${chain}[vout]`,
+    ];
+    const labels: string[] = [];
+    let index = 1;
+    if (hasSourceAudio) {
+      parts.push(
+        `[0:a]atrim=start=${window.start.toFixed(3)}:end=${window.end.toFixed(3)},asetpts=PTS-STARTPTS,volume=${edit.originalVolume.toFixed(3)}[a0]`
+      );
+      labels.push("[a0]");
+    }
+    if (voice) {
+      const delay = Math.round(Math.max(0, edit.voiceStart - window.start) * 1000);
+      parts.push(`[${index}:a]volume=${edit.voiceVolume.toFixed(3)},adelay=${delay}|${delay}[av]`);
+      labels.push("[av]");
+      index += 1;
+    }
+    if (music) {
+      parts.push(`[${index}:a]volume=${edit.musicVolume.toFixed(3)}[am]`);
+      labels.push("[am]");
+    }
+    if (labels.length > 1) {
+      parts.push(`${labels.join("")}amix=inputs=${labels.length}:duration=first:dropout_transition=0[aout]`);
+    }
+    args.push("-filter_complex", parts.join(";"), "-map", "[vout]");
+    if (labels.length === 1) args.push("-map", labels[0]!, "-c:a", "aac");
+    else if (labels.length > 1) args.push("-map", "[aout]", "-c:a", "aac");
+    else args.push("-an");
+    args.push("-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", target);
+    const ran = await runTool(bins.ffmpegPath, args, 120000);
+    if (ran.code !== 0) throw new Error(ran.stderr.slice(-400) || "ffmpeg");
+    const bytes = await readFile(target);
+    const saved = await saveDerived({
+      ownerId: input.ownerId,
+      parent: fresh,
+      bytes,
+      fileName,
+      title: input.clean ? `${fresh.title} zonder tekst` : `${fresh.title} bewerkt`,
+      family: "video",
+      mimeType: "video/mp4",
+      kind: "video",
+    });
+    const latest = await ownedLocalAsset(input.ownerId, fresh.id);
+    const rows = exportRows(mediaBag(latest?.metadataJson));
+    rows.push({ id: saved.id, key: input.exportKey, clean: input.clean, title: saved.title });
+    await writeMedia(fresh.id, latest?.metadataJson, {
+      exportStatus: "ready",
+      exportKey: input.exportKey,
+      exportMessage: "",
+      exports: rows,
+    });
+  } catch (error) {
+    const latest = await ownedLocalAsset(input.ownerId, input.asset.id);
+    await writeMedia(input.asset.id, latest?.metadataJson, {
+      exportStatus: "failed",
+      exportKey: input.exportKey,
+      exportMessage: error instanceof Error ? "De export is niet gelukt. Het origineel blijft staan." : "De export is niet gelukt.",
+    }).catch(() => undefined);
+  } finally {
+    runningExports.delete(input.flight);
+  }
 }

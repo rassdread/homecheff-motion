@@ -3,7 +3,14 @@ import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
 import { serializeLibraryAsset } from "@/server/studio-library/serialize";
-import { deriveCustomerMedia, recordAnalysisChoice, resolveStoredMediaFile } from "@/server/studio/studio-2-media-store";
+import {
+  deriveCustomerMedia,
+  readCustomerMediaEdit,
+  recordAnalysisChoice,
+  resolveStoredMediaFile,
+  saveCustomerMediaEdit,
+  startCustomerMediaExport,
+} from "@/server/studio/studio-2-media-store";
 
 export const runtime = "nodejs";
 
@@ -13,6 +20,11 @@ export async function GET(request: Request, context: Ctx) {
   const user = await requireActiveUser();
   if (user instanceof NextResponse) return user;
   const { assetId } = await context.params;
+  if (new URL(request.url).searchParams.get("edit") === "1") {
+    const recipe = await readCustomerMediaEdit(user.id, assetId);
+    if (!recipe) return NextResponse.json({ error: "Not found.", code: "not_found" }, { status: 404 });
+    return NextResponse.json(recipe);
+  }
   const asset = await getLibraryAssetForOwner(assetId, user.id);
   if (!asset || asset.backingStore !== "local_media") {
     return NextResponse.json({ error: "Not found.", code: "not_found" }, { status: 404 });
@@ -60,12 +72,32 @@ export async function POST(request: Request, context: Ctx) {
     if (!choice.ok) return NextResponse.json({ code: "not_found" }, { status: choice.status });
     return NextResponse.json(choice);
   }
+  if (body.edit && typeof body.edit === "object") {
+    const saved = await saveCustomerMediaEdit(user.id, assetId, body.edit);
+    if (!saved.ok) return NextResponse.json({ code: "not_found" }, { status: saved.status });
+    return NextResponse.json(saved);
+  }
+  if (body.op === "export") {
+    const started = await startCustomerMediaExport({
+      ownerId: user.id,
+      assetId,
+      exportKey: typeof body.exportKey === "string" ? body.exportKey : "",
+      clean: body.clean === true,
+    });
+    if (!started.ok) return NextResponse.json({ code: "export_failed", messageNl: started.messageNl }, { status: started.status });
+    return NextResponse.json(started, { status: started.status === "ready" ? 200 : 202 });
+  }
   const op = body.op;
   if (op !== "crop" && op !== "frame" && op !== "trim" && op !== "audio") {
     return NextResponse.json({ code: "validation", messageNl: "Deze bewerking kennen we niet." }, { status: 400 });
   }
   try {
-    const derived = await deriveCustomerMedia({ ownerId: user.id, assetId, op });
+    const derived = await deriveCustomerMedia({
+      ownerId: user.id,
+      assetId,
+      op,
+      crop: op === "crop" ? { left: body.left, top: body.top, width: body.width, height: body.height } : undefined,
+    });
     if (!derived.ok) return NextResponse.json({ code: "derive_failed", messageNl: derived.messageNl }, { status: derived.status });
     return NextResponse.json({ asset: serializeLibraryAsset(derived.asset) }, { status: 201 });
   } catch {

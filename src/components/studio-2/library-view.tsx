@@ -244,6 +244,7 @@ function MediaTools({
         </select>
       </label>
       <div className="s2-actions">
+        {kind !== "audio" ? <Link className="s2-primary" href={`/studio/app/library/media/${item.id}/edit`}>{text(locale, "Bewerken", "Edit")}</Link> : null}
         {kind === "image" ? <button type="button" className="s2-quiet" disabled={busy} onClick={() => void run({ op: "crop" }, text(locale, "Vierkant opgeslagen. Het origineel blijft.", "Square saved. The original remains."))}>{text(locale, "Vierkant", "Square")}</button> : null}
         {kind === "video" ? <button type="button" className="s2-quiet" disabled={busy} onClick={() => void run({ op: "frame" }, text(locale, "Beeld opgeslagen.", "Frame saved."))}>{text(locale, "Beeld pakken", "Grab a frame")}</button> : null}
         {kind === "video" ? <button type="button" className="s2-quiet" disabled={busy} onClick={() => void run({ op: "trim" }, text(locale, "Eerste seconde opgeslagen.", "First second saved."))}>{text(locale, "Eerste seconde", "First second")}</button> : null}
