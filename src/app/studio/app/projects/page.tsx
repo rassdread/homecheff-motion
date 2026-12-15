@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/i18n/client";
-import { customerProjectStatus } from "@/lib/studio-2-customer-status";
+import { customerProjectCard, customerProjectStatus } from "@/lib/studio-2-customer-status";
 
 type Project = {
   id: string;
@@ -43,26 +43,29 @@ export default function ProjectsPage() {
       {projects == null ? <p>{locale === "en" ? "Loading…" : "Laden…"}</p> : null}
       {projects && projects.length === 0 && !signedOut ? <p>{locale === "en" ? "You have no projects yet." : "Je hebt nog geen projecten."}</p> : null}
       <div className="s2-grid">
-        {projects?.filter((project) => !project.sourceProjectId).map((project) => (
-          <Link key={project.id} className="s2-card" href={`/studio/app/projects/${project.id}`}>
+        {projects?.filter((project) => !project.sourceProjectId).map((project) => {
+          const card = customerProjectCard(project, projects);
+          return (
+          <Link key={project.id} className="s2-card" href={`/studio/app/projects/${card.hrefId}`}>
             <div className="s2-vis">
-              {project.previewKind === "image" && project.previewUrl ? (
-                <div role="img" aria-label={project.title || "Project"} style={{ height: "100%", background: `center / cover no-repeat url(${project.previewUrl})` }} />
+              {card.previewKind === "image" && card.previewUrl ? (
+                <div role="img" aria-label={project.title || "Project"} style={{ height: "100%", background: `center / cover no-repeat url(${card.previewUrl})` }} />
               ) : null}
-              {project.previewKind === "video" && project.previewUrl ? (
-                <video src={`${project.previewUrl}#t=0.2`} muted playsInline preload="metadata" />
+              {card.previewKind === "video" && card.previewUrl ? (
+                <video src={`${card.previewUrl}#t=0.2`} muted playsInline preload="metadata" />
               ) : null}
             </div>
             <div className="s2-cap">
-              <strong>{project.title || (locale === "en" ? "Project" : "Project")}</strong>
-              <div className="s2-muted">{customerProjectStatus({ status: project.status, sceneDecision: project.sceneDecision, locale })}</div>
+              <strong>{project.title || "Project"}</strong>
+              <div className="s2-muted">{customerProjectStatus({ status: card.status, sceneDecision: card.sceneDecision, locale })}</div>
               {project.durationSeconds ? <div className="s2-muted">{project.durationSeconds}s</div> : null}
-              {projects.filter((row) => row.sourceProjectId === project.id).length > 0 ? (
-                <div className="s2-muted">{projects.filter((row) => row.sourceProjectId === project.id).length} {locale === "en" ? "later versions" : "latere versies"}</div>
+              {card.laterCount > 0 ? (
+                <div className="s2-muted">{card.laterCount === 1 ? (locale === "en" ? "1 later version" : "1 latere versie") : `${card.laterCount} ${locale === "en" ? "later versions" : "latere versies"}`}</div>
               ) : null}
             </div>
           </Link>
-        ))}
+          );
+        })}
       </div>
     </main>
   );

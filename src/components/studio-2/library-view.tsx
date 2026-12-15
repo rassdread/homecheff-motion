@@ -448,7 +448,7 @@ export function LibraryExperience({ category }: { category?: LibraryCategoryId }
       {!category && !query.trim() && catalog.favorites.length > 0 ? (
         <>
           <h2>{text(locale, "Favorieten", "Favorites")}</h2>
-          <ItemGrid items={catalog.favorites} onOpen={setOpen} />
+          <ItemGrid items={catalog.favorites} locale={locale} onOpen={setOpen} />
         </>
       ) : null}
 
@@ -477,7 +477,7 @@ export function LibraryExperience({ category }: { category?: LibraryCategoryId }
         visible.length === 0 ? (
           <EmptyCategory category={category} locale={locale} searched={Boolean(query.trim())} />
         ) : (
-          <ItemGrid items={visible} onOpen={setOpen} />
+          <ItemGrid items={visible} locale={locale} onOpen={setOpen} />
         )
       ) : null}
 
@@ -515,7 +515,14 @@ export function LibraryExperience({ category }: { category?: LibraryCategoryId }
   );
 }
 
-function ItemGrid({ items, onOpen }: { items: LibraryItem[]; onOpen: (item: LibraryItem) => void }) {
+function kindLabel(value: string, locale: string) {
+  if (value === "image") return text(locale, "Foto", "Photo");
+  if (value === "video") return "Video";
+  if (value === "audio") return text(locale, "Geluid", "Sound");
+  return value;
+}
+
+function ItemGrid({ items, locale, onOpen }: { items: LibraryItem[]; locale: string; onOpen: (item: LibraryItem) => void }) {
   return (
     <div className="s2-grid">
       {items.slice(0, 40).map((item) => (
@@ -523,7 +530,7 @@ function ItemGrid({ items, onOpen }: { items: LibraryItem[]; onOpen: (item: Libr
           <div className="s2-vis s2-thumb"><Thumb item={item} /></div>
           <div className="s2-cap">
             <strong>{item.name}</strong>
-            {item.subtitle ? <div className="s2-muted">{item.subtitle}</div> : null}
+            {item.subtitle ? <div className="s2-muted">{kindLabel(item.subtitle, locale)}</div> : null}
           </div>
         </button>
       ))}

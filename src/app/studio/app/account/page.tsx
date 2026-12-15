@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useLocale } from "@/i18n/client";
 import { invalidateAuthSessionCache } from "@/lib/auth-session-client";
 import { postStudioAuthChannel } from "@/lib/identity/studio-session-identity-channel";
+import { customerPlanLabel } from "@/lib/studio-2-customer-status";
 
 type Profile = { displayName?: string; avatarUrl?: string | null };
 
@@ -12,7 +14,9 @@ export default function AccountPage() {
   const [email, setEmail] = useState("");
   const [avatar, setAvatar] = useState<string | null>(null);
   const [balance, setBalance] = useState("…");
-  const [plan, setPlan] = useState("");
+  const [locale] = useLocale();
+  const [planRaw, setPlanRaw] = useState({ plan: "", status: "" });
+  const plan = planRaw.plan || planRaw.status ? customerPlanLabel(planRaw.plan, planRaw.status, locale) : "";
   const [signedOut, setSignedOut] = useState(false);
 
   useEffect(() => {
@@ -43,9 +47,7 @@ export default function AccountPage() {
       .then(async (response) => {
         if (!response.ok) return;
         const body = (await response.json()) as { account?: { studioPlan?: string; billingStatus?: string } };
-        const label = body.account?.studioPlan ?? "";
-        const status = body.account?.billingStatus ?? "";
-        setPlan([label, status].filter(Boolean).join(" · "));
+        setPlanRaw({ plan: body.account?.studioPlan ?? "", status: body.account?.billingStatus ?? "" });
       })
       .catch(() => undefined);
   }, []);

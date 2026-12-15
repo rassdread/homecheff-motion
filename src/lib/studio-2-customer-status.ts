@@ -37,6 +37,42 @@ const LABELS: Record<StudioCustomerLocale, Record<string, string>> = {
   },
 };
 
+export type ProjectCardSource = {
+  id: string;
+  status: string;
+  sourceProjectId?: string | null;
+  sceneDecision?: string | null;
+  previewUrl?: string | null;
+  previewKind?: "image" | "video" | null;
+};
+
+export function customerProjectCard<T extends ProjectCardSource>(project: T, all: T[]) {
+  const children = all.filter((row) => row.sourceProjectId === project.id);
+  const completed = [...children].reverse().find((row) => row.status === "completed" || row.status === "ready");
+  const chosen = completed ?? project;
+  return {
+    hrefId: chosen.id,
+    status: completed ? "completed" : project.status,
+    sceneDecision: completed ? null : project.sceneDecision ?? null,
+    previewUrl: chosen.previewUrl ?? project.previewUrl ?? null,
+    previewKind: chosen.previewKind ?? project.previewKind ?? null,
+    laterCount: children.length,
+  };
+}
+
+export function customerPlanLabel(plan: string, status: string, locale: string) {
+  const en = locale === "en";
+  const names: Record<string, string> = {
+    free: en ? "Free" : "Gratis",
+    creator: "Creator",
+    pro: "Pro",
+    studio: "Studio",
+  };
+  const planName = names[plan] ?? (plan && plan !== "none" ? plan : en ? "Unknown" : "Onbekend");
+  const statusName = status === "active" ? (en ? "Active" : "Actief") : "";
+  return statusName ? `${planName} · ${statusName}` : planName;
+}
+
 export function customerProjectStatus(input: {
   status?: string | null;
   sceneDecision?: string | null;

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState, useSyncExternalStore } from "react";
+import { useLocale } from "@/i18n/client";
 import { getAllMotionActionPresets } from "@/lib/motion-action-presets";
 
 type CatalogPreset = ReturnType<typeof getAllMotionActionPresets>[number];
@@ -43,6 +44,7 @@ function readFavorites() {
 
 function PresetLibrary() {
   const params = useSearchParams();
+  const [locale] = useLocale();
   const group = params.get("group") || "fun";
   const [query, setQuery] = useState(params.get("q") ?? "");
   const storedFavorites = useSyncExternalStore(subscribeFavorites, readFavorites, () => "");
@@ -60,7 +62,7 @@ function PresetLibrary() {
   return (
     <main>
       <p><Link href="/studio/app">Studio</Link></p>
-      <h1>Presets</h1>
+      <h1>{locale === "en" ? "Experiences" : "Ervaringen"}</h1>
       <p className="s2-muted">{presets.length} ervaringen in de catalogus.</p>
       <input className="s2-field" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Zoeken" aria-label="Zoeken" style={{ minHeight: 44, borderRadius: 12, border: "1px solid var(--line)", padding: "0 12px", background: "var(--surface)" }} />
       <div className="s2-actions">

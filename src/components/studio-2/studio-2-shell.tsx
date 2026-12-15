@@ -93,8 +93,8 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
         <Link href="/studio/app" className="s2-mark" aria-label="Studio">
           H
         </Link>
-        <button type="button" className="s2-eco" aria-label="Meer van HomeCheff" aria-expanded={ecosystemOpen} aria-haspopup="dialog" onClick={openEcosystem}>
-          Meer
+        <button type="button" className="s2-eco" aria-label={locale === "en" ? "More from HomeCheff" : "Meer van HomeCheff"} aria-expanded={ecosystemOpen} aria-haspopup="dialog" onClick={openEcosystem}>
+          {locale === "en" ? "More" : "Meer"}
         </button>
         {NAV.map((item) => (
           <Link key={item.href} href={item.href} aria-current={current(pathname, item.href) ? "page" : undefined}>
@@ -104,12 +104,12 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
         <div className="s2-grow" />
         <button type="button" className="s2-balance" onClick={() => setBalanceAttempt((value) => value + 1)}>{balance}</button>
         <button type="button" className="s2-theme" onClick={toggleTheme}>
-          {theme === "dark" ? "Licht" : "Donker"}
+          {theme === "dark" ? (locale === "en" ? "Light" : "Licht") : (locale === "en" ? "Dark" : "Donker")}
         </button>
       </aside>
       <div className="s2-stage">
         <div className="s2-top">
-          <button type="button" className="s2-quiet" aria-expanded={ecosystemOpen} aria-haspopup="dialog" onClick={openEcosystem}>Meer van HomeCheff</button>
+          <button type="button" className="s2-quiet" aria-expanded={ecosystemOpen} aria-haspopup="dialog" onClick={openEcosystem}>{locale === "en" ? "More from HomeCheff" : "Meer van HomeCheff"}</button>
           <button type="button" className="s2-quiet" onClick={() => setBalanceAttempt((value) => value + 1)}>{balance}</button>
         </div>
         <div className="s2-view">{children}</div>

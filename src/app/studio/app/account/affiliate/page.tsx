@@ -75,7 +75,7 @@ export default function AffiliatePage() {
       ) : null}
       {referral ? <p className="s2-muted">{referral}</p> : null}
       <div className="s2-actions">
-        <a className="s2-primary" href={href}>{state === "active" ? "Open dashboard" : "Naar het programma"}</a>
+        <a className="s2-primary" href={href}>{state === "active" ? "Open het dashboard" : "Naar het programma"}</a>
         {referral ? (
           <button
             type="button"
@@ -89,7 +89,7 @@ export default function AffiliatePage() {
         ) : null}
       </div>
       {copied ? <p>{copied}</p> : null}
-      <p className="s2-muted">Deze pagina verandert geen commissieafspraak en start geen Stripe-onboarding.</p>
+      <p className="s2-muted">Deze pagina wijzigt geen verdiensten en start geen uitbetaling.</p>
     </main>
   );
 }

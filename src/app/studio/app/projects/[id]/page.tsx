@@ -169,7 +169,6 @@ export default function ProjectPage() {
       <p><Link href="/studio/app/projects">{locale === "en" ? "Projects" : "Mijn projecten"}</Link></p>
       <h1>{detail.title || "Project"}</h1>
       <p className="s2-muted">{customerProjectStatus({ status: detail.status, sceneDecision: detail.sceneDecision, locale })}</p>
-      {detail.presetId === "red_carpet_moment" ? <p className="s2-note">Het beeld is lokaal testmateriaal, geen echte rode loper.</p> : null}
       {detail?.sceneDecision === "pending" && detail.sceneUrl ? (
         <section>
           <h2>Je scène staat klaar</h2>
@@ -186,7 +185,8 @@ export default function ProjectPage() {
         <div className="s2-player">
           <video src={active} controls playsInline />
           <div className="s2-actions">
-            <button type="button" className="s2-primary" onClick={() => void openInEditor(active)}>Video bewerken</button>
+            <button type="button" className="s2-primary" onClick={() => void openInEditor(active)}>{locale === "en" ? "Edit video" : "Video bewerken"}</button>
+            <a className="s2-quiet" href={active} download>{locale === "en" ? "Download" : "Downloaden"}</a>
           </div>
         </div>
       ) : null}

@@ -13,7 +13,7 @@ import {
   type LibraryPick,
   type StudioAssetRole,
 } from "@/lib/studio-2-library";
-import { customerProjectStatus } from "@/lib/studio-2-customer-status";
+import { customerProjectCard, customerProjectStatus } from "@/lib/studio-2-customer-status";
 import { editIntentFromPrompt } from "@/lib/studio-2-media-edit";
 
 type Project = {
@@ -189,7 +189,7 @@ export default function StudioHomePage() {
       ) : null}
       <div className="s2-tiles">
         <Link className="s2-tile" href="/studio/app/presets?group=fun">Fun</Link>
-        <Link className="s2-tile" href="/studio/app/presets?group=sport">{en ? "Photos" : "Foto’s"}</Link>
+        <Link className="s2-tile" href="/studio/app/library/media">{en ? "Photos" : "Foto’s"}</Link>
         <Link className="s2-tile" href="/studio/app/projects">Video</Link>
         <Link className="s2-tile" href="/studio/app/presets?group=business">{en ? "Ad" : "Reclame"}</Link>
       </div>
@@ -197,22 +197,25 @@ export default function StudioHomePage() {
       {projects == null ? <p>{en ? "Loading projects…" : "Projecten laden…"}</p> : null}
       {projects?.length === 0 ? <p className="s2-muted">{en ? "No video yet. Start with Fun." : "Nog geen video. Begin met Fun."}</p> : null}
       <div className="s2-grid">
-        {projects?.filter((project) => !project.sourceProjectId).map((project) => (
-          <Link key={project.id} className="s2-card" href={`/studio/app/projects/${project.id}`}>
+        {projects?.filter((project) => !project.sourceProjectId).map((project) => {
+          const card = customerProjectCard(project, projects);
+          return (
+          <Link key={project.id} className="s2-card" href={`/studio/app/projects/${card.hrefId}`}>
             <div className="s2-vis">
-              {project.previewKind === "image" && project.previewUrl ? (
-                <div role="img" aria-label={project.title || "Project"} style={{ height: "100%", background: `center / cover no-repeat url(${project.previewUrl})` }} />
+              {card.previewKind === "image" && card.previewUrl ? (
+                <div role="img" aria-label={project.title || "Project"} style={{ height: "100%", background: `center / cover no-repeat url(${card.previewUrl})` }} />
               ) : null}
-              {project.previewKind === "video" && project.previewUrl ? (
-                <video src={`${project.previewUrl}#t=0.2`} muted playsInline preload="metadata" />
+              {card.previewKind === "video" && card.previewUrl ? (
+                <video src={`${card.previewUrl}#t=0.2`} muted playsInline preload="metadata" />
               ) : null}
             </div>
             <div className="s2-cap">
               <strong>{project.title || "Project"}</strong>
-              <div className="s2-muted">{customerProjectStatus({ status: project.status, sceneDecision: project.sceneDecision, locale })}</div>
+              <div className="s2-muted">{customerProjectStatus({ status: card.status, sceneDecision: card.sceneDecision, locale })}</div>
             </div>
           </Link>
-        ))}
+          );
+        })}
       </div>
       {roleMenu || pending ? (
         <div className="s2-sheet-back" role="presentation" onClick={() => { setRoleMenu(false); clearPending(); }}>

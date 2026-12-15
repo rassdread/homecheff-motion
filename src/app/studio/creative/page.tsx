@@ -323,7 +323,7 @@ function CreativeScreen() {
 
   return (
     <main>
-      <p><Link href="/studio/app/presets?group=glamour">Beroemd & glamour</Link></p>
+      <p><Link href={preset?.category === "sports" ? "/studio/app/presets?group=sport" : preset && ["red_carpet_moment", "fashion_runway", "fans_recognize_me"].includes(preset.id) ? "/studio/app/presets?group=glamour" : "/studio/app/presets"}>{preset?.category === "sports" ? "Sport" : preset && ["red_carpet_moment", "fashion_runway", "fans_recognize_me"].includes(preset.id) ? "Beroemd & glamour" : "Ervaringen"}</Link></p>
       <div className="s2-vis" style={{ height: 180, borderRadius: 16 }} aria-hidden />
       <h1>{copy.title}</h1>
       <p>{inputs?.intendedResult || copy.text}</p>
@@ -392,7 +392,6 @@ function CreativeScreen() {
         <label className="s2-field">
           <span><input type="checkbox" checked={reuseSounds} onChange={(event) => { setReuseSounds(event.target.checked); setQuote(null); }} /> Publieksgeluid en camerageluiden</span>
         </label>
-        <p className="s2-note">Deze geluiden zijn testgeluid, geen echte opname van een rode loper.</p>
         <label className="s2-field">
           <span><input type="checkbox" checked={generateSounds} onChange={(event) => { setGenerateSounds(event.target.checked); setQuote(null); }} /> Nieuwe geluiden maken</span>
         </label>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useLocale } from "@/i18n/client";
 import {
   BECOME_AFFILIATE_HREF,
   CENTRAL_AFFILIATE_DASHBOARD_HREF,
@@ -13,16 +14,23 @@ import {
   type EcosystemProductId,
 } from "@/lib/ecosystem-navigation/contract";
 
-const MENU_COPY: Record<EcosystemProductId, { title: string; line: string }> = {
-  homecheff: { title: "HomeCheff", line: "Ontdek lokaal talent" },
-  studio: { title: "Studio", line: "Maak video's en animaties" },
-  growth: { title: "Growth", line: "Laat je onderneming groeien" },
-  affiliate: { title: "Affiliate", line: "Verdien met aanbevelingen" },
-};
+function menuCopy(locale: string): Record<EcosystemProductId, { title: string; line: string }> {
+  const en = locale === "en";
+  return {
+    homecheff: { title: "HomeCheff", line: en ? "Discover local talent" : "Ontdek lokaal talent" },
+    studio: { title: "Studio", line: en ? "Make videos and animations" : "Maak video's en animaties" },
+    growth: { title: "Growth", line: en ? "Grow your business" : "Laat je onderneming groeien" },
+    affiliate: { title: "Affiliate", line: en ? "Earn with recommendations" : "Verdien met aanbevelingen" },
+  };
+}
 
 type Props = { open: boolean; onClose: () => void };
 
 export function Studio2Ecosystem({ open, onClose }: Props) {
+  const [locale] = useLocale();
+  const en = locale === "en";
+  const copyFor = menuCopy(locale);
+  const heading = en ? "More from HomeCheff" : ECOSYSTEM_PANEL_HEADING;
   const [affiliateHref, setAffiliateHref] = useState(BECOME_AFFILIATE_HREF);
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -65,18 +73,18 @@ export function Studio2Ecosystem({ open, onClose }: Props) {
         className="s2-sheet"
         role="dialog"
         aria-modal="true"
-        aria-label={ECOSYSTEM_PANEL_HEADING}
+        aria-label={heading}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="s2-handle" />
         <h2 className="s2-menu-title">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={ECOSYSTEM_BRAND_MARK_URL} alt="" width={20} height={20} /> {ECOSYSTEM_PANEL_HEADING}
+          <img src={ECOSYSTEM_BRAND_MARK_URL} alt="" width={20} height={20} /> {heading}
         </h2>
         <ul className="s2-menu">
           {ECOSYSTEM_PRODUCTS.map((product) => {
             const href = product.id === "affiliate" ? affiliateHref : ecosystemProductHref(product, "sidebar");
-            const copy = MENU_COPY[product.id];
+            const copy = copyFor[product.id];
             const current = product.id === "studio";
             return (
               <li key={product.id}>
@@ -84,7 +92,7 @@ export function Studio2Ecosystem({ open, onClose }: Props) {
                   <div className="s2-menu-current" aria-current="true">
                     <strong>{copy.title}</strong>
                     <span>{copy.line}</span>
-                    <span>Je bent hier</span>
+                    <span>{en ? "You are here" : "Je bent hier"}</span>
                   </div>
                 ) : (
                   <a href={href}>
@@ -96,7 +104,7 @@ export function Studio2Ecosystem({ open, onClose }: Props) {
             );
           })}
         </ul>
-        <button ref={closeRef} type="button" className="s2-quiet" onClick={onClose}>Sluiten</button>
+        <button ref={closeRef} type="button" className="s2-quiet" onClick={onClose}>{en ? "Close" : "Sluiten"}</button>
       </div>
     </div>
   );

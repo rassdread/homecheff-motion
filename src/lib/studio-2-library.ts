@@ -65,7 +65,7 @@ export const LIBRARY_CATEGORIES: { id: LibraryCategoryId; nl: string; en: string
   { id: "audio", nl: "Muziek en geluid", en: "Music and sound" },
   { id: "plaatsen", nl: "Locaties en objecten", en: "Places and objects" },
   { id: "merk", nl: "Mijn merk", en: "My brand" },
-  { id: "presets", nl: "Presets", en: "Presets" },
+  { id: "presets", nl: "Ervaringen", en: "Experiences" },
 ];
 
 const FRAME_ROLES: StudioAssetRole[] = ["START_FRAME", "INTERMEDIATE_FRAME", "END_FRAME"];
