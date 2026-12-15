@@ -15,11 +15,16 @@ import { LanguageSwitch } from "@/components/layout/language-switch";
 import { brand } from "@/lib/brand";
 import { isPx4aItemCreatorPath, isPx4aStandaloneCreatorPath } from "@/lib/photo-video/item-handoff";
 import { studioVisual } from "@/lib/studio-visual-tokens";
+import { isStudioWorkspacePath } from "@/lib/studio-2-paths";
+import { Studio2Shell } from "@/components/studio-2/studio-2-shell";
 
 export function AppShellChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "";
   const itemJourney = isPx4aItemCreatorPath(pathname);
   const standaloneCreator = isPx4aStandaloneCreatorPath(pathname);
+  if (isStudioWorkspacePath(pathname)) {
+    return <Studio2Shell>{children}</Studio2Shell>;
+  }
 
   if (itemJourney) {
     return (

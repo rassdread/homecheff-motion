@@ -27,18 +27,28 @@ export async function GET(request: Request) {
       include: { renderVersions: { orderBy: { renderVersionNumber: "asc" } } },
     });
     if (!project) return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
+    const source = project.sourceProjectId
+      ? await prisma.animationProject.findFirst({
+          where: { id: project.sourceProjectId, ownerId: user.id },
+          include: { renderVersions: { orderBy: { renderVersionNumber: "asc" } } },
+        })
+      : null;
+    const mapVersion = (row: { id: string; renderVersionNumber: number; status: string; isDefault: boolean; finalVideoUrl: string | null; versionNote: string | null }) => ({
+      id: row.id,
+      number: row.renderVersionNumber,
+      status: row.status,
+      isDefault: row.isDefault,
+      url: row.finalVideoUrl,
+      note: row.versionNote,
+    });
     return NextResponse.json({
       ok: true,
       projectId: project.id,
       status: project.status,
       title: project.title,
-      versions: project.renderVersions.map((row) => ({
-        id: row.id,
-        number: row.renderVersionNumber,
-        status: row.status,
-        isDefault: row.isDefault,
-        url: row.finalVideoUrl,
-      })),
+      sourceProjectId: project.sourceProjectId,
+      versions: project.renderVersions.map(mapVersion),
+      earlierVersions: source?.renderVersions.map(mapVersion) ?? [],
     });
   }
   const projects = await prisma.animationProject.findMany({

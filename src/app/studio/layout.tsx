@@ -1,5 +1,5 @@
 import { JsonLd } from "@/components/seo/json-ld";
-import { CommercialSeoEnrichment } from "@/components/seo/commercial-seo-enrichment";
+import { StudioPublicSeo } from "@/components/studio-2/studio-public-seo";
 import { buildSoftwareApplicationJsonLd } from "@/lib/seo/structured-data";
 import { PUBLIC_PAGE_SEO } from "@/lib/seo/public-pages";
 import { buildPageMetadata } from "@/lib/seo/site-metadata";
@@ -30,8 +30,7 @@ export default function StudioLayout({ children }: { children: React.ReactNode }
   return (
     <>
       <JsonLd data={STUDIO_SCHEMA} />
-      {children}
-      <CommercialSeoEnrichment variant="studio" />
+      <StudioPublicSeo>{children}</StudioPublicSeo>
     </>
   );
 }
