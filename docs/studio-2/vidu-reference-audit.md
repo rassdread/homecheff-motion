@@ -73,6 +73,16 @@ Tien producties van voorbereiding plus 5s-beweging: 920 HC. Honderd: 9200 HC. Du
 
 Op `/studio/creative` verschijnt "Controleer je scène" wanneer de prijs een beeldstap bevat. Maken blijft uit tot "Goed zo, doorgaan". "Niet gebruiken" wist de prijs en roept geen bevestiging aan. Er is geen automatische terugbetaling beloofd.
 
+## Klantroute (fase 4F.2B.3)
+
+`planCustomerProduction` in `src/lib/studio-2-customer-plan.ts` is de enige prijs- en routekeuze voor de creatieve bevestiging. De pagina toont die prijs. Een aanvraag met een beeldstap kan niet meteen door naar beweging: de server antwoordt `APPROVAL_REQUIRED`.
+
+`POST` stage `prepare` maakt alleen het lokale testbeeld en zet `motionAllowed` op false. De klant ziet dat beeld op `/api/studio/creative-production/media?projectId=…&scene=prepared`, alleen als het project van hem is. `reject` laat de al gemaakte voorbereiding staan en start geen beweging. `approve` zet de vlag aan. `resume` weigert zolang de vlag uit staat of de vingerafdruk niet meer klopt.
+
+Een goedgekeurde scène die via `reuseSceneProjectId` van dezelfde eigenaar komt, slaat de beeldprijs over. De clientvlag `reusePreparedPlate` wordt genegeerd.
+
+Extra personages, een omgeving en een product gaan als extra beelden mee in het bestaande OpenAI-editformulier wanneer het model `gpt-image-1` is. Vidu krijgt daarna nog steeds één plaat. reference-to-video blijft offline en uit. Q3- en Q4-creditbedragen blijven onbekend; de Q2-cijfers hierboven zijn niet veranderd.
+
 ## Eerste proef, niet uitgevoerd
 
 Stap 1 kost 0 HC: vergelijk bestaande comedyplaten met het resultaat. Er is in deze werkkopie geen lokaal comedy-mp4 gevonden, dus die vergelijking is hier niet gedaan. Stap 2 is één voorbereid beeld voor 12 HC, daarna pas één beweging van 80 HC. Native reference-to-video blijft uit tot account, factuur en beeldkwaliteit apart zijn gezien.

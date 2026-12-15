@@ -17,6 +17,7 @@ import { generateElevenLabsSfx } from "@/lib/elevenlabs-music-sfx";
 import {
   fetchOpenAiImageEdits,
   resolveOpenAiImageEditModel,
+  type OpenAiImageEditReferenceImage,
 } from "@/lib/openai-image-generation";
 import { submitViduImageToVideo } from "@/lib/vidu-image-to-video-request";
 import { requestWorkerCreativeTimeline } from "@/lib/video-worker-client";
@@ -60,6 +61,12 @@ export type CreativeCustomerState = {
   orchestratorInvoked: boolean;
   lipsyncSent: boolean;
   libraryCharacterId?: string;
+  sceneDecision?: "pending" | "approved" | "rejected";
+  motionAllowed?: boolean;
+  approvalFingerprint?: string;
+  characterMotionPrompt?: string;
+  referenceTrace?: Array<{ role: string; destination: string }>;
+  correctionNote?: string;
   steps: Partial<Record<StepName, StepState>>;
   versions: Array<{ versionId: string; number: number; path: string; hc: number }>;
 };
@@ -256,6 +263,9 @@ export async function confirmCreativeCustomerProduction(input: {
   voiceProfile?: string;
   pronunciations?: Array<{ spoken: string; audible: string }>;
   characterMotionPrompt?: string;
+  additionalImages?: OpenAiImageEditReferenceImage[];
+  referenceTrace?: Array<{ role: string; destination: string }>;
+  approvalFingerprint?: string;
 }): Promise<{ projectId: string; state: CreativeCustomerState; status: string }> {
   const existingJob = await prisma.studioGenerationJob.findUnique({
     where: { ownerId_idempotencyKey: { ownerId: input.userId, idempotencyKey: input.idempotencyKey } },
@@ -327,6 +337,9 @@ export async function confirmCreativeCustomerProduction(input: {
     orchestratorInvoked: false,
     lipsyncSent: false,
     libraryCharacterId: input.libraryCharacterId,
+    approvalFingerprint: input.approvalFingerprint,
+    characterMotionPrompt: input.characterMotionPrompt,
+    referenceTrace: input.referenceTrace,
     steps: {},
     versions: [],
   };
@@ -357,11 +370,12 @@ export async function confirmCreativeCustomerProduction(input: {
           apiKey: "local-fixture",
           edit: {
             model,
-            prompt: `${prompt} Keep the attached person. The plate is not a new identity.`,
+            prompt: `${prompt} Keep the attached person. The plate is not a new identity. A location stays a location. A product stays a product. Another attached person stays a separate character.`,
             size: "1024x1536",
             imageBuffer: input.imageBytes ?? Buffer.from("missing"),
             imageFilename: "customer.png",
             imageContentType: "image/png",
+            additionalImages: input.additionalImages,
           },
         });
         const payload = (await edited.json()) as { data?: Array<{ b64_json?: string }> };
@@ -519,7 +533,12 @@ export async function resumeCreativeCustomerProduction(input: {
   const state = readState(project?.studioHandoffJson);
   if (!project || !state) throw new Error("PROJECT_NOT_FOUND");
   if (project.status === "completed") return { projectId: project.id, state, status: project.status };
-  if (state.steps.image?.status !== "succeeded") throw new Error("RESUME_NOT_READY");
+  if (state.sceneDecision === "rejected" || state.motionAllowed === false || state.sceneDecision === "pending") {
+    throw new Error(state.sceneDecision === "rejected" ? "SCENE_REJECTED" : "APPROVAL_REQUIRED");
+  }
+  if (state.steps.image?.status !== "succeeded" && !state.preparedImagePath && !state.motionPath) {
+    throw new Error("RESUME_NOT_READY");
+  }
   return confirmCreativeCustomerProduction({
     userId: input.userId,
     centralUserId: input.centralUserId,
@@ -527,7 +546,46 @@ export async function resumeCreativeCustomerProduction(input: {
     name: state.name,
     reusePreparedPlate: true,
     reuseSounds: true,
+    characterMotionPrompt: state.characterMotionPrompt,
     idempotencyKey: `${state.idempotencyKey}:resume`,
     sourceProjectId: project.id,
   });
+}
+
+export async function holdSceneForApproval(input: {
+  userId: string;
+  projectId: string;
+  fingerprint: string;
+  trace: Array<{ role: string; destination: string }>;
+}): Promise<CreativeCustomerState> {
+  const project = await prisma.animationProject.findFirst({ where: { id: input.projectId, ownerId: input.userId } });
+  const state = readState(project?.studioHandoffJson);
+  if (!project || !state?.preparedImagePath) throw new Error("SCENE_NOT_READY");
+  state.sceneDecision = "pending";
+  state.motionAllowed = false;
+  state.approvalFingerprint = input.fingerprint;
+  state.referenceTrace = input.trace;
+  await saveState(project.id, state, "generating");
+  return state;
+}
+
+export async function decidePreparedScene(input: {
+  userId: string;
+  projectId: string;
+  decision: "approved" | "rejected";
+  fingerprint: string;
+  correctionNote?: string;
+}): Promise<CreativeCustomerState> {
+  const project = await prisma.animationProject.findFirst({ where: { id: input.projectId, ownerId: input.userId } });
+  const state = readState(project?.studioHandoffJson);
+  if (!project || !state) throw new Error("PROJECT_NOT_FOUND");
+  if (state.approvalFingerprint && state.approvalFingerprint !== input.fingerprint) {
+    throw new Error("STALE_APPROVAL");
+  }
+  if (state.steps.motion?.captured) throw new Error("MOTION_ALREADY_CAPTURED");
+  state.sceneDecision = input.decision;
+  state.motionAllowed = input.decision === "approved";
+  state.correctionNote = input.correctionNote?.slice(0, 500) ?? "";
+  await saveState(project.id, state, input.decision === "approved" ? "generating" : "needs_action");
+  return state;
 }

@@ -80,7 +80,8 @@ test("img2video keeps one plate and does not attach a second character photograp
   assert.deepEqual(request.images, ["http://127.0.0.1:3100/prepared-plate.png"]);
   assert.equal(request.images.includes("http://127.0.0.1:3100/rasta-shirt.png"), false);
   assert.match(request.prompt, /Canonical action:/);
-  assert.match(request.prompt, /rasta-shirt\.png/);
+  assert.doesNotMatch(request.prompt, /https?:\/\//);
+  assert.match(request.prompt, /olive shirt/);
   assert.match(request.prompt, /longer dreadlocks/);
   assert.match(request.prompt, /green apron/);
   assert.match(request.prompt, /not a measured visual lock/);

@@ -9,7 +9,21 @@ import { resolvePresetInputConfigurationById, type PresetInputSlot } from "@/lib
 import { fetchStudioCharacter } from "@/lib/studio-characters-client";
 import { isPersistedLibraryId, itemFitsRole, selectionReference, type LibraryItem, type LibraryPick } from "@/lib/studio-2-library";
 
-type Quote = { totalHc: number; operations: Array<{ action: string; hc: number }> };
+type Quote = {
+  totalHc: number;
+  operations: Array<{ action: string; hc: number }>;
+  method?: string;
+  approvalRequired?: boolean;
+  fingerprint?: string;
+};
+
+type PreparedScene = {
+  projectId: string;
+  sceneUrl: string;
+  fingerprint: string;
+  imageHc: number;
+  motionHc: number;
+};
 
 const LABELS: Record<string, string> = {
   image: "Foto voorbereiden",
@@ -62,13 +76,16 @@ function CreativeScreen() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [sceneApproved, setSceneApproved] = useState(false);
+  const [prepared, setPrepared] = useState<PreparedScene | null>(null);
+  const [compareOriginal, setCompareOriginal] = useState(false);
+  const [correction, setCorrection] = useState("");
   const references = picks
     .map(selectionReference)
     .filter((ref) => isPersistedLibraryId(ref.id));
   const characterRefs = references.filter((ref) => ref.kind === "character");
-  const otherRefs = references.filter((ref) => ref.kind !== "character");
-  const characterReady = characterRefs.length === 1 && otherRefs.length === 0;
-  const blockedMix = otherRefs.length > 0;
+  const characterReady = characterRefs.length >= 1;
+  const canStart = Boolean(imageBase64) || characterReady;
+  const portraitPreview = picks.find((pick) => pick.role === "PRIMARY_CHARACTER")?.item.previewUrl ?? preview;
   const inputKey = JSON.stringify({ requested, name, image: Boolean(imageBase64), references, reuseSounds, generateSounds, includeMusic });
   const quoteMatches = quote != null && quoteKey === inputKey;
 
@@ -135,9 +152,89 @@ function CreativeScreen() {
       setMessage("De prijs is nu niet beschikbaar.");
       return;
     }
-    setQuote(body.quote);
+    setQuote({ ...body.quote, method: body.method, approvalRequired: body.approvalRequired, fingerprint: body.fingerprint });
     setQuoteKey(inputKey);
-    setSceneApproved(!body.quote.operations.some((row: { action?: string }) => row.action === "image"));
+    setPrepared(null);
+    setSceneApproved(!body.approvalRequired);
+  }
+
+  async function prepareScene() {
+    if (!quoteMatches || !quote?.fingerprint) return;
+    setBusy(true);
+    setMessage("De scène wordt gemaakt. Beweging start nog niet.");
+    const response = await fetch("/api/studio/creative-production", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        stage: "prepare",
+        confirmed: true,
+        ...payload(),
+        fingerprint: quote.fingerprint,
+        idempotencyKey: `scene-${quote.fingerprint}-${imageBase64.length}`,
+      }),
+    });
+    const body = await response.json();
+    setBusy(false);
+    if (!response.ok) {
+      setMessage("De scène is niet gemaakt. Er is geen beweging gestart.");
+      return;
+    }
+    setPrepared({
+      projectId: body.projectId,
+      sceneUrl: body.sceneUrl,
+      fingerprint: body.fingerprint,
+      imageHc: body.imageHc,
+      motionHc: body.motionHc,
+    });
+    setMessage("Klopt je scène? Beweging start pas als je deze scène gebruikt.");
+  }
+
+  async function rejectScene() {
+    if (!prepared) {
+      setQuote(null);
+      setMessage("De scène is niet gebruikt. Er is niets gegenereerd.");
+      return;
+    }
+    await fetch("/api/studio/creative-production", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stage: "reject", projectId: prepared.projectId, fingerprint: prepared.fingerprint }),
+    });
+    setPrepared(null);
+    setSceneApproved(false);
+    setMessage(`De scène is niet gebruikt. De voorbereiding van ${prepared.imageHc} HC blijft gelden. Beweging is niet gestart.`);
+  }
+
+  async function acceptScene() {
+    if (!prepared) return;
+    setBusy(true);
+    const approved = await fetch("/api/studio/creative-production", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        stage: "approve",
+        projectId: prepared.projectId,
+        fingerprint: prepared.fingerprint,
+        correctionNote: correction,
+      }),
+    });
+    if (!approved.ok) {
+      setBusy(false);
+      setMessage("Deze goedkeuring hoort niet meer bij de gekozen foto's. Bekijk de prijs opnieuw.");
+      return;
+    }
+    const response = await fetch("/api/studio/creative-production", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stage: "resume", projectId: prepared.projectId }),
+    });
+    const body = await response.json();
+    setBusy(false);
+    if (!response.ok) {
+      setMessage("Beweging is niet gestart.");
+      return;
+    }
+    router.push(`/studio/app/projects/${body.projectId}`);
   }
 
   async function confirm() {
@@ -233,8 +330,7 @@ function CreativeScreen() {
         </div>
       ) : null}
       <p className="s2-muted">Gebruik een scherpe foto waarop je gezicht goed te zien is.</p>
-      {characterReady ? <p className="s2-note">Het opgeslagen portret wordt gebruikt. Kiezen zelf kost geen HC. Maken volgt de bestaande prijs op de lokale testketen.</p> : null}
-      {blockedMix ? <p className="s2-note">De omgeving blijft een omgeving. Deze ervaring start daar nog geen productie mee.</p> : null}
+      {characterReady ? <p className="s2-note">Het opgeslagen portret wordt gebruikt. Kiezen zelf kost geen HC.</p> : null}
       <details>
         <summary>Meer personaliseren</summary>
         <label className="s2-field">
@@ -255,17 +351,34 @@ function CreativeScreen() {
       </details>
       <div className="s2-actions">
         <button type="button" className="s2-quiet" onClick={() => void review()}>Bekijk prijs</button>
-        <button type="button" className="s2-primary" disabled={!quoteMatches || busy || blockedMix || !sceneApproved || (!imageBase64 && !characterReady)} onClick={() => void confirm()}>
-          {quoteMatches && quote ? `Maken · ${quote.totalHc} HC` : "Maken"}
+        <button type="button" className="s2-primary" disabled={!quoteMatches || busy || !canStart || (quote?.approvalRequired ? Boolean(prepared) : !sceneApproved)} onClick={() => void (quote?.approvalRequired ? prepareScene() : confirm())}>
+          {quoteMatches && quote?.approvalRequired ? `Scène maken · ${quote.operations.find((row) => row.action === "image")?.hc ?? 0} HC` : quoteMatches && quote ? `Maken · ${quote.totalHc} HC` : "Maken"}
         </button>
       </div>
-      {quoteMatches && quote?.operations.some((row) => row.action === "image") ? (
-        <section className="s2-sheet" aria-label="Controleer je scène">
-          <h2 className="s2-lib-title">Controleer je scène</h2>
-          <p className="s2-muted">De voorbereiding kost {quote.operations.find((row) => row.action === "image")?.hc ?? 0} HC. Beweging start pas nadat je doorgaat. Afwijzen maakt van dit beeld geen nieuw uiterlijk en start geen beweging.</p>
+      {prepared ? (
+        <section className="s2-sheet" aria-label="Klopt je scène?">
+          <h2 className="s2-lib-title">Klopt je scène?</h2>
+          <div className="s2-compare">
+            <div className="s2-preview" role="img" aria-label={compareOriginal ? "Je foto" : "Voorbereide scène"} style={{ height: 220, background: `center / cover no-repeat url(${compareOriginal ? portraitPreview || prepared.sceneUrl : prepared.sceneUrl})` }} />
+            {portraitPreview ? <div className="s2-preview s2-compare-second" role="img" aria-label="Personage" style={{ height: 220, background: `center / cover no-repeat url(${portraitPreview})` }} /> : null}
+          </div>
           <div className="s2-actions">
-            <button type="button" className="s2-primary" onClick={() => setSceneApproved(true)}>Goed zo, doorgaan</button>
-            <button type="button" className="s2-quiet" onClick={() => { setSceneApproved(false); setQuote(null); setMessage("De scène is niet gebruikt. Er is niets gegenereerd."); }}>Niet gebruiken</button>
+            <button type="button" className="s2-quiet" onClick={() => setCompareOriginal((value) => !value)}>Vergelijk met je foto</button>
+          </div>
+          <p className="s2-muted">De voorbereiding kostte {prepared.imageHc} HC. Beweging kost daarna {prepared.motionHc} HC. Afwijzen start geen beweging en maakt dit geen nieuw uiterlijk.</p>
+          <div className="s2-actions">
+            {["Gezicht", "Haar", "Kleding", "Accessoires", "Houding", "Omgeving", "Verkeerd personage", "Persoon dubbel in beeld"].map((label) => (
+              <button key={label} type="button" className="s2-quiet" onClick={() => setCorrection((value) => value.includes(label) ? value : `${value} ${label}`.trim())}>{label}</button>
+            ))}
+          </div>
+          <label className="s2-field">
+            Aanpassen
+            <input value={correction} onChange={(event) => setCorrection(event.target.value)} placeholder="Bijvoorbeeld: behoud de langere dreadlocks." />
+          </label>
+          <div className="s2-actions">
+            <button type="button" className="s2-primary" disabled={busy} onClick={() => void acceptScene()}>Gebruik deze scène</button>
+            <button type="button" className="s2-quiet" onClick={() => { setPrepared(null); setMessage("Een nieuwe scène kost opnieuw de voorbereiding. Er is nog niets extra's gemaakt."); }}>Aanpassen</button>
+            <button type="button" className="s2-quiet" onClick={() => void rejectScene()}>Niet gebruiken</button>
           </div>
         </section>
       ) : null}

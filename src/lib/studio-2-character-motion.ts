@@ -23,10 +23,6 @@ export function characterMotionInstruction(input: {
   productionClothing?: string | null;
 }): string {
   const references = characterGenerationReferences({ characters: input.characters });
-  const notAttached = references
-    .filter((ref) => ref.binding === "trait")
-    .map((ref) => `${ref.name} ${ref.role} photograph is not attached: ${ref.url}`)
-    .join("\n");
   const looks = input.characters.map((character) => {
     const look = defaultLook(character.appearanceMemory ?? "");
     return lookLine(character, look);
@@ -36,7 +32,6 @@ export function characterMotionInstruction(input: {
     : "";
   return [
     describeCharacterGenerationReferences(references),
-    notAttached,
     ...looks,
     override,
     "Vidu img2video receives the prepared plate only. A clothing, hair or accessory photograph is not a second person and is not attached as another image.",

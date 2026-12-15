@@ -1,4 +1,6 @@
 import { createReadStream } from "node:fs";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -6,18 +8,51 @@ import { requireActiveUser } from "@/server/auth/permissions";
 import { createSession, hashPassword } from "@/server/auth/session";
 import {
   confirmCreativeCustomerProduction,
-  quoteCreativeCustomerProduction,
+  decidePreparedScene,
+  holdSceneForApproval,
   resumeCreativeCustomerProduction,
 } from "@/server/studio/creative-customer-production";
 import { readOwnedCharacterPortrait } from "@/server/studio-library/character-portrait";
 import { customerOwnsLibraryReference } from "@/server/studio-library/library-selection-guard";
 import { isPersistedLibraryId, type LibraryItemKind } from "@/lib/studio-2-library";
+import { localPublicPortraitPath } from "@/lib/studio-2-character";
 import { characterMotionInstruction } from "@/lib/studio-2-character-motion";
+import { planCustomerProduction } from "@/lib/studio-2-customer-plan";
+import type { OpenAiImageEditReferenceImage } from "@/lib/openai-image-generation";
 
 export const maxDuration = 300;
 
 function fixtureOn(): boolean {
   return process.env.HC_LOCAL_CREATIVE_FIXTURE === "1";
+}
+
+async function approvedSceneOwned(ownerId: string, projectId: string): Promise<boolean> {
+  if (!projectId) return false;
+  const project = await prisma.animationProject.findFirst({ where: { id: projectId, ownerId } });
+  const state = project?.studioHandoffJson as { creativeProduction?: { sceneDecision?: string; preparedImagePath?: string } } | null;
+  return state?.creativeProduction?.sceneDecision === "approved" && Boolean(state.creativeProduction.preparedImagePath);
+}
+
+async function localReferenceBytes(ownerId: string, kind: string, id: string): Promise<Buffer | null> {
+  let url = "";
+  if (kind === "location") {
+    const row = await prisma.studioLocation.findFirst({ where: { id, ownerId }, select: { referenceImageUrl: true } });
+    url = row?.referenceImageUrl ?? "";
+  } else if (kind === "image") {
+    const row = await prisma.studioLibraryAsset.findFirst({
+      where: { id, ownerId, deletedAt: null },
+      select: { previewUrl: true },
+    });
+    url = row?.previewUrl ?? "";
+  }
+  const file = localPublicPortraitPath(url, path.join(process.cwd(), "public"));
+  if (!file) return null;
+  try {
+    const bytes = await readFile(file);
+    return bytes.length > 0 && bytes.length <= 8 * 1024 * 1024 ? bytes : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function GET(request: Request) {
@@ -82,6 +117,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as {
     stage?: string;
+    email?: string;
     presetId?: string;
     name?: string;
     imageBase64?: string;
@@ -89,7 +125,10 @@ export async function POST(request: Request) {
     generateSounds?: boolean;
     includeMusic?: boolean;
     reusePreparedPlate?: boolean;
-    references?: Array<{ kind?: string; id?: string }>;
+    references?: Array<{ kind?: string; id?: string; role?: string }>;
+    reuseSceneProjectId?: string;
+    fingerprint?: string;
+    correctionNote?: string;
     idempotencyKey?: string;
     confirmed?: boolean;
     projectId?: string;
@@ -100,14 +139,17 @@ export async function POST(request: Request) {
 
   if (body.stage === "local-session") {
     if (!fixtureOn()) return NextResponse.json({ ok: false }, { status: 404 });
-    const email = "phase4d1-customer@localhost.test";
+    const requestedEmail = typeof body.email === "string" ? body.email : "";
+    const email = requestedEmail === "phase4f2b3-customer@localhost.test"
+      ? requestedEmail
+      : "phase4d1-customer@localhost.test";
     const existing = await prisma.user.findUnique({ where: { email } });
     const user = existing ?? await prisma.user.create({
       data: {
         email,
         role: "user",
         isActive: true,
-        centralUserId: "local-phase4d1-customer",
+        centralUserId: email === "phase4f2b3-customer@localhost.test" ? "local-phase4f2b3-customer" : "local-phase4d1-customer",
         passwordHash: hashPassword("local-only"),
       },
     });
@@ -129,48 +171,99 @@ export async function POST(request: Request) {
     const owned = await customerOwnsLibraryReference(user.id, { kind: kind as LibraryItemKind, id });
     if (!owned) return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
   }
+  const persisted = references.filter((ref) => isPersistedLibraryId(typeof ref.id === "string" ? ref.id : ""));
+  const characterRefs = persisted.filter((ref) => ref.kind === "character");
+  const environmentRef = persisted.find((ref) => ref.role === "ENVIRONMENT_REFERENCE");
+  const productRef = persisted.find((ref) => ref.role === "PRODUCT_REFERENCE");
+  const reuseOwned = await approvedSceneOwned(user.id, body.reuseSceneProjectId?.trim() ?? "");
+  const plan = planCustomerProduction({
+    presetId,
+    hasPortrait: Boolean(body.imageBase64) || characterRefs.length > 0,
+    characterCount: characterRefs.length,
+    hasEnvironment: Boolean(environmentRef),
+    hasProduct: Boolean(productRef),
+    reuseApprovedScene: reuseOwned,
+    name: body.name,
+    generateSounds: body.generateSounds,
+    includeMusic: body.includeMusic,
+    change: body.change,
+    clothing: body.productionClothing,
+    characterIds: characterRefs.map((ref) => String(ref.id)),
+    environmentId: typeof environmentRef?.id === "string" ? environmentRef.id : "",
+    productId: typeof productRef?.id === "string" ? productRef.id : "",
+  });
   if (body.stage === "quote") {
     return NextResponse.json({
       ok: true,
-      quote: quoteCreativeCustomerProduction({
-        presetId,
-        hasPortrait: Boolean(body.imageBase64),
-        name: body.name,
-        reusePreparedPlate: body.reusePreparedPlate,
-        reuseSounds: body.reuseSounds,
-        generateSounds: body.generateSounds,
-        includeMusic: body.includeMusic,
-        change: body.change,
-      }),
+      quote: { presetId, operations: plan.operations, totalHc: plan.totalHc },
+      method: plan.method,
+      approvalRequired: plan.approvalRequired,
+      fingerprint: plan.fingerprint,
       simulatedProviders: fixtureOn(),
     });
+  }
+  if (body.stage === "approve" || body.stage === "reject") {
+    if (!body.projectId || !body.fingerprint) {
+      return NextResponse.json({ ok: false, code: "PROJECT_REQUIRED" }, { status: 400 });
+    }
+    try {
+      const state = await decidePreparedScene({
+        userId: user.id,
+        projectId: body.projectId,
+        decision: body.stage === "approve" ? "approved" : "rejected",
+        fingerprint: body.fingerprint,
+        correctionNote: body.correctionNote,
+      });
+      return NextResponse.json({
+        ok: true,
+        projectId: body.projectId,
+        sceneDecision: state.sceneDecision,
+        motionAllowed: state.motionAllowed === true,
+        motionStarted: false,
+      });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "SCENE_DECISION_FAILED";
+      return NextResponse.json({ ok: false, code }, { status: code === "PROJECT_NOT_FOUND" ? 404 : 409 });
+    }
   }
   if (body.stage === "resume") {
     const row = await prisma.user.findUnique({ where: { id: user.id }, select: { centralUserId: true } });
     if (!row?.centralUserId || !body.projectId) {
       return NextResponse.json({ ok: false, code: "PROJECT_REQUIRED" }, { status: 400 });
     }
-    const resumed = await resumeCreativeCustomerProduction({
-      userId: user.id,
-      centralUserId: row.centralUserId,
-      projectId: body.projectId,
-    });
-    return NextResponse.json({ ok: true, ...resumed, state: { ...resumed.state, versions: resumed.state.versions } });
+    try {
+      const resumed = await resumeCreativeCustomerProduction({
+        userId: user.id,
+        centralUserId: row.centralUserId,
+        projectId: body.projectId,
+      });
+      return NextResponse.json({ ok: true, ...resumed, state: { ...resumed.state, versions: resumed.state.versions } });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "RESUME_FAILED";
+      return NextResponse.json({ ok: false, code, motionStarted: false }, { status: 409 });
+    }
   }
   if (body.confirmed !== true) {
     return NextResponse.json({ ok: false, code: "CONFIRMATION_REQUIRED" }, { status: 409 });
   }
-  const persisted = references.filter((ref) => isPersistedLibraryId(typeof ref.id === "string" ? ref.id : ""));
-  const characterRefs = persisted.filter((ref) => ref.kind === "character");
-  const otherRefs = persisted.filter((ref) => ref.kind !== "character");
-  if (otherRefs.length > 0 || characterRefs.length > 1) {
-    return NextResponse.json({ ok: false, code: "LIBRARY_REFERENCE_NOT_READY" }, { status: 409 });
+  if (plan.approvalRequired && body.stage !== "prepare") {
+    return NextResponse.json({ ok: false, code: "APPROVAL_REQUIRED" }, { status: 409 });
   }
-  const portrait = characterRefs[0]
-    ? await readOwnedCharacterPortrait(user.id, String(characterRefs[0].id))
-    : null;
-  if (characterRefs[0] && !portrait) {
-    return NextResponse.json({ ok: false, code: "CHARACTER_PORTRAIT_NOT_LOCAL" }, { status: 409 });
+  const portraits = [];
+  for (const ref of characterRefs) {
+    const portrait = await readOwnedCharacterPortrait(user.id, String(ref.id));
+    if (!portrait) return NextResponse.json({ ok: false, code: "CHARACTER_PORTRAIT_NOT_LOCAL" }, { status: 409 });
+    portraits.push(portrait);
+  }
+  const additionalImages: OpenAiImageEditReferenceImage[] = [];
+  for (const ref of persisted.filter((row) => row.kind !== "character")) {
+    const bytes = await localReferenceBytes(user.id, String(ref.kind), String(ref.id));
+    if (!bytes) return NextResponse.json({ ok: false, code: "REFERENCE_FILE_UNAVAILABLE" }, { status: 409 });
+    const role = ref.role === "ENVIRONMENT_REFERENCE" ? "background" : ref.role === "PRODUCT_REFERENCE" ? "product" : "reference";
+    additionalImages.push({ buffer: bytes, role, filename: `${role}.png` });
+  }
+  for (const extra of portraits.slice(1)) {
+    additionalImages.push({ buffer: extra.bytes, role: "reference", filename: `${extra.characterId}.png` });
   }
   if (!fixtureOn()) {
     return NextResponse.json({ ok: false, code: "REAL_PROVIDER_NOT_AUTHORIZED" }, { status: 409 });
@@ -179,7 +272,7 @@ export async function POST(request: Request) {
   if (!account?.centralUserId) {
     return NextResponse.json({ ok: false, code: "CENTRAL_IDENTITY_REQUIRED" }, { status: 409 });
   }
-  const imageBytes = body.imageBase64 ? Buffer.from(body.imageBase64, "base64") : portrait?.bytes ?? null;
+  const imageBytes = body.imageBase64 ? Buffer.from(body.imageBase64, "base64") : portraits[0]?.bytes ?? null;
   const result = await confirmCreativeCustomerProduction({
     userId: user.id,
     centralUserId: account.centralUserId,
@@ -189,27 +282,51 @@ export async function POST(request: Request) {
     reuseSounds: body.reuseSounds,
     generateSounds: body.generateSounds,
     includeMusic: body.includeMusic,
-    reusePreparedPlate: body.reusePreparedPlate,
-    idempotencyKey: body.idempotencyKey?.trim() || `creative-${user.id}-${presetId}`,
+    reusePreparedPlate: reuseOwned || !plan.approvalRequired,
+    idempotencyKey: body.idempotencyKey?.trim() || `creative-${user.id}-${presetId}-${plan.fingerprint}`,
     change: body.change,
-    sourceProjectId: body.projectId,
-    libraryCharacterId: portrait?.characterId,
-    voiceProfile: portrait?.voiceProfile,
-    pronunciations: portrait?.pronunciations,
-    characterMotionPrompt: portrait
+    sourceProjectId: reuseOwned ? body.reuseSceneProjectId : body.projectId,
+    pauseAfter: body.stage === "prepare" ? "image" : null,
+    libraryCharacterId: portraits[0]?.characterId,
+    voiceProfile: portraits[0]?.voiceProfile,
+    pronunciations: portraits[0]?.pronunciations,
+    additionalImages,
+    referenceTrace: plan.trace,
+    approvalFingerprint: plan.fingerprint,
+    characterMotionPrompt: portraits.length
       ? characterMotionInstruction({
-          characters: [{
+          characters: portraits.map((portrait) => ({
             id: portrait.characterId,
             name: portrait.name,
             referenceImageUrl: portrait.referenceImageUrl,
             referenceNotes: portrait.referenceNotes,
             appearanceMemory: portrait.appearanceMemory,
             defaultClothing: portrait.defaultClothing,
-          }],
+          })),
           productionClothing: body.productionClothing,
         })
       : undefined,
   });
+  if (body.stage === "prepare") {
+    await holdSceneForApproval({
+      userId: user.id,
+      projectId: result.projectId,
+      fingerprint: plan.fingerprint,
+      trace: plan.trace,
+    });
+    return NextResponse.json({
+      ok: true,
+      projectId: result.projectId,
+      status: "scene_ready",
+      sceneUrl: `/api/studio/creative-production/media?projectId=${result.projectId}&scene=prepared`,
+      quoteHc: result.state.quoteHc,
+      imageHc: plan.operations.find((row) => row.action === "image")?.hc ?? 0,
+      motionHc: plan.operations.find((row) => row.action === "motion")?.hc ?? 0,
+      motionStarted: false,
+      testMedia: true,
+      fingerprint: plan.fingerprint,
+    });
+  }
   return NextResponse.json({
     ok: true,
     projectId: result.projectId,
@@ -228,12 +345,23 @@ export async function mediaResponse(projectId: string, version: number, ownerId:
   });
   const row = project?.renderVersions.find((item) => item.renderVersionNumber === version);
   const state = project?.studioHandoffJson as { creativeProduction?: { versions?: Array<{ number: number; path: string }> } } | null;
-  const path = state?.creativeProduction?.versions?.find((item) => item.number === version)?.path;
-  if (!row || row.status !== "completed" || !path) {
+  const filePath = state?.creativeProduction?.versions?.find((item) => item.number === version)?.path;
+  if (!row || row.status !== "completed" || !filePath) {
     return NextResponse.json({ ok: false, code: "NOT_READY" }, { status: 404 });
   }
-  const stream = createReadStream(path);
+  const stream = createReadStream(filePath);
   return new NextResponse(Readable.toWeb(stream) as ReadableStream, {
     headers: { "Content-Type": "video/mp4" },
+  });
+}
+
+export async function sceneMediaResponse(projectId: string, ownerId: string): Promise<NextResponse> {
+  const project = await prisma.animationProject.findFirst({ where: { id: projectId, ownerId } });
+  const state = project?.studioHandoffJson as { creativeProduction?: { preparedImagePath?: string } } | null;
+  const filePath = state?.creativeProduction?.preparedImagePath;
+  if (!filePath) return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
+  const stream = createReadStream(filePath);
+  return new NextResponse(Readable.toWeb(stream) as ReadableStream, {
+    headers: { "Content-Type": "image/png", "Cache-Control": "private, no-store" },
   });
 }

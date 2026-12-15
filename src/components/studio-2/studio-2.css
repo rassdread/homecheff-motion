@@ -174,6 +174,10 @@
 .s2-detail-preview { height: 220px; border-radius: 16px; overflow: hidden; background: #041428; }
 .s2-detail-preview audio { width: 100%; margin-top: 88px; }
 .s2 select { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+.s2-compare { display: grid; gap: 8px; }
+.s2-compare-second { display: none; }
 @media (min-width: 768px) {
   .s2-cats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .s2-compare { grid-template-columns: 1fr 1fr; }
+  .s2-compare-second { display: block; }
 }
