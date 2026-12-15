@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Studio2Ecosystem } from "@/components/studio-2/studio-2-ecosystem";
 import "./studio-2.css";
 
 const NAV = [
@@ -16,6 +17,23 @@ function current(pathname: string, href: string): boolean {
   if (href === "/studio/app") {
     return pathname === "/studio/app" || pathname.startsWith("/studio/app/presets") || pathname.startsWith("/studio/creative");
   }
+  if (href === "/studio/app/projects") {
+    return pathname.startsWith("/studio/app/projects") || pathname.startsWith("/videos");
+  }
+  if (href === "/studio/app/library") {
+    return (
+      pathname.startsWith("/studio/app/library") ||
+      pathname.startsWith("/studio/characters") ||
+      pathname.startsWith("/studio/assets") ||
+      pathname.startsWith("/studio/locations") ||
+      pathname.startsWith("/studio/worlds") ||
+      pathname.startsWith("/studio/props") ||
+      pathname.startsWith("/studio/photo-video")
+    );
+  }
+  if (href === "/studio/app/account") {
+    return pathname.startsWith("/studio/app/account") || pathname.startsWith("/account") || pathname === "/login" || pathname === "/signup";
+  }
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -23,9 +41,14 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [balance, setBalance] = useState<string>("…");
-  const storedTheme = typeof window === "undefined" ? null : window.localStorage.getItem("hc-studio-theme");
+  const [ecosystemOpen, setEcosystemOpen] = useState(false);
+  const requestedTheme = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("theme");
+  const storedTheme = requestedTheme === "dark" || requestedTheme === "light"
+    ? requestedTheme
+    : typeof window === "undefined" ? null : window.localStorage.getItem("hc-studio-theme");
   if ((storedTheme === "dark" || storedTheme === "light") && storedTheme !== theme) {
     setTheme(storedTheme);
+    if (typeof window !== "undefined") window.localStorage.setItem("hc-studio-theme", storedTheme);
   }
 
   useEffect(() => {
@@ -57,6 +80,9 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
         <Link href="/studio/app" className="s2-mark" aria-label="Studio">
           H
         </Link>
+        <button type="button" className="s2-eco" aria-label="Meer van HomeCheff" onClick={() => setEcosystemOpen(true)}>
+          Meer
+        </button>
         {NAV.map((item) => (
           <Link key={item.href} href={item.href} aria-current={current(pathname, item.href) ? "page" : undefined}>
             {item.label}
@@ -70,7 +96,7 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
       </aside>
       <div className="s2-stage">
         <div className="s2-top">
-          <strong>Studio</strong>
+          <button type="button" className="s2-quiet" onClick={() => setEcosystemOpen(true)}>Meer van HomeCheff</button>
           <span>{balance}</span>
         </div>
         <div className="s2-view">{children}</div>
@@ -82,6 +108,7 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
           </Link>
         ))}
       </nav>
+      <Studio2Ecosystem open={ecosystemOpen} onClose={() => setEcosystemOpen(false)} />
     </div>
   );
 }

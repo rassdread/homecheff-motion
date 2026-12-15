@@ -110,6 +110,18 @@
 .s2-player { width: min(860px, 100%); background: #041428; border-radius: 16px; overflow: hidden; }
 .s2-player video { width: 100%; display: block; }
 .s2-tabbar { display: none; }
+.s2-eco { border: 0; background: transparent; color: var(--rail-dim); min-height: 44px; border-radius: 12px; padding: 6px; font-size: 11px; font-weight: 600; }
+.s2-sheet-back { position: fixed; inset: 0; background: rgba(4,20,40,.45); display: flex; align-items: flex-end; justify-content: center; z-index: 40; }
+.s2-sheet { background: var(--surface); color: var(--text); width: min(560px, 100%); max-height: min(86dvh, 720px); overflow: auto; border-radius: 18px 18px 0 0; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); }
+.s2-handle { width: 40px; height: 4px; background: var(--line); border-radius: 99px; margin: 8px auto 12px; }
+.s2-menu { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.s2-menu a, .s2-menu-current { display: grid; gap: 2px; min-height: 48px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); text-decoration: none; }
+.s2-menu-current { background: var(--green-soft); }
+.s2-menu span { color: var(--muted); font-size: 13px; }
+@media (min-width: 1024px) {
+  .s2-sheet-back { align-items: center; }
+  .s2-sheet { border-radius: 18px; }
+}
 .s2 details { margin-top: 12px; }
 .s2 summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
 @media (max-width: 1023px) {

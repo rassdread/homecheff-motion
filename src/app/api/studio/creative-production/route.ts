@@ -41,6 +41,15 @@ export async function GET(request: Request) {
       url: row.finalVideoUrl,
       note: row.versionNote,
     });
+    const rootId = project.sourceProjectId ?? project.id;
+    const familyRows = await prisma.animationProject.findMany({
+      where: {
+        ownerId: user.id,
+        OR: [{ id: rootId }, { sourceProjectId: rootId }],
+      },
+      orderBy: { createdAt: "asc" },
+      include: { renderVersions: { orderBy: { renderVersionNumber: "asc" } } },
+    });
     return NextResponse.json({
       ok: true,
       projectId: project.id,
@@ -49,13 +58,19 @@ export async function GET(request: Request) {
       sourceProjectId: project.sourceProjectId,
       versions: project.renderVersions.map(mapVersion),
       earlierVersions: source?.renderVersions.map(mapVersion) ?? [],
+      family: familyRows.map((row) => ({
+        projectId: row.id,
+        title: row.title,
+        status: row.status,
+        versions: row.renderVersions.map(mapVersion),
+      })),
     });
   }
   const projects = await prisma.animationProject.findMany({
     where: { ownerId: user.id, userPrompt: { startsWith: "creative-preset:" } },
     orderBy: { createdAt: "desc" },
     take: 20,
-    select: { id: true, title: true, status: true },
+    select: { id: true, title: true, status: true, sourceProjectId: true, createdAt: true },
   });
   return NextResponse.json({ ok: true, projects });
 }

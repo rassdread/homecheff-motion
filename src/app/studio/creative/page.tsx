@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useState } from "react";
 import { getMotionActionPreset, isMotionActionPresetId } from "@/lib/motion-action-presets";
+import { resolvePresetInputConfigurationById } from "@/lib/motion-preset-input-config";
 
 type Quote = { totalHc: number; operations: Array<{ action: string; hc: number }> };
 
@@ -28,6 +29,7 @@ function CreativeScreen() {
   const router = useRouter();
   const requested = params.get("preset") || "red_carpet_moment";
   const preset = isMotionActionPresetId(requested) ? getMotionActionPreset(requested) : null;
+  const inputs = preset ? resolvePresetInputConfigurationById(preset.id) : null;
   const copy = COPY[requested] ?? {
     title: preset?.title ?? "Ervaring",
     text: preset?.userFacingDescription ?? "Kies een foto en maak de video.",
@@ -42,10 +44,7 @@ function CreativeScreen() {
   const [quoteKey, setQuoteKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const inputKey = useMemo(
-    () => JSON.stringify({ requested, name, image: Boolean(imageBase64), reuseSounds, generateSounds, includeMusic }),
-    [requested, name, imageBase64, reuseSounds, generateSounds, includeMusic],
-  );
+  const inputKey = JSON.stringify({ requested, name, image: Boolean(imageBase64), reuseSounds, generateSounds, includeMusic });
   const quoteMatches = quote != null && quoteKey === inputKey;
 
   async function readFile(file: File) {
@@ -78,7 +77,11 @@ function CreativeScreen() {
     const body = await response.json();
     if (!response.ok || !body.quote) {
       setQuote(null);
-      setMessage(response.status === 401 ? "Log eerst in om de prijs te zien." : "De prijs is nu niet beschikbaar.");
+      if (response.status === 401) {
+        router.push(`/login?next=${encodeURIComponent(`/studio/creative?preset=${requested}`)}`);
+        return;
+      }
+      setMessage("De prijs is nu niet beschikbaar.");
       return;
     }
     setQuote(body.quote);
@@ -124,7 +127,17 @@ function CreativeScreen() {
       <p><Link href="/studio/app/presets?group=glamour">Beroemd & glamour</Link></p>
       <div className="s2-vis" style={{ height: 180, borderRadius: 16 }} aria-hidden />
       <h1>{copy.title}</h1>
-      <p>{copy.text}</p>
+      <p>{inputs?.intendedResult || copy.text}</p>
+      {inputs ? (
+        <ul>
+          {inputs.slots.map((slot) => (
+            <li key={slot.id}>
+              {slot.required ? "Nodig" : "Optioneel"}: {slot.titleNl}. {slot.guidanceNl}
+              {slot.id !== "primary" && slot.id !== "name" && slot.id !== "music" ? " Deze keuze wordt in deze productie nog niet uitgevoerd." : ""}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <h2>Jouw foto</h2>
       <label className="s2-drop">
         <input

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-type Project = { id: string; title: string | null; status: string };
+type Project = { id: string; title: string | null; status: string; sourceProjectId?: string | null };
 
 export default function ProjectsPage() {
   const [projects, setProjects] = useState<Project[] | null>(null);
@@ -26,15 +26,18 @@ export default function ProjectsPage() {
   return (
     <main>
       <h1>Projecten</h1>
-      {signedOut ? <p>Log in om je video te zien. <Link href="/login">Inloggen</Link></p> : null}
+      {signedOut ? <p>Log in om je video te zien. <Link href="/login?next=%2Fstudio%2Fapp%2Fprojects">Inloggen</Link></p> : null}
       {projects == null ? <p>Laden…</p> : null}
       <div className="s2-grid">
-        {projects?.map((project) => (
+        {projects?.filter((project) => !project.sourceProjectId).map((project) => (
           <Link key={project.id} className="s2-card" href={`/studio/app/projects/${project.id}`}>
             <div className="s2-vis" />
             <div className="s2-cap">
               <strong>{project.title || "Project"}</strong>
               <div className="s2-muted">{project.status}</div>
+              {projects.filter((row) => row.sourceProjectId === project.id).length > 0 ? (
+                <div className="s2-muted">{projects.filter((row) => row.sourceProjectId === project.id).length} latere versies</div>
+              ) : null}
             </div>
           </Link>
         ))}

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-type Project = { id: string; title: string | null; status: string };
+type Project = { id: string; title: string | null; status: string; sourceProjectId?: string | null };
 
 export default function StudioHomePage() {
   const [projects, setProjects] = useState<Project[] | null>(null);
@@ -40,7 +40,7 @@ export default function StudioHomePage() {
       {projects == null ? <p>Projecten laden…</p> : null}
       {projects?.length === 0 ? <p className="s2-muted">Nog geen video. Begin met Fun.</p> : null}
       <div className="s2-grid">
-        {projects?.map((project) => (
+        {projects?.filter((project) => !project.sourceProjectId).map((project) => (
           <Link key={project.id} className="s2-card" href={`/studio/app/projects/${project.id}`}>
             <div className="s2-vis" />
             <div className="s2-cap">

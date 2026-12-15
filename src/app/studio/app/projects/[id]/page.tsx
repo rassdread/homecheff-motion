@@ -5,11 +5,13 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 type Version = { id: string; number: number; status: string; url: string | null; note: string | null; isDefault: boolean };
+type FamilyProject = { projectId: string; title: string | null; status: string; versions: Version[] };
 type Detail = {
   title: string | null;
   status: string;
   versions: Version[];
   earlierVersions: Version[];
+  family?: FamilyProject[];
 };
 
 export default function ProjectPage() {
@@ -87,7 +89,9 @@ export default function ProjectPage() {
     window.location.href = `/studio/app/projects/${body.projectId}`;
   }
 
-  const versions = [...(detail?.earlierVersions ?? []), ...(detail?.versions ?? [])];
+  const versions = (detail?.family?.length
+    ? detail.family.flatMap((row) => row.versions.map((version) => ({ ...version, id: `${row.projectId}-${version.id}` })))
+    : [...(detail?.earlierVersions ?? []), ...(detail?.versions ?? [])]);
 
   return (
     <main>

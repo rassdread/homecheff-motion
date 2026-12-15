@@ -30,10 +30,15 @@ function PresetLibrary() {
   const params = useSearchParams();
   const group = params.get("group") || "fun";
   const [query, setQuery] = useState(params.get("q") ?? "");
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const storedFavorites = typeof window === "undefined" ? "" : window.localStorage.getItem("hc-preset-favorites") ?? "";
+  const parsedFavorites = storedFavorites ? storedFavorites.split(",").filter(Boolean) : [];
+  if (parsedFavorites.join(",") !== favorites.join(",")) setFavorites(parsedFavorites);
   const presets = useMemo(() => getAllMotionActionPresets(), []);
   const visible = presets.filter((preset) => {
     const hay = `${preset.title} ${preset.shortDescription}`.toLowerCase();
     if (query && !hay.includes(query.toLowerCase())) return false;
+    if (group === "favorites") return favorites.includes(preset.id);
     if (group === "fun") return FUN.some((item) => item.id === groupOf(preset));
     if (group === "business") return false;
     return groupOf(preset) === group;
@@ -47,6 +52,7 @@ function PresetLibrary() {
       <input className="s2-field" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Zoeken" aria-label="Zoeken" style={{ minHeight: 44, borderRadius: 12, border: "1px solid var(--line)", padding: "0 12px", background: "var(--surface)" }} />
       <div className="s2-actions">
         <Link className="s2-quiet" href="/studio/app/presets?group=fun">Fun</Link>
+        <Link className="s2-quiet" href="/studio/app/presets?group=favorites">Favorieten</Link>
         {FUN.map((item) => (
           <Link key={item.id} className="s2-quiet" href={`/studio/app/presets?group=${item.id}`}>{item.label}</Link>
         ))}
@@ -54,14 +60,27 @@ function PresetLibrary() {
       {group === "business" ? <p className="s2-note">Zakelijke presets staan nog niet als bewezen ervaringen in deze catalogus.</p> : null}
       <div className="s2-grid">
         {visible.map((preset) => (
-          <Link key={preset.id} className="s2-card" href={`/studio/creative?preset=${preset.id}`}>
-            <div className="s2-vis" />
-            <div className="s2-cap">
-              <strong>{preset.id === "red_carpet_moment" ? "Rode loper" : preset.title}</strong>
-              <div className="s2-muted">{preset.shortDescription}</div>
-              {preset.creativePlan?.executionReady === false ? <div className="s2-note">Nog niet visueel gecontroleerd</div> : null}
-            </div>
-          </Link>
+          <article key={preset.id} className="s2-card">
+            <Link href={`/studio/creative?preset=${preset.id}`}>
+              <div className="s2-vis" />
+              <div className="s2-cap">
+                <strong>{preset.id === "red_carpet_moment" ? "Rode loper" : preset.title}</strong>
+                <div className="s2-muted">{preset.shortDescription}</div>
+                {preset.creativePlan?.executionReady === false ? <div className="s2-note">Nog niet visueel gecontroleerd</div> : null}
+              </div>
+            </Link>
+            <button
+              type="button"
+              className="s2-quiet"
+              onClick={() => {
+                const next = favorites.includes(preset.id) ? favorites.filter((id) => id !== preset.id) : [...favorites, preset.id];
+                setFavorites(next);
+                window.localStorage.setItem("hc-preset-favorites", next.join(","));
+              }}
+            >
+              {favorites.includes(preset.id) ? "Bewaard" : "Bewaar"}
+            </button>
+          </article>
         ))}
       </div>
     </main>
