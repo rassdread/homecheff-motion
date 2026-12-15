@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadLibraryCatalog } from "@/lib/studio-2-library-client";
+import { applyEditCommand, applyOwnLines } from "@/lib/studio-2-direction";
 import {
   emptyMediaEdit,
   layerVisibleAt,
@@ -47,6 +48,9 @@ export function MediaEditor({ assetId }: { assetId: string }) {
   const [saveState, setSaveState] = useState("Klaar");
   const [plain, setPlain] = useState(false);
   const [audioChoices, setAudioChoices] = useState<Array<{ id: string; name: string }>>([]);
+  const [imageChoices, setImageChoices] = useState<Array<{ id: string; name: string }>>([]);
+  const [ownLines, setOwnLines] = useState("Ontdek HomeCheff\nRechtstreeks uit jouw buurt\nZelfgemaakt met liefde\nMeld je vandaag nog aan");
+  const [command, setCommand] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [crop, setCrop] = useState({ left: 0, top: 0, width: 160, height: 160 });
   const [cropUrl, setCropUrl] = useState("");
@@ -68,12 +72,8 @@ export function MediaEditor({ assetId }: { assetId: string }) {
     });
     void loadLibraryCatalog().then((catalog) => {
       if (gone || !catalog) return;
-      setAudioChoices(
-        catalog.items
-          .filter((item) => item.kind === "audio" || item.previewUrl?.includes("/media/"))
-          .filter((item) => item.kind === "audio")
-          .map((item) => ({ id: item.id, name: item.name }))
-      );
+      setAudioChoices(catalog.items.filter((item) => item.kind === "audio").map((item) => ({ id: item.id, name: item.name })));
+      setImageChoices(catalog.items.filter((item) => item.kind === "image").map((item) => ({ id: item.id, name: item.name })));
     });
     return () => {
       gone = true;
@@ -254,12 +254,39 @@ export function MediaEditor({ assetId }: { assetId: string }) {
       ) : null}
       {panel === "text" || panel === "subtitle" || panel === "logo" ? (
         <div className="s2-stack">
+          {panel === "text" ? (
+            <div className="s2-stack">
+              <label className="s2-field">Mijn teksten
+                <textarea value={ownLines} onChange={(event) => setOwnLines(event.target.value)} />
+              </label>
+              <div className="s2-actions">
+                <button type="button" className="s2-primary" data-testid="editor-auto-place" onClick={() => setEdit((current) => applyOwnLines({ edit: current, lines: ownLines.split("\n"), duration, blocked: current.subjects }))}>Automatisch plaatsen</button>
+                <button type="button" className="s2-quiet" onClick={() => setEdit((current) => ({ ...current, placement: "manual" }))}>Zelf aanpassen</button>
+              </div>
+              <label className="s2-field">Tekst in beeld
+                <select value={edit.overlayLanguage} onChange={(event) => setEdit({ ...edit, overlayLanguage: event.target.value })}>
+                  <option value="nl">Nederlands</option>
+                  <option value="en">Engels</option>
+                  <option value="fr">Frans</option>
+                </select>
+              </label>
+              <label className="s2-field">Opdracht
+                <input value={command} onChange={(event) => setCommand(event.target.value)} />
+              </label>
+              <button type="button" className="s2-quiet" onClick={() => setEdit((current) => applyEditCommand(current, command, duration))}>Opdracht toepassen</button>
+            </div>
+          ) : null}
           {panel !== "logo" ? (
             <button type="button" className="s2-primary" data-testid={panel === "subtitle" ? "editor-add-subtitle" : "editor-add-text"} onClick={() => addLayer(panel === "subtitle" ? "subtitle" : "text")}>
               {panel === "subtitle" ? "Ondertitel toevoegen" : "Tekst toevoegen"}
             </button>
           ) : (
-            <button type="button" className="s2-primary" onClick={() => addLayer("text")}>Logo-tekst toevoegen</button>
+            <label className="s2-field">Logo
+              <select value={edit.logo?.assetId ?? ""} onChange={(event) => setEdit({ ...edit, logo: event.target.value ? { assetId: event.target.value, x: 0.82, y: 0.16, start: 0, end: duration || 1, scale: 0.18 } : null })}>
+                <option value="">Geen</option>
+                {imageChoices.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
           )}
           {edit.layers.filter((layer) => (panel === "subtitle" ? layer.kind === "subtitle" : layer.kind === "text")).map((layer) => (
             <div key={layer.id} className="s2-stack">
@@ -297,6 +324,25 @@ export function MediaEditor({ assetId }: { assetId: string }) {
           </label>
           <label className="s2-field">Muziekvolume
             <input type="range" min={0} max={1} step={0.05} value={edit.musicVolume} onChange={(event) => setEdit({ ...edit, musicVolume: Number(event.target.value) })} />
+          </label>
+          <label className="s2-field">Muziek zachter tijdens de voice-over
+            <input type="checkbox" checked={edit.duckMusic} onChange={(event) => setEdit({ ...edit, duckMusic: event.target.checked, speech: edit.speech.length > 0 ? edit.speech : [{ start: edit.voiceStart, end: edit.voiceStart + 3 }] })} />
+          </label>
+          <label className="s2-field">Gesproken taal
+            <select value={edit.voiceLanguage} onChange={(event) => setEdit({ ...edit, voiceLanguage: event.target.value })}>
+              <option value="original">Origineel geluid</option>
+              <option value="nl">Nederlands</option>
+              <option value="en">Engels</option>
+            </select>
+          </label>
+          <label className="s2-field">Stem
+            <select value={edit.voiceChoice} onChange={(event) => setEdit({ ...edit, voiceChoice: event.target.value })}>
+              <option value="original">Origineel geluid</option>
+              <option value="recording">Mijn opnames</option>
+              <option value="library">Stem kiezen</option>
+              <option value="character">Mijn personages</option>
+              <option value="none">Geen voice-over</option>
+            </select>
           </label>
         </div>
       ) : null}

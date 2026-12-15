@@ -10,6 +10,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { resolveConfiguredFontPath } from "@/lib/video-ffmpeg-capability";
+import { duckExpression } from "@/lib/studio-2-direction";
 import {
   cropRectFrom,
   drawtextChain,
@@ -490,12 +491,19 @@ async function readableFont(): Promise<string> {
   throw new Error("font");
 }
 
-async function localAudioPath(ownerId: string, assetId: string | null): Promise<string | null> {
+async function localMediaFile(ownerId: string, assetId: string | null, kind: "audio" | "image"): Promise<string | null> {
   if (!assetId) return null;
   const asset = await ownedLocalAsset(ownerId, assetId);
   if (!asset) return null;
-  if (!asset.mimeType.startsWith("audio/") && !asset.mimeType.startsWith("video/")) return null;
+  const allowed = kind === "audio"
+    ? asset.mimeType.startsWith("audio/") || asset.mimeType.startsWith("video/")
+    : asset.mimeType.startsWith("image/");
+  if (!allowed) return null;
   return resolveStoredMediaFile(asset.storageKey, ownerId);
+}
+
+async function localAudioPath(ownerId: string, assetId: string | null): Promise<string | null> {
+  return localMediaFile(ownerId, assetId, "audio");
 }
 
 export async function startCustomerMediaExport(input: {
@@ -548,6 +556,7 @@ async function finishCustomerExport(input: {
     if (window.seconds < 0.4) throw new Error("trim");
     const voice = input.clean ? null : await localAudioPath(input.ownerId, edit.voiceAssetId);
     const music = input.clean ? null : await localAudioPath(input.ownerId, edit.musicAssetId);
+    const logo = input.clean || !edit.logo ? null : await localMediaFile(input.ownerId, edit.logo.assetId, "image");
     const fileName = `${sha256Hex(Buffer.from(`${fresh.id}:${input.exportKey}`))}-${input.clean ? "clean" : "edit"}.mp4`;
     const target = ownedMediaPath(input.ownerId, fileName);
     if (!target) throw new Error("path");
@@ -561,6 +570,7 @@ async function finishCustomerExport(input: {
     const args = ["-y", "-i", source];
     if (voice) args.push("-i", voice);
     if (music) args.push("-i", music);
+    if (logo && edit.logo) args.push("-loop", "1", "-framerate", "1", "-t", window.seconds.toFixed(3), "-i", logo);
     const hasSourceAudio = mediaBag(fresh.metadataJson).hasAudio !== false;
     const parts = [
       `[0:v]trim=start=${window.start.toFixed(3)}:end=${window.end.toFixed(3)},setpts=PTS-STARTPTS,${chain}[vout]`,
@@ -580,13 +590,29 @@ async function finishCustomerExport(input: {
       index += 1;
     }
     if (music) {
-      parts.push(`[${index}:a]volume=${edit.musicVolume.toFixed(3)}[am]`);
+      const speech = edit.duckMusic
+        ? edit.speech.map((item) => ({
+            start: Math.max(0, item.start - window.start),
+            end: Math.min(window.seconds, item.end - window.start),
+          })).filter((item) => item.end - item.start >= 0.2)
+        : [];
+      parts.push(`[${index}:a]volume=${edit.duckMusic ? duckExpression(edit.musicVolume, speech) : edit.musicVolume.toFixed(3)}[am]`);
       labels.push("[am]");
+      index += 1;
+    }
+    if (logo && edit.logo) {
+      const size = Math.max(24, Math.round((fresh.width || 320) * edit.logo.scale));
+      const start = Math.max(0, edit.logo.start - window.start);
+      const end = Math.min(window.seconds, edit.logo.end - window.start);
+      parts.push(
+        `[${index}:v]scale=${size}:${size}[lg]`,
+        `[vout][lg]overlay=x='main_w*${edit.logo.x.toFixed(3)}-overlay_w/2':y='main_h*${edit.logo.y.toFixed(3)}-overlay_h/2':enable='between(t\\,${start.toFixed(2)}\\,${end.toFixed(2)})':shortest=1[vlogo]`
+      );
     }
     if (labels.length > 1) {
       parts.push(`${labels.join("")}amix=inputs=${labels.length}:duration=first:dropout_transition=0[aout]`);
     }
-    args.push("-filter_complex", parts.join(";"), "-map", "[vout]");
+    args.push("-filter_complex", parts.join(";"), "-map", logo && edit.logo ? "[vlogo]" : "[vout]");
     if (labels.length === 1) args.push("-map", labels[0]!, "-c:a", "aac");
     else if (labels.length > 1) args.push("-map", "[aout]", "-c:a", "aac");
     else args.push("-an");

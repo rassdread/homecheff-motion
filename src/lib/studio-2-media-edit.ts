@@ -12,6 +12,29 @@ export type StudioEditLayer = {
   start: number;
   end: number;
   size: number;
+  locked?: boolean;
+  language?: string;
+};
+
+export type StudioEditLogo = {
+  assetId: string;
+  x: number;
+  y: number;
+  start: number;
+  end: number;
+  scale: number;
+  locked?: boolean;
+};
+
+export type StudioSpeechWindow = { start: number; end: number };
+
+export type StudioSubject = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  start: number;
+  end: number;
 };
 
 export type StudioMediaEdit = {
@@ -24,6 +47,15 @@ export type StudioMediaEdit = {
   voiceAssetId: string | null;
   voiceVolume: number;
   voiceStart: number;
+  voiceLanguage: string;
+  overlayLanguage: string;
+  subtitleLanguage: string;
+  duckMusic: boolean;
+  placement: "auto" | "manual";
+  logo: StudioEditLogo | null;
+  speech: StudioSpeechWindow[];
+  subjects: StudioSubject[];
+  voiceChoice: string;
   layers: StudioEditLayer[];
 };
 
@@ -47,6 +79,15 @@ export function emptyMediaEdit(): StudioMediaEdit {
     voiceAssetId: null,
     voiceVolume: 1,
     voiceStart: 0,
+    voiceLanguage: "nl",
+    overlayLanguage: "nl",
+    subtitleLanguage: "nl",
+    duckMusic: false,
+    placement: "manual",
+    logo: null,
+    speech: [],
+    subjects: [],
+    voiceChoice: "original",
     layers: [],
   };
 }
@@ -88,9 +129,63 @@ export function parseMediaEdit(value: unknown): StudioMediaEdit {
         start,
         end,
         size: num(layer.size, kind === "subtitle" ? 3 : 4, 1, 8),
+        locked: layer.locked === true,
+        language: typeof layer.language === "string" ? layer.language.slice(0, 12) : undefined,
       }];
     }),
+    voiceLanguage: typeof row.voiceLanguage === "string" ? row.voiceLanguage.slice(0, 12) : "nl",
+    overlayLanguage: typeof row.overlayLanguage === "string" ? row.overlayLanguage.slice(0, 12) : "nl",
+    subtitleLanguage: typeof row.subtitleLanguage === "string" ? row.subtitleLanguage.slice(0, 12) : "nl",
+    duckMusic: row.duckMusic === true,
+    placement: row.placement === "auto" ? "auto" : "manual",
+    voiceChoice: typeof row.voiceChoice === "string" ? row.voiceChoice.slice(0, 40) : "original",
+    logo: logoFrom(row.logo),
+    speech: windowsFrom(row.speech),
+    subjects: subjectsFrom(row.subjects),
   };
+}
+
+function logoFrom(value: unknown): StudioEditLogo | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  if (typeof row.assetId !== "string" || !row.assetId) return null;
+  const start = num(row.start, 0, 0, 600);
+  return {
+    assetId: row.assetId,
+    x: num(row.x, 0.82, 0, 1),
+    y: num(row.y, 0.16, 0, 1),
+    start,
+    end: Math.max(start + 0.2, num(row.end, 600, 0, 600)),
+    scale: num(row.scale, 0.18, 0.05, 0.5),
+    locked: row.locked === true,
+  };
+}
+
+function windowsFrom(value: unknown): StudioSpeechWindow[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 12).flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const row = item as Record<string, unknown>;
+    const start = num(row.start, 0, 0, 600);
+    return [{ start, end: Math.max(start + 0.2, num(row.end, start + 1, 0, 600)) }];
+  });
+}
+
+function subjectsFrom(value: unknown): StudioSubject[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 12).flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const row = item as Record<string, unknown>;
+    const start = num(row.start, 0, 0, 600);
+    return [{
+      x: num(row.x, 0, 0, 1),
+      y: num(row.y, 0, 0, 1),
+      w: num(row.w, 0.2, 0.02, 1),
+      h: num(row.h, 0.3, 0.02, 1),
+      start,
+      end: Math.max(start + 0.2, num(row.end, start + 1, 0, 600)),
+    }];
+  });
 }
 
 export function layerVisibleAt(layer: Pick<StudioEditLayer, "start" | "end">, timeSeconds: number): boolean {
