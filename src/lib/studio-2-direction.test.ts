@@ -6,11 +6,12 @@ import {
   chooseTextPosition,
   duckedMusicVolume,
   fixtureTranslation,
+  subjectsFromDetections,
   subtitlesToSrt,
   timeCustomerLines,
   visibleWording,
 } from "@/lib/studio-2-direction";
-import { emptyMediaEdit } from "@/lib/studio-2-media-edit";
+import { emptyMediaEdit, parseMediaEdit } from "@/lib/studio-2-media-edit";
 
 test("text avoids a subject that moves into the first candidate", () => {
   const early = chooseTextPosition({
@@ -68,3 +69,101 @@ test("languages, pronunciation and ducking stay independent", () => {
   assert.match(srt, /00:00:01,000 --> 00:00:03,000/);
   assert.match(srt, /Ontdek wat jouw buren maken/);
 });
+
+test("a long line keeps its full rectangle off a person and inside the frame", () => {
+  const person = { x: 0.62, y: 0.12, w: 0.34, h: 0.75, start: 0, end: 10 };
+  const place = chooseTextPosition({
+    start: 0,
+    end: 8,
+    blocked: [person],
+    text: "Ontdek wat jouw buren vandaag zelf maken en haal het verse aanbod in huis",
+    frameW: 320,
+    frameH: 180,
+  });
+  assert.equal(place.clear, true);
+  assert.equal(overlaps(place.box, person), false);
+  assert.ok(place.box.x >= 0.07);
+  assert.ok(place.box.x + place.box.w <= 0.93);
+  assert.ok(place.size >= 2);
+});
+
+test("text stays in one place while a person crosses the frame", () => {
+  const blocked = [
+    { x: 0.68, y: 0.4, w: 0.28, h: 0.5, start: 0, end: 4 },
+    { x: 0.04, y: 0.4, w: 0.28, h: 0.5, start: 4, end: 8 },
+  ];
+  const first = chooseTextPosition({ start: 0, end: 8, blocked, text: "Ontdek HomeCheff", frameW: 1280, frameH: 720 });
+  const second = chooseTextPosition({ start: 0, end: 8, blocked, text: "Ontdek HomeCheff", frameW: 1280, frameH: 720 });
+  assert.equal(first.clear, true);
+  assert.equal(first.x, second.x);
+  assert.equal(first.y, second.y);
+  assert.ok(first.y < 0.35);
+});
+
+test("a position command does not change language or wording", () => {
+  const edit = emptyMediaEdit();
+  edit.overlayLanguage = "en";
+  edit.layers = [
+    { id: "promo", kind: "text", text: "Discover HomeCheff", x: 0.4, y: 0.2, start: 0, end: 4, size: 4, language: "en" },
+    { id: "sub", kind: "subtitle", text: "Ontdek wat jouw buren maken", x: 0.5, y: 0.82, start: 0, end: 4, size: 3, language: "nl" },
+  ];
+  const moved = applyEditCommand(edit, "Zet de tekst rechtsboven.", 8);
+  assert.equal(moved.layers[0]?.text, "Discover HomeCheff");
+  assert.equal(moved.layers[0]?.language, "en");
+  assert.equal(moved.overlayLanguage, "en");
+  assert.equal(moved.layers[0]?.x, 0.78);
+  assert.equal(moved.layers[0]?.y, 0.18);
+  assert.equal(moved.layers[1]?.text, "Ontdek wat jouw buren maken");
+  const grown = applyEditCommand({
+    ...edit,
+    layers: [
+      edit.layers[0]!,
+      { id: "two", kind: "text", text: "From your neighbourhood", x: 0.5, y: 0.3, start: 4, end: 8, size: 4, language: "en" },
+      edit.layers[1]!,
+    ],
+  }, "Maak de tweede tekst groter.", 8);
+  assert.equal(grown.layers[0]?.size, 4);
+  assert.equal(grown.layers[0]?.text, "Discover HomeCheff");
+  assert.equal(grown.layers[1]?.size, 5);
+  assert.equal(grown.layers[1]?.language, "en");
+  const subtitle = applyEditCommand(edit, "Maak de ondertiteling iets groter.", 8);
+  assert.equal(subtitle.layers[0]?.text, "Discover HomeCheff");
+  assert.equal(subtitle.layers[1]?.size, 4);
+});
+
+test("semantic timing is not invented when the event was not detected", () => {
+  const lines = timeCustomerLines(12, ["De aanbieding"], { instruction: "Laat de aanbieding zien wanneer het product verschijnt." });
+  assert.equal(lines[0]?.basis, "unavailable_semantic");
+  const shots = timeCustomerLines(10, ["Eerst", "Daarna"], { shots: [{ start: 0, end: 4 }, { start: 4, end: 10 }] });
+  assert.equal(shots[0]?.basis, "shot_boundary");
+  assert.equal(shots[1]?.start, 4);
+  const ending = timeCustomerLines(12, ["Ontdek HomeCheff", "Bekijk het aanbod op HomeCheff.eu"], { instruction: "Laat de website de laatste drie seconden zien." });
+  assert.equal(ending[1]?.basis, "customer_instruction");
+  assert.ok((ending[1]?.start ?? 0) >= 9);
+});
+
+test("detected boxes are reused and a face label is not invented", () => {
+  const detected = subjectsFromDetections([
+    { label: "person", confidence: 0.8, x: 0.7, y: 0.2, w: 0.2, h: 0.6, time: 0 },
+    { label: "face", confidence: 0.9, x: 0.1, y: 0.1, w: 0.2, h: 0.2, time: 0 },
+  ], 8);
+  assert.equal(detected.source, "detected");
+  assert.deepEqual(detected.labels, ["person"]);
+  assert.ok(detected.unsupported.includes("face"));
+  const edit = emptyMediaEdit();
+  edit.subjects = detected.subjects;
+  edit.analysisSource = "detected";
+  edit.analysisKey = "abc:technical:v1";
+  const next = applyOwnLines({ edit, lines: ["Andere tekst"], duration: 8 });
+  assert.equal(next.analysisKey, "abc:technical:v1");
+  assert.equal(next.analysisSource, "detected");
+  assert.equal(next.subjects.length, 1);
+  assert.equal(next.layers.find((layer) => layer.kind === "text")?.text, "Andere tekst");
+  const stored = parseMediaEdit(next);
+  assert.equal(stored.analysisKey, "abc:technical:v1");
+  assert.equal(stored.analysisSource, "detected");
+});
+
+function overlaps(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}

@@ -11,6 +11,7 @@ import {
   type StudioEditLayer,
   type StudioMediaEdit,
 } from "@/lib/studio-2-media-edit";
+import { measureCustomerText } from "@/lib/studio-2-text-measure";
 
 export type DirectionRegion = {
   x: number;
@@ -29,6 +30,29 @@ const CANDIDATES = [
   { x: 0.76, y: 0.4 },
 ];
 
+const WIDTHS = [0.62, 0.48, 0.36, 0.28];
+
+/** COCO labels this local RT-DETR model can return. Faces, hands, logos and burned-in text are not among them. */
+const PROTECTED_LABELS = new Set([
+  "person", "bicycle", "car", "motorcycle", "bus", "train", "truck", "boat",
+  "bird", "cat", "dog", "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe",
+  "bottle", "wine glass", "cup", "bowl", "banana", "apple", "sandwich", "orange",
+  "broccoli", "carrot", "hot dog", "pizza", "donut", "cake", "tv", "laptop", "cell phone", "book",
+  "sports ball",
+]);
+
+export type TimingBasis = "duration_and_reading_time" | "customer_instruction" | "shot_boundary" | "unavailable_semantic";
+
+export type DetectionSample = {
+  label: string;
+  confidence: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  time: number;
+};
+
 export function safeMargin(platform: "instagram" | "tiktok" | "youtube_shorts" = "instagram"): number {
   const spec = resolveSafeAreaSpec(platform);
   return (100 - spec.actionSafePercent) / 200;
@@ -46,43 +70,146 @@ function intervalsOverlap(a0: number, a1: number, b0: number, b1: number): boole
   return a0 < b1 && b0 < a1;
 }
 
+function fittedBox(anchorX: number, anchorY: number, width: number, height: number, margin: number): { x: number; y: number; box: DirectionRegion } | null {
+  if (width > 1 - margin * 2 || height > 0.7 - margin) return null;
+  const x = Math.min(1 - margin - width / 2, Math.max(margin + width / 2, anchorX));
+  const y = Math.min(0.7 - height / 2, Math.max(margin + height / 2, anchorY));
+  return {
+    x,
+    y,
+    box: { x: x - width / 2, y: y - height / 2, w: width, h: height, start: 0, end: 0 },
+  };
+}
+
+function overlapAmount(a: DirectionRegion, regions: DirectionRegion[]): number {
+  return regions.reduce((sum, region) => {
+    if (!overlaps(a, region)) return sum;
+    const w = Math.min(a.x + a.w, region.x + region.w) - Math.max(a.x, region.x);
+    const h = Math.min(a.y + a.h, region.y + region.h) - Math.max(a.y, region.y);
+    return sum + Math.max(0, w) * Math.max(0, h);
+  }, 0);
+}
+
 export function chooseTextPosition(input: {
   start: number;
   end: number;
   blocked: DirectionRegion[];
   margin?: number;
-}): { x: number; y: number; clear: boolean } {
+  text?: string;
+  size?: number;
+  frameW?: number;
+  frameH?: number;
+}): { x: number; y: number; clear: boolean; size: number; box: DirectionRegion } {
   const margin = input.margin ?? safeMargin();
   const active = input.blocked.filter((region) => intervalsOverlap(input.start, input.end, region.start, region.end));
-  for (const candidate of CANDIDATES) {
-    const box = textBox(candidate.x, candidate.y);
-    const inside = box.x >= margin && box.y >= margin && box.x + box.w <= 1 - margin && box.y + box.h <= 0.7;
-    if (!inside) continue;
-    if (active.some((region) => overlaps(box, region))) continue;
-    return { ...candidate, clear: true };
+  if (!input.text?.trim()) {
+    for (const candidate of CANDIDATES) {
+      const box = textBox(candidate.x, candidate.y);
+      const inside = box.x >= margin && box.y >= margin && box.x + box.w <= 1 - margin && box.y + box.h <= 0.7;
+      if (!inside) continue;
+      if (active.some((region) => overlaps(box, region))) continue;
+      return { ...candidate, clear: true, size: input.size ?? 4, box };
+    }
+    const fallback = textBox(0.5, 0.18);
+    return { x: 0.5, y: 0.18, clear: false, size: input.size ?? 4, box: fallback };
   }
-  return { x: 0.5, y: 0.18, clear: false };
+  const frameW = input.frameW ?? 1280;
+  const frameH = input.frameH ?? 720;
+  let quietest: { x: number; y: number; size: number; box: DirectionRegion; amount: number } | null = null;
+  for (let size = input.size ?? 4; size >= 2; size -= 1) {
+    for (const maxWidth of WIDTHS) {
+      const measured = measureCustomerText({ text: input.text, size, frameW, frameH, maxWidth });
+      const widestWord = Math.max(...input.text.trim().split(/\s+/).map((word) => word.length), 1);
+      const wordWidth = (Math.round(14 + size * 2) * 0.55 * widestWord) / frameW + 0.04;
+      if (wordWidth > maxWidth) continue;
+      for (const candidate of CANDIDATES) {
+        const placed = fittedBox(candidate.x, candidate.y, measured.width, measured.height, margin);
+        if (!placed) continue;
+        const amount = overlapAmount(placed.box, active);
+        if (amount === 0) return { x: placed.x, y: placed.y, clear: true, size, box: placed.box };
+        if (!quietest || amount < quietest.amount) quietest = { x: placed.x, y: placed.y, size, box: placed.box, amount };
+      }
+    }
+  }
+  if (quietest) return { x: quietest.x, y: quietest.y, clear: false, size: quietest.size, box: quietest.box };
+  const fallback = textBox(0.5, 0.18);
+  return { x: 0.5, y: 0.18, clear: false, size: 2, box: fallback };
 }
 
-export function timeCustomerLines(duration: number, lines: string[]): Array<{
+function shareByReading(duration: number, lines: string[], basis: TimingBasis): Array<{
   text: string;
   start: number;
   end: number;
-  basis: "duration_and_reading_time";
+  basis: TimingBasis;
+}> {
+  const span = Math.max(1, duration);
+  const weights = lines.map((line) => Math.min(6, Math.max(2, line.length / 14)));
+  const weightSum = weights.reduce((sum, value) => sum + value, 0);
+  let cursor = 0;
+  return lines.map((text, index) => {
+    const share = (weights[index]! / weightSum) * span;
+    const start = cursor;
+    const end = index === lines.length - 1 ? span : Math.min(span, cursor + share);
+    cursor = end;
+    return { text, start: Number(start.toFixed(2)), end: Number(end.toFixed(2)), basis };
+  });
+}
+
+export function timeCustomerLines(duration: number, lines: string[], options?: {
+  shots?: Array<{ start: number; end: number }>;
+  instruction?: string;
+}): Array<{
+  text: string;
+  start: number;
+  end: number;
+  basis: TimingBasis;
 }> {
   const usable = lines.map((line) => line.trim()).filter(Boolean).slice(0, 4);
   const span = Math.max(1, duration);
   if (usable.length === 0) return [];
-  const weights = usable.map((line) => Math.min(6, Math.max(2, line.length / 14)));
-  const weightSum = weights.reduce((sum, value) => sum + value, 0);
-  let cursor = 0;
-  return usable.map((text, index) => {
-    const share = (weights[index]! / weightSum) * span;
-    const start = cursor;
-    const end = index === usable.length - 1 ? span : Math.min(span, cursor + share);
-    cursor = end;
-    return { text, start: Number(start.toFixed(2)), end: Number(end.toFixed(2)), basis: "duration_and_reading_time" as const };
-  });
+  const instruction = options?.instruction?.toLocaleLowerCase("nl") ?? "";
+  if (/product verschijnt|persoon binnenkomt/.test(instruction)) {
+    return shareByReading(span, usable, "unavailable_semantic");
+  }
+  if (/laatste drie seconden|aan het einde/.test(instruction)) {
+    const tail = Math.min(3, span);
+    const head = Math.max(0.4, span - tail);
+    const front = usable.slice(0, -1);
+    const shared = front.length > 0 ? shareByReading(head, front, "customer_instruction") : [];
+    const last = usable[usable.length - 1]!;
+    return [
+      ...shared.map((line) => ({ ...line, end: Math.min(line.end, head) })),
+      { text: last, start: Number((span - tail).toFixed(2)), end: Number(span.toFixed(2)), basis: "customer_instruction" as const },
+    ];
+  }
+  if (/aan het begin/.test(instruction)) {
+    return shareByReading(span, usable, "customer_instruction");
+  }
+  const shots = (options?.shots ?? []).filter((shot) => shot.end - shot.start >= 0.4);
+  if (shots.length >= 2) {
+    return usable.map((text, index) => {
+      const shot = shots[Math.min(index, shots.length - 1)]!;
+      return {
+        text,
+        start: Number(shot.start.toFixed(2)),
+        end: Number(shot.end.toFixed(2)),
+        basis: "shot_boundary" as const,
+      };
+    });
+  }
+  return shareByReading(span, usable, "duration_and_reading_time");
+}
+
+function layerRegion(layer: StudioEditLayer, frameW: number, frameH: number): DirectionRegion {
+  const measured = measureCustomerText({ text: layer.text, size: layer.size, frameW, frameH, maxWidth: 0.62 });
+  return {
+    x: layer.x - measured.width / 2,
+    y: layer.y - measured.height / 2,
+    w: measured.width,
+    h: measured.height,
+    start: layer.start,
+    end: layer.end,
+  };
 }
 
 export function applyOwnLines(input: {
@@ -90,13 +217,17 @@ export function applyOwnLines(input: {
   lines: string[];
   duration: number;
   blocked?: DirectionRegion[];
+  frameW?: number;
+  frameH?: number;
+  shots?: Array<{ start: number; end: number }>;
+  instruction?: string;
 }): StudioMediaEdit {
+  const frameW = input.frameW ?? 1280;
+  const frameH = input.frameH ?? 720;
   const kept = input.edit.layers.filter((layer) => layer.kind === "subtitle" || layer.locked);
-  const timed = timeCustomerLines(input.duration, input.lines);
+  const timed = timeCustomerLines(input.duration, input.lines, { shots: input.shots, instruction: input.instruction });
   const occupied = [...(input.blocked ?? []), ...input.edit.subjects];
-  for (const layer of kept) {
-    occupied.push({ x: layer.x - 0.16, y: layer.y - 0.06, w: 0.32, h: 0.12, start: layer.start, end: layer.end });
-  }
+  for (const layer of kept) occupied.push(layerRegion(layer, frameW, frameH));
   if (input.edit.logo) {
     const logo = input.edit.logo;
     occupied.push({
@@ -108,9 +239,19 @@ export function applyOwnLines(input: {
       end: logo.end,
     });
   }
+  let blockedSomewhere = false;
   const created: StudioEditLayer[] = timed.map((line, index) => {
-    const place = chooseTextPosition({ start: line.start, end: line.end, blocked: occupied });
-    occupied.push({ x: place.x - 0.16, y: place.y - 0.06, w: 0.32, h: 0.12, start: line.start, end: line.end });
+    const previous = input.edit.layers.find((layer) => layer.kind === "text" && layer.text === line.text);
+    const place = chooseTextPosition({
+      start: line.start,
+      end: line.end,
+      blocked: occupied,
+      text: line.text,
+      frameW,
+      frameH,
+    });
+    if (!place.clear) blockedSomewhere = true;
+    occupied.push({ ...place.box, start: line.start, end: line.end });
     return {
       id: `auto-${index + 1}`,
       kind: "text",
@@ -119,12 +260,51 @@ export function applyOwnLines(input: {
       y: place.y,
       start: line.start,
       end: Math.max(line.start + 0.4, line.end),
-      size: 4,
+      size: place.size,
       locked: false,
-      language: input.edit.overlayLanguage,
+      language: previous?.language,
     };
   });
-  return { ...input.edit, placement: "auto", layers: [...kept, ...created] };
+  return {
+    ...input.edit,
+    placement: "auto",
+    timingBasis: timed[0]?.basis ?? "duration_and_reading_time",
+    placementNote: blockedSomewhere ? "Er is geen volledig vrije plek. De tekst staat waar ze het minst bedekt." : "",
+    layers: [...kept, ...created],
+  };
+}
+
+export function protectArea(edit: StudioMediaEdit, area: DirectionRegion): StudioMediaEdit {
+  return {
+    ...edit,
+    analysisSource: edit.analysisSource === "detected" ? "detected" : "supplied",
+    subjects: [...edit.subjects, area].slice(0, 24),
+  };
+}
+
+export function subjectsFromDetections(samples: DetectionSample[], duration: number): {
+  subjects: DirectionRegion[];
+  labels: string[];
+  source: "detected" | "none";
+  unsupported: string[];
+} {
+  const unsupported = ["face", "hand", "logo", "existing_text"];
+  const kept = samples.filter((sample) => PROTECTED_LABELS.has(sample.label) && sample.confidence >= 0.4 && sample.w > 0.02 && sample.h > 0.02);
+  if (kept.length === 0) return { subjects: [], labels: [], source: "none", unsupported };
+  const times = [...new Set(kept.map((sample) => sample.time))].sort((a, b) => a - b);
+  const subjects = kept.slice(0, 24).map((sample) => {
+    const next = times[times.indexOf(sample.time) + 1];
+    const end = next == null ? Math.min(duration || sample.time + 1.5, sample.time + 1.5) : next;
+    return {
+      x: sample.x,
+      y: sample.y,
+      w: sample.w,
+      h: sample.h,
+      start: sample.time,
+      end: Math.max(sample.time + 0.2, end),
+    };
+  });
+  return { subjects, labels: [...new Set(kept.map((sample) => sample.label))], source: "detected", unsupported };
 }
 
 const FIXTURE_EN: Record<string, string> = {
@@ -179,6 +359,15 @@ export function subtitlesToSrt(layers: StudioEditLayer[], language?: string): st
   }).join("\n");
 }
 
+function moveFirstText(layers: StudioEditLayer[], patch: { x?: number; y?: number }): StudioEditLayer[] {
+  const index = layers.findIndex((layer) => layer.kind === "text" && !layer.locked);
+  const target = index === -1 ? layers.findIndex((layer) => layer.kind === "text") : index;
+  if (target === -1) return layers;
+  return layers.map((layer, layerIndex) => (
+    layerIndex === target ? { ...layer, ...patch, locked: true } : layer
+  ));
+}
+
 export function applyEditCommand(edit: StudioMediaEdit, command: string, duration: number): StudioMediaEdit {
   const value = command.toLocaleLowerCase("nl");
   const next = { ...edit, layers: edit.layers.map((layer) => ({ ...layer })) };
@@ -202,14 +391,45 @@ export function applyEditCommand(edit: StudioMediaEdit, command: string, duratio
       scale: 0.18,
       locked: false,
     };
+  } else if (/rechtsboven/.test(value)) {
+    next.layers = moveFirstText(next.layers, { x: 0.78, y: 0.18 });
+    next.placement = "manual";
+  }
+  if (/linksboven/.test(value)) {
+    next.layers = moveFirstText(next.layers, { x: 0.22, y: 0.18 });
+    next.placement = "manual";
   }
   if (/naar rechts/.test(value)) {
-    next.layers = next.layers.map((layer, index) => (
-      layer.kind === "text" && index === next.layers.findIndex((item) => item.kind === "text")
-        ? { ...layer, x: 0.78, locked: true }
-        : layer
-    ));
+    next.layers = moveFirstText(next.layers, { x: 0.78 });
     next.placement = "manual";
+  }
+  if (/tweede tekst groter|maak de tweede tekst groter/.test(value)) {
+    let seen = 0;
+    next.layers = next.layers.map((layer) => {
+      if (layer.kind !== "text") return layer;
+      seen += 1;
+      return seen === 2 ? { ...layer, size: Math.min(8, layer.size + 1) } : layer;
+    });
+  }
+  if (/website/.test(value) && /einde|laatste drie/.test(value)) {
+    const target = [...next.layers].reverse().find((layer) => layer.kind === "text" && /website|homecheff/i.test(layer.text));
+    if (target) {
+      const start = Math.max(0, duration - 3);
+      next.layers = next.layers.map((layer) => layer.id === target.id ? { ...layer, start, end: duration } : layer);
+      next.timingBasis = "customer_instruction";
+    }
+  } else if (/aan het begin|laatste drie seconden|aan het einde|product verschijnt|persoon binnenkomt|verdeel/.test(value)) {
+    const texts = next.layers.filter((layer) => layer.kind === "text");
+    const timed = timeCustomerLines(duration, texts.map((layer) => layer.text), { instruction: value });
+    let cursor = 0;
+    next.layers = next.layers.map((layer) => {
+      if (layer.kind !== "text") return layer;
+      const slot = timed[cursor];
+      cursor += 1;
+      if (!slot || layer.locked) return layer;
+      return { ...layer, start: slot.start, end: Math.max(slot.start + 0.4, slot.end) };
+    });
+    if (timed[0]) next.timingBasis = timed[0].basis;
   }
   if (/ondertiteling iets groter/.test(value)) {
     next.layers = next.layers.map((layer) => (

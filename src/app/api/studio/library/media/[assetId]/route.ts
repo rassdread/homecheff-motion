@@ -9,6 +9,7 @@ import {
   recordAnalysisChoice,
   resolveStoredMediaFile,
   saveCustomerMediaEdit,
+  readLocalVision,
   startCustomerMediaExport,
 } from "@/server/studio/studio-2-media-store";
 
@@ -76,6 +77,11 @@ export async function POST(request: Request, context: Ctx) {
     const saved = await saveCustomerMediaEdit(user.id, assetId, body.edit);
     if (!saved.ok) return NextResponse.json({ code: "not_found" }, { status: saved.status });
     return NextResponse.json(saved);
+  }
+  if (body.op === "local-vision") {
+    const vision = await readLocalVision(user.id, assetId);
+    if (!vision.ok) return NextResponse.json({ code: "not_found" }, { status: vision.status });
+    return NextResponse.json(vision);
   }
   if (body.op === "export") {
     const started = await startCustomerMediaExport({

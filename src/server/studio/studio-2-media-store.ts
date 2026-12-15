@@ -4,13 +4,14 @@
  */
 
 import { spawn } from "node:child_process";
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { resolveConfiguredFontPath } from "@/lib/video-ffmpeg-capability";
-import { duckExpression } from "@/lib/studio-2-direction";
+import { duckExpression, subjectsFromDetections, type DetectionSample } from "@/lib/studio-2-direction";
 import {
   cropRectFrom,
   drawtextChain,
@@ -459,6 +460,17 @@ export async function readCustomerMediaEdit(ownerId: string, assetId: string) {
     exportMessage: typeof media.exportMessage === "string" ? media.exportMessage : "",
     exports: exportRows(media),
     originalUrl: `/api/studio/library/media/${asset.id}`,
+    shots: Array.isArray(media.shots)
+      ? media.shots.flatMap((shot) => {
+          if (!shot || typeof shot !== "object") return [];
+          const row = shot as Record<string, unknown>;
+          const start = Number(row.start);
+          const end = Number(row.end);
+          if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return [];
+          return [{ start, end }];
+        }).slice(0, 12)
+      : [],
+    shotSource: typeof media.shotSource === "string" ? media.shotSource : "unavailable",
   };
 }
 
@@ -566,6 +578,10 @@ async function finishCustomerExport(input: {
       trimEnd: window.end,
       fontPath: font,
       clean: input.clean,
+      frameW: fresh.width ?? 1280,
+      frameH: fresh.height ?? 720,
+      textStyle: edit.textStyle,
+      format: edit.format,
     });
     const args = ["-y", "-i", source];
     if (voice) args.push("-i", voice);
@@ -649,4 +665,115 @@ async function finishCustomerExport(input: {
   } finally {
     runningExports.delete(input.flight);
   }
+}
+
+export async function readLocalVision(ownerId: string, assetId: string): Promise<
+  | { ok: false; status: number }
+  | {
+      ok: true;
+      chargedHc: 0;
+      reused: boolean;
+      failed: boolean;
+      source: "rtdetr" | "none";
+      labels: string[];
+      subjects: DetectionSample extends never ? never : ReturnType<typeof subjectsFromDetections>["subjects"];
+      unsupported: string[];
+      note: string;
+      analysisKey: string;
+    }
+> {
+  const asset = await ownedLocalAsset(ownerId, assetId);
+  if (!asset) return { ok: false, status: 404 };
+  const media = mediaBag(asset.metadataJson);
+  const analysisKey = planMediaAnalysis(typeof asset.sourceId === "string" ? asset.sourceId : assetId).reuseKey;
+  const cached = media.localVision;
+  if (cached && typeof cached === "object" && !Array.isArray(cached)) {
+    const row = cached as Record<string, unknown>;
+    if (row.key === analysisKey && row.model === "rtdetr" && Array.isArray(row.subjects)) {
+      return {
+        ok: true,
+        chargedHc: 0,
+        reused: true,
+        failed: false,
+        source: "rtdetr",
+        labels: Array.isArray(row.labels) ? row.labels.filter((label): label is string => typeof label === "string") : [],
+        subjects: row.subjects as ReturnType<typeof subjectsFromDetections>["subjects"],
+        unsupported: ["face", "hand", "logo", "existing_text"],
+        note: "Eerder lokaal herkende gebieden zijn hergebruikt.",
+        analysisKey,
+      };
+    }
+  }
+  const source = resolveStoredMediaFile(asset.storageKey, ownerId);
+  const bins = await resolveFfmpegBinaries().catch(() => null);
+  if (!source || !bins?.ffmpegExists) {
+    return { ok: true, chargedHc: 0, reused: false, failed: true, source: "none", labels: [], subjects: [], unsupported: ["face", "hand", "logo", "existing_text"], note: "Het beeld kon lokaal niet worden gelezen.", analysisKey };
+  }
+  const duration = asset.durationSeconds ?? 0;
+  const times = !asset.mimeType.startsWith("video/") || duration <= 0.2
+    ? [0]
+    : [0, duration / 2, Math.max(0, duration - 0.2)];
+  const dir = await mkdtemp(path.join(tmpdir(), "hc-vision-"));
+  const samples: DetectionSample[] = [];
+  let failedNote = "";
+  try {
+    const { detectObjectsForEditor } = await import("@/server/animation-export/local-vision/object-detector");
+    for (const time of times) {
+      const frame = path.join(dir, `frame-${Math.round(time * 100)}.png`);
+      const args = asset.mimeType.startsWith("video/")
+        ? ["-y", "-ss", time.toFixed(3), "-i", source, "-vf", "scale=320:-2", "-frames:v", "1", frame]
+        : ["-y", "-i", source, "-vf", "scale=320:-2", "-frames:v", "1", frame];
+      const extracted = await runTool(bins.ffmpegPath, args, 8000);
+      if (extracted.code !== 0) {
+        failedNote = "Er is geen bruikbaar beeld uit dit bestand gehaald.";
+        break;
+      }
+      const detected = await detectObjectsForEditor(frame);
+      if (detected.failed) {
+        failedNote = "Het lokale herkenningsmodel gaf geen resultaat.";
+        break;
+      }
+      for (const item of detected.detections) {
+        samples.push({
+          label: item.label,
+          confidence: item.confidence,
+          x: item.box.x,
+          y: item.box.y,
+          w: item.box.width,
+          h: item.box.height,
+          time,
+        });
+      }
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+  const mapped = subjectsFromDetections(samples, duration || 1);
+  if (failedNote && mapped.subjects.length === 0) {
+    return { ok: true, chargedHc: 0, reused: false, failed: true, source: "none", labels: [], subjects: [], unsupported: mapped.unsupported, note: failedNote, analysisKey };
+  }
+  const fresh = await ownedLocalAsset(ownerId, assetId);
+  await writeMedia(asset.id, fresh?.metadataJson ?? asset.metadataJson, {
+    localVision: {
+      key: analysisKey,
+      model: "rtdetr",
+      labels: mapped.labels,
+      subjects: mapped.subjects,
+      sampledAt: times,
+    },
+  });
+  return {
+    ok: true,
+    chargedHc: 0,
+    reused: false,
+    failed: false,
+    source: mapped.source === "detected" ? "rtdetr" : "none",
+    labels: mapped.labels,
+    subjects: mapped.subjects,
+    unsupported: mapped.unsupported,
+    note: mapped.source === "detected"
+      ? "Personen, dieren, voertuigen of producten uit het lokale model zijn beschermd. Gezichten, handen, logo's en bestaande tekst herkent dit model niet."
+      : "Het lokale model vond geen beschermd voorwerp. Je kunt zelf een gebied aangeven.",
+    analysisKey,
+  };
 }

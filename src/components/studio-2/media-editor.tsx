@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadLibraryCatalog } from "@/lib/studio-2-library-client";
-import { applyEditCommand, applyOwnLines } from "@/lib/studio-2-direction";
+import { applyEditCommand, applyOwnLines, protectArea, safeMargin } from "@/lib/studio-2-direction";
+import { CUSTOMER_TEXT_LOOKS, customerTextLook, fontPixels, frameForFormat, measureCustomerText } from "@/lib/studio-2-text-measure";
 import {
   emptyMediaEdit,
   layerVisibleAt,
@@ -23,9 +24,25 @@ type Recipe = {
   exportMessage: string;
   exports: StudioEditExport[];
   originalUrl: string;
+  shots?: Array<{ start: number; end: number }>;
+  shotSource?: string;
 };
 
 type Panel = "trim" | "text" | "subtitle" | "audio" | "crop" | "logo";
+
+function timingNote(basis: string, source: string): string {
+  const timing = basis === "shot_boundary"
+    ? "De teksten volgen de beeldwisselingen."
+    : basis === "customer_instruction"
+      ? "De timing volgt je opdracht."
+      : basis === "unavailable_semantic"
+        ? "Dat moment is niet herkend. De tekst is op duur verdeeld."
+        : basis === "duration_and_reading_time"
+          ? "De teksten zijn verdeeld op duur en leestijd."
+          : "";
+  const seen = source === "detected" ? "Herkende voorwerpen blijven vrij." : "";
+  return [timing, seen].filter(Boolean).join(" ");
+}
 
 function layerId() {
   return `laag-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -54,6 +71,8 @@ export function MediaEditor({ assetId }: { assetId: string }) {
   const [crop, setCrop] = useState({ left: 0, top: 0, width: 160, height: 160 });
   const [cropUrl, setCropUrl] = useState("");
   const [notice, setNotice] = useState("");
+  const [showSafe, setShowSafe] = useState(false);
+  const [reading, setReading] = useState(false);
   const exportKey = useRef("");
 
   useEffect(() => {
@@ -172,6 +191,78 @@ export function MediaEditor({ assetId }: { assetId: string }) {
     setNotice("De uitsnede is een nieuw bestand. De originele foto blijft staan.");
   }
 
+  function placeLines() {
+    const frame = frameForFormat(edit.format, recipe?.width ?? 1280, recipe?.height ?? 720);
+    setEdit((current) => applyOwnLines({
+      edit: current,
+      lines: ownLines.split("\n"),
+      duration,
+      blocked: current.subjects,
+      frameW: frame.w,
+      frameH: frame.h,
+      shots: recipe?.shots,
+    }));
+  }
+
+  function protectHere() {
+    const layer = edit.layers.find((item) => item.id === selected);
+    const frame = frameForFormat(edit.format, recipe?.width ?? 1280, recipe?.height ?? 720);
+    if (!layer) {
+      setEdit((current) => protectArea(current, {
+        x: 0.62,
+        y: 0.28,
+        w: 0.28,
+        h: 0.42,
+        start: time,
+        end: Math.max(time + 0.4, Math.min(duration || time + 2, time + 2)),
+      }));
+      setNotice("Dit gebied blijft vrij van automatische tekst.");
+      return;
+    }
+    const measured = measureCustomerText({ text: layer.text, size: layer.size, frameW: frame.w, frameH: frame.h, maxWidth: 0.62 });
+    setEdit((current) => protectArea(current, {
+      x: Math.max(0, layer.x - measured.width / 2),
+      y: Math.max(0, layer.y - measured.height / 2),
+      w: measured.width,
+      h: measured.height,
+      start: layer.start,
+      end: layer.end,
+    }));
+  }
+
+  async function readPicture() {
+    setReading(true);
+    setNotice("Het beeld wordt lokaal gelezen. Dit gebruikt geen credits.");
+    const response = await fetch(`/api/studio/library/media/${assetId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "local-vision" }),
+    });
+    const body = (await response.json().catch(() => null)) as {
+      failed?: boolean;
+      note?: string;
+      subjects?: StudioMediaEdit["subjects"];
+      analysisKey?: string;
+      source?: string;
+    } | null;
+    setReading(false);
+    if (!response.ok || !body) {
+      setNotice("Het beeld is niet gelezen.");
+      return;
+    }
+    if (body.failed || !body.subjects || body.subjects.length === 0) {
+      setNotice(body.note || "Er is geen voorwerp herkend. Je kunt zelf een gebied aangeven.");
+      return;
+    }
+    setEdit((current) => ({
+      ...current,
+      subjects: body.subjects ?? current.subjects,
+      analysisSource: "detected",
+      analysisKey: body.analysisKey ?? current.analysisKey,
+    }));
+    setNotice(body.note || "Herkende gebieden zijn beschermd.");
+  }
+
   if (!recipe) return <p>Editor laden…</p>;
   const image = recipe.mimeType.startsWith("image/");
   const latest = recipe.exports[recipe.exports.length - 1];
@@ -194,21 +285,46 @@ export function MediaEditor({ assetId }: { assetId: string }) {
             onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
           />
         )}
-        {visible.map((layer) => (
+        {showSafe ? <div className="s2-safe" style={{ inset: `${safeMargin() * 100}%` }} /> : null}
+        {edit.subjects.filter((region) => time >= region.start && time < region.end).map((region, index) => (
+          <div
+            key={`protect-${index}`}
+            className="s2-protect"
+            style={{ left: `${region.x * 100}%`, top: `${region.y * 100}%`, width: `${region.w * 100}%`, height: `${region.h * 100}%` }}
+          >
+            Geen tekst
+          </div>
+        ))}
+        {visible.map((layer) => {
+          const frame = frameForFormat(edit.format, recipe?.width ?? 1280, recipe?.height ?? 720);
+          const measured = measureCustomerText({ text: layer.text, size: layer.size, frameW: frame.w, frameH: frame.h, maxWidth: 0.62 });
+          const look = layer.kind === "text" ? customerTextLook(edit.textStyle) : customerTextLook("");
+          return (
           <button
             key={layer.id}
             type="button"
             className={`s2-layer${selected === layer.id ? " is-on" : ""}`}
-            style={{ left: `${layer.x * 100}%`, top: `${layer.y * 100}%`, fontSize: `${14 + layer.size * 2}px` }}
+            style={{
+              left: `${layer.x * 100}%`,
+              top: `${layer.y * 100}%`,
+              fontSize: `${(fontPixels(layer.size) / frame.w) * 100}cqw`,
+              maxWidth: `${Math.round(measured.width * 100)}%`,
+              color: look.color,
+              background: look.background,
+              textShadow: `0 0 2px ${look.border}`,
+            }}
             onPointerDown={() => {
               const bounds = stageRef.current?.getBoundingClientRect();
               if (!bounds) return;
               setSelected(layer.id);
               const move = (next: PointerEvent) => {
-                updateLayer(layer.id, {
-                  x: Math.min(1, Math.max(0, (next.clientX - bounds.left) / bounds.width)),
-                  y: Math.min(1, Math.max(0, (next.clientY - bounds.top) / bounds.height)),
-                });
+                const x = Math.min(1, Math.max(0, (next.clientX - bounds.left) / bounds.width));
+                const y = Math.min(1, Math.max(0, (next.clientY - bounds.top) / bounds.height));
+                setEdit((current) => ({
+                  ...current,
+                  placement: "manual",
+                  layers: current.layers.map((item) => item.id === layer.id ? { ...item, x, y, locked: true } : item),
+                }));
               };
               const up = () => {
                 window.removeEventListener("pointermove", move);
@@ -220,7 +336,8 @@ export function MediaEditor({ assetId }: { assetId: string }) {
           >
             {layer.text}
           </button>
-        ))}
+          );
+        })}
       </div>
       {!image ? (
         <p className="s2-muted" data-testid="editor-clock">
@@ -229,15 +346,11 @@ export function MediaEditor({ assetId }: { assetId: string }) {
       ) : null}
       <div className="s2-actions" role="tablist">
         {image ? <button type="button" className="s2-quiet" onClick={() => setPanel("crop")}>Uitsnede</button> : null}
-        {!image ? (
-          <>
-            <button type="button" className="s2-quiet" onClick={() => setPanel("trim")}>Bewerken</button>
-            <button type="button" className="s2-quiet" onClick={() => setPanel("text")}>Tekst</button>
-            <button type="button" className="s2-quiet" onClick={() => setPanel("subtitle")}>Ondertiteling</button>
-            <button type="button" className="s2-quiet" onClick={() => setPanel("audio")}>Audio</button>
-            <button type="button" className="s2-quiet" onClick={() => setPanel("logo")}>Elementen</button>
-          </>
-        ) : null}
+        {!image ? <button type="button" className="s2-quiet" onClick={() => setPanel("trim")}>Bewerken</button> : null}
+        <button type="button" className="s2-quiet" onClick={() => setPanel("text")}>Tekst</button>
+        {!image ? <button type="button" className="s2-quiet" onClick={() => setPanel("subtitle")}>Ondertiteling</button> : null}
+        {!image ? <button type="button" className="s2-quiet" onClick={() => setPanel("audio")}>Audio</button> : null}
+        <button type="button" className="s2-quiet" onClick={() => setPanel("logo")}>Elementen</button>
       </div>
       {panel === "trim" && !image ? (
         <div className="s2-stack">
@@ -258,9 +371,36 @@ export function MediaEditor({ assetId }: { assetId: string }) {
                 <textarea value={ownLines} onChange={(event) => setOwnLines(event.target.value)} />
               </label>
               <div className="s2-actions">
-                <button type="button" className="s2-primary" data-testid="editor-auto-place" onClick={() => setEdit((current) => applyOwnLines({ edit: current, lines: ownLines.split("\n"), duration, blocked: current.subjects }))}>Automatisch plaatsen</button>
+                <button type="button" className="s2-primary" data-testid="editor-auto-place" onClick={() => placeLines()}>Automatisch plaatsen</button>
+                <button type="button" className="s2-quiet" onClick={() => placeLines()}>Opnieuw automatisch plaatsen</button>
                 <button type="button" className="s2-quiet" onClick={() => setEdit((current) => ({ ...current, placement: "manual" }))}>Zelf aanpassen</button>
               </div>
+              <p className="s2-muted">{[timingNote(edit.timingBasis, edit.analysisSource), edit.placementNote].filter(Boolean).join(" ")}</p>
+              <label className="s2-field">Stijl
+                <select value={edit.textStyle} onChange={(event) => setEdit({ ...edit, textStyle: event.target.value })}>
+                  <option value="">Automatisch</option>
+                  {CUSTOMER_TEXT_LOOKS.map((look) => <option key={look.id} value={look.id}>{look.nl}</option>)}
+                </select>
+              </label>
+              <details>
+                <summary>Beeld en bescherming</summary>
+                <label className="s2-field">Formaat
+                  <select value={edit.format} onChange={(event) => setEdit({ ...edit, format: event.target.value as StudioMediaEdit["format"] })}>
+                    <option value="original">Origineel</option>
+                    <option value="16:9">16:9</option>
+                    <option value="9:16">9:16</option>
+                    <option value="1:1">1:1</option>
+                    <option value="4:5">4:5</option>
+                  </select>
+                </label>
+                <label className="s2-field">Veilige randen
+                  <input type="checkbox" checked={showSafe} onChange={(event) => setShowSafe(event.target.checked)} />
+                </label>
+                <div className="s2-actions">
+                  <button type="button" className="s2-quiet" disabled={reading} onClick={() => void readPicture()}>{reading ? "Bezig met lezen" : "Lees het beeld"}</button>
+                  <button type="button" className="s2-quiet" onClick={() => protectHere()}>Hier geen tekst plaatsen</button>
+                </div>
+              </details>
               <label className="s2-field">Tekst in beeld
                 <select value={edit.overlayLanguage} onChange={(event) => setEdit({ ...edit, overlayLanguage: event.target.value })}>
                   <option value="nl">Nederlands</option>

@@ -3,6 +3,8 @@
  * The original file stays. Timing here is the same data the preview and the export use.
  */
 
+import { ffmpegFontColor, frameForFormat, measureCustomerText } from "@/lib/studio-2-text-measure";
+
 export type StudioEditLayer = {
   id: string;
   kind: "text" | "subtitle";
@@ -56,6 +58,12 @@ export type StudioMediaEdit = {
   speech: StudioSpeechWindow[];
   subjects: StudioSubject[];
   voiceChoice: string;
+  textStyle: string;
+  format: "original" | "16:9" | "9:16" | "1:1" | "4:5";
+  analysisSource: "none" | "supplied" | "detected";
+  analysisKey: string;
+  timingBasis: string;
+  placementNote: string;
   layers: StudioEditLayer[];
 };
 
@@ -88,6 +96,12 @@ export function emptyMediaEdit(): StudioMediaEdit {
     speech: [],
     subjects: [],
     voiceChoice: "original",
+    textStyle: "",
+    format: "original",
+    analysisSource: "none",
+    analysisKey: "",
+    timingBasis: "",
+    placementNote: "",
     layers: [],
   };
 }
@@ -123,7 +137,7 @@ export function parseMediaEdit(value: unknown): StudioMediaEdit {
       return [{
         id: typeof layer.id === "string" && layer.id ? layer.id.slice(0, 40) : `laag-${start}`,
         kind,
-        text: typeof layer.text === "string" ? layer.text.replace(/[\r\n]/g, " ").slice(0, 80) : "",
+        text: typeof layer.text === "string" ? layer.text.replace(/[\r\n]/g, " ").slice(0, 180) : "",
         x: num(layer.x, 0.5, 0, 1),
         y: num(layer.y, kind === "subtitle" ? 0.82 : 0.22, 0, 1),
         start,
@@ -142,6 +156,12 @@ export function parseMediaEdit(value: unknown): StudioMediaEdit {
     logo: logoFrom(row.logo),
     speech: windowsFrom(row.speech),
     subjects: subjectsFrom(row.subjects),
+    textStyle: typeof row.textStyle === "string" ? row.textStyle.slice(0, 24) : "",
+    format: row.format === "16:9" || row.format === "9:16" || row.format === "1:1" || row.format === "4:5" ? row.format : "original",
+    analysisSource: row.analysisSource === "detected" || row.analysisSource === "supplied" ? row.analysisSource : "none",
+    analysisKey: typeof row.analysisKey === "string" ? row.analysisKey.slice(0, 80) : "",
+    timingBasis: typeof row.timingBasis === "string" ? row.timingBasis.slice(0, 40) : "",
+    placementNote: typeof row.placementNote === "string" ? row.placementNote.slice(0, 180) : "",
   };
 }
 
@@ -173,7 +193,7 @@ function windowsFrom(value: unknown): StudioSpeechWindow[] {
 
 function subjectsFrom(value: unknown): StudioSubject[] {
   if (!Array.isArray(value)) return [];
-  return value.slice(0, 12).flatMap((item) => {
+  return value.slice(0, 24).flatMap((item) => {
     if (!item || typeof item !== "object") return [];
     const row = item as Record<string, unknown>;
     const start = num(row.start, 0, 0, 600);
@@ -256,25 +276,44 @@ function escapeFilterPath(filePath: string): string {
   return filePath.replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "'\\''");
 }
 
+function formatFilter(format: string): string {
+  if (format === "16:9") return "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720";
+  if (format === "9:16") return "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280";
+  if (format === "1:1") return "scale=720:720:force_original_aspect_ratio=increase,crop=720:720";
+  if (format === "4:5") return "scale=720:900:force_original_aspect_ratio=increase,crop=720:900";
+  return "scale=trunc(iw/2)*2:trunc(ih/2)*2";
+}
+
 export function drawtextChain(input: {
   layers: StudioEditLayer[];
   trimStart: number;
   trimEnd: number;
   fontPath: string;
   clean: boolean;
+  frameW?: number;
+  frameH?: number;
+  textStyle?: string;
+  format?: string;
 }): string {
-  if (input.clean) return "scale=trunc(iw/2)*2:trunc(ih/2)*2";
+  const format = input.format ?? "original";
+  if (input.clean) return formatFilter(format);
   const font = escapeFilterPath(input.fontPath);
-  const parts = ["scale=trunc(iw/2)*2:trunc(ih/2)*2"];
+  const frame = frameForFormat(format, input.frameW ?? 1280, input.frameH ?? 720);
+  const color = ffmpegFontColor(input.textStyle ?? "");
+  const parts = [formatFilter(format)];
   for (const layer of input.layers) {
     const text = layer.text.trim();
     const window = layerOnOutput(layer, input.trimStart, input.trimEnd);
     if (!text || !window) continue;
-    const size = Math.round(14 + layer.size * 2);
-    const y = layer.kind === "subtitle" ? Math.max(layer.y, 0.72) : layer.y;
-    parts.push(
-      `drawtext=fontfile='${font}':text='${escapeDrawtext(text)}':fontsize=${size}:fontcolor=white:borderw=2:bordercolor=black@0.65:x=(w*${layer.x.toFixed(3)}-text_w/2):y=(h*${y.toFixed(3)}-text_h/2):enable='between(t\\,${window.start.toFixed(2)}\\,${window.end.toFixed(2)})'`
-    );
+    const measured = measureCustomerText({ text, size: layer.size, frameW: frame.w, frameH: frame.h, maxWidth: 0.62 });
+    const step = measured.lines.length > 1 ? measured.height / measured.lines.length : 0;
+    measured.lines.forEach((line, index) => {
+      const y = (layer.kind === "subtitle" ? Math.max(layer.y, 0.72) : layer.y) + (index - (measured.lines.length - 1) / 2) * step;
+      const size = Math.round(14 + layer.size * 2);
+      parts.push(
+        `drawtext=fontfile='${font}':text='${escapeDrawtext(line)}':fontsize=${size}:fontcolor=${color}:borderw=2:bordercolor=black@0.65:x=(w*${layer.x.toFixed(3)}-text_w/2):y=(h*${y.toFixed(3)}-text_h/2):enable='between(t\\,${window.start.toFixed(2)}\\,${window.end.toFixed(2)})'`
+      );
+    });
   }
   return parts.join(",");
 }
