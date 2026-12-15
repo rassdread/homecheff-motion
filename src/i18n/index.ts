@@ -185,6 +185,17 @@ export function getActiveLocale(): Locale {
   return activeLocale;
 }
 
+/** Studio 2 customer UI is Dutch until the customer explicitly chooses a language. */
+export function alignStudioLocaleWhenUnset(): void {
+  if (typeof window === "undefined") return;
+  if (!i18nHydrated) markI18nHydrated();
+  const explicit = document.cookie
+    .split("; ")
+    .some((row) => row.startsWith(`${ECOSYSTEM_LOCALE_PREF_COOKIE}=1`));
+  if (explicit || getActiveLocale() === "nl") return;
+  setActiveLocale("nl");
+}
+
 export function setActiveLocale(locale: Locale): void {
   if (activeLocale === locale) {
     return;

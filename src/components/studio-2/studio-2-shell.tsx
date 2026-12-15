@@ -5,13 +5,15 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Studio2Ecosystem } from "@/components/studio-2/studio-2-ecosystem";
 import { useStudioTheme } from "@/components/studio-2/use-studio-theme";
+import { useLocale } from "@/i18n/client";
+import { alignStudioLocaleWhenUnset } from "@/i18n";
 import "./studio-2.css";
 
 const NAV = [
-  { href: "/studio/app", label: "Studio" },
-  { href: "/studio/app/projects", label: "Projecten" },
-  { href: "/studio/app/library", label: "Bibliotheek" },
-  { href: "/studio/app/account", label: "Account" },
+  { href: "/studio/app", label: { nl: "Studio", en: "Studio" } },
+  { href: "/studio/app/projects", label: { nl: "Projecten", en: "Projects" } },
+  { href: "/studio/app/library", label: { nl: "Bibliotheek", en: "Library" } },
+  { href: "/studio/app/account", label: { nl: "Account", en: "Account" } },
 ] as const;
 
 function current(pathname: string, href: string): boolean {
@@ -40,10 +42,15 @@ function current(pathname: string, href: string): boolean {
 
 export function Studio2Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
+  const [locale] = useLocale();
   const [theme, setTheme] = useStudioTheme();
   const [balance, setBalance] = useState<string>("…");
   const [ecosystemOpen, setEcosystemOpen] = useState(false);
   const ecosystemOpener = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    alignStudioLocaleWhenUnset();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -89,7 +96,7 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
         </button>
         {NAV.map((item) => (
           <Link key={item.href} href={item.href} aria-current={current(pathname, item.href) ? "page" : undefined}>
-            {item.label}
+            {item.label[locale]}
           </Link>
         ))}
         <div className="s2-grow" />
@@ -108,7 +115,7 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
       <nav className="s2-tabbar" aria-label="Hoofdmenu">
         {NAV.map((item) => (
           <Link key={item.href} href={item.href} aria-current={current(pathname, item.href) ? "page" : undefined}>
-            {item.label}
+            {item.label[locale]}
           </Link>
         ))}
       </nav>

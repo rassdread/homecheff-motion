@@ -4,8 +4,8 @@ import { FormEvent, useState } from "react";
 import { useActiveTranslator } from "@/i18n/client";
 import { resolvePostAuthRedirectFromSearch, DEFAULT_POST_AUTH_PATH } from "@/lib/auth-post-auth-redirect";
 import { invalidateAuthSessionCache } from "@/lib/auth-session-client";
+import { postStudioAuthChannel } from "@/lib/identity/studio-session-identity-channel";
 import { studioLoginDestination } from "@/lib/identity/return-path";
-import { GradientButton } from "@/components/ui/gradient-button";
 
 type AuthFormProps = {
   mode: "login" | "signup";
@@ -25,16 +25,6 @@ function resolvePostAuthRedirect(afterLoginPath?: string): string {
     return DEFAULT_POST_AUTH_PATH;
   }
   return resolvePostAuthRedirectFromSearch(window.location.search);
-}
-
-async function parseErrorJson(
-  response: Response
-): Promise<{ error?: string; code?: string }> {
-  try {
-    return (await response.json()) as { error?: string; code?: string };
-  } catch {
-    return {};
-  }
 }
 
 export function AuthForm({ mode, inviteToken = "", afterLoginPath }: AuthFormProps) {
@@ -147,6 +137,7 @@ export function AuthForm({ mode, inviteToken = "", afterLoginPath }: AuthFormPro
       }
 
       invalidateAuthSessionCache();
+      postStudioAuthChannel({ type: "login", userId: "pending" });
       window.location.assign(resolvePostAuthRedirect(afterLoginPath));
     } catch {
       setError(t("auth.form.errorNetwork"));
@@ -161,8 +152,8 @@ export function AuthForm({ mode, inviteToken = "", afterLoginPath }: AuthFormPro
       : t("auth.form.submittingSignup");
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <label className="block text-sm font-medium text-zinc-700">
+    <form onSubmit={handleSubmit} className="s2-stack">
+      <label className="s2-field">
         {t("auth.form.email")}
         <input
           type="email"
@@ -172,12 +163,11 @@ export function AuthForm({ mode, inviteToken = "", afterLoginPath }: AuthFormPro
           onChange={(e) => setEmail(e.target.value)}
           required
           aria-invalid={Boolean(error)}
-          className="mt-1 block w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm"
         />
       </label>
-      <div className="block text-sm font-medium text-zinc-700">
-        <span className="block">{t("auth.form.password")}</span>
-        <div className="relative mt-1">
+      <div className="s2-field">
+        <span>{t("auth.form.password")}</span>
+        <div style={{ position: "relative" }}>
           <input
             type={showPassword ? "text" : "password"}
             name="password"
@@ -187,12 +177,12 @@ export function AuthForm({ mode, inviteToken = "", afterLoginPath }: AuthFormPro
             required
             minLength={mode === "signup" ? 8 : undefined}
             aria-invalid={Boolean(error)}
-            className="block w-full rounded-lg border border-zinc-300 py-2 pl-3 pr-11 text-sm"
+            style={{ paddingRight: 44 }}
           />
           <button
             type="button"
             onClick={() => setShowPassword((v) => !v)}
-            className="absolute right-1 top-1/2 flex h-8 w-9 -translate-y-1/2 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
+            style={{ position: "absolute", right: 4, top: 6, minHeight: 32, minWidth: 36 }}
             aria-pressed={showPassword}
             aria-label={showPassword ? t("auth.form.hidePassword") : t("auth.form.showPassword")}
           >
@@ -236,18 +226,13 @@ export function AuthForm({ mode, inviteToken = "", afterLoginPath }: AuthFormPro
         <input type="hidden" name="inviteToken" value={inviteToken} readOnly />
       ) : null}
       {error ? (
-        <p className="text-sm text-red-600" role="alert">
+        <p role="alert">
           {error}
         </p>
       ) : null}
-      <GradientButton
-        type="submit"
-        loading={loading}
-        loadingLabel={submittingLabel}
-        className="w-full"
-      >
-        {mode === "login" ? t("auth.login.cta") : t("auth.signup.cta")}
-      </GradientButton>
+      <button type="submit" className="s2-primary" disabled={loading}>
+        {loading ? submittingLabel : mode === "login" ? t("auth.login.cta") : t("auth.signup.cta")}
+      </button>
     </form>
   );
 }

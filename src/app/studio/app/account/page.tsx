@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { invalidateAuthSessionCache } from "@/lib/auth-session-client";
+import { postStudioAuthChannel } from "@/lib/identity/studio-session-identity-channel";
 
 type Profile = { displayName?: string; avatarUrl?: string | null };
 
@@ -54,6 +55,7 @@ export default function AccountPage() {
       body: JSON.stringify({ ecosystem: false }),
     }).catch(() => undefined);
     invalidateAuthSessionCache();
+    postStudioAuthChannel({ type: "logout" });
     window.location.href = "/login?next=%2Fstudio%2Fapp";
   }
 

@@ -107,10 +107,13 @@ export function LoginPageContent({ ssoEnabled, legacyEnabled, returnTo }: Props)
         </>
       ) : legacyEnabled ? (
         <>
+          <p>{t("auth.login.nativeSubtitle")}</p>
           <AuthForm mode="login" afterLoginPath={returnTo} />
+          <p><a href={homecheffForgotPasswordHref()}>{t("auth.login.forgotPassword")}</a></p>
           <p>
-            {t("auth.login.noAccount")} <Link href="/signup">{t("auth.signup.link")}</Link>
+            {t("auth.login.noAccount")} <Link href={`/signup?next=${encodeURIComponent(returnTo)}`}>{t("auth.signup.link")}</Link>
           </p>
+          <p><Link href="/studio/app">Studio</Link></p>
         </>
       ) : (
         <p>{t("auth.login.unavailable")}</p>

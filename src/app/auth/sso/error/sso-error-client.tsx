@@ -5,8 +5,6 @@ import {
   STUDIO_SSO_ERROR_CODES,
   type StudioSsoErrorCode,
 } from "@/lib/identity/sso/errors";
-import { ProductPageShell } from "@/components/layout/product-page-shell";
-import { AppCard } from "@/components/ui/app-card";
 import { useActiveTranslator } from "@/i18n/client";
 import type { TranslationKey } from "@/i18n";
 
@@ -45,58 +43,37 @@ export default function StudioSsoErrorClient({
   const showClaim = isCollision || (code === "IDENTITY_NOT_LINKED" && hasLegacySession);
 
   return (
-    <ProductPageShell contained className="!min-h-[calc(100dvh-4rem)]">
-      <div className="mx-auto w-full max-w-xl py-6">
-        <AppCard>
-          <p className="text-sm font-semibold text-emerald-800">{t("auth.login.brandStudio")}</p>
-          <h1 className="mt-2 text-2xl font-semibold">{t(titleKey(code))}</h1>
-          <p className="mt-2 text-sm text-zinc-600">{t(messageKey(code))}</p>
-          <p className="mt-1 text-xs text-zinc-400" aria-hidden>
+    <main className="s2-auth">
+          <p className="s2-muted">{t("auth.login.brandStudio")}</p>
+          <h1>{t(titleKey(code))}</h1>
+          <p>{t(messageKey(code))}</p>
+          <p className="s2-muted" aria-hidden>
             {code}
           </p>
-          <div className="mt-6 flex flex-wrap gap-3 text-sm">
+          <div className="s2-actions">
             {showClaim || isCollision ? (
               <>
                 {showClaim ? (
-                  <Link
-                    href="/auth/sso/start?intent=claim&returnTo=%2Faccount%2Fsettings"
-                    className="rounded-md bg-emerald-700 px-4 py-2 font-medium text-white"
-                  >
+                  <Link className="s2-primary" href="/auth/sso/start?intent=claim&returnTo=%2Faccount%2Fsettings">
                     {t("auth.sso.error.cta.linkStudio")}
                   </Link>
                 ) : null}
-                <Link
-                  href="/auth/sso/start?interaction=select_account&returnTo=%2F"
-                  className="rounded-md border border-emerald-700 px-4 py-2 font-medium text-emerald-800"
-                >
+                <Link className="s2-quiet" href="/auth/sso/start?interaction=select_account&returnTo=%2F">
                   {t("auth.sso.error.cta.otherAccount")}
                 </Link>
-                <Link href="/login" className="rounded-md border px-4 py-2 text-zinc-700">
-                  {t("auth.login.backToLogin")}
-                </Link>
+                <Link className="s2-quiet" href="/login">{t("auth.login.backToLogin")}</Link>
               </>
             ) : (
               <>
-                <Link
-                  href="/auth/sso/start?interaction=select_account&returnTo=%2F"
-                  className="rounded-md bg-emerald-700 px-4 py-2 font-medium text-white"
-                >
+                <Link className="s2-primary" href="/auth/sso/start?interaction=select_account&returnTo=%2F">
                   {t("auth.sso.error.cta.otherAccount")}
                 </Link>
-                <Link
-                  href="/auth/sso/start?returnTo=%2F"
-                  className="rounded-md border px-4 py-2 text-zinc-700"
-                >
-                  {t("auth.login.tryAgain")}
-                </Link>
-                <Link href="/login" className="rounded-md border px-4 py-2 text-zinc-700">
-                  {t("auth.login.backToLogin")}
-                </Link>
+                <Link className="s2-quiet" href="/auth/sso/start?returnTo=%2F">{t("auth.login.tryAgain")}</Link>
+                <Link className="s2-quiet" href="/login">{t("auth.login.backToLogin")}</Link>
+                <Link className="s2-quiet" href="/studio/app">Studio</Link>
               </>
             )}
           </div>
-        </AppCard>
-      </div>
-    </ProductPageShell>
+    </main>
   );
 }

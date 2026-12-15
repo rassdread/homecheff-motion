@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   STUDIO_AUTH_CHANNEL,
   clearStudioIdentityBoundClientResidue,
+  readRememberedStudioAuthUserId,
   rememberStudioAuthUserId,
   type StudioAuthChannelMessage,
 } from "@/lib/identity/studio-session-identity-channel";
@@ -46,9 +47,13 @@ export function StudioSessionIdentityGuard({
     const applyIdentityChange = (nextUserId: string | null, reason: string) => {
       if (reloadingRef.current || cancelled) return;
       if (!baselineSetRef.current) {
+        const remembered = readRememberedStudioAuthUserId();
         knownUserIdRef.current = nextUserId;
         baselineSetRef.current = true;
-        rememberStudioAuthUserId(nextUserId);
+        if (remembered !== nextUserId) {
+          if (remembered) clearStudioIdentityBoundClientResidue();
+          rememberStudioAuthUserId(nextUserId);
+        }
         return;
       }
       const prev = knownUserIdRef.current;

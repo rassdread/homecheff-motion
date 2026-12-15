@@ -15,6 +15,7 @@ const WORKSPACE_PREFIXES = [
   "/account",
   "/login",
   "/signup",
+  "/auth/sso/error",
 ];
 
 /** Customer routes that use the Studio 2.0 shell instead of the public website. */

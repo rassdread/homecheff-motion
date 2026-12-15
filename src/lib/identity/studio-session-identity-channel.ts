@@ -69,6 +69,17 @@ export function clearStudioIdentityBoundClientResidue(): void {
       }
     }
     for (const k of extra) localStorage.removeItem(k);
+    localStorage.removeItem("hc-preset-favorites");
+  } catch {
+    /* ignore */
+  }
+  try {
+    const draftKeys: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const key = sessionStorage.key(i);
+      if (key?.startsWith("hc-draft-name-")) draftKeys.push(key);
+    }
+    for (const key of draftKeys) sessionStorage.removeItem(key);
   } catch {
     /* ignore */
   }
