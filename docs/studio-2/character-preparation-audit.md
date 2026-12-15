@@ -35,3 +35,9 @@ Een lokaal testpersonage in `homecheff_phase4d1` gebruikt `/favicon.ico` als ver
 4. Mondvormen pas starten als een losse, bevestigde betaalactie bestaat.
 
 Tot die actie bestaat, blijft voorbereiding beperkt tot metadata en bestanden die de klant al heeft.
+
+## 4F.2B vastgezet
+
+De Studio 2-pagina `/studio/app/library/personages` gebruikt het bestaande `StudioCharacter`-record. Een personage bewaart één hoofdportret, kledingtekst, een optionele extra foto in `referenceNotes`, een bestaand stemprofiel en een uitspraakregel `uitspraak: geschreven = gesproken`. De geschreven regel blijft de zichtbare tekst. Er is geen aparte variantentabel: een andere look voor één video blijft in de sessie, en alleen een bewuste actie wijzigt de standaardkleding.
+
+Een opgeslagen lokaal portret kan de bestaande creatieve testketen in als bronbeeld. Een omgeving of een tweede personage start die keten niet, zodat een stadion geen personage wordt. De offerte blijft de bestaande prijs. Bevestigen op deze machine gebruikt de lokale fixture-ledger en de lokale worker, geen echte provider. Mondvormen blijven velden. Vier gevulde URL's betekenen niet dat lipsync is goedgekeurd. Het pakket van 84 HC blijft uit.

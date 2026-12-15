@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { LibraryPicker } from "@/components/studio-2/library-view";
 import { getMotionActionPreset, isMotionActionPresetId } from "@/lib/motion-action-presets";
 import { resolvePresetInputConfigurationById, type PresetInputSlot } from "@/lib/motion-preset-input-config";
+import { fetchStudioCharacter } from "@/lib/studio-characters-client";
 import { isPersistedLibraryId, itemFitsRole, selectionReference, type LibraryItem, type LibraryPick } from "@/lib/studio-2-library";
 
 type Quote = { totalHc: number; operations: Array<{ action: string; hc: number }> };
@@ -63,7 +64,10 @@ function CreativeScreen() {
   const references = picks
     .map(selectionReference)
     .filter((ref) => isPersistedLibraryId(ref.id));
-  const libraryPortrait = references.length > 0;
+  const characterRefs = references.filter((ref) => ref.kind === "character");
+  const otherRefs = references.filter((ref) => ref.kind !== "character");
+  const characterReady = characterRefs.length === 1 && otherRefs.length === 0;
+  const blockedMix = otherRefs.length > 0;
   const inputKey = JSON.stringify({ requested, name, image: Boolean(imageBase64), references, reuseSounds, generateSounds, includeMusic });
   const quoteMatches = quote != null && quoteKey === inputKey;
 
@@ -75,6 +79,28 @@ function CreativeScreen() {
     setPreview(URL.createObjectURL(file));
     setQuote(null);
   }
+
+  useEffect(() => {
+    const characterId = params.get("characterId");
+    if (!characterId) return;
+    let gone = false;
+    void fetchStudioCharacter(characterId).then((res) => {
+      if (gone || !res.ok) return;
+      const row = res.data.character;
+      const item: LibraryItem = {
+        key: `character:${row.id}`,
+        kind: "character",
+        id: row.id,
+        name: row.name,
+        previewUrl: row.referenceImageUrl,
+        categoryId: "personages",
+      };
+      setPicks((prev) => (prev.some((pick) => pick.slotId === "primary") ? prev : [...prev, { slotId: "primary", role: "PRIMARY_CHARACTER", item }]));
+    });
+    return () => {
+      gone = true;
+    };
+  }, [params]);
 
   function payload() {
     return {
@@ -120,7 +146,7 @@ function CreativeScreen() {
         stage: "confirm",
         confirmed: true,
         ...payload(),
-        idempotencyKey: `studio2-${requested}-${name}-${imageBase64.length}-${reuseSounds}-${generateSounds}-${includeMusic}`,
+        idempotencyKey: `studio2-${requested}-${name}-${imageBase64.length}-${characterRefs.map((ref) => ref.id).join(",")}-${reuseSounds}-${generateSounds}-${includeMusic}`,
       }),
     });
     const body = await response.json();
@@ -128,7 +154,11 @@ function CreativeScreen() {
     if (!response.ok) {
       setMessage(body.code === "REAL_PROVIDER_NOT_AUTHORIZED"
         ? "Echte productie staat op deze omgeving uit."
-        : "De productie is niet gestart.");
+        : body.code === "LIBRARY_REFERENCE_NOT_READY"
+          ? "Die combinatie start nog geen productie."
+          : body.code === "CHARACTER_PORTRAIT_NOT_LOCAL"
+            ? "Dit portret staat niet als lokaal bestand klaar."
+            : "De productie is niet gestart.");
       return;
     }
     router.push(`/studio/app/projects/${body.projectId}`);
@@ -198,7 +228,8 @@ function CreativeScreen() {
         </div>
       ) : null}
       <p className="s2-muted">Gebruik een scherpe foto waarop je gezicht goed te zien is.</p>
-      {libraryPortrait ? <p className="s2-note">De bibliotheekkeuze blijft bewaard. Die start geen productie en kost geen HC.</p> : null}
+      {characterReady ? <p className="s2-note">Het opgeslagen portret wordt gebruikt. Kiezen zelf kost geen HC. Maken volgt de bestaande prijs op de lokale testketen.</p> : null}
+      {blockedMix ? <p className="s2-note">De omgeving blijft een omgeving. Deze ervaring start daar nog geen productie mee.</p> : null}
       <details>
         <summary>Meer personaliseren</summary>
         <label className="s2-field">
@@ -219,7 +250,7 @@ function CreativeScreen() {
       </details>
       <div className="s2-actions">
         <button type="button" className="s2-quiet" onClick={() => void review()}>Bekijk prijs</button>
-        <button type="button" className="s2-primary" disabled={!quoteMatches || busy || libraryPortrait} onClick={() => void confirm()}>
+        <button type="button" className="s2-primary" disabled={!quoteMatches || busy || blockedMix || (!imageBase64 && !characterReady)} onClick={() => void confirm()}>
           {quoteMatches && quote ? `Maken · ${quote.totalHc} HC` : "Maken"}
         </button>
       </div>

@@ -9,6 +9,7 @@ import {
   quoteCreativeCustomerProduction,
   resumeCreativeCustomerProduction,
 } from "@/server/studio/creative-customer-production";
+import { readOwnedCharacterPortrait } from "@/server/studio-library/character-portrait";
 import { customerOwnsLibraryReference } from "@/server/studio-library/library-selection-guard";
 import { isPersistedLibraryId, type LibraryItemKind } from "@/lib/studio-2-library";
 
@@ -157,8 +158,17 @@ export async function POST(request: Request) {
   if (body.confirmed !== true) {
     return NextResponse.json({ ok: false, code: "CONFIRMATION_REQUIRED" }, { status: 409 });
   }
-  if (references.length > 0) {
+  const persisted = references.filter((ref) => isPersistedLibraryId(typeof ref.id === "string" ? ref.id : ""));
+  const characterRefs = persisted.filter((ref) => ref.kind === "character");
+  const otherRefs = persisted.filter((ref) => ref.kind !== "character");
+  if (otherRefs.length > 0 || characterRefs.length > 1) {
     return NextResponse.json({ ok: false, code: "LIBRARY_REFERENCE_NOT_READY" }, { status: 409 });
+  }
+  const portrait = characterRefs[0]
+    ? await readOwnedCharacterPortrait(user.id, String(characterRefs[0].id))
+    : null;
+  if (characterRefs[0] && !portrait) {
+    return NextResponse.json({ ok: false, code: "CHARACTER_PORTRAIT_NOT_LOCAL" }, { status: 409 });
   }
   if (!fixtureOn()) {
     return NextResponse.json({ ok: false, code: "REAL_PROVIDER_NOT_AUTHORIZED" }, { status: 409 });
@@ -167,7 +177,7 @@ export async function POST(request: Request) {
   if (!account?.centralUserId) {
     return NextResponse.json({ ok: false, code: "CENTRAL_IDENTITY_REQUIRED" }, { status: 409 });
   }
-  const imageBytes = body.imageBase64 ? Buffer.from(body.imageBase64, "base64") : null;
+  const imageBytes = body.imageBase64 ? Buffer.from(body.imageBase64, "base64") : portrait?.bytes ?? null;
   const result = await confirmCreativeCustomerProduction({
     userId: user.id,
     centralUserId: account.centralUserId,
@@ -181,6 +191,9 @@ export async function POST(request: Request) {
     idempotencyKey: body.idempotencyKey?.trim() || `creative-${user.id}-${presetId}`,
     change: body.change,
     sourceProjectId: body.projectId,
+    libraryCharacterId: portrait?.characterId,
+    voiceProfile: portrait?.voiceProfile,
+    pronunciations: portrait?.pronunciations,
   });
   return NextResponse.json({
     ok: true,

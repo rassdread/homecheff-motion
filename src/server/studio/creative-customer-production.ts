@@ -59,6 +59,7 @@ export type CreativeCustomerState = {
   imageBytesAttached: boolean;
   orchestratorInvoked: boolean;
   lipsyncSent: boolean;
+  libraryCharacterId?: string;
   steps: Partial<Record<StepName, StepState>>;
   versions: Array<{ versionId: string; number: number; path: string; hc: number }>;
 };
@@ -251,6 +252,9 @@ export async function confirmCreativeCustomerProduction(input: {
   sourceProjectId?: string | null;
   pauseAfter?: "image" | null;
   failAt?: "voice" | "montage" | null;
+  libraryCharacterId?: string;
+  voiceProfile?: string;
+  pronunciations?: Array<{ spoken: string; audible: string }>;
 }): Promise<{ projectId: string; state: CreativeCustomerState; status: string }> {
   const existingJob = await prisma.studioGenerationJob.findUnique({
     where: { ownerId_idempotencyKey: { ownerId: input.userId, idempotencyKey: input.idempotencyKey } },
@@ -321,6 +325,7 @@ export async function confirmCreativeCustomerProduction(input: {
     imageBytesAttached: false,
     orchestratorInvoked: false,
     lipsyncSent: false,
+    libraryCharacterId: input.libraryCharacterId,
     steps: {},
     versions: [],
   };
@@ -389,15 +394,18 @@ export async function confirmCreativeCustomerProduction(input: {
           state.steps.voice = { status: "failed", reservationId, captured: false };
           throw new Error("VOICE_FAILED");
         }
+        const voiceProfile = input.voiceProfile?.trim() || "warm_narrator";
         const request = buildVoiceRequest({
           script: spoken,
-          voiceProfile: "warm_narrator",
+          voiceProfile,
           voiceLanguage: "nl",
           narrationMode: "background",
           emotion: "warm",
-          pronunciations: [{ spoken: state.name, audible: state.name }],
+          pronunciations: input.pronunciations?.length
+            ? input.pronunciations
+            : [{ spoken: state.name, audible: state.name }],
         });
-        const speech = await synthesizeElevenLabsSpeech({ request, voiceProfile: "warm_narrator" });
+        const speech = await synthesizeElevenLabsSpeech({ request, voiceProfile });
         const voicePath = join(dir, "voice.m4a");
         writeFileSync(voicePath, speech.audioBuffer);
         state.voicePath = voicePath;
@@ -461,7 +469,7 @@ export async function confirmCreativeCustomerProduction(input: {
         sourceImageSetId: sourceImage?.id ?? project.id,
         isDefault: true,
         finalVideoUrl: `/api/studio/creative-production/media?projectId=${project.id}&version=${versionNumber}`,
-        promptSnapshot: { presetId: input.presetId, testMedia: true },
+        promptSnapshot: { presetId: input.presetId, testMedia: true, libraryCharacterId: input.libraryCharacterId ?? null },
         storyboardSnapshot: { spoken },
         settingsSnapshot: { quoteHc: quote.totalHc, change: input.change ?? null },
         versionNote: input.change ?? "Eerste versie",

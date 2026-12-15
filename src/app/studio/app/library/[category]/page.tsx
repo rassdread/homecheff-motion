@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { CharacterOverview } from "@/components/studio-2/character-studio";
 import { LibraryExperience, libraryCategoryFromParam } from "@/components/studio-2/library-view";
 
 export default function LibraryCategoryPage() {
@@ -15,5 +16,6 @@ export default function LibraryCategoryPage() {
       </main>
     );
   }
+  if (category === "personages") return <CharacterOverview />;
   return <LibraryExperience category={category} />;
 }
