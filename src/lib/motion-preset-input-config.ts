@@ -56,6 +56,18 @@ export type PresetInputConfiguration = {
   safeFallbackNl: string;
 };
 
+const COMPANION_PRESETS = new Set([
+  "red_carpet_moment",
+  "score_goal",
+  "goal_celebration",
+  "penalty_kick",
+  "free_kick",
+  "fashion_runway",
+  "dance_challenge",
+  "moonwalk",
+  "luxury_entrance",
+]);
+
 const PERSON_SOURCES: CustomerInputSource[] = ["camera", "gallery", "file", "characters", "library"];
 const PLACE_SOURCES: CustomerInputSource[] = ["camera", "gallery", "file", "locations", "library"];
 const PRODUCT_SOURCES: CustomerInputSource[] = ["camera", "gallery", "file", "products", "library"];
@@ -77,7 +89,7 @@ function personSlot(required: boolean): PresetInputSlot {
     id: "primary",
     role: "PRIMARY_CHARACTER",
     required,
-    titleNl: "Wie speelt de hoofdrol?",
+    titleNl: "Foto van jezelf",
     guidanceNl: "Een foto van jou, of een personage dat al in Studio staat.",
     sources: PERSON_SOURCES,
     accept: "image",
@@ -136,13 +148,37 @@ export function resolvePresetInputConfiguration(preset: MotionActionPreset): Pre
       id: "second",
       role: "SECONDARY_CHARACTER",
       required: false,
-      titleNl: "Wie speelt er nog meer mee?",
-      guidanceNl: "Optioneel. Deze persoon blijft een ander gezicht. Losse besturing per persoon is nog niet beschikbaar.",
+      titleNl: "Voeg een tweede persoon toe",
+      guidanceNl: "Optioneel. Dit is een ander persoon, geen extra foto van dezelfde.",
       sources: PERSON_SOURCES,
       accept: "image",
       alternativeGroup: null,
     });
-    unsupported.push("Twee personen worden niet apart geanimeerd. De tweede foto is een referentie.");
+    unsupported.push("Een tweede persoon blijft een eigen identiteit en wordt geen kopie van de hoofdpersoon.");
+  }
+  if (COMPANION_PRESETS.has(preset.id) && !slots.some((slot) => slot.id === "second")) {
+    slots.push({
+      id: "second",
+      role: "SECONDARY_CHARACTER",
+      required: false,
+      titleNl: "Voeg een tweede persoon toe",
+      guidanceNl: "Optioneel. Dit is een ander persoon, geen extra foto van dezelfde.",
+      sources: PERSON_SOURCES,
+      accept: "image",
+      alternativeGroup: null,
+    });
+  }
+  if (preset.id === "luxury_entrance") {
+    slots.push({
+      id: "vehicle",
+      role: "REFERENCE_ONLY",
+      required: false,
+      titleNl: "Voeg een auto toe",
+      guidanceNl: "De auto blijft een voertuig en wordt niet de persoon.",
+      sources: ["camera", "gallery", "file", "library"],
+      accept: "image",
+      alternativeGroup: null,
+    });
   }
 
   const wantsPlace =

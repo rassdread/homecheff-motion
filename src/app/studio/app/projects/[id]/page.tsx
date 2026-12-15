@@ -12,6 +12,10 @@ type Detail = {
   versions: Version[];
   earlierVersions: Version[];
   family?: FamilyProject[];
+  presetId?: string | null;
+  sceneDecision?: string | null;
+  fingerprint?: string | null;
+  sceneUrl?: string | null;
 };
 
 export default function ProjectPage() {
@@ -46,13 +50,42 @@ export default function ProjectPage() {
     };
   }, [projectId]);
 
+  async function decideScene(stage: "approve" | "reject") {
+    if (!detail?.fingerprint) return;
+    setMessage(stage === "approve" ? "De scène wordt gebruikt." : "De scène is niet gebruikt.");
+    const decided = await fetch("/api/studio/creative-production", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stage, projectId, fingerprint: detail.fingerprint }),
+    });
+    if (!decided.ok) {
+      setMessage("Deze keuze hoort niet meer bij de scène.");
+      return;
+    }
+    if (stage === "reject") {
+      window.location.reload();
+      return;
+    }
+    const resumed = await fetch("/api/studio/creative-production", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stage: "resume", projectId }),
+    });
+    const body = await resumed.json();
+    if (!resumed.ok) {
+      setMessage("Beweging is niet gestart.");
+      return;
+    }
+    window.location.href = `/studio/app/projects/${body.projectId ?? projectId}`;
+  }
+
   async function quote(change: "name" | "music" | "volume") {
     const response = await fetch("/api/studio/creative-production", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         stage: "quote",
-        presetId: "red_carpet_moment",
+        presetId: detail?.presetId || "red_carpet_moment",
         name,
         change,
         projectId,
@@ -73,7 +106,7 @@ export default function ProjectPage() {
       body: JSON.stringify({
         stage: "confirm",
         confirmed: true,
-        presetId: "red_carpet_moment",
+        presetId: detail?.presetId || "red_carpet_moment",
         name,
         change,
         projectId,
@@ -99,6 +132,18 @@ export default function ProjectPage() {
       <h1>{detail?.title || "Project"}</h1>
       <p className="s2-muted">{detail?.status}</p>
       <p className="s2-note">Het beeld is lokaal testmateriaal, geen echte rode loper.</p>
+      {detail?.sceneDecision === "pending" && detail.sceneUrl ? (
+        <section>
+          <h2>Je scène staat klaar</h2>
+          <div className="s2-preview" role="img" aria-label="Voorbereide scène" style={{ height: 220, background: `center / cover no-repeat url(${detail.sceneUrl})` }} />
+          <p className="s2-muted">Beweging start pas als je deze scène gebruikt. Sluiten van de browser bewaart deze keuze.</p>
+          <div className="s2-actions">
+            <button type="button" className="s2-primary" onClick={() => void decideScene("approve")}>Gebruik deze scène</button>
+            <button type="button" className="s2-quiet" onClick={() => void decideScene("reject")}>Niet gebruiken</button>
+          </div>
+        </section>
+      ) : null}
+      {detail?.sceneDecision === "rejected" ? <p>Deze scène is niet gebruikt. Beweging is niet gestart.</p> : null}
       {active ? (
         <div className="s2-player">
           <video src={active} controls playsInline />

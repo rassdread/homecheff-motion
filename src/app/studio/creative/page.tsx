@@ -25,6 +25,16 @@ type PreparedScene = {
   motionHc: number;
 };
 
+function roleNote(role: string): string {
+  if (role === "ENVIRONMENT_REFERENCE") return "Deze foto blijft de omgeving.";
+  if (role === "CLOTHING_REFERENCE") return "Deze foto blijft kleding en wordt geen tweede persoon.";
+  if (role === "SECONDARY_CHARACTER") return "Dit blijft een ander persoon.";
+  if (role === "PRODUCT_REFERENCE") return "Dit blijft het product.";
+  if (role === "LOGO_REFERENCE" || role === "BRAND_REFERENCE") return "Dit blijft het logo.";
+  if (role === "REFERENCE_ONLY") return "Dit blijft een aparte verwijzing, bijvoorbeeld een voertuig.";
+  return "Dit wordt niet het begin- of eindbeeld.";
+}
+
 const LABELS: Record<string, string> = {
   image: "Foto voorbereiden",
   motion: "Beweging",
@@ -88,7 +98,7 @@ function CreativeScreen() {
   const characterReady = characterRefs.length >= 1;
   const canStart = Boolean(imageBase64) || characterReady;
   const portraitPreview = picks.find((pick) => pick.role === "PRIMARY_CHARACTER")?.item.previewUrl ?? preview;
-  const inputKey = JSON.stringify({ requested, name, image: Boolean(imageBase64), references, reuseSounds, generateSounds, includeMusic, reuseSceneId, correction });
+  const inputKey = JSON.stringify({ requested, name, image: Boolean(imageBase64), references, reuseSounds, generateSounds, includeMusic, reuseSceneId });
   const quoteMatches = quote != null && quoteKey === inputKey;
 
   async function readFile(file: File) {
@@ -319,13 +329,13 @@ function CreativeScreen() {
       <p>{inputs?.intendedResult || copy.text}</p>
       {inputs ? (
         <div className="s2-stack">
-          {inputs.slots.filter((slot) => slot.accept !== "text").map((slot) => {
+          {inputs.slots.filter((slot) => slot.required && slot.accept !== "text").map((slot) => {
             const pick = picks.find((row) => row.slotId === slot.id);
             const canBrowse = slot.sources.some((source) => source === "library" || source === "characters" || source === "locations" || source === "products" || source === "brand" || source === "audio");
             return (
               <section key={slot.id}>
                 <h2>{slot.titleNl}</h2>
-                <p className="s2-muted">{slot.required ? "Nodig" : "Optioneel"}. {slot.guidanceNl}</p>
+                <p className="s2-muted">Nodig. {slot.guidanceNl}</p>
                 {pick ? (
                   <div className="s2-row">
                     <span>{pick.item.name}</span>
@@ -335,44 +345,50 @@ function CreativeScreen() {
                 ) : null}
                 {pick?.item.previewUrl && pick.item.kind !== "audio" ? <div className="s2-preview" role="img" aria-label={pick.item.name} style={{ height: 160, background: `center / cover no-repeat url(${pick.item.previewUrl})` }} /> : null}
                 {canBrowse ? <button type="button" className="s2-quiet" onClick={() => setPickerSlot(slot)}>Uit mijn bibliotheek</button> : null}
-                {slot.id !== "primary" ? <p className="s2-muted">Deze keuze blijft een {slot.role === "ENVIRONMENT_REFERENCE" ? "omgeving" : "aparte verwijzing"} en wordt niet het begin- of eindbeeld.</p> : null}
+                {slot.id === "primary" && !pick ? (
+                  <label className="s2-drop">
+                    <input type="file" accept="image/*" capture="user" onChange={(event) => { const file = event.target.files?.[0]; if (file) void readFile(file); }} />
+                    <span>{preview ? "Andere foto kiezen" : "Maak een foto of kies uit foto's"}</span>
+                  </label>
+                ) : null}
+                {slot.id === "primary" && preview && !pick ? <div className="s2-preview" role="img" aria-label="Gekozen foto" style={{ height: 220, background: `center / cover no-repeat url(${preview})` }} /> : null}
               </section>
             );
           })}
+          <details>
+            <summary>Meer toevoegen</summary>
+            {inputs.slots.filter((slot) => !slot.required && slot.accept !== "text").map((slot) => {
+              const pick = picks.find((row) => row.slotId === slot.id);
+              const canBrowse = slot.sources.some((source) => source === "library" || source === "characters" || source === "locations" || source === "products" || source === "brand" || source === "audio");
+              return (
+                <section key={slot.id}>
+                  <h2>{slot.titleNl}</h2>
+                  <p className="s2-muted">{slot.guidanceNl.startsWith("Optioneel") ? slot.guidanceNl : `Optioneel. ${slot.guidanceNl}`}</p>
+                  {pick ? (
+                    <div className="s2-row">
+                      <span>{pick.item.name}</span>
+                      <button type="button" className="s2-quiet" onClick={() => setPickerSlot(slot)}>Vervangen</button>
+                      <button type="button" className="s2-quiet" onClick={() => { setPicks((prev) => prev.filter((row) => row.slotId !== slot.id)); setQuote(null); }}>Weg</button>
+                    </div>
+                  ) : null}
+                  {pick?.item.previewUrl && pick.item.kind !== "audio" ? <div className="s2-preview" role="img" aria-label={pick.item.name} style={{ height: 160, background: `center / cover no-repeat url(${pick.item.previewUrl})` }} /> : null}
+                  {canBrowse ? <button type="button" className="s2-quiet" onClick={() => setPickerSlot(slot)}>Uit mijn bibliotheek</button> : null}
+                  <p className="s2-muted">{roleNote(slot.role)}</p>
+                </section>
+              );
+            })}
+          </details>
         </div>
       ) : null}
-      <h2>Jouw foto</h2>
-      <label className="s2-drop">
-        <input
-          type="file"
-          accept="image/*"
-          capture="environment"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) {
-              setPicks((prev) => prev.filter((row) => row.slotId !== "primary"));
-              void readFile(file);
-            }
-          }}
-        />
-        <span>{preview ? "Andere foto kiezen" : "Maak een foto of kies uit foto's"}</span>
-      </label>
-      {preview ? <div className="s2-preview" role="img" aria-label="Gekozen foto" style={{ height: 220, background: `center / cover no-repeat url(${preview})` }} /> : null}
-      {preview ? (
-        <div className="s2-actions">
-          <button type="button" className="s2-quiet" onClick={() => { setPreview(""); setImageBase64(""); setQuote(null); }}>
-            Foto verwijderen
-          </button>
-        </div>
-      ) : null}
-      <p className="s2-muted">Gebruik een scherpe foto waarop je gezicht goed te zien is.</p>
-      {characterReady ? <p className="s2-note">Het opgeslagen portret wordt gebruikt. Kiezen zelf kost geen HC.</p> : null}
+      {characterReady ? <p className="s2-note">Het opgeslagen portret wordt gebruikt. Kiezen zelf kost geen HC.</p> : <p className="s2-muted">Gebruik een scherpe foto waarop je gezicht goed te zien is.</p>}
       <details>
-        <summary>Meer personaliseren</summary>
+        <summary>Personaliseer</summary>
+        {inputs?.slots.some((slot) => slot.id === "name") ? (
         <label className="s2-field">
           Naam laten roepen
           <input value={name} onChange={(event) => { setName(event.target.value); setQuote(null); }} placeholder="Naam" />
         </label>
+        ) : null}
         <label className="s2-field">
           <span><input type="checkbox" checked={reuseSounds} onChange={(event) => { setReuseSounds(event.target.checked); setQuote(null); }} /> Publieksgeluid en camerageluiden</span>
         </label>
@@ -383,7 +399,6 @@ function CreativeScreen() {
         <label className="s2-field">
           <span><input type="checkbox" checked={includeMusic} onChange={(event) => { setIncludeMusic(event.target.checked); setQuote(null); }} /> Muziek</span>
         </label>
-        <p className="s2-muted">Eigen kleding, extra persoon, uitspraak en taal zijn in deze ervaring nog niet beschikbaar.</p>
       </details>
       <div className="s2-actions">
         <button type="button" className="s2-quiet" onClick={() => void review()}>Bekijk prijs</button>
@@ -403,7 +418,7 @@ function CreativeScreen() {
           </div>
           <p className="s2-muted">Scène gemaakt. {prepared.imageHc} HC gebruikt. Beweging maken kost {prepared.motionHc} HC. Samen {prepared.imageHc + prepared.motionHc} HC. Afwijzen start geen beweging.</p>
           <div className="s2-actions">
-            {["Gezicht", "Haar", "Kleding", "Accessoires", "Houding", "Omgeving", "Verkeerd personage", "Persoon dubbel in beeld"].map((label) => (
+            {["Gezicht", "Haar", "Kleding", "Accessoires", "Houding", "Omgeving", "Verkeerd personage", "Persoon dubbel in beeld", "Ander personage", "Overig"].map((label) => (
               <button key={label} type="button" className="s2-quiet" onClick={() => setCorrection((value) => value.includes(label) ? value : `${value} ${label}`.trim())}>{label}</button>
             ))}
           </div>

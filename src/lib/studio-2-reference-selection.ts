@@ -14,6 +14,9 @@ export type RankedReference = {
   label: string;
 };
 
+/** The creative route stops at four extra images. That number is an application choice. The official gpt-image-1 maximum was not re-checked in this phase. */
+export const APPLICATION_ADDITIONAL_IMAGE_CAP = 4;
+
 const ORDER: Record<PreparationIntent, RankedReference["semantic"][]> = {
   full_body: ["additional_character", "face", "clothing", "hair", "body", "accessory", "expression"],
   close_up: ["additional_character", "face", "hair", "accessory", "clothing", "expression", "body"],
@@ -37,7 +40,7 @@ export function rankCharacterReferences(input: {
   maxAdditional?: number;
 }): { primaryCharacterId: string | null; kept: RankedReference[]; omitted: RankedReference[] } {
   const intent = input.intent ?? "full_body";
-  const limit = input.maxAdditional ?? 4;
+  const limit = input.maxAdditional ?? APPLICATION_ADDITIONAL_IMAGE_CAP;
   const references = characterGenerationReferences({ characters: input.characters });
   const primaryId = input.characters[0]?.id ?? "";
   const primary = references.find((ref) => ref.binding === "identity" && ref.entityId === primaryId);

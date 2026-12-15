@@ -75,6 +75,8 @@ Op `/studio/creative` verschijnt "Controleer je scène" wanneer de prijs een bee
 
 ## Referenties en reference-to-video (fase 4F.2B.4)
 
+De limiet van vier extra beelden staat in de applicatie (`APPLICATION_ADDITIONAL_IMAGE_CAP`), in de creatieve route en in de oudere scene-provider. Het is geen nagetrokken providermaximum. gpt-image-1 accepteert meerdere beelden. Het officiële maximum is in deze fase niet opnieuw bij de provider nagevraagd, dus de limiet blijft vier. Verplichte identiteiten gaan voor optionele details. Wat niet past, blijft als `unsupported` zichtbaar.
+
 `rankCharacterReferences` kiest echte beeldbestanden: het portret blijft het eerste beeld. Gezicht, kleding, kapsel, lichaam en accessoire volgen zolang het model extra beelden aanvaardt. De grens in de voorbereiding is vier extra beelden, dezelfde grens als de bestaande gpt-image-1-edit. Wat er niet in past, staat als `unsupported` in de trace en wordt niet stilletjes het portret.
 
 `ViduVideoProvider.createReferenceToVideoJob` bouwt `POST /ent/v2/reference2video` en voert die alleen uit als de live-schakelaar aan staat. Die schakelaar staat uit. Met het lokale fixture-vlaggetje komt er een taak terug zonder netwerk. De klantroute kiest deze methode niet.

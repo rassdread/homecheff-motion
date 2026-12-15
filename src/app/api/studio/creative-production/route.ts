@@ -18,7 +18,7 @@ import { isPersistedLibraryId, type LibraryItemKind } from "@/lib/studio-2-libra
 import { localPublicPortraitPath } from "@/lib/studio-2-character";
 import { characterMotionInstruction } from "@/lib/studio-2-character-motion";
 import { planCustomerProduction } from "@/lib/studio-2-customer-plan";
-import { rankCharacterReferences } from "@/lib/studio-2-reference-selection";
+import { APPLICATION_ADDITIONAL_IMAGE_CAP, rankCharacterReferences } from "@/lib/studio-2-reference-selection";
 import type { OpenAiImageEditReferenceImage } from "@/lib/openai-image-generation";
 
 export const maxDuration = 300;
@@ -104,6 +104,7 @@ export async function GET(request: Request) {
         status: row.status,
         versions: row.renderVersions.map(mapVersion),
       })),
+      presetId: project.userPrompt?.startsWith("creative-preset:") ? project.userPrompt.slice("creative-preset:".length) : null,
       sceneDecision: (project.studioHandoffJson as { creativeProduction?: { sceneDecision?: string; approvalFingerprint?: string } } | null)?.creativeProduction?.sceneDecision ?? null,
       fingerprint: (project.studioHandoffJson as { creativeProduction?: { approvalFingerprint?: string } } | null)?.creativeProduction?.approvalFingerprint ?? null,
       sceneUrl: (project.studioHandoffJson as { creativeProduction?: { preparedImagePath?: string } } | null)?.creativeProduction?.preparedImagePath
@@ -269,7 +270,7 @@ export async function POST(request: Request) {
       referenceNotes: portrait.referenceNotes,
     })),
     intent: presetId === "score_goal" || presetId === "red_carpet_moment" ? "full_body" : "product",
-    maxAdditional: 4,
+    maxAdditional: APPLICATION_ADDITIONAL_IMAGE_CAP,
   });
   const candidates: Array<OpenAiImageEditReferenceImage & { semantic: string }> = [];
   for (const ref of persisted.filter((row) => row.kind !== "character")) {
@@ -284,10 +285,10 @@ export async function POST(request: Request) {
     const bytes = await readFile(file);
     candidates.push({ buffer: bytes, role: "reference", filename: `${item.semantic}.png`, semantic: item.semantic });
   }
-  const additionalImages = candidates.slice(0, 4);
+  const additionalImages = candidates.slice(0, APPLICATION_ADDITIONAL_IMAGE_CAP);
   const omitted = [
     ...ranked.omitted.map((item) => item.semantic),
-    ...candidates.slice(4).map((item) => item.semantic),
+    ...candidates.slice(APPLICATION_ADDITIONAL_IMAGE_CAP).map((item) => item.semantic),
   ];
   if (!fixtureOn()) {
     return NextResponse.json({ ok: false, code: "REAL_PROVIDER_NOT_AUTHORIZED" }, { status: 409 });
