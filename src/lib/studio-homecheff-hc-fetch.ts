@@ -38,6 +38,10 @@ function growthHcApiOrigin(): string {
 }
 
 async function growthFetch(path: string, init: RequestInit & { centralUserId?: string } = {}) {
+  if (process.env.HC_LOCAL_CREATIVE_FIXTURE === "1") {
+    const { answerLocalGrowth } = await import("@/lib/local-creative-growth-ledger");
+    return answerLocalGrowth(path, init);
+  }
   const origin = growthHcApiOrigin();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);

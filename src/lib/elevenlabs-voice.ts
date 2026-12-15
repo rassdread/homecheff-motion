@@ -265,11 +265,32 @@ export async function synthesizeElevenLabsSpeech(params: {
   request: ElevenLabsVoiceRequest;
   voiceProfile: string;
 }): Promise<ElevenLabsSynthesisResult> {
+  const voiceId = resolveElevenLabsVoiceId(params.voiceProfile);
+  if (process.env.HC_LOCAL_CREATIVE_FIXTURE === "1") {
+    const { spawnSync } = await import("node:child_process");
+    const { mkdtempSync, readFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const dir = mkdtempSync(join(tmpdir(), "hc-voice-fixture-"));
+    const out = join(dir, "voice.m4a");
+    const encoded = spawnSync(
+      "ffmpeg",
+      ["-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=0.6:sample_rate=44100", "-c:a", "aac", out],
+      { encoding: "utf8" }
+    );
+    if (encoded.status !== 0) throw new Error(encoded.stderr || "fixture voice failed");
+    return {
+      audioBuffer: readFileSync(out),
+      durationSeconds: 0.6,
+      providerVoiceId: voiceId,
+      providerModelId: params.request.model_id,
+      characterCount: params.request.metadata.estimatedCharacters,
+    };
+  }
   const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
   if (!apiKey) {
     throw new Error("ELEVENLABS_API_KEY is not configured.");
   }
-  const voiceId = resolveElevenLabsVoiceId(params.voiceProfile);
   const url = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`;
   const res = await fetch(url, {
     method: "POST",

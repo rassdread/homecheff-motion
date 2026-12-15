@@ -7,10 +7,7 @@ import {
   getMotionActionPreset,
 } from "@/lib/motion-action-presets";
 import { buildMotionActionPresetPrefillPackage } from "@/lib/assistant-prefill-engine";
-import {
-  buildAssistantPrefillRoute,
-  storeAssistantPrefillPackage,
-} from "@/lib/assistant-prefill-storage";
+import { storeAssistantPrefillPackage } from "@/lib/assistant-prefill-storage";
 import { resolvePresetInputConfigurationById } from "@/lib/motion-preset-input-config";
 import type { MotionActionPresetId } from "@/types/motion-action-presets";
 import { useRouter } from "next/navigation";
@@ -32,7 +29,7 @@ export function MotionActionPresetCards({ className = "" }: Props) {
       return;
     }
     storeAssistantPrefillPackage(pkg);
-    router.push(buildAssistantPrefillRoute(pkg.targetRoute, pkg.id));
+    router.push(`/studio/creative?preset=${encodeURIComponent(presetId)}`);
   };
 
   return (

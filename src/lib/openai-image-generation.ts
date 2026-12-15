@@ -303,6 +303,14 @@ export async function fetchOpenAiImageEdits(params: {
   });
 
   const form = buildOpenAiImageEditFormData(editParams);
+  if (process.env.HC_LOCAL_CREATIVE_FIXTURE === "1") {
+    const png =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    return new Response(JSON.stringify({ data: [{ b64_json: png }] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }
   return fetch(OPENAI_IMAGE_EDITS_URL, {
     method: "POST",
     headers: {

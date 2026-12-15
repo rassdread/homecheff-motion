@@ -230,6 +230,39 @@ app.post(
   }
 );
 
+app.post("/jobs/creative-timeline/process", requireWorkerAuth, async (req, res) => {
+  if (req.body?.fail === true) {
+    res.status(500).json({ ok: false, code: "MONTAGE_FAILED" });
+    return;
+  }
+  const motionPath = String(req.body?.motionPath ?? "");
+  const workDir = String(req.body?.workDir ?? "");
+  const timeline = req.body?.timeline;
+  if (!motionPath || !workDir || !timeline) {
+    res.status(400).json({ ok: false, code: "MALFORMED" });
+    return;
+  }
+  try {
+    const { applySharedTimelineToMergedVideo } = await import(
+      "../src/server/instant-premium/apply-shared-timeline"
+    );
+    const result = await applySharedTimelineToMergedVideo({
+      mergedVideoPath: motionPath,
+      workDir,
+      timeline,
+      width: 320,
+      height: 180,
+    });
+    res.json({ ok: true, outputVideoPath: result.outputVideoPath, audioMixed: result.audioMixed });
+  } catch (error) {
+    res.status(500).json({
+      ok: false,
+      code: "MONTAGE_FAILED",
+      message: error instanceof Error ? error.message : "Montage failed",
+    });
+  }
+});
+
 app.post("/jobs/reuse-media/process", requireWorkerAuth, async (req, res) => {
   const userId = String(req.body?.userId ?? "").trim();
   const prompt = String(req.body?.prompt ?? "").trim();

@@ -175,6 +175,28 @@ export async function requestWorkerContinuityEdit(body: {
   return payload;
 }
 
+export async function requestWorkerCreativeTimeline(body: {
+  motionPath: string;
+  workDir: string;
+  timeline: unknown;
+  fail?: boolean;
+}): Promise<Record<string, unknown>> {
+  const res = await fetch(`${workerBaseUrl()}/jobs/creative-timeline/process`, {
+    method: "POST",
+    headers: workerHeaders(),
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(180_000),
+  });
+  const payload = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    return {
+      ok: false,
+      code: typeof payload.code === "string" ? payload.code : "WORKER_TIMELINE_FAILED",
+    };
+  }
+  return payload;
+}
+
 export async function requestWorkerReuseMedia(
   body: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
