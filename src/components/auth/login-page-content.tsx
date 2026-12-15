@@ -3,8 +3,6 @@
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { AuthForm } from "@/components/auth/auth-form";
-import { ProductPageShell } from "@/components/layout/product-page-shell";
-import { AppCard } from "@/components/ui/app-card";
 import { useActiveTranslator } from "@/i18n/client";
 import { homecheffForgotPasswordHref } from "@/lib/identity/homecheff-origin";
 
@@ -54,127 +52,70 @@ export function LoginPageContent({ ssoEnabled, legacyEnabled, returnTo }: Props)
   }
 
   return (
-    <ProductPageShell contained className="!min-h-[calc(100dvh-4rem)]">
-      <div className="mx-auto w-full max-w-xl py-6">
-        <AppCard>
-          <p className="text-sm font-semibold tracking-wide text-emerald-800">
-            {t("auth.login.brandStudio")}
-          </p>
-          <p className="mt-1 text-xs font-medium tracking-wide text-emerald-700">
-            {t("auth.login.brandSlogan")}
-          </p>
-          <h1 className="mt-2 text-2xl font-semibold text-zinc-900">{t("auth.login.welcomeBack")}</h1>
-          <p className="mt-2 text-sm text-zinc-600">{t("auth.login.nativeSubtitle")}</p>
-          <p className="mt-1 text-xs text-zinc-500">{t("auth.login.oneAccountLine")}</p>
+    <main className="s2-auth">
+      <p className="s2-muted">{t("auth.login.brandStudio")}</p>
+      <h1>{t("auth.login.welcomeBack")}</h1>
+      <p>{t("auth.login.oneAccountLine")}</p>
 
-          {ssoEnabled ? (
-            <div className="mt-6 space-y-4">
-              <button
-                type="button"
-                onClick={startGoogle}
-                disabled={busy !== null}
-                className="flex w-full items-center justify-center gap-2 rounded-md border border-zinc-300 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-900 hover:bg-zinc-50 disabled:opacity-60"
-              >
-                <GoogleMark />
-                {busy === "google" ? t("auth.login.continuing") : t("auth.login.continueGoogle")}
-              </button>
-
-              <div className="relative py-1 text-center text-xs font-medium uppercase tracking-wide text-zinc-400">
-                <span className="relative z-10 bg-white px-2">{t("auth.login.or")}</span>
-                <span className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-zinc-200" />
-              </div>
-
-              {!showEmailStep ? (
-                <button
-                  type="button"
-                  onClick={() => setShowEmailStep(true)}
-                  disabled={busy !== null}
-                  className="flex w-full items-center justify-center rounded-md bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
-                >
-                  {t("auth.login.continueEmail")}
-                </button>
-              ) : (
-                <form onSubmit={startEmail} className="space-y-3">
-                  <label className="block text-sm font-medium text-zinc-700" htmlFor="studio-sso-email">
-                    {t("auth.login.emailHintPlaceholder")}
-                  </label>
-                  <input
-                    id="studio-sso-email"
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    placeholder={t("auth.login.emailHintPlaceholder")}
-                    className="w-full rounded-md border border-zinc-300 px-3 py-2.5 text-sm text-zinc-900"
-                    data-testid="studio-sso-email-input"
-                  />
-                  <button
-                    type="submit"
-                    disabled={busy !== null}
-                    className="flex w-full items-center justify-center rounded-md bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
-                    data-testid="studio-sso-email-submit"
-                  >
-                    {busy === "email" ? t("auth.login.continuing") : t("auth.login.continueEmail")}
-                  </button>
-                </form>
-              )}
-
-              <button
-                type="button"
-                onClick={startSwitchAccount}
-                disabled={busy !== null}
-                className="w-full text-center text-sm text-zinc-600 underline disabled:opacity-60"
-              >
-                {t("auth.login.useAnotherAccount")}
-              </button>
-
-              <p className="text-sm text-zinc-600">
-                <a
-                  href={homecheffForgotPasswordHref()}
-                  className="text-emerald-700 underline"
-                >
-                  {t("auth.login.forgotPassword")}
-                </a>
-              </p>
-
-              <p className="text-sm text-zinc-600">
-                {t("auth.login.noAccount")}{" "}
-                <Link
-                  href={`/signup?next=${encodeURIComponent(returnTo)}`}
-                  className="text-emerald-700 underline"
-                >
-                  {t("auth.signup.link")}
-                </Link>
-              </p>
-
-              {legacyEnabled ? (
-                <details className="rounded-md border border-zinc-200 p-3 text-sm text-zinc-600">
-                  <summary className="cursor-pointer font-medium text-zinc-700">
-                    {t("auth.login.legacySummary")}
-                  </summary>
-                  <div className="mt-3">
-                    <AuthForm mode="login" />
-                  </div>
-                </details>
-              ) : null}
-            </div>
-          ) : legacyEnabled ? (
-            <div className="mt-6">
-              <AuthForm mode="login" />
-              <p className="mt-4 text-sm text-zinc-600">
-                {t("auth.login.noAccount")}{" "}
-                <Link href="/signup" className="text-emerald-700 underline">
-                  {t("auth.signup.link")}
-                </Link>
-              </p>
-            </div>
+      {ssoEnabled ? (
+        <>
+          <button type="button" onClick={startGoogle} disabled={busy !== null} className="s2-quiet s2-google">
+            <GoogleMark />
+            {busy === "google" ? t("auth.login.continuing") : t("auth.login.continueGoogle")}
+          </button>
+          <p className="s2-muted">{t("auth.login.or")}</p>
+          {!showEmailStep ? (
+            <button type="button" onClick={() => setShowEmailStep(true)} disabled={busy !== null} className="s2-primary">
+              {t("auth.login.continueEmail")}
+            </button>
           ) : (
-            <p className="mt-6 text-sm text-zinc-600">{t("auth.login.unavailable")}</p>
+            <form onSubmit={startEmail} className="s2-stack">
+              <label className="s2-field" htmlFor="studio-sso-email">
+                {t("auth.login.emailHintPlaceholder")}
+                <input
+                  id="studio-sso-email"
+                  type="email"
+                  name="email"
+                  autoComplete="username"
+                  inputMode="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  placeholder={t("auth.login.emailHintPlaceholder")}
+                  data-testid="studio-sso-email-input"
+                />
+              </label>
+              <button type="submit" disabled={busy !== null} className="s2-primary" data-testid="studio-sso-email-submit">
+                {busy === "email" ? t("auth.login.continuing") : t("auth.login.continueEmail")}
+              </button>
+            </form>
           )}
-        </AppCard>
-      </div>
-    </ProductPageShell>
+          <button type="button" onClick={startSwitchAccount} disabled={busy !== null} className="s2-quiet">
+            {t("auth.login.useAnotherAccount")}
+          </button>
+          <p><a href={homecheffForgotPasswordHref()}>{t("auth.login.forgotPassword")}</a></p>
+          <p>
+            {t("auth.login.noAccount")}{" "}
+            <Link href={`/signup?next=${encodeURIComponent(returnTo)}`}>{t("auth.signup.link")}</Link>
+          </p>
+          {legacyEnabled ? (
+            <details>
+              <summary>{t("auth.login.legacySummary")}</summary>
+              <AuthForm mode="login" afterLoginPath={returnTo} />
+            </details>
+          ) : null}
+        </>
+      ) : legacyEnabled ? (
+        <>
+          <AuthForm mode="login" afterLoginPath={returnTo} />
+          <p>
+            {t("auth.login.noAccount")} <Link href="/signup">{t("auth.signup.link")}</Link>
+          </p>
+        </>
+      ) : (
+        <p>{t("auth.login.unavailable")}</p>
+      )}
+    </main>
   );
 }
 

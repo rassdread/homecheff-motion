@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useState, useSyncExternalStore } from "react";
 import { getMotionActionPreset, isMotionActionPresetId } from "@/lib/motion-action-presets";
 import { resolvePresetInputConfigurationById } from "@/lib/motion-preset-input-config";
 
@@ -34,7 +34,19 @@ function CreativeScreen() {
     title: preset?.title ?? "Ervaring",
     text: preset?.userFacingDescription ?? "Kies een foto en maak de video.",
   };
-  const [name, setName] = useState("");
+  const draftKey = `hc-draft-name-${requested}`;
+  const name = useSyncExternalStore(
+    (onStoreChange) => {
+      window.addEventListener("hc-draft-name", onStoreChange);
+      return () => window.removeEventListener("hc-draft-name", onStoreChange);
+    },
+    () => window.sessionStorage.getItem(draftKey) ?? "",
+    () => "",
+  );
+  function setName(value: string) {
+    window.sessionStorage.setItem(draftKey, value);
+    window.dispatchEvent(new Event("hc-draft-name"));
+  }
   const [imageBase64, setImageBase64] = useState("");
   const [preview, setPreview] = useState("");
   const [reuseSounds, setReuseSounds] = useState(true);

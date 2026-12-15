@@ -10,7 +10,7 @@ import {
   homecheffRegisterHrefForStudio,
   studioSsoStartAbsoluteHref,
 } from "@/lib/identity/homecheff-origin";
-import { validateStudioReturnTo, isPublicStudioSurface } from "@/lib/identity/return-path";
+import { studioLoginDestination, validateStudioReturnTo, isPublicStudioSurface } from "@/lib/identity/return-path";
 import { hasStudioWelcomeCookie } from "@/lib/identity/studio-welcome";
 import { mapHomeCheffExchangeError, mapUnknownStudioCallbackFailure, StudioSsoError, studioSsoErrorMessage } from "@/lib/identity/sso/errors";
 import { validateSsoClaims } from "@/lib/identity/sso/exchange-client";
@@ -70,6 +70,17 @@ describe("SP.2B Studio SSO flags", () => {
 describe("SP.2B returnTo", () => {
   it("allows studio paths and rejects open redirects", () => {
     assert.equal(validateStudioReturnTo("/studio"), "/studio");
+    assert.equal(
+      validateStudioReturnTo("/studio/creative?preset=red_carpet_moment"),
+      "/studio/creative?preset=red_carpet_moment",
+    );
+    assert.equal(validateStudioReturnTo("/studio/creative?preset=../evil"), "/studio/creative");
+    assert.equal(
+      validateStudioReturnTo("/studio/creative?preset=score_goal"),
+      "/studio/creative?preset=score_goal",
+    );
+    assert.equal(studioLoginDestination("/account"), "/studio/app/account");
+    assert.equal(studioLoginDestination("/studio/app/account"), "/studio/app/account");
     assert.equal(
       validateStudioReturnTo(
         "/studio/from/homecheff/product/22222222-2222-4222-8222-222222222222?title=nope",

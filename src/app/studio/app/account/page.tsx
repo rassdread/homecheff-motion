@@ -2,28 +2,46 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import {
-  BECOME_AFFILIATE_HREF,
-  CENTRAL_AFFILIATE_DASHBOARD_HREF,
-} from "@/lib/affiliate/studio-ecosystem-nav";
-import { ECOSYSTEM_PRODUCTS, ecosystemProductHref } from "@/lib/ecosystem-navigation/contract";
 import { invalidateAuthSessionCache } from "@/lib/auth-session-client";
 
+type Profile = { displayName?: string; avatarUrl?: string | null };
+
 export default function AccountPage() {
-  const [affiliateHref, setAffiliateHref] = useState(BECOME_AFFILIATE_HREF);
-  const [affiliateNote, setAffiliateNote] = useState("Deelname loopt via het bestaande HomeCheff-programma. Er wordt niemand automatisch aangemeld.");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [avatar, setAvatar] = useState<string | null>(null);
+  const [balance, setBalance] = useState("Onbekend");
+  const [plan, setPlan] = useState("");
+  const [signedOut, setSignedOut] = useState(false);
 
   useEffect(() => {
-    void fetch("/api/me/affiliate/self", { credentials: "include", cache: "no-store" })
+    void fetch("/api/me/account", { cache: "no-store" })
       .then(async (response) => {
-        const body = (await response.json().catch(() => null)) as { dashboardAccess?: boolean; loggedIn?: boolean } | null;
-        if (!body) return;
-        if (body.dashboardAccess) {
-          setAffiliateHref(CENTRAL_AFFILIATE_DASHBOARD_HREF);
-          setAffiliateNote("Je dashboard staat bij HomeCheff. Studio maakt hier geen tweede overzicht.");
-        } else if (body.loggedIn) {
-          setAffiliateNote("Je bent ingelogd. Een affiliatelink verschijnt pas als het bestaande programma toegang geeft.");
+        if (response.status === 401) {
+          setSignedOut(true);
+          return;
         }
+        if (!response.ok) return;
+        const body = (await response.json()) as { email?: string; profile?: Profile };
+        setEmail(body.email ?? "");
+        setName(body.profile?.displayName ?? "");
+        setAvatar(body.profile?.avatarUrl ?? null);
+      })
+      .catch(() => undefined);
+    void fetch("/api/me/hc-wallet", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const body = (await response.json()) as { availableHc?: number | null };
+        setBalance(typeof body.availableHc === "number" ? `${body.availableHc} HC` : "Onbekend");
+      })
+      .catch(() => setBalance("Onbekend"));
+    void fetch("/api/me/studio-account?view=summary", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const body = (await response.json()) as { account?: { studioPlan?: string; billingStatus?: string } };
+        const label = body.account?.studioPlan ?? "";
+        const status = body.account?.billingStatus ?? "";
+        setPlan([label, status].filter(Boolean).join(" · "));
       })
       .catch(() => undefined);
   }, []);
@@ -39,43 +57,81 @@ export default function AccountPage() {
     window.location.href = "/login?next=%2Fstudio%2Fapp";
   }
 
+  const initial = (name || email || "?").slice(0, 1).toUpperCase();
+
   return (
     <main>
       <h1>Account</h1>
-      <h2>Mijn account</h2>
-      <div className="s2-grid">
-        <Link className="s2-card" href="/account"><div className="s2-cap"><strong>Mijn profiel</strong></div></Link>
-        <Link className="s2-card" href="/account/credits"><div className="s2-cap"><strong>Mijn HC en transacties</strong></div></Link>
-        <Link className="s2-card" href="/pricing"><div className="s2-cap"><strong>Mijn abonnement</strong></div></Link>
-        <Link className="s2-card" href="/account/usage"><div className="s2-cap"><strong>Mijn opslag</strong></div></Link>
-      </div>
-      <h2>Verdienen</h2>
-      <a className="s2-card" href={affiliateHref}>
-        <div className="s2-cap">
-          <strong>Affiliate en verdiensten</strong>
-          <div className="s2-muted">{affiliateNote}</div>
+      <div className="s2-who">
+        <div className="s2-avatar">
+          {avatar ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={avatar} alt="" />
+          ) : initial}
         </div>
-      </a>
+        <div>
+          <strong>{signedOut ? "Niet ingelogd" : name || "HomeCheff-account"}</strong>
+          <div className="s2-muted">
+            {signedOut ? (
+              <Link href="/login?next=%2Fstudio%2Fapp%2Faccount">Log in</Link>
+            ) : (
+              email || "Gegevens laden…"
+            )}
+          </div>
+          <div className="s2-muted">{balance}{plan ? ` · ${plan}` : ""}</div>
+        </div>
+      </div>
+
+      <h2>Mijn account</h2>
+      <div className="s2-stack">
+        <Link className="s2-row" href="/studio/app/account/profile"><span>Mijn profiel</span></Link>
+        <Link className="s2-row" href="/studio/app/account/credits"><span>Mijn HC en transacties</span><span>{balance}</span></Link>
+        <Link className="s2-row" href="/studio/app/account/subscription"><span>Mijn abonnementen</span></Link>
+        <Link className="s2-row" href="/studio/app/account/storage"><span>Mijn opslag</span></Link>
+      </div>
+
+      <h2>Verdienen</h2>
+      <div className="s2-stack">
+        <Link className="s2-row" href="/studio/app/account/affiliate"><span>Affiliate en verdiensten</span></Link>
+      </div>
+
       <h2>Meer van HomeCheff</h2>
-      <div className="s2-grid">
-        {ECOSYSTEM_PRODUCTS.filter((product) => product.id !== "studio").map((product) => (
-          <a key={product.id} className="s2-card" href={product.id === "affiliate" ? affiliateHref : ecosystemProductHref(product, "account_menu")}>
-            <div className="s2-cap"><strong>{product.compactName}</strong><div className="s2-muted">{product.benefit}</div></div>
-          </a>
-        ))}
+      <div className="s2-stack">
+        <a className="s2-row" href="https://homecheff.eu"><span>HomeCheff</span><span className="s2-muted">Ontdek lokaal talent</span></a>
+        <Link className="s2-row" href="/studio/app"><span>Studio</span><span className="s2-muted">Je bent hier</span></Link>
+        <a className="s2-row" href="https://growth.homecheff.eu/auth/sso/silent?mode=ecosystem&returnTo=%2F"><span>Growth</span><span className="s2-muted">Laat je onderneming groeien</span></a>
       </div>
+
+      <h2>Voorkeuren</h2>
+      <div className="s2-stack">
+        <Link className="s2-row" href="/studio/app/account/preferences"><span>Taal en weergave</span></Link>
+      </div>
+
       <h2>Ondersteuning</h2>
-      <div className="s2-grid">
-        <Link className="s2-card" href="/help"><div className="s2-cap"><strong>Help</strong></div></Link>
-        <a className="s2-card" href="mailto:support@homecheff.eu"><div className="s2-cap"><strong>Contact</strong></div></a>
-        <Link className="s2-card" href="/privacy"><div className="s2-cap"><strong>Privacy</strong></div></Link>
-        <Link className="s2-card" href="/terms"><div className="s2-cap"><strong>Voorwaarden</strong></div></Link>
-        <Link className="s2-card" href="/cookies"><div className="s2-cap"><strong>Cookies</strong></div></Link>
+      <div className="s2-stack">
+        <Link className="s2-row" href="/help"><span>Help</span></Link>
+        <a className="s2-row" href="mailto:support@homecheff.eu"><span>Contact</span></a>
+        <Link className="s2-row" href="/privacy"><span>Privacy</span></Link>
+        <Link className="s2-row" href="/terms"><span>Voorwaarden</span></Link>
+        <Link className="s2-row" href="/cookies"><span>Cookie-instellingen</span></Link>
       </div>
-      <div className="s2-actions">
-        <button type="button" className="s2-quiet" onClick={() => void signOut()}>Uitloggen</button>
+
+      <h2>Accountbeheer</h2>
+      <div className="s2-stack">
+        <Link className="s2-row" href="/studio/app/account/security"><span>Beveiliging</span></Link>
       </div>
-      <p className="s2-muted">Uitloggen sluit de Studio-sessie. Het centrale HomeCheff-account blijft bestaan.</p>
+      {signedOut ? (
+        <div className="s2-actions">
+          <Link className="s2-primary" href="/login?next=%2Fstudio%2Fapp%2Faccount">Log in</Link>
+        </div>
+      ) : (
+        <>
+          <div className="s2-actions">
+            <button type="button" className="s2-quiet" onClick={() => void signOut()}>Uitloggen bij Studio</button>
+          </div>
+          <p className="s2-muted">Dit sluit alleen de Studio-sessie. Een knop om overal uit te loggen staat hier niet, omdat die centrale afmelding nog niet in deze omgeving is gecontroleerd.</p>
+        </>
+      )}
     </main>
   );
 }

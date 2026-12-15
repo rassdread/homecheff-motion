@@ -94,6 +94,18 @@ export function validateStudioReturnTo(raw: string | null | undefined): string {
     }
   }
 
+  if (pathname === "/studio/creative" && search.startsWith("?")) {
+    try {
+      const params = new URLSearchParams(search.slice(1));
+      const preset = params.get("preset")?.trim() ?? "";
+      if (/^[a-z0-9_]+$/.test(preset)) {
+        return `/studio/creative?preset=${preset}`;
+      }
+    } catch {
+      /* fall through */
+    }
+  }
+
   if (pathname === "/studio/photo-video" && search.startsWith("?")) {
     try {
       const params = new URLSearchParams(search.slice(1));
@@ -106,6 +118,12 @@ export function validateStudioReturnTo(raw: string | null | undefined): string {
   }
 
   return pathname;
+}
+
+/** Login destination after the safe return-path check. Legacy /account opens Studio 2.0 account. */
+export function studioLoginDestination(raw: string | null | undefined): string {
+  const validated = validateStudioReturnTo(raw);
+  return validated === "/account" ? "/studio/app/account" : validated;
 }
 
 /**

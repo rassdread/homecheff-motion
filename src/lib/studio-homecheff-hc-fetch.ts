@@ -74,6 +74,15 @@ export async function fetchHcWalletFromGrowth(centralUserId: string) {
   });
 }
 
+/** Existing Growth customer read. Activity is the central transaction list. */
+export async function fetchHcCustomerActivityFromGrowth(centralUserId: string) {
+  return growthFetch("/api/internal/ecosystem/hc/wallet", {
+    method: "GET",
+    centralUserId,
+    headers: { "x-central-user-id": centralUserId },
+  });
+}
+
 export async function fetchHcQuoteFromGrowth(action: string) {
   const q = encodeURIComponent(action);
   return growthFetch(`/api/internal/studio/hc/quote?action=${q}`, {

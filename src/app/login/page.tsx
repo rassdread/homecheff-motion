@@ -6,7 +6,7 @@ import {
   isCentralSsoLive,
   isLegacyStudioLoginEnabled,
 } from "@/lib/identity/flags";
-import { validateStudioReturnTo } from "@/lib/identity/return-path";
+import { studioLoginDestination } from "@/lib/identity/return-path";
 import { canAttemptSilentSso } from "@/lib/identity/sso/silent-guard";
 import { getAuthenticatedUser } from "@/server/auth/session";
 
@@ -16,7 +16,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
   const sp = await searchParams;
   const rawNext = typeof sp.next === "string" ? sp.next : undefined;
   const rawReturn = typeof sp.returnTo === "string" ? sp.returnTo : undefined;
-  const returnTo = validateStudioReturnTo(rawReturn ?? rawNext);
+  const returnTo = studioLoginDestination(rawReturn ?? rawNext);
 
   const flags = getCentralIdentityFlags();
   const ssoEnabled = isCentralSsoLive(flags);

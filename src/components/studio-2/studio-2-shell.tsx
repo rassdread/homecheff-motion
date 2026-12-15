@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Studio2Ecosystem } from "@/components/studio-2/studio-2-ecosystem";
+import { useStudioTheme } from "@/components/studio-2/use-studio-theme";
 import "./studio-2.css";
 
 const NAV = [
@@ -39,17 +40,10 @@ function current(pathname: string, href: string): boolean {
 
 export function Studio2Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [theme, setTheme] = useStudioTheme();
   const [balance, setBalance] = useState<string>("…");
   const [ecosystemOpen, setEcosystemOpen] = useState(false);
-  const requestedTheme = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("theme");
-  const storedTheme = requestedTheme === "dark" || requestedTheme === "light"
-    ? requestedTheme
-    : typeof window === "undefined" ? null : window.localStorage.getItem("hc-studio-theme");
-  if ((storedTheme === "dark" || storedTheme === "light") && storedTheme !== theme) {
-    setTheme(storedTheme);
-    if (typeof window !== "undefined") window.localStorage.setItem("hc-studio-theme", storedTheme);
-  }
+  const ecosystemOpener = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,6 +62,16 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
     };
   }, [pathname]);
 
+  function openEcosystem(event: React.MouseEvent<HTMLButtonElement>) {
+    ecosystemOpener.current = event.currentTarget;
+    setEcosystemOpen(true);
+  }
+
+  function closeEcosystem() {
+    setEcosystemOpen(false);
+    ecosystemOpener.current?.focus();
+  }
+
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
@@ -80,7 +84,7 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
         <Link href="/studio/app" className="s2-mark" aria-label="Studio">
           H
         </Link>
-        <button type="button" className="s2-eco" aria-label="Meer van HomeCheff" onClick={() => setEcosystemOpen(true)}>
+        <button type="button" className="s2-eco" aria-label="Meer van HomeCheff" aria-expanded={ecosystemOpen} aria-haspopup="dialog" onClick={openEcosystem}>
           Meer
         </button>
         {NAV.map((item) => (
@@ -96,7 +100,7 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
       </aside>
       <div className="s2-stage">
         <div className="s2-top">
-          <button type="button" className="s2-quiet" onClick={() => setEcosystemOpen(true)}>Meer van HomeCheff</button>
+          <button type="button" className="s2-quiet" aria-expanded={ecosystemOpen} aria-haspopup="dialog" onClick={openEcosystem}>Meer van HomeCheff</button>
           <span>{balance}</span>
         </div>
         <div className="s2-view">{children}</div>
@@ -108,7 +112,7 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
           </Link>
         ))}
       </nav>
-      <Studio2Ecosystem open={ecosystemOpen} onClose={() => setEcosystemOpen(false)} />
+      <Studio2Ecosystem open={ecosystemOpen} onClose={closeEcosystem} />
     </div>
   );
 }

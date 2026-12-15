@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useState, useSyncExternalStore } from "react";
 import { getAllMotionActionPresets } from "@/lib/motion-action-presets";
 
 type CatalogPreset = ReturnType<typeof getAllMotionActionPresets>[number];
@@ -26,14 +26,27 @@ const FUN = [
   { id: "adventure", label: "Avontuur" },
 ];
 
+const FAVORITES_KEY = "hc-preset-favorites";
+
+function subscribeFavorites(onStoreChange: () => void) {
+  window.addEventListener(FAVORITES_KEY, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  return () => {
+    window.removeEventListener(FAVORITES_KEY, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
+
+function readFavorites() {
+  return window.localStorage.getItem(FAVORITES_KEY) ?? "";
+}
+
 function PresetLibrary() {
   const params = useSearchParams();
   const group = params.get("group") || "fun";
   const [query, setQuery] = useState(params.get("q") ?? "");
-  const [favorites, setFavorites] = useState<string[]>([]);
-  const storedFavorites = typeof window === "undefined" ? "" : window.localStorage.getItem("hc-preset-favorites") ?? "";
-  const parsedFavorites = storedFavorites ? storedFavorites.split(",").filter(Boolean) : [];
-  if (parsedFavorites.join(",") !== favorites.join(",")) setFavorites(parsedFavorites);
+  const storedFavorites = useSyncExternalStore(subscribeFavorites, readFavorites, () => "");
+  const favorites = storedFavorites ? storedFavorites.split(",").filter(Boolean) : [];
   const presets = useMemo(() => getAllMotionActionPresets(), []);
   const visible = presets.filter((preset) => {
     const hay = `${preset.title} ${preset.shortDescription}`.toLowerCase();
@@ -74,8 +87,8 @@ function PresetLibrary() {
               className="s2-quiet"
               onClick={() => {
                 const next = favorites.includes(preset.id) ? favorites.filter((id) => id !== preset.id) : [...favorites, preset.id];
-                setFavorites(next);
-                window.localStorage.setItem("hc-preset-favorites", next.join(","));
+                window.localStorage.setItem(FAVORITES_KEY, next.join(","));
+                window.dispatchEvent(new Event(FAVORITES_KEY));
               }}
             >
               {favorites.includes(preset.id) ? "Bewaard" : "Bewaar"}

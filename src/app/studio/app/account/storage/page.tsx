@@ -1,0 +1,34 @@
+import Link from "next/link";
+import { OFFICIAL_PLAN_STORAGE_GB, type OfficialStoragePlanId } from "@/lib/studio-subscription-storage";
+import { DECIMAL_GB_BYTES } from "@/lib/studio-storage-quota";
+import { getAuthenticatedUser } from "@/server/auth/session";
+import { loadUserStorageUsage } from "@/server/studio-account/studio-storage-enforcement";
+
+export default async function StoragePage() {
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    return (
+      <main>
+        <p><Link href="/studio/app/account">Account</Link></p>
+        <h1>Mijn opslag</h1>
+        <p><Link href="/login?next=%2Fstudio%2Fapp%2Faccount%2Fstorage">Log in</Link> om je opslag te zien.</p>
+      </main>
+    );
+  }
+
+  const usage = await loadUserStorageUsage(user.id);
+  const planId = usage.planId as OfficialStoragePlanId;
+  const limitGb = planId in OFFICIAL_PLAN_STORAGE_GB ? OFFICIAL_PLAN_STORAGE_GB[planId] : null;
+  const usedGb = usage.permanentBytes / DECIMAL_GB_BYTES;
+
+  return (
+    <main>
+      <p><Link href="/studio/app/account">Account</Link></p>
+      <h1>Mijn opslag</h1>
+      <p>Plan: {usage.planId}</p>
+      <p>Gebruikt: {usedGb.toFixed(2)} GB{limitGb == null ? "" : ` van ${limitGb} GB`}</p>
+      {usage.reservedBytes > 0 ? <p className="s2-muted">Gereserveerd: {(usage.reservedBytes / DECIMAL_GB_BYTES).toFixed(2)} GB</p> : null}
+      <p className="s2-muted">Marketplace-video en de gedeelde muziekcatalogus tellen niet mee voor deze Studio-opslag.</p>
+    </main>
+  );
+}

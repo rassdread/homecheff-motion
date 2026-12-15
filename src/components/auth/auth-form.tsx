@@ -2,20 +2,25 @@
 
 import { FormEvent, useState } from "react";
 import { useActiveTranslator } from "@/i18n/client";
+import { resolvePostAuthRedirectFromSearch, DEFAULT_POST_AUTH_PATH } from "@/lib/auth-post-auth-redirect";
 import { invalidateAuthSessionCache } from "@/lib/auth-session-client";
+import { studioLoginDestination } from "@/lib/identity/return-path";
 import { GradientButton } from "@/components/ui/gradient-button";
 
 type AuthFormProps = {
   mode: "login" | "signup";
   /** Optional admin invite link token (assigns role when valid). */
   inviteToken?: string;
+  /** Already validated Studio return path. Legacy /account is mapped before this is passed. */
+  afterLoginPath?: string;
 };
-
-import { resolvePostAuthRedirectFromSearch, DEFAULT_POST_AUTH_PATH } from "@/lib/auth-post-auth-redirect";
 
 const isDev = process.env.NODE_ENV === "development";
 
-function resolvePostAuthRedirect(): string {
+function resolvePostAuthRedirect(afterLoginPath?: string): string {
+  if (afterLoginPath?.startsWith("/studio")) {
+    return studioLoginDestination(afterLoginPath);
+  }
   if (typeof window === "undefined") {
     return DEFAULT_POST_AUTH_PATH;
   }
@@ -32,7 +37,7 @@ async function parseErrorJson(
   }
 }
 
-export function AuthForm({ mode, inviteToken = "" }: AuthFormProps) {
+export function AuthForm({ mode, inviteToken = "", afterLoginPath }: AuthFormProps) {
   const t = useActiveTranslator();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -142,7 +147,7 @@ export function AuthForm({ mode, inviteToken = "" }: AuthFormProps) {
       }
 
       invalidateAuthSessionCache();
-      window.location.assign(resolvePostAuthRedirect());
+      window.location.assign(resolvePostAuthRedirect(afterLoginPath));
     } catch {
       setError(t("auth.form.errorNetwork"));
     } finally {
