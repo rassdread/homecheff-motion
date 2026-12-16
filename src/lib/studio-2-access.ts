@@ -34,6 +34,19 @@ export function authenticatedStudioEntry(pathname: string, search: URLSearchPara
   return null;
 }
 
+/** Where a signed-in customer should land instead of a public page. */
+export function signedInStudioDestination(pathname: string, search: URLSearchParams): string | null {
+  return authenticatedStudioEntry(pathname, search) ?? signedInLegacyCustomerEntry(pathname, search);
+}
+
+/** Rewrite a validated return path so a finished sign-in opens Studio 2.0. */
+export function signedInReturnPath(returnTo: string): string {
+  const queryAt = returnTo.indexOf("?");
+  const path = queryAt >= 0 ? returnTo.slice(0, queryAt) : returnTo;
+  const search = new URLSearchParams(queryAt >= 0 ? returnTo.slice(queryAt + 1) : "");
+  return signedInStudioDestination(path, search) ?? returnTo;
+}
+
 function withSearch(path: string, search: URLSearchParams): string {
   const query = search.toString();
   return query ? `${path}?${query}` : path;

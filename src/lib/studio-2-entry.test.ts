@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { authenticatedStudioEntry, signedInLegacyCustomerEntry, studioPageNeedsSession } from "@/lib/studio-2-access";
+import { authenticatedStudioEntry, signedInLegacyCustomerEntry, signedInReturnPath, studioPageNeedsSession } from "@/lib/studio-2-access";
 import { isStudioWorkspacePath } from "@/lib/studio-2-paths";
 
 describe("authenticated Studio 2 entry", () => {
@@ -39,6 +39,13 @@ describe("authenticated Studio 2 entry", () => {
     assert.equal(isStudioWorkspacePath("/editor/examples"), false);
     assert.equal(signedInLegacyCustomerEntry("/publish", new URLSearchParams("project=p1")), null);
     assert.equal(isStudioWorkspacePath("/publish", "?project=p1"), true);
+  });
+
+  it("opens Studio 2 from a marketplace return path", () => {
+    assert.equal(signedInReturnPath("/"), "/studio/app");
+    assert.equal(signedInReturnPath("/studio"), "/studio/app");
+    assert.equal(signedInReturnPath("/studio?storyboardId=board-1"), "/studio?storyboardId=board-1");
+    assert.equal(signedInReturnPath("/videos/project"), "/videos/project");
   });
 
   it("leaves public and historical routes unchanged", () => {

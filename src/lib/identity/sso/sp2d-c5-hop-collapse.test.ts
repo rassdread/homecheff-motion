@@ -29,7 +29,7 @@ describe("SP.2D-C5 Studio SSO hop collapse", () => {
     const studio = ecosystemProductById("studio");
     assert.equal(
       studio.href,
-      "https://studio.homecheff.eu/auth/sso/silent?mode=ecosystem&returnTo=%2F",
+      "https://studio.homecheff.eu/auth/sso/silent?mode=ecosystem&returnTo=%2Fstudio%2Fapp",
     );
     assert.doesNotMatch(studio.href, /email=|token=|userId=/i);
   });

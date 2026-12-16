@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { HomeCheffBrandMark } from "@/components/brand/homecheff-brand-mark";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Studio2Ecosystem } from "@/components/studio-2/studio-2-ecosystem";
 import { useStudioTheme } from "@/components/studio-2/use-studio-theme";
@@ -107,8 +108,9 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="s2" data-theme={theme}>
       <aside className="s2-rail" aria-label="Hoofdmenu">
-        <Link href="/studio/app" className="s2-mark" aria-label="Studio">
-          H
+        <Link href="/studio/app" className="s2-mark" aria-label="HomeCheff Studio">
+          <HomeCheffBrandMark size="sm" priority />
+          <span className="s2-mark-name">Studio</span>
         </Link>
         <button type="button" className="s2-eco" aria-label={locale === "en" ? "More from HomeCheff" : "Meer van HomeCheff"} aria-expanded={ecosystemOpen} aria-haspopup="dialog" onClick={openEcosystem}>
           {locale === "en" ? "More" : "Meer"}
@@ -132,7 +134,10 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
       </aside>
       <div className="s2-stage">
         <div className="s2-top">
-          <button type="button" className="s2-quiet" aria-expanded={ecosystemOpen} aria-haspopup="dialog" onClick={openEcosystem}>{locale === "en" ? "More from HomeCheff" : "Meer van HomeCheff"}</button>
+          <Link href="/studio/app" className="s2-mobile-mark" aria-label="HomeCheff Studio">
+            <HomeCheffBrandMark size="sm" priority />
+          </Link>
+          <button type="button" className="s2-quiet s2-eco-open" aria-expanded={ecosystemOpen} aria-haspopup="dialog" onClick={openEcosystem}>{locale === "en" ? "More from HomeCheff" : "Meer van HomeCheff"}</button>
           <button type="button" className="s2-quiet" onClick={() => {
             if (balanceNeedsLogin) {
               window.location.assign(studioLoginHref(`${pathname}${search}`));

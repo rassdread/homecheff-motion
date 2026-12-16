@@ -21,6 +21,7 @@ import {
   canAttemptSilentSso,
   clearSilentSsoAttemptCookie,
 } from "@/lib/identity/sso/silent-guard";
+import { signedInReturnPath } from "@/lib/studio-2-access";
 import { getAuthenticatedUser } from "@/server/auth/session";
 
 export const dynamic = "force-dynamic";
@@ -87,7 +88,7 @@ export async function GET(req: Request) {
   const user = await getAuthenticatedUser();
   if (user) {
     logStudioSsoEvent("product_session_reused", { phase: "silent_entry" });
-    return NextResponse.redirect(new URL(returnTo, origin), 302);
+    return NextResponse.redirect(new URL(signedInReturnPath(returnTo), origin), 302);
   }
 
   if (!isCentralSsoLive()) {

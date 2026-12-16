@@ -31,6 +31,7 @@ import {
   clearSilentSsoAttemptCookie,
   clearSkipSilentSsoCookie,
 } from "@/lib/identity/sso/silent-guard";
+import { signedInReturnPath } from "@/lib/studio-2-access";
 import { applyStudioSessionToResponse, getAuthenticatedUser } from "@/server/auth/session";
 import { readStudioUtmFromCookies } from "@/server/acquisition/read-studio-utm-cookie";
 import { upsertStudioAcquisitionFirstTouch } from "@/server/acquisition/studio-acquisition";
@@ -186,7 +187,9 @@ export async function GET(req: Request) {
       !hasStudioWelcomeCookie(cookieHeader) &&
       (nextPath === "/" || nextPath === "/welcome")
     ) {
-      nextPath = `/welcome?next=${encodeURIComponent("/studio")}`;
+      nextPath = `/welcome?next=${encodeURIComponent("/studio/app")}`;
+    } else {
+      nextPath = signedInReturnPath(nextPath);
     }
 
     const res = NextResponse.redirect(new URL(nextPath, appOrigin(req)), 302);

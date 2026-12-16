@@ -54,7 +54,7 @@ export const ECOSYSTEM_PRODUCTS: readonly EcosystemProduct[] = [
     compactName: "Studio",
     benefit: "Maak content voor wat je maakt en verkoopt.",
     detail: "Van idee tot beeld, video, stem en verhaal.",
-    href: "https://studio.homecheff.eu/auth/sso/silent?mode=ecosystem&returnTo=%2F",
+    href: "https://studio.homecheff.eu/auth/sso/silent?mode=ecosystem&returnTo=%2Fstudio%2Fapp",
     publicHref: "https://studio.homecheff.eu/",
     pricingHref: "https://studio.homecheff.eu/pricing",
   },
