@@ -32,14 +32,14 @@ test("an explanation prepares speaking before the image", () => {
   assert.equal(plan.forward.speaker, "CHEFF");
   assert.equal(plan.forward.facialAnimationAfterMotion, true);
   assert.match(animationReadyImageLines(plan.forward), /neutral reference/);
-  assert.match(characterMotionInstruction({ characters: [character], requestText: text }), /relaxed closed mouth/);
+  assert.match(characterMotionInstruction({ characters: [character], requestText: text }), /not required for every technique/);
 });
 
-test("an uploaded smile blocks motion until a separate neutral master exists", () => {
+test("an open smile stays unverified and does not pretend to be a proven block", () => {
   const plan = inferForwardRequirements("Laat CHEFF uitleggen hoe HomeCheff werkt.");
   const blocked = assessAnimationSource(plan, { mouth: "open_smile" });
-  assert.equal(blocked.checks.find((check) => check.id === "mouth")?.status, "fail");
-  assert.equal(blocked.motionAllowed, false);
+  assert.equal(blocked.checks.find((check) => check.id === "mouth")?.status, "unverified");
+  assert.equal(blocked.motionAllowed, true);
   const request = cheffNeutralMasterRequest();
   assert.equal(request.replacesIdentity, false);
   assert.equal(request.executable, false);
