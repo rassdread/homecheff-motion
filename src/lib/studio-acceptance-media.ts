@@ -31,6 +31,7 @@ const PHASE_4F_MEDIA: Record<string, string> = {
   "f4h-rasta-track.mp4": "phase4f4h/rasta-track.mp4",
   "f4h-cheff-track.mp4": "phase4f4h/cheff-track.mp4",
   "f4h-roundtrip.mp4": "phase4f4h/roundtrip.mp4",
+  "f4i-speaker-mask.mp4": "phase4f4i/speaker-mask.mp4",
 };
 
 /** Filenames recovered for the local comedy acceptance copy. No remote addresses. */
@@ -82,6 +83,7 @@ export const ACCEPTANCE_MEDIA_TYPES: Record<string, string> = {
   "f4h-rasta-track.mp4": "video/mp4",
   "f4h-cheff-track.mp4": "video/mp4",
   "f4h-roundtrip.mp4": "video/mp4",
+  "f4i-speaker-mask.mp4": "video/mp4",
 };
 
 export function resolveAcceptanceMedia(dir: string, name: string): { file: string; mime: string } | null {

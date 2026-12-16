@@ -177,7 +177,10 @@ export const ENGLISH_COMEDY_LINES: ComedyScriptLine[] = [
 const LIPSYNC_REGISTRY = getActionCost("lipsync_talking_avatar");
 
 export const LIPSYNC_PRICE_BASIS = {
-  model: "replicate_sadtalker",
+  /** What the comedy jobs actually ran. The older quote label was replicate_sadtalker. */
+  model: "zf-kbot/sonic",
+  historicalQuoteModel: "replicate_sadtalker",
+  version: "c6d80220ce71d8df04d5dbf2b189b70b9f4937aea6a030de12cb46951b24d134",
   unit: "per_request" as const,
   /** Reservation used by estimateLipsyncReservedUsd for SadTalker. */
   reservedUsd: LIPSYNC_SADTALKER_RESERVED_USD,
@@ -267,7 +270,7 @@ function lipsyncLine(language: ComedyLanguage, line: ComedyScriptLine): Generati
     providerUsd: reserved,
     providerBasis: "fixed_reservation",
     dependsOn: [`${language}-voice-${line.id}`],
-    note: "Approved still of this speaker plus that line's finished voice file. No second voice, and no lipsync on a crowded frame.",
+    note: "Approved still of this speaker plus that line's finished voice file. No second voice, and no lipsync on a crowded frame. The 100 HC line is unchanged. The $0.20 figure is the old SadTalker reservation, not a Sonic invoice.",
   };
 }
 

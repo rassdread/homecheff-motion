@@ -23,6 +23,7 @@ const CLIPS = [
   { title: "Rasta, gevolgd gezicht", name: "f4h-rasta-track.mp4", kind: "video" },
   { title: "CHEFF, gevolgd gezicht", name: "f4h-cheff-track.mp4", kind: "video" },
   { title: "Ongewijzigde terugplaatsing", name: "f4h-roundtrip.mp4", kind: "video" },
+  { title: "Technische proef: alleen de spreker kleurt mee", name: "f4i-speaker-mask.mp4", kind: "video" },
   { title: "Origineel stilstaand", name: "f4a-original-still.png", kind: "image" },
   { title: "Afgekeurd: samengedrukte mond", name: "f4a-closed-still.png", kind: "image" },
   { title: "Afgekeurd: latere compressie", name: "f4b-closed-still.png", kind: "image" },

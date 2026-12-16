@@ -77,7 +77,8 @@ describe("generative customer chat", () => {
     assert.equal(dutch.music.rejectedSubstitute, "fm_oga_funked_up");
     assert.equal(dutch.music.newGeneration, true);
     assert.equal(dutch.designerStaysSilent, true);
-    assert.equal(dutch.lipsync.model, "replicate_sadtalker");
+    assert.equal(dutch.lipsync.model, "zf-kbot/sonic");
+    assert.equal(dutch.lipsync.historicalQuoteModel, "replicate_sadtalker");
     assert.equal(dutch.lipsync.unit, "per_request");
     assert.equal(dutch.lipsync.reservedUsd, 0.2);
     assert.equal(dutch.lipsync.publishedEstimateUsd, 0.15);
