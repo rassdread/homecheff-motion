@@ -9,6 +9,16 @@ const CLIPS = [
   { title: "Herstelde beweging, 8 seconden", name: "motion.mp4", kind: "video" },
   { title: "Opening naast elkaar", name: "opening-compare.mp4", kind: "video" },
   { title: "Montage v3, kandidaat", name: "montage-v3.mp4", kind: "video" },
+  { title: "Bestaande Rasta-lipsync, referentie", name: "f4g-rasta-reference.mp4", kind: "video" },
+  { title: "Bestaande CHEFF-lipsync, referentie", name: "f4g-cheff-reference.mp4", kind: "video" },
+  { title: "Teruggewonnen monden Rasta", name: "f4g-rasta-sheet.png", kind: "image" },
+  { title: "Teruggewonnen monden CHEFF", name: "f4g-cheff-sheet.png", kind: "image" },
+  { title: "Lokale reconstructie Rasta, nog niet beoordeeld", name: "f4g-rasta-local.mp4", kind: "video" },
+  { title: "Lokale reconstructie CHEFF, nog niet beoordeeld", name: "f4g-cheff-local.mp4", kind: "video" },
+  { title: "Rasta naast elkaar", name: "f4g-rasta-compare.mp4", kind: "video" },
+  { title: "CHEFF naast elkaar", name: "f4g-cheff-compare.mp4", kind: "video" },
+  { title: "CHEFF met een andere bestaande zin, experimenteel", name: "f4g-cheff-other.mp4", kind: "video" },
+  { title: "Korte intro, variant A", name: "f4g-intro-a.mp4", kind: "video" },
   { title: "Origineel stilstaand", name: "f4a-original-still.png", kind: "image" },
   { title: "Afgekeurd: samengedrukte mond", name: "f4a-closed-still.png", kind: "image" },
   { title: "Afgekeurd: latere compressie", name: "f4b-closed-still.png", kind: "image" },
@@ -37,11 +47,12 @@ export function FacialAcceptanceCompare() {
   const latest = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
 
-  function both(action: "play" | "pause" | "slow" | "step") {
+  function both(action: "play" | "pause" | "slow" | "quarter" | "step") {
     const clips = [previous.current, latest.current];
     for (const clip of clips) {
       if (!clip) continue;
       if (action === "slow") clip.playbackRate = 0.5;
+      if (action === "quarter") clip.playbackRate = 0.25;
       if (action === "play") {
         clip.playbackRate = clip.playbackRate || 1;
         void clip.play();
@@ -70,6 +81,7 @@ export function FacialAcceptanceCompare() {
         <button type="button" className="rounded-lg border border-zinc-300 px-3 py-2 text-sm" onClick={() => both("play")}>Afspelen</button>
         <button type="button" className="rounded-lg border border-zinc-300 px-3 py-2 text-sm" onClick={() => both("pause")}>Pauze</button>
         <button type="button" className="rounded-lg border border-zinc-300 px-3 py-2 text-sm" onClick={() => both("slow")}>Langzaam</button>
+        <button type="button" className="rounded-lg border border-zinc-300 px-3 py-2 text-sm" onClick={() => both("quarter")}>Kwart snelheid</button>
         <button type="button" className="rounded-lg border border-zinc-300 px-3 py-2 text-sm" onClick={() => both("step")}>Volgend frame</button>
         <button type="button" className="rounded-lg border border-zinc-300 px-3 py-2 text-sm" onClick={() => void stage.current?.requestFullscreen()}>Volledig scherm</button>
       </div>

@@ -17,6 +17,16 @@ const PHASE_4F_MEDIA: Record<string, string> = {
   "f4b-slow.mp4": "phase4f4b/slow.mp4",
   "f4b-shapes.png": "phase4f4b/shapes.png",
   "f4b-cheeks.mp4": "phase4f4b/cheeks.mp4",
+  "f4g-rasta-reference.mp4": "phase4f4g/rasta-reference.mp4",
+  "f4g-cheff-reference.mp4": "phase4f4g/cheff-reference.mp4",
+  "f4g-rasta-sheet.png": "phase4f4g/rasta-sheet.png",
+  "f4g-cheff-sheet.png": "phase4f4g/cheff-sheet.png",
+  "f4g-rasta-local.mp4": "phase4f4g/rasta-local.mp4",
+  "f4g-cheff-local.mp4": "phase4f4g/cheff-local.mp4",
+  "f4g-rasta-compare.mp4": "phase4f4g/rasta-compare.mp4",
+  "f4g-cheff-compare.mp4": "phase4f4g/cheff-compare.mp4",
+  "f4g-cheff-other.mp4": "phase4f4g/cheff-other.mp4",
+  "f4g-intro-a.mp4": "phase4f4g/intro-a.mp4",
 };
 
 /** Filenames recovered for the local comedy acceptance copy. No remote addresses. */
@@ -54,6 +64,16 @@ export const ACCEPTANCE_MEDIA_TYPES: Record<string, string> = {
   "f4b-slow.mp4": "video/mp4",
   "f4b-shapes.png": "image/png",
   "f4b-cheeks.mp4": "video/mp4",
+  "f4g-rasta-reference.mp4": "video/mp4",
+  "f4g-cheff-reference.mp4": "video/mp4",
+  "f4g-rasta-sheet.png": "image/png",
+  "f4g-cheff-sheet.png": "image/png",
+  "f4g-rasta-local.mp4": "video/mp4",
+  "f4g-cheff-local.mp4": "video/mp4",
+  "f4g-rasta-compare.mp4": "video/mp4",
+  "f4g-cheff-compare.mp4": "video/mp4",
+  "f4g-cheff-other.mp4": "video/mp4",
+  "f4g-intro-a.mp4": "video/mp4",
 };
 
 export function resolveAcceptanceMedia(dir: string, name: string): { file: string; mime: string } | null {
