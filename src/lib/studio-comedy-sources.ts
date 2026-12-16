@@ -3,7 +3,7 @@
  * The 990 HC quote does not include these. Nothing here starts a provider call.
  */
 
-import { openAiImageModelSupportsEdit, resolveOpenAiImageModel } from "@/lib/openai-image-generation";
+import { openAiImageModelSupportsEdit, resolveLiveImageModel } from "@/lib/openai-image-generation";
 import { STUDIO_NL_HC_ACTION_TARGETS } from "@/lib/studio-nl-b2c-catalog";
 
 export const COMEDY_STILL_ACTION = "image_generation" as const;
@@ -71,7 +71,7 @@ export type ComedyStillOffer = {
 };
 
 export function buildComedyStillOffer(): ComedyStillOffer {
-  const model = resolveOpenAiImageModel();
+  const model = resolveLiveImageModel();
   const edits = openAiImageModelSupportsEdit(model);
   const extraHc = COMEDY_STILL_HC * 3;
   return {

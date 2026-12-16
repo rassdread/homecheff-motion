@@ -16,7 +16,7 @@ import { synthesizeElevenLabsSpeech } from "@/lib/elevenlabs-voice";
 import { generateElevenLabsSfx } from "@/lib/elevenlabs-music-sfx";
 import {
   fetchOpenAiImageEdits,
-  resolveOpenAiImageEditModel,
+  resolveLiveImageEditModel,
   type OpenAiImageEditReferenceImage,
 } from "@/lib/openai-image-generation";
 import { submitViduImageToVideo } from "@/lib/vidu-image-to-video-request";
@@ -82,7 +82,7 @@ export type CreativeCustomerState = {
   neutralMasterApproved?: boolean;
   imageTechnicalOperation?: "images.generations" | "images.edits";
   imageQuotedAction?: "image_generation" | "image_edit";
-  imageMapping?: "aligned" | "misclassified";
+  imageMapping?: "aligned" | "pending";
   referenceTrace?: Array<{ role: string; destination: string }>;
   correctionNote?: string;
   steps: Partial<Record<StepName, StepState>>;
@@ -408,12 +408,13 @@ export async function confirmCreativeCustomerProduction(input: {
         projectId: project.id,
         step: operation.action,
         action: operation.action === "image" ? "image_generation" : operation.action === "motion" ? "motion_render_5s_720p_turbo" : operation.action === "voice" ? "voice_generation" : operation.action === "music" ? "music_generation" : "sfx_generation",
+        // image_edit is pending. This reservation stays image_generation so the existing customer HC does not change.
         provider: operation.action === "motion" ? "vidu" : operation.action === "image" ? "openai" : "elevenlabs",
         hc: operation.hc,
       });
       state.steps[operation.action] = { status: "succeeded", reservationId, captured: false };
       if (operation.action === "image") {
-        const model = resolveOpenAiImageEditModel();
+        const model = resolveLiveImageEditModel();
         const prompt = canonicalPresetInstructionBlock(getMotionActionPreset(input.presetId as MotionActionPresetId));
         const edited = await fetchOpenAiImageEdits({
           apiKey: "local-fixture",

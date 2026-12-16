@@ -3,7 +3,7 @@ import {
   fetchSourceImageBuffer,
   openAiImageEditSupportsInputFidelity,
   openAiImageEditSupportsMultiReference,
-  resolveOpenAiImageEditModel,
+  resolveLiveImageEditModel,
   type OpenAiImageEditReferenceImage,
 } from "@/lib/openai-image-generation";
 import {
@@ -237,7 +237,7 @@ export async function executeEditorInstructionVariant(params: {
     return { ok: false, code: "VALIDATION", message: refValidation.message };
   }
 
-  const editModel = resolveOpenAiImageEditModel();
+  const editModel = resolveLiveImageEditModel();
   const supportsMulti = openAiImageEditSupportsMultiReference(editModel);
   const source = await fetchSourceImageBuffer(imageUrl);
   const sourceDimensions = await readImageDimensions(source.buffer);

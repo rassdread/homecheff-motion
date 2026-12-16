@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import {
   fetchOpenAiImageGenerations,
+  LIVE_IMAGE_MODEL,
   prepareOpenAiImageGenerationsBody,
 } from "@/lib/openai-image-generation";
 import { OpenAiSceneImageProvider } from "@/server/scene-image-providers/openai-provider";
@@ -14,6 +15,7 @@ describe("OpenAiSceneImageProvider", () => {
 
   beforeEach(() => {
     process.env.OPENAI_API_KEY = "test-key";
+    delete process.env.HC_LOCAL_CREATIVE_FIXTURE;
   });
 
   afterEach(() => {
@@ -51,7 +53,7 @@ describe("OpenAiSceneImageProvider", () => {
     assert.deepEqual(
       requestBody,
       prepareOpenAiImageGenerationsBody({
-        model: "gpt-image-1",
+        model: LIVE_IMAGE_MODEL,
         prompt: "A friendly mascot chef.",
         size: "1024x1024",
         n: 1,

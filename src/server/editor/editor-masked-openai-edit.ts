@@ -2,7 +2,7 @@ import {
   fetchOpenAiImageEdits,
   fetchSourceImageBuffer,
   openAiImageModelSupportsEdit,
-  resolveOpenAiImageEditModel,
+  resolveLiveImageEditModel,
 } from "@/lib/openai-image-generation";
 import { recordEditorVisionMetric } from "@/lib/editor-vision-metrics";
 import { validateEditorSegmentImageSource } from "@/server/editor/editor-image-ownership";
@@ -82,7 +82,7 @@ export async function executeEditorMaskedRemove(params: {
     };
   }
 
-  const editModel = resolveOpenAiImageEditModel();
+  const editModel = resolveLiveImageEditModel();
   if (!openAiImageModelSupportsEdit(editModel)) {
     return {
       ok: false,
@@ -211,7 +211,7 @@ export async function executeEditorMaskedReplace(params: {
     };
   }
 
-  const editModel = resolveOpenAiImageEditModel();
+  const editModel = resolveLiveImageEditModel();
   if (!openAiImageModelSupportsEdit(editModel)) {
     return {
       ok: false,

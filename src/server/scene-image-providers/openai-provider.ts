@@ -6,10 +6,11 @@ import {
   openAiImageEditSupportsMultiReference,
   openAiImageModelSupportsEdit,
   prepareOpenAiImageGenerationsBody,
-  resolveOpenAiImageEditModel,
-  resolveOpenAiImageModel,
+  resolveLiveImageEditModel,
+  resolveLiveImageModel,
   type OpenAiImageEditReferenceImage,
 } from "@/lib/openai-image-generation";
+import { APPLICATION_ADDITIONAL_IMAGE_CAP } from "@/lib/studio-2-reference-selection";
 import { resolveSceneStillCapability } from "@/lib/studio-generation-provider-capabilities";
 
 type OpenAiImageResponse = {
@@ -110,7 +111,7 @@ export class OpenAiSceneImageProvider implements SceneImageProvider {
     apiKey: string,
     size: string
   ): Promise<SceneImageGenerateResult> {
-    const editModel = resolveOpenAiImageEditModel();
+    const editModel = resolveLiveImageEditModel();
     if (!openAiImageModelSupportsEdit(editModel)) {
       console.warn(
         "[OpenAiSceneImageProvider] Source image present but edit model unsupported — falling back to text-to-image.",
@@ -133,7 +134,7 @@ export class OpenAiSceneImageProvider implements SceneImageProvider {
         if (!refUrl || refUrl === sourceUrl) {
           continue;
         }
-        if (additionalImages.length >= 4) {
+        if (additionalImages.length >= APPLICATION_ADDITIONAL_IMAGE_CAP) {
           break;
         }
         try {
@@ -198,7 +199,7 @@ export class OpenAiSceneImageProvider implements SceneImageProvider {
     apiKey: string,
     size: string
   ): Promise<SceneImageGenerateResult> {
-    const editModel = resolveOpenAiImageEditModel();
+    const editModel = resolveLiveImageEditModel();
     const refs = (input.referenceImages ?? []).filter((ref) => ref.url.trim());
     const primary = refs[0];
     if (!primary) {
@@ -270,7 +271,7 @@ export class OpenAiSceneImageProvider implements SceneImageProvider {
     apiKey: string,
     size: string
   ): Promise<SceneImageGenerateResult> {
-    const model = resolveOpenAiImageModel();
+    const model = resolveLiveImageModel();
     const body = prepareOpenAiImageGenerationsBody({
       model,
       prompt: input.prompt,

@@ -41,7 +41,7 @@ export const STUDIO_NL_TARGET_CATALOG: Record<StudioNlTargetPlanKey, StudioNlTar
 export const STUDIO_NL_HC_ACTION_TARGETS = {
   motion_render_5s_720p_turbo: 80,
   premium_vision_analysis: 8,
-  /** Existing Growth catalog rows. Not new prices. image_edit is intentionally absent. */
+  /** Existing Growth catalog rows. Not new prices. image_edit stays in STUDIO_NL_HC_PENDING_ACTIONS. */
   voice_generation: 8,
   image_generation: 12,
   lipsync_talking_avatar: 100,
@@ -49,3 +49,8 @@ export const STUDIO_NL_HC_ACTION_TARGETS = {
   sfx_generation: 11,
   voice_clone: 250,
 } as const;
+
+/** Prepared commercial action with no customer price. Absent from STUDIO_NL_HC_ACTION_TARGETS on purpose. */
+export const STUDIO_NL_HC_PENDING_ACTIONS = {
+  image_edit: { status: "pending" as const, hc: null },
+};

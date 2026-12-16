@@ -7,8 +7,8 @@
 import {
   openAiImageEditSupportsMultiReference,
   openAiImageModelSupportsEdit,
-  resolveOpenAiImageEditModel,
-  resolveOpenAiImageModel,
+  resolveLiveImageEditModel,
+  resolveLiveImageModel,
 } from "@/lib/openai-image-generation";
 
 export type ImageGenerationModeClass =
@@ -43,8 +43,8 @@ export type ViduModeCapability = {
 };
 
 export function resolveSceneStillCapability(): SceneStillCapability {
-  const primaryModel = resolveOpenAiImageModel();
-  const editModel = resolveOpenAiImageEditModel();
+  const primaryModel = resolveLiveImageModel();
+  const editModel = resolveLiveImageEditModel();
   const generationsClass: ImageGenerationModeClass = openAiImageModelSupportsEdit(primaryModel)
     ? "IMAGE_EDIT"
     : "TEXT_ONLY";

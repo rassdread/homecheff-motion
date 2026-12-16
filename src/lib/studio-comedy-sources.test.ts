@@ -10,6 +10,7 @@ import {
   ownedProductionUpload,
   parseComedyStillId,
 } from "@/lib/studio-comedy-sources";
+import { LIVE_IMAGE_MODEL } from "@/lib/openai-image-generation";
 import { getActionCost } from "@/server/studio-account/studio-action-cost-registry";
 
 test("the extra still offer uses the locked image catalog and leaves the comedy quote unchanged", () => {
@@ -23,7 +24,7 @@ test("the extra still offer uses the locked image catalog and leaves the comedy 
     assert.equal(quote.totalHc, 990);
     assert.equal(offer.action, "image_generation");
     assert.equal(offer.provider, "openai");
-    assert.equal(offer.model, "gpt-image-1");
+    assert.equal(offer.model, LIVE_IMAGE_MODEL);
     assert.equal(offer.route, "/v1/images/edits");
     assert.equal(offer.hcEach, 12);
     assert.equal(COMEDY_STILL_HC, 12);

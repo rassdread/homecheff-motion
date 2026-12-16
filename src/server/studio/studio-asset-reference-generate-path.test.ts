@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { prepareOpenAiImageGenerationsBody } from "@/lib/openai-image-generation";
+import { LIVE_IMAGE_MODEL, prepareOpenAiImageGenerationsBody } from "@/lib/openai-image-generation";
 import { generateImageBuffersFromPrompt } from "@/server/studio/studio-image-generation-core";
 
 describe("asset reference generate path", () => {
@@ -13,6 +13,7 @@ describe("asset reference generate path", () => {
     process.env.OPENAI_API_KEY = "test-key";
     process.env.STUDIO_SCENE_IMAGE_PROVIDER = "openai";
     process.env.STUDIO_SCENE_IMAGE_MODEL = "gpt-image-1";
+    delete process.env.HC_LOCAL_CREATIVE_FIXTURE;
   });
 
   afterEach(() => {
@@ -43,11 +44,11 @@ describe("asset reference generate path", () => {
 
     assert.ok(requestBody);
     assert.equal("response_format" in requestBody!, false);
-    assert.equal(requestBody!.model, "gpt-image-1");
+    assert.equal(requestBody!.model, LIVE_IMAGE_MODEL);
     assert.deepEqual(
       requestBody,
       prepareOpenAiImageGenerationsBody({
-        model: "gpt-image-1",
+        model: LIVE_IMAGE_MODEL,
         prompt: "Garden mascot variant from Globe Man.",
         size: "1024x1024",
         n: 1,

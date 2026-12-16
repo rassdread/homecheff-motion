@@ -25,10 +25,12 @@ export type ImageCommercialDecision = {
   quotedAction: "image_generation" | "image_edit";
   quotedHc: number | null;
   executable: boolean;
-  mapping: "aligned" | "misclassified";
+  mapping: "aligned" | "pending";
+  /** Catalog action reserved while image_edit has no approved price. Keeps the existing 12 HC customer line. */
+  reservationAction: "image_generation" | "image_edit";
 };
 
-/** A source image means the provider call is an edit, even when the live quote still says image_generation. */
+/** A source image is an edit. Its customer price stays pending, so the existing reservation action is unchanged. */
 export function decideImageCommercial(input: { hasSourceImage: boolean }): ImageCommercialDecision {
   if (!input.hasSourceImage) {
     return {
@@ -37,14 +39,16 @@ export function decideImageCommercial(input: { hasSourceImage: boolean }): Image
       quotedHc: 12,
       executable: true,
       mapping: "aligned",
+      reservationAction: "image_generation",
     };
   }
   return {
     technicalOperation: "images.edits",
-    quotedAction: "image_generation",
-    quotedHc: 12,
+    quotedAction: "image_edit",
+    quotedHc: null,
     executable: false,
-    mapping: "misclassified",
+    mapping: "pending",
+    reservationAction: "image_generation",
   };
 }
 

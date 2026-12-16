@@ -8,6 +8,8 @@ import {
   openAiImageGenerationSupportsResponseFormat,
   openAiImageModelSupportsEdit,
   prepareOpenAiImageGenerationsBody,
+  resolveLiveImageEditModel,
+  resolveLiveImageModel,
   resolveOpenAiImageEditModel,
   resolveOpenAiImageModel,
   stripUnsafeOpenAiImageGenerationParams,
@@ -90,6 +92,16 @@ describe("openai-image-generation", () => {
     assert.equal(openAiImageModelSupportsEdit("gpt-image-1.5"), true);
     assert.equal(openAiImageModelSupportsEdit("dall-e-2"), true);
     assert.equal(openAiImageModelSupportsEdit("dall-e-3"), false);
+  });
+
+  it("a retired configured model is replaced only on a new request", () => {
+    process.env.OPENAI_IMAGE_MODEL = "gpt-image-1";
+    delete process.env.STUDIO_SCENE_IMAGE_MODEL;
+    assert.equal(resolveOpenAiImageModel(), "gpt-image-1");
+    assert.equal(resolveLiveImageModel(), "gpt-image-2.5-sunburst");
+    assert.equal(resolveLiveImageEditModel(), "gpt-image-2.5-sunburst");
+    assert.equal(openAiImageEditSupportsMultiReference("gpt-image-2.5-sunburst"), true);
+    assert.equal(resolveLiveImageModel("gpt-image-2"), "gpt-image-2");
   });
 
   it("resolveOpenAiImageEditModel falls back to gpt-image-1 when primary is dall-e-3", () => {

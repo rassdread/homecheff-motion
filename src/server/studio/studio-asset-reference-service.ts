@@ -12,8 +12,8 @@ import { generateImageBuffersFromPrompt } from "@/server/studio/studio-image-gen
 import {
   logOpenAiImageGenerationRequest,
   openAiImageModelSupportsEdit,
-  resolveOpenAiImageEditModel,
-  resolveOpenAiImageModel,
+  resolveLiveImageEditModel,
+  resolveLiveImageModel,
 } from "@/lib/openai-image-generation";
 import {
   meterAssetDerivation,
@@ -155,7 +155,7 @@ export async function generateAssetReference(
   const willUseImageEdit =
     generationIntent === "TRANSFORM_EXISTING_ASSET" &&
     Boolean(sourceImageUrl?.trim()) &&
-    openAiImageModelSupportsEdit(resolveOpenAiImageEditModel());
+    openAiImageModelSupportsEdit(resolveLiveImageEditModel());
 
   console.info(
     "[asset-references/generate:identity-audit]",
@@ -188,7 +188,7 @@ export async function generateAssetReference(
   };
 
   const providerId = getSelectedSceneImageProviderId();
-  const resolvedModel = resolveOpenAiImageModel();
+  const resolvedModel = resolveLiveImageModel();
 
   logOpenAiImageGenerationRequest({
     helperPath: "generateAssetReference→generateImageBuffersFromPrompt",

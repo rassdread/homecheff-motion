@@ -9,7 +9,7 @@ import {
   mapAssetKindToActionType,
   withStudioCreditGate,
 } from "@/server/studio-account/with-studio-credit-gate";
-import { resolveOpenAiImageModel } from "@/lib/openai-image-generation";
+import { resolveLiveImageModel } from "@/lib/openai-image-generation";
 import { getSelectedSceneImageProviderId } from "@/server/scene-image-providers";
 import type { StudioAssetKind } from "@/types/studio-asset-creation";
 
@@ -77,7 +77,7 @@ export async function POST(request: Request) {
     JSON.stringify({
       route: "/api/studio/asset-references/generate",
       helperPath: "POST route→generateAssetReference",
-      model: resolveOpenAiImageModel(),
+      model: resolveLiveImageModel(),
       providerId: getSelectedSceneImageProviderId(),
       envStudioSceneImageModel: process.env.STUDIO_SCENE_IMAGE_MODEL?.trim() ?? null,
       envOpenAiImageModel: process.env.OPENAI_IMAGE_MODEL?.trim() ?? null,

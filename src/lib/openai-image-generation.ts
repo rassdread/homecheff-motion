@@ -28,6 +28,28 @@ export function resolveOpenAiImageEditModel(): string {
   );
 }
 
+/** Documented editing model on the OpenAI image guide fetched 2026-12-16. Not a price. */
+export const LIVE_IMAGE_MODEL = "gpt-image-2.5-sunburst";
+
+/** gpt-image-1 and DALL-E stopped before gpt-image-2. Stored job rows keep their original model string. */
+export function imageModelIsRetired(model: string): boolean {
+  const normalized = model.trim().toLowerCase();
+  return (
+    normalized.startsWith("gpt-image-1") ||
+    normalized.startsWith("dall-e-2") ||
+    normalized.startsWith("dall-e-3")
+  );
+}
+
+/** Model sent on a new request. A retired configured id is replaced. An explicit historical id passed into a form is not rewritten here. */
+export function resolveLiveImageModel(configured = resolveOpenAiImageModel()): string {
+  return imageModelIsRetired(configured) ? LIVE_IMAGE_MODEL : configured;
+}
+
+export function resolveLiveImageEditModel(): string {
+  return resolveLiveImageModel(resolveOpenAiImageEditModel());
+}
+
 export function openAiImageModelSupportsEdit(model: string): boolean {
   const normalized = model.trim().toLowerCase();
   return (
@@ -53,7 +75,7 @@ export function openAiImageEditSupportsMultiReference(model: string): boolean {
   }
   return (
     normalized.startsWith("gpt-image-1") ||
-    normalized.startsWith("gpt-image-1.5") ||
+    normalized.startsWith("gpt-image-2") ||
     normalized.startsWith("chatgpt-image")
   );
 }
@@ -141,7 +163,7 @@ export async function fetchOpenAiImageGenerations(params: {
     model?: string;
   };
 }): Promise<Response> {
-  const model = String(params.body.model ?? params.logContext?.model ?? resolveOpenAiImageModel());
+  const model = String(params.body.model ?? params.logContext?.model ?? resolveLiveImageModel());
   const body = stripUnsafeOpenAiImageGenerationParams({ ...params.body, model });
 
   logOpenAiImageGenerationRequest({
@@ -292,7 +314,7 @@ export async function fetchOpenAiImageEdits(params: {
     model?: string;
   };
 }): Promise<Response> {
-  const model = params.edit.model || params.logContext?.model || resolveOpenAiImageEditModel();
+  const model = params.edit.model || params.logContext?.model || resolveLiveImageEditModel();
   const editParams: OpenAiImageEditParams = { ...params.edit, model };
 
   logOpenAiImageEditRequest({

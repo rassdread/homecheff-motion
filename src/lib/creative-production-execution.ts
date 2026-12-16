@@ -14,7 +14,7 @@ import { planCreativeTiming } from "@/lib/creative-production-timing";
 import { buildVoiceRequest } from "@/lib/elevenlabs-voice";
 import { canonicalPresetInstructionBlock } from "@/lib/motion-preset-engine-orchestrator";
 import { getMotionActionPreset } from "@/lib/motion-action-presets";
-import { prepareOpenAiImageGenerationsBody } from "@/lib/openai-image-generation";
+import { prepareOpenAiImageGenerationsBody, resolveLiveImageModel } from "@/lib/openai-image-generation";
 import { assembleOrchestratorExecutionFromHandoff } from "@/lib/studio-orchestrator-execution";
 import { STUDIO_NL_HC_ACTION_TARGETS } from "@/lib/studio-nl-b2c-catalog";
 import { buildViduImageToVideoRequestBody } from "@/lib/vidu-image-to-video-request";
@@ -145,7 +145,7 @@ export function executeConfirmedCreativeProduction(input: {
 
   const imageRequest = needsImage
     ? prepareOpenAiImageGenerationsBody({
-        model: "gpt-image-1",
+        model: resolveLiveImageModel(),
         size: "1024x1536",
         prompt: [
           prompt,

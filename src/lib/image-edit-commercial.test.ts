@@ -2,15 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { decideImageCommercial, hcForContribution, netEurPerHc } from "@/lib/image-edit-commercial";
 
-test("a source image is an edit while the live quote still says image generation", () => {
+test("a source image is a pending edit and does not receive the 12 HC generation price", () => {
   const edit = decideImageCommercial({ hasSourceImage: true });
   assert.equal(edit.technicalOperation, "images.edits");
-  assert.equal(edit.quotedAction, "image_generation");
-  assert.equal(edit.quotedHc, 12);
+  assert.equal(edit.quotedAction, "image_edit");
+  assert.equal(edit.quotedHc, null);
   assert.equal(edit.executable, false);
-  assert.equal(edit.mapping, "misclassified");
+  assert.equal(edit.mapping, "pending");
+  assert.equal(edit.reservationAction, "image_generation");
   const fresh = decideImageCommercial({ hasSourceImage: false });
   assert.equal(fresh.mapping, "aligned");
+  assert.equal(fresh.quotedHc, 12);
   assert.equal(fresh.technicalOperation, "images.generations");
 });
 
