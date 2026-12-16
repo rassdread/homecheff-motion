@@ -13,7 +13,7 @@ export default function FacialResearchPage() {
   return (
     <main className="mx-auto max-w-5xl space-y-4 p-4">
       <h1 className="text-xl font-semibold">Gezichtsvergelijking</h1>
-      <p className="text-sm text-zinc-600">De portretten in Montage v3 hebben echte mondbeweging. Die beelden zijn de referentie. De lokale reconstructie plakt een eerder mondbeeld terug en is nog niet goedgekeurd. Montage v2 en v3 zijn niet gewijzigd. Deze pagina is niet openbaar.</p>
+      <p className="text-sm text-zinc-600">De portretten in Montage v3 blijven de lipsyncreferentie. De teruggeplakte mond blijft afgekeurd. De nieuwe fragmenten volgen Rasta en CHEFF apart en zetten het originele gezicht terug. Dat is nog geen nieuwe lipsync. Deze pagina is niet openbaar.</p>
       <section className="space-y-2 rounded-xl border border-zinc-200 p-4 text-sm">
         <h2 className="font-semibold">Voorgestelde CHEFF-animatiebasis, nog niet uitgevoerd</h2>
         <p>Bron: {proposal.source}</p>
