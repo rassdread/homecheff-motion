@@ -252,12 +252,16 @@ app.post("/jobs/creative-timeline/process", requireWorkerAuth, async (req, res) 
     const { applySharedTimelineToMergedVideo } = await import(
       "../src/server/instant-premium/apply-shared-timeline"
     );
+    const { probeVideoSegment } = await import(
+      "../src/server/instant-premium/segment-transition"
+    );
+    const probed = await probeVideoSegment(motionPath);
     const result = await applySharedTimelineToMergedVideo({
       mergedVideoPath: motionPath,
       workDir,
       timeline,
-      width: 320,
-      height: 180,
+      width: probed?.width ?? 320,
+      height: probed?.height ?? 180,
     });
     res.json({ ok: true, outputVideoPath: result.outputVideoPath, audioMixed: result.audioMixed });
   } catch (error) {

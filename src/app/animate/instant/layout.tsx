@@ -1,5 +1,6 @@
 import { JsonLd } from "@/components/seo/json-ld";
 import { CommercialSeoEnrichment } from "@/components/seo/commercial-seo-enrichment";
+import { getAuthenticatedUser } from "@/server/auth/session";
 import {
   buildMotionVideoObjectJsonLd,
   buildSoftwareApplicationJsonLd,
@@ -30,12 +31,13 @@ const MOTION_SCHEMA = [
   }),
 ];
 
-export default function MotionLayout({ children }: { children: React.ReactNode }) {
+export default async function MotionLayout({ children }: { children: React.ReactNode }) {
+  const user = await getAuthenticatedUser();
   return (
     <>
       <JsonLd data={MOTION_SCHEMA} />
       {children}
-      <CommercialSeoEnrichment variant="motion" />
+      {user ? null : <CommercialSeoEnrichment variant="motion" />}
     </>
   );
 }
