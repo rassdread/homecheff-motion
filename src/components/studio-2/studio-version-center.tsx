@@ -42,9 +42,9 @@ function VersionCard(props: {
 
   return (
     <article className="s2-card">
-      <div className="s2-vis" style={{ height: 180 }}>
+      <div className="s2-vis" style={{ height: 220 }}>
         {row.videoUrl ? (
-          <video src={`${row.videoUrl}#t=0.2`} muted playsInline preload="metadata" poster={row.thumbnailUrl ?? undefined} style={{ objectFit: "contain", background: "#041428" }} />
+          <video src={`${row.videoUrl}#t=0.2`} muted playsInline preload="metadata" poster={row.thumbnailUrl ?? undefined} style={{ objectFit: "cover", objectPosition: "center 18%", width: "100%", height: "100%" }} />
         ) : null}
       </div>
       <div className="s2-cap">
