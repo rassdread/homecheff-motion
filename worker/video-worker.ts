@@ -242,6 +242,12 @@ app.post("/jobs/creative-timeline/process", requireWorkerAuth, async (req, res) 
     res.status(400).json({ ok: false, code: "MALFORMED" });
     return;
   }
+  const jobKey = `timeline:${motionPath}`;
+  if (RUNNING.has(jobKey)) {
+    res.status(200).json({ ok: true, code: "RUNNING" });
+    return;
+  }
+  RUNNING.add(jobKey);
   try {
     const { applySharedTimelineToMergedVideo } = await import(
       "../src/server/instant-premium/apply-shared-timeline"
@@ -260,6 +266,8 @@ app.post("/jobs/creative-timeline/process", requireWorkerAuth, async (req, res) 
       code: "MONTAGE_FAILED",
       message: error instanceof Error ? error.message : "Montage failed",
     });
+  } finally {
+    RUNNING.delete(jobKey);
   }
 });
 

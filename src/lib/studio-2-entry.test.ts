@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { authenticatedStudioEntry, studioPageNeedsSession } from "@/lib/studio-2-access";
+import { authenticatedStudioEntry, signedInLegacyCustomerEntry, studioPageNeedsSession } from "@/lib/studio-2-access";
 import { isStudioWorkspacePath } from "@/lib/studio-2-paths";
 
 describe("authenticated Studio 2 entry", () => {
@@ -30,6 +30,15 @@ describe("authenticated Studio 2 entry", () => {
     assert.equal(studioPageNeedsSession("/studio/photo-video"), false);
     assert.equal(studioPageNeedsSession("/studio", "?storyboardId=board-1"), true);
     assert.equal(studioPageNeedsSession("/studio"), false);
+    assert.equal(signedInLegacyCustomerEntry("/library", new URLSearchParams()), "/studio/app/library");
+    assert.equal(signedInLegacyCustomerEntry("/usage", new URLSearchParams()), "/mijn-verbruik");
+    assert.equal(signedInLegacyCustomerEntry("/affiliate", new URLSearchParams()), "/studio/app/account/affiliate");
+    assert.equal(signedInLegacyCustomerEntry("/editor", new URLSearchParams()), "/editor/start");
+    assert.equal(signedInLegacyCustomerEntry("/editor", new URLSearchParams("session=keep")), null);
+    assert.equal(isStudioWorkspacePath("/editor", "?session=keep"), true);
+    assert.equal(isStudioWorkspacePath("/editor/examples"), false);
+    assert.equal(signedInLegacyCustomerEntry("/publish", new URLSearchParams("project=p1")), null);
+    assert.equal(isStudioWorkspacePath("/publish", "?project=p1"), true);
   });
 
   it("leaves public and historical routes unchanged", () => {

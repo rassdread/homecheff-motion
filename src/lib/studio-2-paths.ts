@@ -1,4 +1,8 @@
-import { studioRouteNeedsRootPage } from "@/lib/studio-product-landing-routes";
+import {
+  editorLandingHasDeepLink,
+  publishLandingHasDeepLink,
+  studioRouteNeedsRootPage,
+} from "@/lib/studio-product-landing-routes";
 
 const WORKSPACE_PREFIXES = [
   "/studio/app",
@@ -42,9 +46,9 @@ export function isStudioWorkspacePath(pathname: string, search = ""): boolean {
   if (PUBLIC_SURFACE_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) {
     return false;
   }
-  if (path === "/studio") {
-    const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
-    return studioRouteNeedsRootPage(params);
-  }
+  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  if (path === "/studio") return studioRouteNeedsRootPage(params);
+  if (path === "/editor") return editorLandingHasDeepLink(params);
+  if (path === "/publish") return publishLandingHasDeepLink(params);
   return WORKSPACE_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }

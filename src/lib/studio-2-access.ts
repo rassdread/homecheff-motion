@@ -5,7 +5,11 @@
 
 import { isPublicStudioSurface, studioLoginDestination } from "@/lib/identity/return-path";
 import { isStudioWorkspacePath } from "@/lib/studio-2-paths";
-import { studioRouteNeedsRootPage } from "@/lib/studio-product-landing-routes";
+import {
+  editorLandingHasDeepLink,
+  publishLandingHasDeepLink,
+  studioRouteNeedsRootPage,
+} from "@/lib/studio-product-landing-routes";
 
 export type StudioAccessProblem = "auth" | "forbidden" | "missing" | "failed";
 
@@ -27,6 +31,28 @@ export function authenticatedStudioEntry(pathname: string, search: URLSearchPara
   const path = pathname.split("?")[0] || "/";
   if (path === "/studio" && studioRouteNeedsRootPage(search)) return null;
   if (path === "/" || path === "/studio") return "/studio/app";
+  return null;
+}
+
+function withSearch(path: string, search: URLSearchParams): string {
+  const query = search.toString();
+  return query ? `${path}?${query}` : path;
+}
+
+/** Signed-in customers leave the public product page and open the existing tool. */
+export function signedInLegacyCustomerEntry(pathname: string, search: URLSearchParams): string | null {
+  const path = pathname.split("?")[0] || "/";
+  if (path === "/editor") {
+    if (editorLandingHasDeepLink(search)) return null;
+    return withSearch("/editor/start", search);
+  }
+  if (path === "/publish") {
+    if (publishLandingHasDeepLink(search)) return null;
+    return withSearch("/publish/start", search);
+  }
+  if (path === "/library") return withSearch("/studio/app/library", search);
+  if (path === "/usage") return withSearch("/mijn-verbruik", search);
+  if (path === "/affiliate") return "/studio/app/account/affiliate";
   return null;
 }
 

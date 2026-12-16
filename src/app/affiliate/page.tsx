@@ -2,7 +2,10 @@
  * Compact Studio entry into the canonical HomeCheff affiliate proposition.
  */
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { StudioSiteFooter } from "@/components/layout/studio-site-footer";
+import { signedInLegacyCustomerEntry } from "@/lib/studio-2-access";
+import { getAuthenticatedUser } from "@/server/auth/session";
 
 const CANONICAL = "https://homecheff.eu/affiliate?product=studio#commissies";
 
@@ -23,7 +26,10 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
-export default function StudioAffiliatePage() {
+export default async function StudioAffiliatePage() {
+  const user = await getAuthenticatedUser();
+  const entry = user ? signedInLegacyCustomerEntry("/affiliate", new URLSearchParams()) : null;
+  if (entry) redirect(entry);
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-900">
       <main className="mx-auto max-w-2xl px-4 py-12 sm:py-16">

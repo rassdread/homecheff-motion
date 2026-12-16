@@ -53,7 +53,9 @@ export function studioBackTarget(pathname: string, search = ""): StudioBackLink 
   if (path.startsWith("/mijn-verbruik")) return { href: "/studio/app/account", nl: "Account", en: "Account" };
   if (
     path.startsWith("/motion") ||
+    path === "/editor" ||
     path.startsWith("/editor/") ||
+    path === "/publish" ||
     path.startsWith("/publish/") ||
     path.startsWith("/studio/experience") ||
     path.startsWith("/studio/production") ||
