@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { isAllowedApiOrigin } from "@/lib/allowed-api-origins";
 import { HOMECHEFF_BRAND_ICON_PATHS } from "@/lib/homecheff-brand-icon";
 import { logAuthCheck } from "@/server/auth/auth-check-log";
+import { studioLoginHref, studioPageNeedsSession } from "@/lib/studio-2-access";
 import { AUTH_COOKIE_NAMES } from "@/server/auth/cookie-names";
 import {
   countryFromRequestHeaders,
@@ -155,6 +156,14 @@ export function proxy(request: NextRequest) {
     (accept.includes("text/html") || accept.includes("*/*") || accept === "");
 
   if (isDocumentGet) {
+    const sessionExists = Boolean(
+      request.cookies.get(AUTH_COOKIE_NAMES.studio)?.value ||
+        request.cookies.get(AUTH_COOKIE_NAMES.legacy)?.value,
+    );
+    if (!sessionExists && studioPageNeedsSession(pathname)) {
+      const login = NextResponse.redirect(new URL(studioLoginHref(`${pathname}${request.nextUrl.search}`), request.url));
+      return login;
+    }
     const lang = resolveRequestLocale(request);
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set("x-hc-locale", lang);

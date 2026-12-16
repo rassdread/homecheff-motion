@@ -2,8 +2,11 @@ import type { Metadata } from "next";
 import { HomePage } from "@/components/landing/home-page";
 import { StudioEntityBrief } from "@/components/seo/studio-entity-brief";
 import { maybeSilentHydrateWhenEcosystemSessionLikely } from "@/lib/identity/sso/ecosystem-epoch-hydrate";
+import { authenticatedStudioEntry } from "@/lib/studio-2-access";
 import { getTranslator } from "@/i18n";
 import { resolveStudioRequestLocale } from "@/i18n/request-locale";
+import { getAuthenticatedUser } from "@/server/auth/session";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +30,9 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function Home() {
   await maybeSilentHydrateWhenEcosystemSessionLikely("/");
+  const user = await getAuthenticatedUser();
+  const entry = user ? authenticatedStudioEntry("/", new URLSearchParams()) : null;
+  if (entry) redirect(entry);
   return (
     <>
       <HomePage />

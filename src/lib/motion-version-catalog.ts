@@ -28,6 +28,8 @@ export type MotionVersionSlot = {
   durationSeconds: number | null;
   createdAt: string | null;
   kind: "render" | "language_export" | "baseline";
+  /** Persisted production version. A newer experiment does not replace it. */
+  isDefault?: boolean;
   renderVersionId?: string;
   languageExportId?: string;
   /** V22.6 — stable source identity for deep links and downloads. */
@@ -191,6 +193,7 @@ export function buildMotionVersionCatalogForProject(input: {
         ...slotMedia,
         createdAt: row.createdAt,
         kind: "render",
+        isDefault: row.isDefault,
         renderVersionId: row.id,
         catalogVersionNumber: row.renderVersionNumber,
         sourceRenderVersionNumber: row.renderVersionNumber,
@@ -261,6 +264,7 @@ export function buildMotionVersionCatalogForProject(input: {
         ...slotMedia,
         createdAt: row.createdAt,
         kind: "language_export",
+        isDefault: row.isDefault,
         languageExportId: row.id,
         catalogVersionNumber: row.version,
         sourceLanguageExportVersion: row.version,
@@ -288,10 +292,8 @@ export function buildMotionVersionCatalogForProject(input: {
     });
 
   const defaultLanguageCode = languages[0]?.code ?? primaryCode;
-  const defaultSlot =
-    slotsByLanguage[defaultLanguageCode]?.find((s) => s.status === "completed" && s.finalVideoUrl) ??
-    slotsByLanguage[defaultLanguageCode]?.[slotsByLanguage[defaultLanguageCode]!.length - 1] ??
-    null;
+  const primarySlots = slotsByLanguage[defaultLanguageCode] ?? [];
+  const defaultSlot = pickActiveProductionSlot(primarySlots) ?? primarySlots[primarySlots.length - 1] ?? null;
 
   void resolveProjectDisplayTitle(input.title, input.locale);
 
@@ -355,10 +357,8 @@ export function mergeMotionVersionCatalogs(
     });
 
   const defaultLanguageCode = languages[0]?.code ?? MOTION_PRIMARY_LANGUAGE_CODE;
-  const defaultSlot =
-    slotsByLanguage[defaultLanguageCode]?.find((s) => s.finalVideoUrl) ??
-    slotsByLanguage[defaultLanguageCode]?.[slotsByLanguage[defaultLanguageCode]!.length - 1] ??
-    null;
+  const primarySlots = slotsByLanguage[defaultLanguageCode] ?? [];
+  const defaultSlot = pickActiveProductionSlot(primarySlots) ?? primarySlots[primarySlots.length - 1] ?? null;
 
   return {
     languages,
@@ -422,7 +422,9 @@ export function resolveMotionSelectionFromUrl(
     }
   }
   const fallback =
-    pickLatestMotionVersionSlot(catalog, languageCode) ?? slots[slots.length - 1]!;
+    pickActiveProductionSlot(slots) ??
+    pickLatestMotionVersionSlot(catalog, languageCode) ??
+    slots[slots.length - 1]!;
   return { languageCode, selectionKey: fallback.selectionKey, slot: fallback };
 }
 
@@ -489,6 +491,12 @@ export function findMotionVersionSlot(
     }
   }
   return null;
+}
+
+/** The saved production version, when one is marked and can be played. */
+export function pickActiveProductionSlot(slots: MotionVersionSlot[]): MotionVersionSlot | null {
+  const marked = slots.filter((slot) => slot.isDefault && slot.finalVideoUrl);
+  return marked.find((slot) => slot.status === "completed") ?? marked[0] ?? null;
 }
 
 export function pickLatestMotionVersionSlot(

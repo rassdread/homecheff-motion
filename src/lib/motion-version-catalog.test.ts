@@ -154,4 +154,52 @@ describe("motion-version-catalog", () => {
     const ok = resolveMotionSelectionFromUrl(catalog, "nl", "v1");
     assert.equal(ok?.slot.finalVideoUrl, "https://cdn.example/v1.mp4");
   });
+
+  it("opens the saved production version when no version is requested", () => {
+    const catalog = buildMotionVersionCatalogForProject({
+      projectId: "comedy",
+      exportOutputUrl: null,
+      exportStatus: null,
+      projectStatus: "completed",
+      projectCleanUrl: null,
+      renderVersions: [
+        {
+          id: "v1",
+          renderVersionNumber: 1,
+          status: "completed",
+          isDefault: false,
+          versionNote: "NL V1",
+          finalVideoUrl: "https://cdn.example/v1.mp4",
+          cleanVideoUrl: null,
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+        {
+          id: "v2",
+          renderVersionNumber: 2,
+          status: "completed",
+          isDefault: true,
+          versionNote: "Montage v2",
+          finalVideoUrl: "https://cdn.example/montage.mp4",
+          cleanVideoUrl: null,
+          createdAt: "2026-01-02T00:00:00.000Z",
+        },
+        {
+          id: "v5",
+          renderVersionNumber: 5,
+          status: "completed",
+          isDefault: false,
+          versionNote: "Voice lead 0.50s",
+          finalVideoUrl: "https://cdn.example/experiment.mp4",
+          cleanVideoUrl: null,
+          createdAt: "2026-01-05T00:00:00.000Z",
+        },
+      ],
+      languageExports: [],
+    });
+    assert.equal(catalog.defaultSelectionKey, "render:v2");
+    const opened = resolveMotionSelectionFromUrl(catalog, null, null);
+    assert.equal(opened?.slot.versionNote, "Montage v2");
+    const requested = resolveMotionSelectionFromUrl(catalog, null, "5");
+    assert.equal(requested?.slot.versionNote, "Voice lead 0.50s");
+  });
 });
