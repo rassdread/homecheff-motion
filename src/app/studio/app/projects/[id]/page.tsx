@@ -182,13 +182,25 @@ export default function ProjectPage() {
       ) : null}
       {detail?.sceneDecision === "rejected" ? <p>{say("Deze scène is niet gebruikt. Beweging is niet gestart.", "This scene was not used. Motion did not start.")}</p> : null}
       {active ? (
-        <div className="s2-player">
-          <video src={active} controls playsInline />
+        <>
+          <div className="s2-player">
+            <video
+              src={active}
+              controls
+              playsInline
+              onLoadedMetadata={(event) => {
+                const node = event.currentTarget;
+                if (node.videoWidth > 0 && node.videoHeight > 0) {
+                  node.parentElement?.style.setProperty("--s2-ar", String(node.videoWidth / node.videoHeight));
+                }
+              }}
+            />
+          </div>
           <div className="s2-actions">
             <button type="button" className="s2-primary" onClick={() => void openInEditor(active)}>{locale === "en" ? "Edit video" : "Video bewerken"}</button>
             <a className="s2-quiet" href={active} download>{locale === "en" ? "Download" : "Downloaden"}</a>
           </div>
-        </div>
+        </>
       ) : null}
       <h2>{say("Versies", "Versions")}</h2>
       <div className="s2-actions">

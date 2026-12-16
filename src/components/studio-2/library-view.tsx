@@ -122,7 +122,10 @@ function Detail({
     <div className="s2-sheet-back" role="presentation" onClick={onClose}>
       <div className="s2-sheet" role="dialog" aria-modal="true" aria-label={item.name} onClick={(event) => event.stopPropagation()}>
         <div className="s2-handle" />
-        <div className="s2-detail-preview">
+        <div
+          className="s2-detail-preview"
+          style={item.width && item.height ? { ["--s2-ar" as string]: String(item.width / item.height) } : undefined}
+        >
           {item.kind === "video" && item.previewUrl ? (
             <video src={item.previewUrl} controls playsInline preload="metadata" onPlay={(event) => pauseOthers(event.currentTarget)} />
           ) : item.kind === "audio" && item.previewUrl ? (
