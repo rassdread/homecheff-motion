@@ -6,21 +6,21 @@ const MEDIA = "/api/studio/acceptance-media";
 
 const CLIPS = [
   { title: "Origineel stilstaand", name: "f4a-original-still.png", kind: "image" },
-  { title: "Eerdere gesloten mond", name: "f4a-closed-still.png", kind: "image" },
-  { title: "Verbeterde gesloten mond", name: "f4b-closed-still.png", kind: "image" },
+  { title: "Afgekeurd: samengedrukte mond", name: "f4a-closed-still.png", kind: "image" },
+  { title: "Afgekeurd: latere compressie", name: "f4b-closed-still.png", kind: "image" },
   { title: "Originele beweging", name: "f4a-original.mp4", kind: "video" },
-  { title: "Eerdere gesloten beweging", name: "f4a-closed.mp4", kind: "video" },
-  { title: "Verbeterde gesloten beweging", name: "f4b-closed.mp4", kind: "video" },
-  { title: "Kaak, eerdere versie", name: "f4a-jaw.mp4", kind: "video" },
-  { title: "Kaak, verbeterd", name: "f4b-jaw.mp4", kind: "video" },
-  { title: "Wangen", name: "f4b-cheeks.mp4", kind: "video" },
-  { title: "Naast elkaar, eerder", name: "f4a-compare.mp4", kind: "video" },
-  { title: "Eerder tegen verbeterd", name: "f4b-compare.mp4", kind: "video" },
-  { title: "Vertraagd, eerder", name: "f4a-slow.mp4", kind: "video" },
-  { title: "Vertraagd, verbeterd", name: "f4b-slow.mp4", kind: "video" },
-  { title: "Spraak, eerdere timing", name: "f4a-speech.mp4", kind: "video" },
-  { title: "Nederlandse spraak", name: "f4b-speech.mp4", kind: "video" },
-  { title: "Mondstanden", name: "f4b-shapes.png", kind: "image" },
+  { title: "Afgekeurd: gesloten beweging", name: "f4a-closed.mp4", kind: "video" },
+  { title: "Afgekeurd: latere gesloten beweging", name: "f4b-closed.mp4", kind: "video" },
+  { title: "Afgekeurd: kaak", name: "f4a-jaw.mp4", kind: "video" },
+  { title: "Afgekeurd: latere kaak", name: "f4b-jaw.mp4", kind: "video" },
+  { title: "Afgekeurd: wangen", name: "f4b-cheeks.mp4", kind: "video" },
+  { title: "Naast elkaar, afgekeurd", name: "f4a-compare.mp4", kind: "video" },
+  { title: "Afgekeurde versies naast elkaar", name: "f4b-compare.mp4", kind: "video" },
+  { title: "Vertraagd, afgekeurd", name: "f4a-slow.mp4", kind: "video" },
+  { title: "Vertraagd, latere afkeuring", name: "f4b-slow.mp4", kind: "video" },
+  { title: "Spraak op afgekeurde kaak", name: "f4a-speech.mp4", kind: "video" },
+  { title: "Spraak op latere afkeuring", name: "f4b-speech.mp4", kind: "video" },
+  { title: "Afgekeurd overzicht", name: "f4b-shapes.png", kind: "image" },
   { title: "Rasta, ongewijzigd", name: "slice-rasta.mp4", kind: "video" },
 ] as const;
 
@@ -54,12 +54,12 @@ export function FacialAcceptanceCompare() {
     <div className="space-y-6">
       <div ref={stage} className="grid gap-4 md:grid-cols-2">
         <figure className="space-y-2">
-          <video ref={previous} className="w-full rounded-xl bg-black" controls playsInline preload="metadata" src={href("f4a-closed.mp4")} />
-          <figcaption className="text-sm">Eerdere gesloten beweging</figcaption>
+          <video ref={previous} className="w-full rounded-xl bg-black" controls playsInline preload="metadata" src={href("f4a-original.mp4")} />
+          <figcaption className="text-sm">Origineel</figcaption>
         </figure>
         <figure className="space-y-2">
-          <video ref={latest} className="w-full rounded-xl bg-black" controls playsInline preload="metadata" src={href("f4b-closed.mp4")} />
-          <figcaption className="text-sm">Verbeterde gesloten beweging</figcaption>
+          <video ref={latest} className="w-full rounded-xl bg-black" controls playsInline preload="metadata" src={href("f4a-closed.mp4")} />
+          <figcaption className="text-sm">Afgekeurde mondcompressie</figcaption>
         </figure>
       </div>
       <div className="flex flex-wrap gap-2">

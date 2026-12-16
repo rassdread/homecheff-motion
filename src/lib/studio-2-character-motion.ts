@@ -8,6 +8,7 @@ import {
 } from "@/lib/studio-character-generation-refs";
 import { buildViduImageToVideoRequestBody, type ViduImageToVideoRequestBody } from "@/lib/vidu-image-to-video-request";
 import { defaultLook, type StoredLook } from "@/lib/studio-2-character";
+import { inferForwardRequirements, lipsyncAwareMotionLines } from "@/lib/forward-production-plan";
 
 export type CharacterMotionSource = CharacterGenerationSource & {
   appearanceMemory?: string | null;
@@ -21,6 +22,7 @@ export type CharacterMotionSource = CharacterGenerationSource & {
 export function characterMotionInstruction(input: {
   characters: CharacterMotionSource[];
   productionClothing?: string | null;
+  requestText?: string | null;
 }): string {
   const references = characterGenerationReferences({ characters: input.characters });
   const looks = input.characters.map((character) => {
@@ -35,6 +37,7 @@ export function characterMotionInstruction(input: {
     ...looks,
     override,
     "Vidu img2video receives the prepared plate only. A clothing, hair or accessory photograph is not a second person and is not attached as another image.",
+    lipsyncAwareMotionLines(inferForwardRequirements(input.requestText ?? "")),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -45,6 +48,7 @@ export function buildCharacterImg2VideoRequest(input: {
   presetId: MotionActionPresetId;
   characters: CharacterMotionSource[];
   productionClothing?: string | null;
+  requestText?: string | null;
   duration?: number;
 }): ViduImageToVideoRequestBody {
   const prompt = [

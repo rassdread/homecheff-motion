@@ -4,6 +4,7 @@
  */
 
 import { quoteCreativeCustomerProduction } from "@/server/studio/creative-customer-production";
+import { inferForwardRequirements, type ForwardRequirements } from "@/lib/forward-production-plan";
 import { routeStudioGeneration, type StudioGenerationMethod } from "@/lib/studio-motion-route";
 
 const SCENE_PRESETS = new Set(["red_carpet_moment", "score_goal", "penalty_kick", "free_kick", "goal_celebration"]);
@@ -28,6 +29,7 @@ export type CustomerProductionPlan = {
   approvalRequired: boolean;
   fingerprint: string;
   trace: CustomerReferenceTrace[];
+  forward: ForwardRequirements;
 };
 
 export function customerApprovalFingerprint(input: {
@@ -114,5 +116,6 @@ export function planCustomerProduction(input: {
       clothing: input.clothing,
     }),
     trace,
+    forward: inferForwardRequirements(input.requestText ?? ""),
   };
 }

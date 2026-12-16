@@ -67,3 +67,48 @@ export function extractSheetCells(input: {
     return { ...cell, empty: dark < 2 };
   });
 }
+
+export type SheetRegion = {
+  id: string;
+  role: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+export type ExtractedRegion = SheetRegion & {
+  empty: boolean;
+  signature: number;
+  duplicateOf: string | null;
+};
+
+/** Reads the pixels inside a known rectangle. The role comes from the layout, not from guessed text. */
+export function extractRegions(input: {
+  frame: Uint8ClampedArray;
+  width: number;
+  height: number;
+  regions: SheetRegion[];
+}): ExtractedRegion[] {
+  const rows = input.regions.map((region) => {
+    let sum = 0;
+    let count = 0;
+    const stepX = Math.max(1, Math.floor(region.width / 4));
+    const stepY = Math.max(1, Math.floor(region.height / 4));
+    for (let y = region.y; y < region.y + region.height; y += stepY) {
+      for (let x = region.x; x < region.x + region.width; x += stepX) {
+        if (x < 0 || y < 0 || x >= input.width || y >= input.height) continue;
+        const index = (y * input.width + x) * 4;
+        sum += input.frame[index] + input.frame[index + 1] + input.frame[index + 2];
+        count += 1;
+      }
+    }
+    const signature = count > 0 ? Math.round(sum / count) : 0;
+    return { ...region, empty: signature > 740, signature, duplicateOf: null as string | null };
+  });
+  for (let index = 0; index < rows.length; index += 1) {
+    const earlier = rows.slice(0, index).find((row) => !row.empty && row.signature === rows[index].signature && row.role === rows[index].role);
+    if (earlier) rows[index].duplicateOf = earlier.id;
+  }
+  return rows;
+}

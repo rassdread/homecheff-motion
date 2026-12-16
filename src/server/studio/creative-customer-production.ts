@@ -27,6 +27,15 @@ import type { MotionHandoffScene } from "@/types/motion-handoff-payload";
 import type { MotionActionPresetId } from "@/types/motion-action-presets";
 import type { Prisma } from "@prisma/client";
 import type { SharedTimelineConsumption } from "@/lib/studio-shared-timeline-render";
+import {
+  animationReadyImageLines,
+  assessAnimationSource,
+  inferForwardRequirements,
+  lipsyncAwareMotionLines,
+  type ForwardRequirements,
+  type SourceAngle,
+  type SourceMouth,
+} from "@/lib/forward-production-plan";
 
 const IMAGE_HC = STUDIO_NL_HC_ACTION_TARGETS.image_generation;
 const MOTION_HC = STUDIO_NL_HC_ACTION_TARGETS.motion_render_5s_720p_turbo;
@@ -65,6 +74,11 @@ export type CreativeCustomerState = {
   motionAllowed?: boolean;
   approvalFingerprint?: string;
   characterMotionPrompt?: string;
+  requestText?: string;
+  forwardPlan?: ForwardRequirements;
+  sourceMouth?: SourceMouth;
+  sourceAngle?: SourceAngle;
+  neutralMasterApproved?: boolean;
   referenceTrace?: Array<{ role: string; destination: string }>;
   correctionNote?: string;
   steps: Partial<Record<StepName, StepState>>;
@@ -263,6 +277,10 @@ export async function confirmCreativeCustomerProduction(input: {
   voiceProfile?: string;
   pronunciations?: Array<{ spoken: string; audible: string }>;
   characterMotionPrompt?: string;
+  requestText?: string;
+  sourceMouth?: SourceMouth;
+  sourceAngle?: SourceAngle;
+  neutralMasterApproved?: boolean;
   additionalImages?: OpenAiImageEditReferenceImage[];
   referenceTrace?: Array<{ role: string; destination: string }>;
   approvalFingerprint?: string;
@@ -340,6 +358,11 @@ export async function confirmCreativeCustomerProduction(input: {
     libraryCharacterId: input.libraryCharacterId,
     approvalFingerprint: input.approvalFingerprint,
     characterMotionPrompt: input.characterMotionPrompt,
+    requestText: input.requestText,
+    forwardPlan: inferForwardRequirements(input.requestText ?? ""),
+    sourceMouth: input.sourceMouth,
+    sourceAngle: input.sourceAngle,
+    neutralMasterApproved: input.neutralMasterApproved,
     referenceTrace: input.referenceTrace,
     correctionNote: input.correctionNote?.trim().slice(0, 400) ?? "",
     steps: {},
@@ -356,6 +379,18 @@ export async function confirmCreativeCustomerProduction(input: {
   const spoken = state.name ? `${state.name}, hier kijken!` : "";
   try {
     for (const operation of quote.operations) {
+      if (operation.action === "motion") {
+        const assessment = assessAnimationSource(state.forwardPlan ?? inferForwardRequirements(""), {
+          mouth: state.sourceMouth,
+          angle: state.sourceAngle,
+          neutralMasterApproved: state.neutralMasterApproved,
+        });
+        if (!assessment.motionAllowed) {
+          state.motionAllowed = false;
+          state.steps.motion = { status: "skipped" };
+          continue;
+        }
+      }
       const reservationId = await hold({
         centralUserId: input.centralUserId,
         projectId: project.id,
@@ -372,7 +407,7 @@ export async function confirmCreativeCustomerProduction(input: {
           apiKey: "local-fixture",
           edit: {
             model,
-            prompt: `${prompt} Keep the attached person. The plate is not a new identity. A location stays a location. Clothing stays clothing. A product stays a product. A vehicle stays a vehicle. Another attached person stays a separate character. ${input.correctionNote?.trim() ? `Customer correction: ${input.correctionNote.trim().slice(0, 400)}` : ""}`,
+            prompt: `${prompt} Keep the attached person. The plate is not a new identity. A location stays a location. Clothing stays clothing. A product stays a product. A vehicle stays a vehicle. Another attached person stays a separate character. ${animationReadyImageLines(state.forwardPlan ?? inferForwardRequirements(""))} ${input.correctionNote?.trim() ? `Customer correction: ${input.correctionNote.trim().slice(0, 400)}` : ""}`,
             size: "1024x1536",
             imageBuffer: input.imageBytes ?? Buffer.from("missing"),
             imageFilename: "customer.png",
@@ -400,6 +435,7 @@ export async function confirmCreativeCustomerProduction(input: {
           prompt: [
             canonicalPresetInstructionBlock(getMotionActionPreset(input.presetId as MotionActionPresetId)),
             input.characterMotionPrompt?.trim() ?? "",
+            lipsyncAwareMotionLines(state.forwardPlan ?? inferForwardRequirements("")),
           ].filter(Boolean).join("\n\n"),
           duration: 5,
           outputPath: join(dir, "motion.mp4"),
@@ -535,6 +571,12 @@ export async function resumeCreativeCustomerProduction(input: {
   const state = readState(project?.studioHandoffJson);
   if (!project || !state) throw new Error("PROJECT_NOT_FOUND");
   if (project.status === "completed") return { projectId: project.id, state, status: project.status };
+  const preparation = assessAnimationSource(state.forwardPlan ?? inferForwardRequirements(""), {
+    mouth: state.sourceMouth,
+    angle: state.sourceAngle,
+    neutralMasterApproved: state.neutralMasterApproved,
+  });
+  if (!preparation.motionAllowed) throw new Error("MOTION_PREPARATION_REQUIRED");
   if (state.sceneDecision === "rejected" || state.motionAllowed === false || state.sceneDecision === "pending") {
     throw new Error(state.sceneDecision === "rejected" ? "SCENE_REJECTED" : "APPROVAL_REQUIRED");
   }
@@ -549,6 +591,10 @@ export async function resumeCreativeCustomerProduction(input: {
     reusePreparedPlate: true,
     reuseSounds: true,
     characterMotionPrompt: state.characterMotionPrompt,
+    requestText: state.requestText,
+    sourceMouth: state.sourceMouth,
+    sourceAngle: state.sourceAngle,
+    neutralMasterApproved: state.neutralMasterApproved,
     idempotencyKey: `${state.idempotencyKey}:resume`,
     sourceProjectId: project.id,
   });
@@ -585,8 +631,13 @@ export async function decidePreparedScene(input: {
     throw new Error("STALE_APPROVAL");
   }
   if (state.steps.motion?.captured) throw new Error("MOTION_ALREADY_CAPTURED");
+  const preparation = assessAnimationSource(state.forwardPlan ?? inferForwardRequirements(""), {
+    mouth: state.sourceMouth,
+    angle: state.sourceAngle,
+    neutralMasterApproved: state.neutralMasterApproved,
+  });
   state.sceneDecision = input.decision;
-  state.motionAllowed = input.decision === "approved";
+  state.motionAllowed = input.decision === "approved" && preparation.motionAllowed;
   state.correctionNote = input.correctionNote?.slice(0, 500) ?? "";
   await saveState(project.id, state, input.decision === "approved" ? "generating" : "needs_action");
   return state;

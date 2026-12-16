@@ -175,6 +175,10 @@ export async function POST(request: Request) {
     projectId?: string;
     change?: "name" | "music" | "background" | "volume" | null;
     productionClothing?: string;
+    requestText?: string;
+    sourceMouth?: "open_smile" | "neutral_closed" | "unknown";
+    sourceAngle?: "compatible" | "incompatible" | "unknown";
+    neutralMasterApproved?: boolean;
   } | null;
   if (!body) return NextResponse.json({ ok: false, code: "INVALID_JSON" }, { status: 400 });
 
@@ -229,6 +233,7 @@ export async function POST(request: Request) {
     includeMusic: body.includeMusic,
     change: body.change,
     clothing: body.productionClothing,
+    requestText: body.requestText,
     characterIds: characterRefs.map((ref) => String(ref.id)),
     environmentId: typeof environmentRef?.id === "string" ? environmentRef.id : "",
     productId: typeof productRef?.id === "string" ? productRef.id : "",
@@ -237,6 +242,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ok: true,
       quote: { presetId, operations: plan.operations, totalHc: plan.totalHc },
+      forward: plan.forward,
       method: plan.method,
       approvalRequired: plan.approvalRequired,
       fingerprint: plan.fingerprint,
@@ -353,6 +359,10 @@ export async function POST(request: Request) {
     referenceTrace: [...plan.trace, ...omitted.map((semantic) => ({ role: semantic, destination: "unsupported" }))],
     correctionNote: body.correctionNote,
     approvalFingerprint: plan.fingerprint,
+    requestText: body.requestText,
+    sourceMouth: body.sourceMouth,
+    sourceAngle: body.sourceAngle,
+    neutralMasterApproved: body.neutralMasterApproved,
     characterMotionPrompt: portraits.length
       ? characterMotionInstruction({
           characters: portraits.map((portrait) => ({
@@ -364,6 +374,7 @@ export async function POST(request: Request) {
             defaultClothing: portrait.defaultClothing,
           })),
           productionClothing: body.productionClothing,
+          requestText: body.requestText,
         })
       : undefined,
   });
