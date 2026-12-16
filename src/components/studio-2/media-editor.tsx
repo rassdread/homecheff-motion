@@ -597,7 +597,17 @@ export function MediaEditor({ assetId }: { assetId: string }) {
       {latest ? (
         <section>
           <h2>Laatste export</h2>
-          <video src={`/api/studio/library/media/${latest.id}`} controls playsInline data-testid="editor-export-player" />
+          <video
+            className="s2-play"
+            src={`/api/studio/library/media/${latest.id}`}
+            controls
+            playsInline
+            data-testid="editor-export-player"
+            onLoadedMetadata={(event) => {
+              const node = event.currentTarget;
+              if (node.videoWidth > 0 && node.videoHeight > 0) node.style.setProperty("--s2-ar", String(node.videoWidth / node.videoHeight));
+            }}
+          />
           <p><a href={`/api/studio/library/media/${latest.id}?download=1`}>Download</a></p>
         </section>
       ) : null}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { overlayActiveAt } from "@/lib/photo-video/text-overlay";
-import { customerTextLook, ffmpegTextPaint, fontPixels, measureCustomerText } from "@/lib/studio-2-text-measure";
+import { customerTextLook, ffmpegTextPaint, fitDisplayedMedia, fontPixels, measureCustomerText } from "@/lib/studio-2-text-measure";
 import {
   cropRectFrom,
   drawtextChain,
@@ -86,6 +86,17 @@ test("a customer crop is not forced to a center square", () => {
     backgroundLuma: 30,
   });
   assert.equal(block.split("drawtext=").length - 1, 1);
+  const wide = fitDisplayedMedia({ sourceW: 320, sourceH: 180, containerW: 1064, maxH: 800 });
+  assert.ok(Math.abs(wide.width - 1064) < 1);
+  assert.ok(Math.abs(wide.width / wide.height - 16 / 9) < 0.01);
+  const mid = fitDisplayedMedia({ sourceW: 320, sourceH: 180, containerW: 690, maxH: 800 });
+  assert.ok(Math.abs(mid.width - 690) < 1);
+  const square = fitDisplayedMedia({ sourceW: 192, sourceH: 192, containerW: 1064, maxH: 700 });
+  assert.ok(Math.abs(square.width - 700) < 1);
+  assert.ok(Math.abs(square.height - 700) < 1);
+  const portrait = fitDisplayedMedia({ sourceW: 782, sourceH: 1174, containerW: 1064, maxH: 700 });
+  assert.ok(portrait.width < 1064);
+  assert.ok(Math.abs(portrait.width / portrait.height - 782 / 1174) < 0.01);
   assert.match(block, /shadowcolor/);
   const clean = drawtextChain({ layers: edit.layers, trimStart: 0, trimEnd: 16, fontPath: "/tmp/a.ttf", clean: true });
   assert.equal(clean.includes("drawtext"), false);

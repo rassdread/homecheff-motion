@@ -26,6 +26,21 @@ export function fontPixels(size: number, frameW = 1280, frameH = 720): number {
   return Math.max(8, Math.round((14 + size * 2) * short / 720));
 }
 
+/** Largest box that fits the container and the height limit without changing the source ratio. */
+export function fitDisplayedMedia(input: {
+  sourceW: number;
+  sourceH: number;
+  containerW: number;
+  maxH: number;
+}): { width: number; height: number; ratio: number } {
+  const sourceW = Math.max(1, input.sourceW);
+  const sourceH = Math.max(1, input.sourceH);
+  const ratio = sourceW / sourceH;
+  const width = Math.min(Math.max(0, input.containerW), Math.max(0, input.maxH) * ratio);
+  const height = width / ratio;
+  return { width, height, ratio };
+}
+
 export function frameForFormat(format: string, width: number, height: number): { w: number; h: number } {
   if (format === "16:9") return { w: 1280, h: 720 };
   if (format === "9:16") return { w: 720, h: 1280 };
