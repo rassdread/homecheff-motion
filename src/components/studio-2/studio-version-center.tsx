@@ -44,7 +44,7 @@ function VersionCard(props: {
     <article className="s2-card">
       <div className="s2-vis" style={{ height: 180 }}>
         {row.videoUrl ? (
-          <video src={`${row.videoUrl}#t=0.2`} muted playsInline preload="metadata" poster={row.thumbnailUrl ?? undefined} />
+          <video src={`${row.videoUrl}#t=0.2`} muted playsInline preload="metadata" poster={row.thumbnailUrl ?? undefined} style={{ objectFit: "contain", background: "#041428" }} />
         ) : null}
       </div>
       <div className="s2-cap">
@@ -114,7 +114,19 @@ export function StudioVersionCenter(props: {
           <p>{nl ? "Huidige versie" : "Current version"}{active.versionNote ? ` · ${active.versionNote}` : ` · ${active.title}`}</p>
           {active.videoUrl ? (
             <div className="s2-player">
-              <video src={active.videoUrl} controls playsInline preload="metadata" poster={active.thumbnailUrl ?? undefined} />
+              <video
+                src={active.videoUrl}
+                controls
+                playsInline
+                preload="metadata"
+                poster={active.thumbnailUrl ?? undefined}
+                onLoadedMetadata={(event) => {
+                  const node = event.currentTarget;
+                  if (node.videoWidth > 0 && node.videoHeight > 0) {
+                    node.parentElement?.style.setProperty("--s2-ar", String(node.videoWidth / node.videoHeight));
+                  }
+                }}
+              />
             </div>
           ) : null}
         </>
