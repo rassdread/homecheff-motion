@@ -36,6 +36,7 @@ import {
   type SourceAngle,
   type SourceMouth,
 } from "@/lib/forward-production-plan";
+import { decideImageCommercial } from "@/lib/image-edit-commercial";
 
 const IMAGE_HC = STUDIO_NL_HC_ACTION_TARGETS.image_generation;
 const MOTION_HC = STUDIO_NL_HC_ACTION_TARGETS.motion_render_5s_720p_turbo;
@@ -79,6 +80,9 @@ export type CreativeCustomerState = {
   sourceMouth?: SourceMouth;
   sourceAngle?: SourceAngle;
   neutralMasterApproved?: boolean;
+  imageTechnicalOperation?: "images.generations" | "images.edits";
+  imageQuotedAction?: "image_generation" | "image_edit";
+  imageMapping?: "aligned" | "misclassified";
   referenceTrace?: Array<{ role: string; destination: string }>;
   correctionNote?: string;
   steps: Partial<Record<StepName, StepState>>;
@@ -363,6 +367,14 @@ export async function confirmCreativeCustomerProduction(input: {
     sourceMouth: input.sourceMouth,
     sourceAngle: input.sourceAngle,
     neutralMasterApproved: input.neutralMasterApproved,
+    ...(() => {
+      const image = decideImageCommercial({ hasSourceImage: Boolean(input.imageBytes?.length) });
+      return {
+        imageTechnicalOperation: image.technicalOperation,
+        imageQuotedAction: image.quotedAction,
+        imageMapping: image.mapping,
+      };
+    })(),
     referenceTrace: input.referenceTrace,
     correctionNote: input.correctionNote?.trim().slice(0, 400) ?? "",
     steps: {},

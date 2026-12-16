@@ -156,7 +156,7 @@ export function imageEditCommercialDecision(): {
   return {
     executable: false,
     hc: null,
-    minimumDecision: "Approve a catalog HC price for image_edit, confirm the provider model that still accepts a source image, and enable the central adapter in that environment. Do not book this edit as image_generation.",
+    minimumDecision: "gpt-image-1 stopped on 2026-10-23. The edit endpoint to use is POST /v1/images/edits with gpt-image-2.5-sunburst. image_edit has no HC price. 12 HC belongs to image_generation and is not a measured edit price.",
   };
 }
 
