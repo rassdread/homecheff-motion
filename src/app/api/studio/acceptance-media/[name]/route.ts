@@ -1,0 +1,46 @@
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
+import { Readable } from "node:stream";
+import { NextResponse } from "next/server";
+import { resolveAcceptanceMedia } from "@/lib/studio-acceptance-media";
+import { requireActiveUser } from "@/server/auth/permissions";
+
+export const runtime = "nodejs";
+
+type Ctx = { params: Promise<{ name: string }> };
+
+export async function GET(request: Request, context: Ctx) {
+  if (process.env.HC_LOCAL_CREATIVE_FIXTURE !== "1") {
+    return NextResponse.json({ error: "Not found." }, { status: 404 });
+  }
+  const user = await requireActiveUser();
+  if (user instanceof NextResponse) return user;
+  const { name } = await context.params;
+  const media = resolveAcceptanceMedia(process.env.HC_ACCEPTANCE_MEDIA_DIR ?? "", name);
+  if (!media) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  const info = await stat(media.file).catch(() => null);
+  if (!info?.isFile()) return NextResponse.json({ error: "Not found." }, { status: 404 });
+
+  const headers = new Headers({
+    "Content-Type": media.mime,
+    "Cache-Control": "private, no-store",
+    "Accept-Ranges": "bytes",
+    "Content-Disposition": `inline; filename="${name}"`,
+  });
+  const match = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("range") ?? "");
+  if (match) {
+    const start = Number(match[1]);
+    const end = match[2] ? Number(match[2]) : info.size - 1;
+    if (start > end || end >= info.size) {
+      headers.set("Content-Range", `bytes */${info.size}`);
+      return new NextResponse(null, { status: 416, headers });
+    }
+    headers.set("Content-Range", `bytes ${start}-${end}/${info.size}`);
+    headers.set("Content-Length", String(end - start + 1));
+    const stream = createReadStream(media.file, { start, end });
+    return new NextResponse(Readable.toWeb(stream) as ReadableStream, { status: 206, headers });
+  }
+  headers.set("Content-Length", String(info.size));
+  const stream = createReadStream(media.file);
+  return new NextResponse(Readable.toWeb(stream) as ReadableStream, { headers });
+}

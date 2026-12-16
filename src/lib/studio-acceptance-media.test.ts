@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { resolveAcceptanceMedia } from "@/lib/studio-acceptance-media";
+
+test("acceptance media only serves the recovered comedy filenames", () => {
+  const dir = "/private/comedy-acceptance";
+  assert.equal(resolveAcceptanceMedia(dir, "montage-v2.mp4")?.mime, "video/mp4");
+  assert.equal(resolveAcceptanceMedia(dir, "clean-v2.mp4")?.mime, "video/mp4");
+  assert.equal(resolveAcceptanceMedia(dir, "pronunciation.mp3")?.mime, "audio/mpeg");
+  assert.equal(resolveAcceptanceMedia(dir, "../montage-v2.mp4"), null);
+  assert.equal(resolveAcceptanceMedia(dir, "montage-v2.mp4/../../secret"), null);
+  assert.equal(resolveAcceptanceMedia(dir, "cheff-face-control.mp4"), null);
+  assert.equal(resolveAcceptanceMedia("comedy-acceptance", "montage-v2.mp4"), null);
+});
