@@ -40,6 +40,7 @@ import type { VideoLanguageExportSummary } from "@/types/animation-api";
 import { PlaybackDebugPanel } from "@/components/instant/playback-debug-panel";
 import { invalidateCachedInstantProgressSnapshot } from "@/lib/instant-premium-progress-cache";
 import { buildPlaybackCacheKey, pickPlaybackUrl } from "@/lib/playback-url-resolution";
+import { resolvePlayableVideoSrc } from "@/lib/playable-media-url";
 import { resolveProjectVideoDisplayState } from "@/lib/render-output-lineage";
 import { isFullRerenderInProgress } from "@/lib/full-rerender-audit";
 import { resolveProjectDisplayStatus } from "@/lib/project-display-status";
@@ -956,16 +957,49 @@ export default function VideoDetailPage() {
         onRename={() => setRenameOpen(true)}
       />
 
-      <div className="mt-6 space-y-4">
-        <ProjectRenderTracePanel
-          detail={detail}
-          renderVersionId={selectedCatalogSlot?.renderVersionId}
-          languageExportId={selectedCatalogSlot?.languageExportId}
-        />
-        {isStudioAiAssistantEnabled() ?
-          <ProjectTimelinePanel detail={detail} />
-        : null}
-      </div>
+      {!invalidMotionDeepLink && resolvePlayableVideoSrc(activeFinalVideoUrl ?? originalPlaybackUrl) ? (
+        <div className="s2-player mt-6">
+          <video
+            key={playbackCacheKey}
+            src={resolvePlayableVideoSrc(activeFinalVideoUrl ?? originalPlaybackUrl) ?? undefined}
+            controls
+            playsInline
+            preload="metadata"
+            poster={thumb ?? undefined}
+            onLoadedMetadata={(event) => {
+              const node = event.currentTarget;
+              if (node.videoWidth > 0 && node.videoHeight > 0) {
+                node.parentElement?.style.setProperty("--s2-ar", String(node.videoWidth / node.videoHeight));
+              }
+            }}
+            onError={() => setFinalVideoPlaybackError(true)}
+            onLoadedData={() => setFinalVideoPlaybackError(false)}
+          />
+        </div>
+      ) : null}
+      {finalVideoPlaybackError ? (
+        <p className="mt-3 text-sm text-red-700">{t("videos.playbackError")}</p>
+      ) : null}
+      {id ? (
+        <div className="s2-actions">
+          <Link className="s2-primary" href={`/videos/${id}/edit-version`}>{locale === "en" ? "Edit" : "Bewerken"}</Link>
+          <Link className="s2-quiet" href={`/videos/${id}/versions`}>{locale === "en" ? "Versions" : "Versies"}</Link>
+        </div>
+      ) : null}
+
+      <details className="mt-6 rounded-xl border border-zinc-200 bg-white p-4">
+        <summary className="cursor-pointer text-sm font-semibold text-zinc-900">{locale === "en" ? "Project details" : "Projectgegevens"}</summary>
+        <div className="mt-4 space-y-4">
+          <ProjectRenderTracePanel
+            detail={detail}
+            renderVersionId={selectedCatalogSlot?.renderVersionId}
+            languageExportId={selectedCatalogSlot?.languageExportId}
+          />
+          {isStudioAiAssistantEnabled() ?
+            <ProjectTimelinePanel detail={detail} />
+          : null}
+        </div>
+      </details>
 
       {detail.draftLineage ? (
         <div className="mt-6">
@@ -1063,18 +1097,16 @@ export default function VideoDetailPage() {
       : null}
 
       {detail?.costSummary ?
-        <ProjectDetailSection
-          id="command-cost"
-          titleKey="projectDetail.command.cost"
-          descriptionKey="projectDetail.command.costHint"
-          className="mt-6"
-        >
-          <ProjectVideoCostCard
-            projectId={id}
-            summary={detail.costSummary}
-            isAdmin={isAdmin}
-          />
-        </ProjectDetailSection>
+        <details className="mt-6 rounded-xl border border-zinc-200 bg-white p-4">
+          <summary className="cursor-pointer text-sm font-semibold text-zinc-900">{locale === "en" ? "Advanced" : "Geavanceerd"}</summary>
+          <div className="mt-4">
+            <ProjectVideoCostCard
+              projectId={id}
+              summary={detail.costSummary}
+              isAdmin={isAdmin}
+            />
+          </div>
+        </details>
       : null}
 
       {effectiveShowRenderActivityCard && detail ?
@@ -1208,27 +1240,14 @@ export default function VideoDetailPage() {
               {t("projectDetail.versions.finalArchivedFallback")}
             </p>
           ) : null}
-          {!invalidMotionDeepLink && (activeFinalVideoUrl ?? originalPlaybackUrl) ? (
-          <VideoPreview
-            key={playbackCacheKey}
-            variant="main"
-            controls
-            playsInline
-            preload="none"
-            poster={thumb ?? undefined}
-            onError={() => setFinalVideoPlaybackError(true)}
-            onLoadedData={() => setFinalVideoPlaybackError(false)}
-          >
-            <source
-              src={activeFinalVideoUrl ?? originalPlaybackUrl ?? undefined}
-              type="video/mp4"
-            />
-          </VideoPreview>
+          {id ? (
+            <details className="rounded-xl border border-zinc-200 bg-white p-4">
+              <summary className="cursor-pointer text-sm font-semibold text-zinc-900">{locale === "en" ? "Research comparisons" : "Onderzoeksvergelijkingen"}</summary>
+              <div className="mt-4">
+                <DialogueProofPlayers projectId={id} />
+              </div>
+            </details>
           ) : null}
-          {finalVideoPlaybackError ? (
-            <p className="text-sm text-red-700">{t("videos.playbackError")}</p>
-          ) : null}
-          {id ? <DialogueProofPlayers projectId={id} /> : null}
           {!hasMotionVersionCatalog && hasCompletedLanguageVersions ?
             <LanguagePlaybackSelector
               originalPlaybackUrl={originalPlaybackUrl}
@@ -1353,14 +1372,19 @@ export default function VideoDetailPage() {
           : null}
 
           {showProjectStorage && id ?
-            <ProjectStorageUsageCard
-              projectId={selectedCatalogSlot?.sourceProjectId ?? id}
-              isAdmin={isAdmin}
-              audit={projectStorageAudit}
-              loading={projectStorageLoading}
-              error={projectStorageError}
-              onRefresh={refreshProjectStorage}
-            />
+            <details className="rounded-xl border border-zinc-200 bg-white p-4">
+              <summary className="cursor-pointer text-sm font-semibold text-zinc-900">{locale === "en" ? "Storage" : "Opslag"}</summary>
+              <div className="mt-4">
+                <ProjectStorageUsageCard
+                  projectId={selectedCatalogSlot?.sourceProjectId ?? id}
+                  isAdmin={isAdmin}
+                  audit={projectStorageAudit}
+                  loading={projectStorageLoading}
+                  error={projectStorageError}
+                  onRefresh={refreshProjectStorage}
+                />
+              </div>
+            </details>
           : null}
 
         </div>

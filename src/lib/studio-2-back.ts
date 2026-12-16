@@ -25,7 +25,7 @@ export function studioBackTarget(pathname: string, search = ""): StudioBackLink 
   if (path === "/studio/app" || path === "/login" || path === "/signup") return null;
   if (path === "/studio/app/projects" || path === "/studio/app/library" || path === "/studio/app/account") return null;
   if (path.startsWith("/studio/app/projects/")) return { href: "/studio/app/projects", nl: "Projecten", en: "Projects" };
-  if (path.includes("/library/media/") && path.endsWith("/edit")) return { href: "/studio/app/library/media", nl: "Mijn media", en: "My media" };
+  if (path.includes("/library/media/")) return { href: "/studio/app/library/media", nl: "Mijn media", en: "My media" };
   if (path.startsWith("/studio/app/library/personages/")) return { href: "/studio/app/library/personages", nl: "Personages", en: "Characters" };
   if (path.startsWith("/studio/app/library/")) return { href: "/studio/app/library", nl: "Bibliotheek", en: "Library" };
   if (path.startsWith("/studio/app/account/")) return { href: "/studio/app/account", nl: "Account", en: "Account" };
@@ -44,6 +44,8 @@ export function studioBackTarget(pathname: string, search = ""): StudioBackLink 
   if (path.startsWith("/studio/photo-video") || path.startsWith("/studio/assets") || path.startsWith("/studio/locations") || path.startsWith("/studio/worlds") || path.startsWith("/studio/props")) {
     return { href: "/studio/app/library", nl: "Bibliotheek", en: "Library" };
   }
+  const historicalProject = path.match(/^\/videos\/([^/]+)\/(?:versions|edit-version)$/);
+  if (historicalProject) return { href: `/videos/${historicalProject[1]}`, nl: "Project", en: "Project" };
   if (path.startsWith("/videos/")) return { href: "/studio/app/projects", nl: "Projecten", en: "Projects" };
   return { href: "/studio/app", nl: "Studio", en: "Studio" };
 }
