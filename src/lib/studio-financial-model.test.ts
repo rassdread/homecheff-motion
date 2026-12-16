@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   billedDuration,
+  CODE_QUOTE_PROVIDER_USD,
+  correctedProductionQuoteUsd,
   explainProviderCostGap,
   motionProviderUsd,
   retailContribution,
@@ -17,6 +19,8 @@ test("motion durations round to the selected increment and the ledger gap is exp
   const gap = explainProviderCostGap();
   assert.equal(gap.unresolvedUsd, 0);
   assert.equal(gap.explainedUsd, 2.6142);
+  assert.equal(correctedProductionQuoteUsd(2.3621), 1.5282);
+  assert.equal(correctedProductionQuoteUsd(CODE_QUOTE_PROVIDER_USD), 1.5226);
 });
 
 test("scenario money uses the pack assumption and keeps contribution distinct from markup", () => {

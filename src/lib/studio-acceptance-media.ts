@@ -32,6 +32,15 @@ const PHASE_4F_MEDIA: Record<string, string> = {
   "f4h-cheff-track.mp4": "phase4f4h/cheff-track.mp4",
   "f4h-roundtrip.mp4": "phase4f4h/roundtrip.mp4",
   "f4i-speaker-mask.mp4": "phase4f4i/speaker-mask.mp4",
+  "f4j-cheff-source.mp4": "phase4f4j/cheff-source.mp4",
+  "f4j-cheff-box.mp4": "phase4f4j/cheff-box.mp4",
+  "f4j-both-tracks.mp4": "phase4f4j/both-tracks.mp4",
+  "f4j-listener.mp4": "phase4f4j/listener.mp4",
+  "f4j-timing.mp4": "phase4f4j/timing-preview.mp4",
+  "f4j-cheff-audio.mp3": "phase4f4j/cheff-audio.mp3",
+  "f4j-rasta-source.mp4": "phase4f4j/rasta-source.mp4",
+  "f4j-rasta-timing.mp4": "phase4f4j/rasta-timing.mp4",
+  "f4j-rasta-audio.mp3": "phase4f4j/rasta-audio.mp3",
 };
 
 /** Filenames recovered for the local comedy acceptance copy. No remote addresses. */
@@ -84,6 +93,15 @@ export const ACCEPTANCE_MEDIA_TYPES: Record<string, string> = {
   "f4h-cheff-track.mp4": "video/mp4",
   "f4h-roundtrip.mp4": "video/mp4",
   "f4i-speaker-mask.mp4": "video/mp4",
+  "f4j-cheff-source.mp4": "video/mp4",
+  "f4j-cheff-box.mp4": "video/mp4",
+  "f4j-both-tracks.mp4": "video/mp4",
+  "f4j-listener.mp4": "video/mp4",
+  "f4j-timing.mp4": "video/mp4",
+  "f4j-cheff-audio.mp3": "audio/mpeg",
+  "f4j-rasta-source.mp4": "video/mp4",
+  "f4j-rasta-timing.mp4": "video/mp4",
+  "f4j-rasta-audio.mp3": "audio/mpeg",
 };
 
 export function resolveAcceptanceMedia(dir: string, name: string): { file: string; mime: string } | null {

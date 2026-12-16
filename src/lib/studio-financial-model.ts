@@ -9,6 +9,8 @@ export const FINANCIAL_MODEL_VERIFIED_ON = "2026-12-16";
 export const LEDGER_ESTIMATED_PROVIDER_USD = 4.9707;
 export const CODE_QUOTE_PROVIDER_USD = 2.3565;
 export const STORED_COMEDY_PROVIDER_USD = 2.3621;
+export const LIPSYNC_RESERVATION_USD = 1.2;
+export const RECONSTRUCTED_SONIC_SIX_USD = 0.3661;
 
 export type MoneyAssumption = {
   packGrossEur: number;
@@ -111,6 +113,11 @@ const LEDGER_DELTA_USD = {
   musicRate: 0.046,
   sfx: 0.08,
 } as const;
+
+/** Replaces the old lipsync reservation with the reconstructed Sonic hardware cost. Not an invoice. */
+export function correctedProductionQuoteUsd(baseUsd: number, sonicUsd = RECONSTRUCTED_SONIC_SIX_USD): number {
+  return round4(baseUsd - LIPSYNC_RESERVATION_USD + sonicUsd);
+}
 
 export function explainProviderCostGap(): { quoteUsd: number; ledgerUsd: number; explainedUsd: number; unresolvedUsd: number } {
   const explained = round4(Object.values(LEDGER_DELTA_USD).reduce((sum, value) => sum + value, 0));

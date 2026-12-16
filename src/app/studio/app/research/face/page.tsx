@@ -13,15 +13,18 @@ export default function FacialResearchPage() {
   return (
     <main className="mx-auto max-w-5xl space-y-4 p-4">
       <h1 className="text-xl font-semibold">Gezichtsvergelijking</h1>
-      <p className="text-sm text-zinc-600">De portretten blijven de lipsyncreferentie. De gekleurde proef is geen lipsync: alleen het gezicht van de spreker verandert, de luisteraar en de planten blijven gelijk. Deze pagina is niet openbaar.</p>
-      <section className="space-y-2 rounded-xl border border-zinc-200 p-4 text-sm">
+      <p className="text-sm text-zinc-600">Bovenaan staat de gereedstaande test: CHEFF spreekt de bestaande zin, Rasta blijft in beeld. Er is nog niets naar een provider gestuurd. Deze pagina is niet openbaar.</p>
+      <details className="rounded-xl border border-zinc-200 p-4 text-sm">
+        <summary className="cursor-pointer font-medium">Eerder voorstel voor een CHEFF-basis</summary>
+        <div className="mt-3 space-y-2">
         <h2 className="font-semibold">Voorgestelde CHEFF-animatiebasis, nog niet uitgevoerd</h2>
         <p>Bron: {proposal.source}</p>
         <p>{proposal.prompt}</p>
         <p>Bewerking: {proposal.operation}. Uitvoerbaar: nee. Vervangt de identiteit: nee.</p>
         <p>{decision.minimumDecision}</p>
         <p>Een blad van 5 bij 9 op 1024×1536 geeft ongeveer {cells.cellWidth}×{cells.cellHeight} pixels per vak. Dat is te klein voor deze close-up.</p>
-      </section>
+        </div>
+      </details>
       <FacialAcceptanceCompare />
     </main>
   );

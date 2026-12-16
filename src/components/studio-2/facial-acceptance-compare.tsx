@@ -4,6 +4,20 @@ import { useRef } from "react";
 
 const MEDIA = "/api/studio/acceptance-media";
 
+const PRIMARY = [
+  { title: "Verkorte comedy", name: "f4g-intro-a.mp4", kind: "video" },
+  { title: "Originele tuinbeweging", name: "motion.mp4", kind: "video" },
+  { title: "Gereedstaande CHEFF-test, nog niet verstuurd", name: "f4j-cheff-source.mp4", kind: "video" },
+  { title: "Timingvoorbeeld met bestaande audio. Geen lipsync.", name: "f4j-timing.mp4", kind: "video" },
+  { title: "Bestaande CHEFF-stem", name: "f4j-cheff-audio.mp3", kind: "audio" },
+  { title: "CHEFF-kader op de test", name: "f4j-cheff-box.mp4", kind: "video" },
+  { title: "Beide identiteiten op de test", name: "f4j-both-tracks.mp4", kind: "video" },
+  { title: "Luisterbescherming op de test. Geen lipsync.", name: "f4j-listener.mp4", kind: "video" },
+  { title: "Bestaande CHEFF-lipsync, referentie", name: "f4g-cheff-reference.mp4", kind: "video" },
+  { title: "Bestaande Rasta-lipsync, referentie", name: "f4g-rasta-reference.mp4", kind: "video" },
+  { title: "Omgekeerde test, Rasta, nog niet verstuurd", name: "f4j-rasta-timing.mp4", kind: "video" },
+] as const;
+
 const CLIPS = [
   { title: "Montage v2, ongewijzigd", name: "montage-v2.mp4", kind: "video" },
   { title: "Herstelde beweging, 8 seconden", name: "motion.mp4", kind: "video" },
@@ -74,12 +88,12 @@ export function FacialAcceptanceCompare() {
     <div className="space-y-6">
       <div ref={stage} className="grid gap-4 md:grid-cols-2">
         <figure className="space-y-2">
-          <video ref={previous} className="w-full rounded-xl bg-black" controls playsInline preload="metadata" src={href("f4a-original.mp4")} />
-          <figcaption className="text-sm">Origineel</figcaption>
+          <video ref={previous} className="aspect-[782/1174] w-full rounded-xl bg-black object-contain" controls playsInline preload="metadata" src={href("f4j-cheff-source.mp4")} />
+          <figcaption className="text-sm">Schone testvideo. Dit bestand zou naar de provider gaan.</figcaption>
         </figure>
         <figure className="space-y-2">
-          <video ref={latest} className="w-full rounded-xl bg-black" controls playsInline preload="metadata" src={href("f4a-closed.mp4")} />
-          <figcaption className="text-sm">Afgekeurde mondcompressie</figcaption>
+          <video ref={latest} className="aspect-[782/1174] w-full rounded-xl bg-black object-contain" controls playsInline preload="metadata" src={href("f4j-timing.mp4")} />
+          <figcaption className="text-sm">Zelfde beeld met de bestaande stem. Timingvoorbeeld, geen lipsync.</figcaption>
         </figure>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -91,18 +105,34 @@ export function FacialAcceptanceCompare() {
         <button type="button" className="rounded-lg border border-zinc-300 px-3 py-2 text-sm" onClick={() => void stage.current?.requestFullscreen()}>Volledig scherm</button>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
-        {CLIPS.map((clip) => (
+        {PRIMARY.map((clip) => (
           <figure key={clip.name} className="space-y-2">
-            {clip.kind === "image" ? (
-              <img className="w-full rounded-xl bg-zinc-100" alt={clip.title} src={href(clip.name)} />
+            {clip.kind === "audio" ? (
+              <audio className="w-full" controls preload="metadata" src={href(clip.name)} />
             ) : (
-              <video className="w-full rounded-xl bg-black" controls playsInline preload="metadata" src={href(clip.name)} />
+              <video className="aspect-[782/1174] w-full rounded-xl bg-black object-contain" controls playsInline preload="metadata" src={href(clip.name)} />
             )}
             <figcaption className="text-sm">{clip.title}</figcaption>
             <a className="inline-block text-sm underline" href={href(clip.name)} download={clip.name}>Download</a>
           </figure>
         ))}
       </div>
+      <details className="rounded-xl border border-zinc-200 p-4">
+        <summary className="cursor-pointer text-sm font-medium">Eerder onderzoek</summary>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          {CLIPS.map((clip) => (
+            <figure key={clip.name} className="space-y-2">
+              {clip.kind === "image" ? (
+                <img className="w-full rounded-xl bg-zinc-100" alt={clip.title} src={href(clip.name)} />
+              ) : (
+                <video className="w-full rounded-xl bg-black" controls playsInline preload="metadata" src={href(clip.name)} />
+              )}
+              <figcaption className="text-sm">{clip.title}</figcaption>
+              <a className="inline-block text-sm underline" href={href(clip.name)} download={clip.name}>Download</a>
+            </figure>
+          ))}
+        </div>
+      </details>
     </div>
   );
 }

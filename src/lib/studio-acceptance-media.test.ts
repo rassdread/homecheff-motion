@@ -15,6 +15,8 @@ test("acceptance media only serves the recovered comedy filenames", () => {
   assert.equal(resolveAcceptanceMedia(dir, "f4g-rasta-local.mp4")?.file, "/private/comedy-acceptance/phase4f4g/rasta-local.mp4");
   assert.equal(resolveAcceptanceMedia(dir, "f4h-tracks.mp4")?.file, "/private/comedy-acceptance/phase4f4h/tracks.mp4");
   assert.equal(resolveAcceptanceMedia(dir, "f4i-speaker-mask.mp4")?.file, "/private/comedy-acceptance/phase4f4i/speaker-mask.mp4");
+  assert.equal(resolveAcceptanceMedia(dir, "f4j-timing.mp4")?.file, "/private/comedy-acceptance/phase4f4j/timing-preview.mp4");
+  assert.equal(resolveAcceptanceMedia(dir, "f4j-cheff-audio.mp3")?.mime, "audio/mpeg");
   assert.equal(resolveAcceptanceMedia(dir, "cheff-face-control.mp4"), null);
   assert.equal(resolveAcceptanceMedia("comedy-acceptance", "montage-v2.mp4"), null);
 });
