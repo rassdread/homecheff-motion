@@ -34,3 +34,15 @@ Paid analysis stays behind its existing quotation. Automatic placement only call
 - A short fade shared by the preview paint and the export alpha.
 - Local reading when the customer chooses automatic placement, reused when the sample count still matches.
 - The path between detection samples is protected for the whole interval.
+
+## 4F.2C.2B.2 — Motion, Director and the remaining visual faults
+
+Motion in this repository is the storyboard overlay path (`hybrid-motion-overlay`, baked-text records, `story-overlay-avoid-zones`). It does not track pixels across a customer upload. Studio 2 keeps the sample union from the previous phase and adds a fixed margin around each box. There is no second tracker.
+
+Director and Director V2 place storyboard characters and assets (`studio-asset-placement-director`, `studio-character-position-from-detection`). They expect a storyboard project and are not called by the customer editor. Reconnecting them here would start a second placement path. They stay on the storyboard.
+
+Faces: `facial-rig` only shifts an existing box. `cheff-punchline` is a fixed crop. MediaPipe face detection exists under `local-vision/mediapipe-detector`, and the setup check says the Node runtime is not supported. It was not started, and no model was downloaded. OCR avoid-boxes exist for story overlays and for a paid provider. Neither runs in Studio 2. Logos are not a local detector.
+
+Safe-zone luminance (`analyzeSafeZonesFromImage`) is the existing Sharp measurement. Studio 2 now stores that average with the local detection and uses it to choose light or dark type. A plate is only the Zakelijk style on a dark picture, and it is one block. Filmisch reuses the existing slide-up expression. Fade stays the default. Pop and typewriter remain on `locked-text-overlay` because that path reveals characters one step at a time and is not the customer drawtext chain.
+
+The stretched preview came from a canvas with `width: 100%` and `max-height: 52dvh`. The height was capped and the width stayed full, so `object-fit: fill` stretched a square photo and a 16:9 video. The canvas width is now limited by the same aspect ratio as the file.

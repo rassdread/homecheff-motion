@@ -11,7 +11,7 @@ import {
   type StudioEditLayer,
   type StudioMediaEdit,
 } from "@/lib/studio-2-media-edit";
-import { measureCustomerText } from "@/lib/studio-2-text-measure";
+import { fontPixels, measureCustomerText } from "@/lib/studio-2-text-measure";
 
 export type DirectionRegion = {
   x: number;
@@ -31,6 +31,10 @@ const CANDIDATES = [
   { x: 0.5, y: 0.62 },
   { x: 0.24, y: 0.82 },
   { x: 0.76, y: 0.82 },
+  { x: 0.14, y: 0.22 },
+  { x: 0.86, y: 0.22 },
+  { x: 0.14, y: 0.78 },
+  { x: 0.86, y: 0.78 },
 ];
 
 const WIDTHS = [0.62, 0.48, 0.36, 0.28];
@@ -123,7 +127,7 @@ export function chooseTextPosition(input: {
     for (const maxWidth of WIDTHS) {
       const measured = measureCustomerText({ text: input.text, size, frameW, frameH, maxWidth });
       const widestWord = Math.max(...input.text.trim().split(/\s+/).map((word) => word.length), 1);
-      const wordWidth = (Math.round(14 + size * 2) * 0.55 * widestWord) / frameW + 0.04;
+      const wordWidth = (fontPixels(size, frameW, frameH) * 0.55 * widestWord) / frameW + 0.02;
       if (wordWidth > maxWidth) continue;
       for (const candidate of CANDIDATES) {
         const placed = fittedBox(candidate.x, candidate.y, measured.width, measured.height, margin);
@@ -296,6 +300,9 @@ export function protectArea(edit: StudioMediaEdit, area: DirectionRegion): Studi
   };
 }
 
+/** Extra room around a detection so the text and its shadow stay off the subject, including a white edge around it. */
+export const SUBJECT_PAD = 0.045;
+
 /** Local frames spread over the clip. Capped so a long video does not run the detector on every frame. */
 export function visionSampleTimes(duration: number, video: boolean): number[] {
   if (!video || duration <= 0.2) return [0];
@@ -334,11 +341,15 @@ export function subjectsFromDetections(samples: DetectionSample[], duration: num
       const y = next ? Math.min(current.y, next.y) : current.y;
       const right = next ? Math.max(current.x + current.w, next.x + next.w) : current.x + current.w;
       const bottom = next ? Math.max(current.y + current.h, next.y + next.h) : current.y + current.h;
+      const left = Math.max(0, x - SUBJECT_PAD);
+      const top = Math.max(0, y - SUBJECT_PAD);
+      const rightEdge = Math.min(1, right + SUBJECT_PAD);
+      const bottomEdge = Math.min(1, bottom + SUBJECT_PAD);
       subjects.push({
-        x,
-        y,
-        w: Math.max(0.02, right - x),
-        h: Math.max(0.02, bottom - y),
+        x: left,
+        y: top,
+        w: Math.max(0.02, rightEdge - left),
+        h: Math.max(0.02, bottomEdge - top),
         start: current.time,
         end: Math.max(current.time + 0.2, end),
       });

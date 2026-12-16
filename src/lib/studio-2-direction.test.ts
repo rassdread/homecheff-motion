@@ -186,7 +186,8 @@ test("a moving person blocks the whole path between samples", () => {
     { label: "person", confidence: 0.82, x: 0.68, y: 0.22, w: 0.2, h: 0.5, time: 4 },
   ], 8);
   const path = moving.subjects[0]!;
-  assert.ok(path.w > 0.7);
+  assert.ok(path.w > 0.78);
+  assert.ok(path.x < 0.1);
   assert.equal(path.end, 4);
   const placed = chooseTextPosition({
     start: 0,

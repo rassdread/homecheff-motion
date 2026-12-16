@@ -11,7 +11,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { resolveConfiguredFontPath } from "@/lib/video-ffmpeg-capability";
-import { duckExpression, subjectsFromDetections, visionSampleTimes, type DetectionSample } from "@/lib/studio-2-direction";
+import { duckExpression, SUBJECT_PAD, subjectsFromDetections, visionSampleTimes, type DetectionSample } from "@/lib/studio-2-direction";
 import {
   cropRectFrom,
   drawtextChain,
@@ -582,6 +582,7 @@ async function finishCustomerExport(input: {
       frameH: fresh.height ?? 720,
       textStyle: edit.textStyle,
       format: edit.format,
+      backgroundLuma: edit.backgroundLuma,
     });
     const args = ["-y", "-i", source];
     if (voice) args.push("-i", voice);
@@ -680,6 +681,7 @@ export async function readLocalVision(ownerId: string, assetId: string): Promise
       unsupported: string[];
       note: string;
       analysisKey: string;
+      backgroundLuma: number | null;
     }
 > {
   const asset = await ownedLocalAsset(ownerId, assetId);
@@ -691,7 +693,9 @@ export async function readLocalVision(ownerId: string, assetId: string): Promise
     const row = cached as Record<string, unknown>;
     const planned = visionSampleTimes(asset.durationSeconds ?? 0, asset.mimeType.startsWith("video/"));
     const sampled = Array.isArray(row.sampledAt) ? row.sampledAt.length : 0;
-    if (row.key === analysisKey && row.model === "rtdetr" && sampled === planned.length && Array.isArray(row.subjects)) {
+    const samePad = row.pad === SUBJECT_PAD;
+    const sameTimes = Array.isArray(row.sampledAt) && row.sampledAt.every((value, index) => value === planned[index]);
+    if (row.key === analysisKey && row.model === "rtdetr" && sampled === planned.length && samePad && sameTimes && Array.isArray(row.subjects)) {
       return {
         ok: true,
         chargedHc: 0,
@@ -703,21 +707,24 @@ export async function readLocalVision(ownerId: string, assetId: string): Promise
         unsupported: ["face", "hand", "logo", "existing_text"],
         note: "Eerder lokaal herkende gebieden zijn hergebruikt.",
         analysisKey,
+        backgroundLuma: typeof row.backgroundLuma === "number" ? row.backgroundLuma : null,
       };
     }
   }
   const source = resolveStoredMediaFile(asset.storageKey, ownerId);
   const bins = await resolveFfmpegBinaries().catch(() => null);
   if (!source || !bins?.ffmpegExists) {
-    return { ok: true, chargedHc: 0, reused: false, failed: true, source: "none", labels: [], subjects: [], unsupported: ["face", "hand", "logo", "existing_text"], note: "Het beeld kon lokaal niet worden gelezen.", analysisKey };
+    return { ok: true, chargedHc: 0, reused: false, failed: true, source: "none", labels: [], subjects: [], unsupported: ["face", "hand", "logo", "existing_text"], note: "Het beeld kon lokaal niet worden gelezen.", analysisKey, backgroundLuma: null };
   }
   const duration = asset.durationSeconds ?? 0;
   const times = visionSampleTimes(duration, asset.mimeType.startsWith("video/"));
   const dir = await mkdtemp(path.join(tmpdir(), "hc-vision-"));
   const samples: DetectionSample[] = [];
   let failedNote = "";
+  let backgroundLuma: number | null = null;
   try {
     const { detectObjectsForEditor } = await import("@/server/animation-export/local-vision/object-detector");
+    const { analyzeSafeZonesFromImage } = await import("@/server/animation-export/safe-zone-placement");
     for (const time of times) {
       const frame = path.join(dir, `frame-${Math.round(time * 100)}.png`);
       const args = asset.mimeType.startsWith("video/")
@@ -727,6 +734,12 @@ export async function readLocalVision(ownerId: string, assetId: string): Promise
       if (extracted.code !== 0) {
         failedNote = "Er is geen bruikbaar beeld uit dit bestand gehaald.";
         break;
+      }
+      if (backgroundLuma == null) {
+        const zones = await analyzeSafeZonesFromImage(frame).catch(() => null);
+        if (zones && zones.zones.length > 0) {
+          backgroundLuma = Math.round(zones.zones.reduce((sum, zone) => sum + zone.luma, 0) / zones.zones.length);
+        }
       }
       const detected = await detectObjectsForEditor(frame);
       if (detected.failed) {
@@ -750,16 +763,18 @@ export async function readLocalVision(ownerId: string, assetId: string): Promise
   }
   const mapped = subjectsFromDetections(samples, duration || 1);
   if (failedNote && mapped.subjects.length === 0) {
-    return { ok: true, chargedHc: 0, reused: false, failed: true, source: "none", labels: [], subjects: [], unsupported: mapped.unsupported, note: failedNote, analysisKey };
+    return { ok: true, chargedHc: 0, reused: false, failed: true, source: "none", labels: [], subjects: [], unsupported: mapped.unsupported, note: failedNote, analysisKey, backgroundLuma };
   }
   const fresh = await ownedLocalAsset(ownerId, assetId);
   await writeMedia(asset.id, fresh?.metadataJson ?? asset.metadataJson, {
     localVision: {
       key: analysisKey,
       model: "rtdetr",
+      pad: SUBJECT_PAD,
       labels: mapped.labels,
       subjects: mapped.subjects,
       sampledAt: times,
+      backgroundLuma,
     },
   });
   return {
@@ -775,5 +790,6 @@ export async function readLocalVision(ownerId: string, assetId: string): Promise
       ? "Personen en belangrijke voorwerpen blijven vrij. Gezichten, handen, logo's en tekst die al in het beeld staat, worden niet apart herkend."
       : "Er is geen persoon of voorwerp herkend. Je kunt zelf een gebied aangeven.",
     analysisKey,
+    backgroundLuma,
   };
 }

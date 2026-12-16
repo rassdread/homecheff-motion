@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { overlayActiveAt } from "@/lib/photo-video/text-overlay";
-import { customerTextLook, ffmpegTextPaint } from "@/lib/studio-2-text-measure";
+import { customerTextLook, ffmpegTextPaint, fontPixels, measureCustomerText } from "@/lib/studio-2-text-measure";
 import {
   cropRectFrom,
   drawtextChain,
@@ -64,11 +64,29 @@ test("a customer crop is not forced to a center square", () => {
   assert.match(chain, /Ontdek HomeCheff/);
   assert.match(chain, /between/);
   assert.match(chain, /alpha=/);
-  const promo = ffmpegTextPaint("cta");
+  const promo = ffmpegTextPaint("cta", 30);
   assert.equal(promo.fontcolor, "0xffffff");
-  assert.match(promo.box, /box=1/);
-  assert.equal(customerTextLook("cta").color, "#ffffff");
-  assert.equal(customerTextLook("cta").background.includes("0, 109, 82"), false);
+  assert.equal(promo.box, "");
+  assert.match(promo.shadow, /shadowcolor/);
+  assert.equal(customerTextLook("cta", 30).background, "transparent");
+  assert.equal(customerTextLook("commercial", 30).background.includes("255,255,255"), true);
+  assert.ok(fontPixels(4, 320, 180) < fontPixels(4, 1280, 720));
+  const wrapped = measureCustomerText({ text: "Bekijk het aanbod op HomeCheff.eu", size: 4, frameW: 320, frameH: 180, maxWidth: 0.42 });
+  assert.ok(wrapped.lines.length <= 2);
+  assert.equal(wrapped.lines.some((line) => line.split(" ").length === 1), false);
+  const block = drawtextChain({
+    layers: [{ id: "cta", kind: "text", text: "Bekijk het aanbod op HomeCheff.eu", x: 0.3, y: 0.7, start: 0, end: 4, size: 4 }],
+    trimStart: 0,
+    trimEnd: 16,
+    fontPath: "/tmp/a.ttf",
+    clean: false,
+    frameW: 320,
+    frameH: 180,
+    textStyle: "cta",
+    backgroundLuma: 30,
+  });
+  assert.equal(block.split("drawtext=").length - 1, 1);
+  assert.match(block, /shadowcolor/);
   const clean = drawtextChain({ layers: edit.layers, trimStart: 0, trimEnd: 16, fontPath: "/tmp/a.ttf", clean: true });
   assert.equal(clean.includes("drawtext"), false);
 });

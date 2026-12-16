@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocale } from "@/i18n/client";
 import { loadLibraryCatalog } from "@/lib/studio-2-library-client";
 import { StudioAccessNotice } from "@/components/studio-2/studio-access-notice";
 import { applyEditCommand, applyOwnLines, protectArea, safeMargin } from "@/lib/studio-2-direction";
 import { studioAccessProblem, studioLoginHref, type StudioAccessProblem } from "@/lib/studio-2-access";
-import { CUSTOMER_TEXT_LOOKS, customerTextLook, fontPixels, frameForFormat, measureCustomerText } from "@/lib/studio-2-text-measure";
+import { containedAnchor, CUSTOMER_TEXT_LOOKS, customerTextLook, fontPixels, frameForFormat, measureCustomerText } from "@/lib/studio-2-text-measure";
 import {
   emptyMediaEdit,
   layerVisibleAt,
@@ -74,6 +75,8 @@ export function MediaEditor({ assetId }: { assetId: string }) {
   const [crop, setCrop] = useState({ left: 0, top: 0, width: 160, height: 160 });
   const [cropUrl, setCropUrl] = useState("");
   const [notice, setNotice] = useState("");
+  const [locale] = useLocale();
+  const english = locale === "en";
   const [showSafe, setShowSafe] = useState(false);
   const [reading, setReading] = useState(false);
   const [access, setAccess] = useState<StudioAccessProblem | "loading" | "ready">("loading");
@@ -227,6 +230,7 @@ export function MediaEditor({ assetId }: { assetId: string }) {
         const body = (await response.json().catch(() => null)) as {
           subjects?: StudioMediaEdit["subjects"];
           analysisKey?: string;
+          backgroundLuma?: number | null;
           note?: string;
         } | null;
         if (response.ok && body?.subjects) {
@@ -235,6 +239,7 @@ export function MediaEditor({ assetId }: { assetId: string }) {
             subjects: body.subjects,
             analysisSource: body.subjects.length > 0 ? "detected" : working.analysisSource,
             analysisKey: body.analysisKey ?? working.analysisKey,
+            backgroundLuma: typeof body.backgroundLuma === "number" ? body.backgroundLuma : working.backgroundLuma,
           };
         }
         if (body?.note) setNotice(body.note);
@@ -298,6 +303,7 @@ export function MediaEditor({ assetId }: { assetId: string }) {
       note?: string;
       subjects?: StudioMediaEdit["subjects"];
       analysisKey?: string;
+      backgroundLuma?: number | null;
       source?: string;
     } | null;
     setReading(false);
@@ -314,6 +320,7 @@ export function MediaEditor({ assetId }: { assetId: string }) {
       subjects: body.subjects ?? current.subjects,
       analysisSource: "detected",
       analysisKey: body.analysisKey ?? current.analysisKey,
+      backgroundLuma: typeof body.backgroundLuma === "number" ? body.backgroundLuma : current.backgroundLuma,
     }));
     setNotice(body.note || "Herkende gebieden zijn beschermd.");
   }
@@ -324,6 +331,7 @@ export function MediaEditor({ assetId }: { assetId: string }) {
   }
   const image = recipe.mimeType.startsWith("image/");
   const latest = recipe.exports[recipe.exports.length - 1];
+  const frame = frameForFormat(edit.format, recipe.width ?? 1280, recipe.height ?? 720);
 
   return (
     <main className="s2-editor">
@@ -332,7 +340,7 @@ export function MediaEditor({ assetId }: { assetId: string }) {
         <span data-testid="editor-save-state">{saveState}</span>
       </div>
       <div className="s2-media-stage">
-        <div className="s2-media-canvas" ref={stageRef} style={{ aspectRatio: `${frameForFormat(edit.format, recipe.width ?? 1280, recipe.height ?? 720).w} / ${frameForFormat(edit.format, recipe.width ?? 1280, recipe.height ?? 720).h}` }}>
+        <div className="s2-media-canvas" ref={stageRef} style={{ aspectRatio: `${frame.w} / ${frame.h}`, ["--s2-ar" as string]: String(frame.w / frame.h) }}>
         {image ? (
           <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -348,34 +356,36 @@ export function MediaEditor({ assetId }: { assetId: string }) {
           />
         )}
         {showSafe ? <div className="s2-safe" style={{ inset: `${safeMargin() * 100}%` }} /> : null}
-        {edit.subjects.filter((region) => time >= region.start && time < region.end).map((region, index) => (
+        {showSafe ? edit.subjects.filter((region) => time >= region.start && time < region.end).map((region, index) => (
           <div
             key={`protect-${index}`}
             className="s2-protect"
             style={{ left: `${region.x * 100}%`, top: `${region.y * 100}%`, width: `${region.w * 100}%`, height: `${region.h * 100}%` }}
           >
-            Geen tekst
+            {english ? "No text" : "Geen tekst"}
           </div>
-        ))}
+        )) : null}
         {visible.map((layer) => {
-          const frame = frameForFormat(edit.format, recipe?.width ?? 1280, recipe?.height ?? 720);
-          const measured = measureCustomerText({ text: layer.text, size: layer.size, frameW: frame.w, frameH: frame.h, maxWidth: 0.62 });
-          const look = layer.kind === "text" ? customerTextLook(edit.textStyle) : customerTextLook("");
+          const measured = measureCustomerText({ text: layer.text, size: layer.size, frameW: frame.w, frameH: frame.h, maxWidth: layer.kind === "subtitle" ? 0.84 : 0.62 });
+          const look = customerTextLook(layer.kind === "text" ? edit.textStyle : "", edit.backgroundLuma ?? 40);
+          const anchor = containedAnchor(layer.x, layer.kind === "subtitle" ? Math.max(layer.y, 0.72) : layer.y, measured.width, measured.height, safeMargin());
           return (
           <button
             key={layer.id}
             type="button"
-            className={`s2-layer${selected === layer.id ? " is-on" : ""}`}
+            className={`s2-layer${selected === layer.id ? " is-on" : ""} ${look.animation === "slide" ? "is-slide" : "is-fade"}`}
             style={{
-              left: `${layer.x * 100}%`,
-              top: `${layer.y * 100}%`,
+              left: `${anchor.x * 100}%`,
+              top: `${anchor.y * 100}%`,
               width: `${Math.round(measured.width * 100)}%`,
-              fontSize: `${(fontPixels(layer.size) / frame.w) * 100}cqw`,
+              fontSize: `${(fontPixels(layer.size, frame.w, frame.h) / frame.w) * 100}cqw`,
               lineHeight: 1.25,
               whiteSpace: "pre-line",
               color: look.color,
-              background: "transparent",
-              textShadow: look.background === "transparent" ? "0 1px 2px rgba(0,0,0,0.45)" : "none",
+              background: look.background,
+              textShadow: look.shadow,
+              borderRadius: 6,
+              padding: look.background === "transparent" ? 0 : "2px 6px",
             }}
             onPointerDown={() => {
               const bounds = stageRef.current?.getBoundingClientRect();
@@ -398,11 +408,7 @@ export function MediaEditor({ assetId }: { assetId: string }) {
               window.addEventListener("pointerup", up);
             }}
           >
-            <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
-              {measured.lines.map((line, index) => (
-                <span key={`${layer.id}-${index}`} style={{ background: look.background, border: look.border === "transparent" ? "0" : `1px solid ${look.border}`, padding: "0 4px" }}>{line}</span>
-              ))}
-            </span>
+            {measured.lines.join("\n")}
           </button>
           );
         })}
@@ -436,12 +442,12 @@ export function MediaEditor({ assetId }: { assetId: string }) {
         <div className="s2-stack">
           {panel === "text" ? (
             <div className="s2-stack">
-              <label className="s2-field">Mijn teksten
+              <label className="s2-field">{english ? "My texts" : "Mijn teksten"}
                 <textarea value={shownText()} onChange={(event) => { setLinesDirty(true); setOwnLines(event.target.value); }} />
               </label>
               <div className="s2-actions">
-                <button type="button" className="s2-primary" data-testid="editor-auto-place" disabled={reading} onClick={() => void placeLines()}>{reading ? "Bezig…" : "Automatisch plaatsen"}</button>
-                <button type="button" className="s2-quiet" onClick={() => setEdit((current) => ({ ...current, placement: "manual" }))}>Zelf aanpassen</button>
+                <button type="button" className="s2-primary" data-testid="editor-auto-place" disabled={reading} onClick={() => void placeLines()}>{reading ? (english ? "Working…" : "Bezig…") : (english ? "Place automatically" : "Automatisch plaatsen")}</button>
+                <button type="button" className="s2-quiet" onClick={() => setEdit((current) => ({ ...current, placement: "manual" }))}>{english ? "Adjust myself" : "Zelf aanpassen"}</button>
                 <button type="button" className="s2-quiet" onClick={() => {
                   if (!selected) {
                     setNotice("Kies eerst een tekst in het beeld.");
@@ -449,13 +455,13 @@ export function MediaEditor({ assetId }: { assetId: string }) {
                   }
                   setEdit((current) => ({ ...current, layers: current.layers.map((item) => item.id === selected ? { ...item, locked: true } : item) }));
                   setNotice("Deze tekst blijft staan.");
-                }}>Vastzetten</button>
+                }}>{english ? "Lock" : "Vastzetten"}</button>
               </div>
               <p className="s2-muted">{[timingNote(edit.timingBasis, edit.analysisSource), edit.placementNote].filter(Boolean).join(" ")}</p>
-              <label className="s2-field">Stijl
+              <label className="s2-field">{english ? "Style" : "Stijl"}
                 <select value={edit.textStyle} onChange={(event) => setEdit({ ...edit, textStyle: event.target.value })}>
-                  <option value="">Automatisch</option>
-                  {CUSTOMER_TEXT_LOOKS.map((look) => <option key={look.id} value={look.id}>{look.nl}</option>)}
+                  <option value="">{english ? "Automatic" : "Automatisch"}</option>
+                  {CUSTOMER_TEXT_LOOKS.map((look) => <option key={look.id} value={look.id}>{english ? look.en : look.nl}</option>)}
                 </select>
               </label>
               <details>

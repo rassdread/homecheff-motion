@@ -3,7 +3,7 @@
  * The original file stays. Timing here is the same data the preview and the export use.
  */
 
-import { ffmpegTextPaint, frameForFormat, measureCustomerText } from "@/lib/studio-2-text-measure";
+import { containedAnchor, ffmpegTextPaint, fontPixels, frameForFormat, measureCustomerText } from "@/lib/studio-2-text-measure";
 
 export type StudioEditLayer = {
   id: string;
@@ -62,6 +62,7 @@ export type StudioMediaEdit = {
   format: "original" | "16:9" | "9:16" | "1:1" | "4:5";
   analysisSource: "none" | "supplied" | "detected";
   analysisKey: string;
+  backgroundLuma: number | null;
   timingBasis: string;
   placementNote: string;
   layers: StudioEditLayer[];
@@ -100,6 +101,7 @@ export function emptyMediaEdit(): StudioMediaEdit {
     format: "original",
     analysisSource: "none",
     analysisKey: "",
+    backgroundLuma: null,
     timingBasis: "",
     placementNote: "",
     layers: [],
@@ -160,6 +162,7 @@ export function parseMediaEdit(value: unknown): StudioMediaEdit {
     format: row.format === "16:9" || row.format === "9:16" || row.format === "1:1" || row.format === "4:5" ? row.format : "original",
     analysisSource: row.analysisSource === "detected" || row.analysisSource === "supplied" ? row.analysisSource : "none",
     analysisKey: typeof row.analysisKey === "string" ? row.analysisKey.slice(0, 80) : "",
+    backgroundLuma: typeof row.backgroundLuma === "number" && Number.isFinite(row.backgroundLuma) ? num(row.backgroundLuma, 40, 0, 255) : null,
     timingBasis: typeof row.timingBasis === "string" ? row.timingBasis.slice(0, 40) : "",
     placementNote: typeof row.placementNote === "string" ? row.placementNote.slice(0, 180) : "",
   };
@@ -294,27 +297,35 @@ export function drawtextChain(input: {
   frameH?: number;
   textStyle?: string;
   format?: string;
+  backgroundLuma?: number | null;
 }): string {
   const format = input.format ?? "original";
   if (input.clean) return formatFilter(format);
   const font = escapeFilterPath(input.fontPath);
   const frame = frameForFormat(format, input.frameW ?? 1280, input.frameH ?? 720);
-  const paint = ffmpegTextPaint(input.textStyle ?? "");
+  const paint = ffmpegTextPaint(input.textStyle ?? "", input.backgroundLuma ?? 40);
   const parts = [formatFilter(format)];
   for (const layer of input.layers) {
     const text = layer.text.trim();
     const window = layerOnOutput(layer, input.trimStart, input.trimEnd);
     if (!text || !window) continue;
-    const measured = measureCustomerText({ text, size: layer.size, frameW: frame.w, frameH: frame.h, maxWidth: 0.62 });
-    const step = measured.lines.length > 1 ? measured.height / measured.lines.length : 0;
-    measured.lines.forEach((line, index) => {
-      const y = (layer.kind === "subtitle" ? Math.max(layer.y, 0.72) : layer.y) + (index - (measured.lines.length - 1) / 2) * step;
-      const size = Math.round(14 + layer.size * 2);
-      const fade = `if(lt(t-${window.start.toFixed(2)}\\,0.25)\\,(t-${window.start.toFixed(2)})/0.25\\,1)`;
-      parts.push(
-        `drawtext=fontfile='${font}':text='${escapeDrawtext(line)}':fontsize=${size}:fontcolor=${paint.fontcolor}:borderw=${paint.borderw}:bordercolor=${paint.bordercolor}${paint.box}:alpha='${fade}':x=(w*${layer.x.toFixed(3)}-text_w/2):y=(h*${y.toFixed(3)}-text_h/2):enable='between(t\\,${window.start.toFixed(2)}\\,${window.end.toFixed(2)})'`
-      );
-    });
+    const measured = measureCustomerText({ text, size: layer.size, frameW: frame.w, frameH: frame.h, maxWidth: layer.kind === "subtitle" ? 0.84 : 0.62 });
+    const anchor = containedAnchor(
+      layer.x,
+      layer.kind === "subtitle" ? Math.max(layer.y, 0.72) : layer.y,
+      measured.width,
+      measured.height,
+    );
+    const size = fontPixels(layer.size, frame.w, frame.h);
+    const start = window.start.toFixed(2);
+    const fade = `if(lt(t-${start}\\,0.25)\\,(t-${start})/0.25\\,1)`;
+    const yBase = `(h*${anchor.y.toFixed(3)}-text_h/2)`;
+    const yExpr = paint.animation === "slide"
+      ? `'if(lt(t-${start}\\,0.25)\\,${yBase}+h*0.035*(1-(t-${start})/0.25)\\,${yBase})'`
+      : yBase;
+    parts.push(
+      `drawtext=fontfile='${font}':text='${measured.lines.map((line) => escapeDrawtext(line)).join("\\n")}':fontsize=${size}:fontcolor=${paint.fontcolor}:borderw=${paint.borderw}:bordercolor=${paint.bordercolor}${paint.box}${paint.shadow}:alpha='${fade}':x=(w*${anchor.x.toFixed(3)}-text_w/2):y=${yExpr}:enable='between(t\\,${start}\\,${window.end.toFixed(2)})'`
+    );
   }
   return parts.join(",");
 }
