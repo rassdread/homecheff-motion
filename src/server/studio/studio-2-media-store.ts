@@ -11,7 +11,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { resolveConfiguredFontPath } from "@/lib/video-ffmpeg-capability";
-import { duckExpression, subjectsFromDetections, type DetectionSample } from "@/lib/studio-2-direction";
+import { duckExpression, subjectsFromDetections, visionSampleTimes, type DetectionSample } from "@/lib/studio-2-direction";
 import {
   cropRectFrom,
   drawtextChain,
@@ -689,7 +689,9 @@ export async function readLocalVision(ownerId: string, assetId: string): Promise
   const cached = media.localVision;
   if (cached && typeof cached === "object" && !Array.isArray(cached)) {
     const row = cached as Record<string, unknown>;
-    if (row.key === analysisKey && row.model === "rtdetr" && Array.isArray(row.subjects)) {
+    const planned = visionSampleTimes(asset.durationSeconds ?? 0, asset.mimeType.startsWith("video/"));
+    const sampled = Array.isArray(row.sampledAt) ? row.sampledAt.length : 0;
+    if (row.key === analysisKey && row.model === "rtdetr" && sampled === planned.length && Array.isArray(row.subjects)) {
       return {
         ok: true,
         chargedHc: 0,
@@ -710,9 +712,7 @@ export async function readLocalVision(ownerId: string, assetId: string): Promise
     return { ok: true, chargedHc: 0, reused: false, failed: true, source: "none", labels: [], subjects: [], unsupported: ["face", "hand", "logo", "existing_text"], note: "Het beeld kon lokaal niet worden gelezen.", analysisKey };
   }
   const duration = asset.durationSeconds ?? 0;
-  const times = !asset.mimeType.startsWith("video/") || duration <= 0.2
-    ? [0]
-    : [0, duration / 2, Math.max(0, duration - 0.2)];
+  const times = visionSampleTimes(duration, asset.mimeType.startsWith("video/"));
   const dir = await mkdtemp(path.join(tmpdir(), "hc-vision-"));
   const samples: DetectionSample[] = [];
   let failedNote = "";
@@ -772,8 +772,8 @@ export async function readLocalVision(ownerId: string, assetId: string): Promise
     subjects: mapped.subjects,
     unsupported: mapped.unsupported,
     note: mapped.source === "detected"
-      ? "Personen, dieren, voertuigen of producten uit het lokale model zijn beschermd. Gezichten, handen, logo's en bestaande tekst herkent dit model niet."
-      : "Het lokale model vond geen beschermd voorwerp. Je kunt zelf een gebied aangeven.",
+      ? "Personen en belangrijke voorwerpen blijven vrij. Gezichten, handen, logo's en tekst die al in het beeld staat, worden niet apart herkend."
+      : "Er is geen persoon of voorwerp herkend. Je kunt zelf een gebied aangeven.",
     analysisKey,
   };
 }

@@ -4,21 +4,12 @@
  * glyph width is about 0.55 of the font size.
  */
 
-import { applyTextTemplate, resolvePublishColorHex, type PublishTextTemplate } from "@/lib/publish-text-styling";
 
 export type MeasuredText = {
   lines: string[];
   width: number;
   height: number;
   size: number;
-};
-
-const LOOKS: Record<string, PublishTextTemplate> = {
-  quote: "quote",
-  social: "social",
-  commercial: "commercial",
-  cta: "cta",
-  story: "story",
 };
 
 export const CUSTOMER_TEXT_LOOKS = [
@@ -74,29 +65,40 @@ export function measureCustomerText(input: {
   return { lines, width, height, size: input.size };
 }
 
-export function customerTextLook(id: string): { color: string; background: string; border: string; animation: string } {
-  const template = LOOKS[id];
-  if (!template) {
-    return { color: "#ffffff", background: "rgba(4, 20, 40, 0.55)", border: "rgba(0, 0, 0, 0.65)", animation: "none" };
+/**
+ * Readable paints for the five existing publish styles.
+ * Promotie keeps the brand green as a thin accent. The letters stay light on a dark plate,
+ * because the brand green itself is too dark on a dark photograph.
+ * Fade is the animation that both the preview and the FFmpeg export actually draw.
+ */
+export function customerTextLook(id: string): { color: string; background: string; border: string; animation: "fade" } {
+  if (id === "commercial") {
+    return { color: "#102033", background: "rgba(255,255,255,0.9)", border: "rgba(0,103,177,0.95)", animation: "fade" };
   }
-  const preset = applyTextTemplate(template);
-  const color = resolvePublishColorHex(preset);
-  const dark = color === "#111111" || color === "#006D52" || color === "#0067B1";
-  const background = preset.background === "none"
-    ? "transparent"
-    : preset.background === "white_transparent"
-      ? "rgba(255,255,255,0.78)"
-      : preset.background === "brand"
-        ? "rgba(0, 109, 82, 0.86)"
-        : "rgba(4, 20, 40, 0.55)";
-  return {
-    color,
-    background,
-    border: dark ? "rgba(255,255,255,0.85)" : "rgba(0,0,0,0.65)",
-    animation: preset.animation,
-  };
+  if (id === "cta") {
+    return { color: "#ffffff", background: "rgba(4,20,40,0.78)", border: "rgba(0,109,82,0.95)", animation: "fade" };
+  }
+  if (id === "social") {
+    return { color: "#ffffff", background: "rgba(4,20,40,0.62)", border: "transparent", animation: "fade" };
+  }
+  if (id === "story") {
+    return { color: "#ffffff", background: "rgba(4,20,40,0.5)", border: "transparent", animation: "fade" };
+  }
+  return { color: "#ffffff", background: "transparent", border: "rgba(0,0,0,0.45)", animation: "fade" };
 }
 
 export function ffmpegFontColor(id: string): string {
   return customerTextLook(id).color.replace("#", "0x");
+}
+
+export function ffmpegTextPaint(id: string): { fontcolor: string; borderw: number; bordercolor: string; box: string } {
+  const look = customerTextLook(id);
+  const fontcolor = ffmpegFontColor(id);
+  if (id === "commercial") {
+    return { fontcolor, borderw: 0, bordercolor: "black@0", box: ":box=1:boxcolor=white@0.9:boxborderw=8" };
+  }
+  if (look.background === "transparent") {
+    return { fontcolor, borderw: 1, bordercolor: "black@0.45", box: "" };
+  }
+  return { fontcolor, borderw: 0, bordercolor: "black@0", box: ":box=1:boxcolor=0x041428@0.78:boxborderw=8" };
 }

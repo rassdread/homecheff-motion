@@ -3,7 +3,7 @@
  * The original file stays. Timing here is the same data the preview and the export use.
  */
 
-import { ffmpegFontColor, frameForFormat, measureCustomerText } from "@/lib/studio-2-text-measure";
+import { ffmpegTextPaint, frameForFormat, measureCustomerText } from "@/lib/studio-2-text-measure";
 
 export type StudioEditLayer = {
   id: string;
@@ -299,7 +299,7 @@ export function drawtextChain(input: {
   if (input.clean) return formatFilter(format);
   const font = escapeFilterPath(input.fontPath);
   const frame = frameForFormat(format, input.frameW ?? 1280, input.frameH ?? 720);
-  const color = ffmpegFontColor(input.textStyle ?? "");
+  const paint = ffmpegTextPaint(input.textStyle ?? "");
   const parts = [formatFilter(format)];
   for (const layer of input.layers) {
     const text = layer.text.trim();
@@ -310,8 +310,9 @@ export function drawtextChain(input: {
     measured.lines.forEach((line, index) => {
       const y = (layer.kind === "subtitle" ? Math.max(layer.y, 0.72) : layer.y) + (index - (measured.lines.length - 1) / 2) * step;
       const size = Math.round(14 + layer.size * 2);
+      const fade = `if(lt(t-${window.start.toFixed(2)}\\,0.25)\\,(t-${window.start.toFixed(2)})/0.25\\,1)`;
       parts.push(
-        `drawtext=fontfile='${font}':text='${escapeDrawtext(line)}':fontsize=${size}:fontcolor=${color}:borderw=2:bordercolor=black@0.65:x=(w*${layer.x.toFixed(3)}-text_w/2):y=(h*${y.toFixed(3)}-text_h/2):enable='between(t\\,${window.start.toFixed(2)}\\,${window.end.toFixed(2)})'`
+        `drawtext=fontfile='${font}':text='${escapeDrawtext(line)}':fontsize=${size}:fontcolor=${paint.fontcolor}:borderw=${paint.borderw}:bordercolor=${paint.bordercolor}${paint.box}:alpha='${fade}':x=(w*${layer.x.toFixed(3)}-text_w/2):y=(h*${y.toFixed(3)}-text_h/2):enable='between(t\\,${window.start.toFixed(2)}\\,${window.end.toFixed(2)})'`
       );
     });
   }

@@ -10,6 +10,7 @@ import {
   subtitlesToSrt,
   timeCustomerLines,
   visibleWording,
+  visionSampleTimes,
 } from "@/lib/studio-2-direction";
 import { emptyMediaEdit, parseMediaEdit } from "@/lib/studio-2-media-edit";
 
@@ -162,6 +163,40 @@ test("detected boxes are reused and a face label is not invented", () => {
   const stored = parseMediaEdit(next);
   assert.equal(stored.analysisKey, "abc:technical:v1");
   assert.equal(stored.analysisSource, "detected");
+});
+
+test("a locked line is not copied when automatic placement runs", () => {
+  const edit = emptyMediaEdit();
+  edit.layers = [
+    { id: "locked", kind: "text", text: "Ontdek HomeCheff", x: 0.78, y: 0.18, start: 0, end: 4, size: 4, locked: true },
+    { id: "open", kind: "text", text: "Zelfgemaakt door jouw buren", x: 0.5, y: 0.4, start: 4, end: 8, size: 4 },
+  ];
+  const next = applyOwnLines({ edit, lines: ["Ontdek HomeCheff", "Zelfgemaakt door jouw buren"], duration: 8, frameW: 320, frameH: 180 });
+  const copies = next.layers.filter((layer) => layer.text === "Ontdek HomeCheff");
+  assert.equal(copies.length, 1);
+  assert.equal(copies[0]?.locked, true);
+  assert.equal(copies[0]?.x, 0.78);
+});
+
+test("a moving person blocks the whole path between samples", () => {
+  assert.ok(visionSampleTimes(16, true).length >= 6);
+  assert.deepEqual(visionSampleTimes(0, false), [0]);
+  const moving = subjectsFromDetections([
+    { label: "person", confidence: 0.8, x: 0.1, y: 0.2, w: 0.2, h: 0.5, time: 0 },
+    { label: "person", confidence: 0.82, x: 0.68, y: 0.22, w: 0.2, h: 0.5, time: 4 },
+  ], 8);
+  const path = moving.subjects[0]!;
+  assert.ok(path.w > 0.7);
+  assert.equal(path.end, 4);
+  const placed = chooseTextPosition({
+    start: 0,
+    end: 4,
+    blocked: moving.subjects,
+    text: "Ontdek HomeCheff",
+    frameW: 320,
+    frameH: 180,
+  });
+  assert.equal(overlaps(placed.box, path), false);
 });
 
 function overlaps(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean {

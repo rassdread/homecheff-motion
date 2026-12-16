@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadLibraryCatalog } from "@/lib/studio-2-library-client";
+import { StudioAccessNotice } from "@/components/studio-2/studio-access-notice";
 import { applyEditCommand, applyOwnLines, protectArea, safeMargin } from "@/lib/studio-2-direction";
+import { studioAccessProblem, studioLoginHref, type StudioAccessProblem } from "@/lib/studio-2-access";
 import { CUSTOMER_TEXT_LOOKS, customerTextLook, fontPixels, frameForFormat, measureCustomerText } from "@/lib/studio-2-text-measure";
 import {
   emptyMediaEdit,
@@ -65,7 +67,8 @@ export function MediaEditor({ assetId }: { assetId: string }) {
   const [plain, setPlain] = useState(false);
   const [audioChoices, setAudioChoices] = useState<Array<{ id: string; name: string }>>([]);
   const [imageChoices, setImageChoices] = useState<Array<{ id: string; name: string }>>([]);
-  const [ownLines, setOwnLines] = useState("Ontdek HomeCheff\nRechtstreeks uit jouw buurt\nZelfgemaakt met liefde\nMeld je vandaag nog aan");
+  const [ownLines, setOwnLines] = useState("");
+  const [linesDirty, setLinesDirty] = useState(false);
   const [command, setCommand] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [crop, setCrop] = useState({ left: 0, top: 0, width: 160, height: 160 });
@@ -73,20 +76,32 @@ export function MediaEditor({ assetId }: { assetId: string }) {
   const [notice, setNotice] = useState("");
   const [showSafe, setShowSafe] = useState(false);
   const [reading, setReading] = useState(false);
+  const [access, setAccess] = useState<StudioAccessProblem | "loading" | "ready">("loading");
   const exportKey = useRef("");
 
   useEffect(() => {
     let gone = false;
     void fetch(`/api/studio/library/media/${assetId}?edit=1`, { cache: "no-store" }).then(async (response) => {
-      if (!response.ok || gone) return;
+      if (gone) return;
+      if (response.status === 401) {
+        window.location.assign(studioLoginHref(`${window.location.pathname}${window.location.search}`));
+        return;
+      }
+      if (!response.ok) {
+        setAccess(studioAccessProblem(response.status));
+        return;
+      }
       const body = (await response.json()) as Recipe;
       if (gone) return;
       setRecipe(body);
       setEdit(parseMediaEdit(body.edit));
+      setAccess("ready");
       if (body.mimeType.startsWith("image/")) setPanel("crop");
       if (body.width && body.height) {
         setCrop({ left: 0, top: 0, width: Math.min(body.width, body.height), height: Math.round(body.height * 0.66) });
       }
+    }).catch(() => {
+      if (!gone) setAccess("failed");
     });
     void loadLibraryCatalog().then((catalog) => {
       if (gone || !catalog) return;
@@ -191,17 +206,57 @@ export function MediaEditor({ assetId }: { assetId: string }) {
     setNotice("De uitsnede is een nieuw bestand. De originele foto blijft staan.");
   }
 
-  function placeLines() {
-    const frame = frameForFormat(edit.format, recipe?.width ?? 1280, recipe?.height ?? 720);
-    setEdit((current) => applyOwnLines({
-      edit: current,
-      lines: ownLines.split("\n"),
+  function shownText(source = edit): string {
+    const stored = source.layers.filter((layer) => layer.kind === "text").map((layer) => layer.text).join("\n");
+    if (linesDirty) return ownLines;
+    return stored || ownLines;
+  }
+
+  async function placeLines() {
+    if (reading) return;
+    setReading(true);
+    let working = edit;
+    if (working.analysisSource !== "detected") {
+      setNotice("Het beeld wordt lokaal gelezen. Dit gebruikt geen credits.");
+      try {
+        const response = await fetch(`/api/studio/library/media/${assetId}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ op: "local-vision" }),
+        });
+        const body = (await response.json().catch(() => null)) as {
+          subjects?: StudioMediaEdit["subjects"];
+          analysisKey?: string;
+          note?: string;
+        } | null;
+        if (response.ok && body?.subjects) {
+          working = {
+            ...working,
+            subjects: body.subjects,
+            analysisSource: body.subjects.length > 0 ? "detected" : working.analysisSource,
+            analysisKey: body.analysisKey ?? working.analysisKey,
+          };
+        }
+        if (body?.note) setNotice(body.note);
+      } catch {
+        setNotice("Het beeld is niet gelezen. De tekst is geplaatst zonder herkende gebieden.");
+      }
+    }
+    const frame = frameForFormat(working.format, recipe?.width ?? 1280, recipe?.height ?? 720);
+    const lines = shownText(working).split("\n");
+    const next = applyOwnLines({
+      edit: working,
+      lines,
       duration,
-      blocked: current.subjects,
+      blocked: working.subjects,
       frameW: frame.w,
       frameH: frame.h,
       shots: recipe?.shots,
-    }));
+    });
+    setEdit(next);
+    setOwnLines(next.layers.filter((layer) => layer.kind === "text").map((layer) => layer.text).join("\n"));
+    setLinesDirty(false);
+    setReading(false);
   }
 
   function protectHere() {
@@ -263,7 +318,10 @@ export function MediaEditor({ assetId }: { assetId: string }) {
     setNotice(body.note || "Herkende gebieden zijn beschermd.");
   }
 
-  if (!recipe) return <p>Editor laden…</p>;
+  if (access !== "ready" || !recipe) {
+    if (access === "loading" || access === "ready") return <p>Editor laden…</p>;
+    return <StudioAccessNotice problem={access} retryHref={`/studio/app/library/media/${assetId}/edit`} backHref="/studio/app/library/media" />;
+  }
   const image = recipe.mimeType.startsWith("image/");
   const latest = recipe.exports[recipe.exports.length - 1];
 
@@ -273,9 +331,13 @@ export function MediaEditor({ assetId }: { assetId: string }) {
         <strong>{recipe.title}</strong>
         <span data-testid="editor-save-state">{saveState}</span>
       </div>
-      <div className="s2-media-stage" ref={stageRef}>
+      <div className="s2-media-stage">
+        <div className="s2-media-canvas" ref={stageRef} style={{ aspectRatio: `${frameForFormat(edit.format, recipe.width ?? 1280, recipe.height ?? 720).w} / ${frameForFormat(edit.format, recipe.width ?? 1280, recipe.height ?? 720).h}` }}>
         {image ? (
-          <div role="img" aria-label={recipe.title} style={{ height: "52dvh", background: `center / contain no-repeat url(${recipe.originalUrl})` }} />
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={recipe.originalUrl} alt={recipe.title} />
+          </>
         ) : (
           <video
             ref={videoRef}
@@ -307,11 +369,13 @@ export function MediaEditor({ assetId }: { assetId: string }) {
             style={{
               left: `${layer.x * 100}%`,
               top: `${layer.y * 100}%`,
+              width: `${Math.round(measured.width * 100)}%`,
               fontSize: `${(fontPixels(layer.size) / frame.w) * 100}cqw`,
-              maxWidth: `${Math.round(measured.width * 100)}%`,
+              lineHeight: 1.25,
+              whiteSpace: "pre-line",
               color: look.color,
-              background: look.background,
-              textShadow: `0 0 2px ${look.border}`,
+              background: "transparent",
+              textShadow: look.background === "transparent" ? "0 1px 2px rgba(0,0,0,0.45)" : "none",
             }}
             onPointerDown={() => {
               const bounds = stageRef.current?.getBoundingClientRect();
@@ -334,10 +398,15 @@ export function MediaEditor({ assetId }: { assetId: string }) {
               window.addEventListener("pointerup", up);
             }}
           >
-            {layer.text}
+            <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
+              {measured.lines.map((line, index) => (
+                <span key={`${layer.id}-${index}`} style={{ background: look.background, border: look.border === "transparent" ? "0" : `1px solid ${look.border}`, padding: "0 4px" }}>{line}</span>
+              ))}
+            </span>
           </button>
           );
         })}
+        </div>
       </div>
       {!image ? (
         <p className="s2-muted" data-testid="editor-clock">
@@ -354,7 +423,7 @@ export function MediaEditor({ assetId }: { assetId: string }) {
       </div>
       {panel === "trim" && !image ? (
         <div className="s2-stack">
-          <label className="s2-field">Start
+          <label className="s2-field">Begin
             <input type="range" min={0} max={duration || 1} step={0.1} value={edit.trimStart} onChange={(event) => setEdit({ ...edit, trimStart: Number(event.target.value) })} />
           </label>
           <label className="s2-field">Einde
@@ -368,12 +437,19 @@ export function MediaEditor({ assetId }: { assetId: string }) {
           {panel === "text" ? (
             <div className="s2-stack">
               <label className="s2-field">Mijn teksten
-                <textarea value={ownLines} onChange={(event) => setOwnLines(event.target.value)} />
+                <textarea value={shownText()} onChange={(event) => { setLinesDirty(true); setOwnLines(event.target.value); }} />
               </label>
               <div className="s2-actions">
-                <button type="button" className="s2-primary" data-testid="editor-auto-place" onClick={() => placeLines()}>Automatisch plaatsen</button>
-                <button type="button" className="s2-quiet" onClick={() => placeLines()}>Opnieuw automatisch plaatsen</button>
+                <button type="button" className="s2-primary" data-testid="editor-auto-place" disabled={reading} onClick={() => void placeLines()}>{reading ? "Bezig…" : "Automatisch plaatsen"}</button>
                 <button type="button" className="s2-quiet" onClick={() => setEdit((current) => ({ ...current, placement: "manual" }))}>Zelf aanpassen</button>
+                <button type="button" className="s2-quiet" onClick={() => {
+                  if (!selected) {
+                    setNotice("Kies eerst een tekst in het beeld.");
+                    return;
+                  }
+                  setEdit((current) => ({ ...current, layers: current.layers.map((item) => item.id === selected ? { ...item, locked: true } : item) }));
+                  setNotice("Deze tekst blijft staan.");
+                }}>Vastzetten</button>
               </div>
               <p className="s2-muted">{[timingNote(edit.timingBasis, edit.analysisSource), edit.placementNote].filter(Boolean).join(" ")}</p>
               <label className="s2-field">Stijl

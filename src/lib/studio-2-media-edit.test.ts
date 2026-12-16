@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { overlayActiveAt } from "@/lib/photo-video/text-overlay";
+import { customerTextLook, ffmpegTextPaint } from "@/lib/studio-2-text-measure";
 import {
   cropRectFrom,
   drawtextChain,
@@ -62,6 +63,12 @@ test("a customer crop is not forced to a center square", () => {
   });
   assert.match(chain, /Ontdek HomeCheff/);
   assert.match(chain, /between/);
+  assert.match(chain, /alpha=/);
+  const promo = ffmpegTextPaint("cta");
+  assert.equal(promo.fontcolor, "0xffffff");
+  assert.match(promo.box, /box=1/);
+  assert.equal(customerTextLook("cta").color, "#ffffff");
+  assert.equal(customerTextLook("cta").background.includes("0, 109, 82"), false);
   const clean = drawtextChain({ layers: edit.layers, trimStart: 0, trimEnd: 16, fontPath: "/tmp/a.ttf", clean: true });
   assert.equal(clean.includes("drawtext"), false);
 });

@@ -28,6 +28,9 @@ const CANDIDATES = [
   { x: 0.5, y: 0.18 },
   { x: 0.24, y: 0.4 },
   { x: 0.76, y: 0.4 },
+  { x: 0.5, y: 0.62 },
+  { x: 0.24, y: 0.82 },
+  { x: 0.76, y: 0.82 },
 ];
 
 const WIDTHS = [0.62, 0.48, 0.36, 0.28];
@@ -73,7 +76,7 @@ function intervalsOverlap(a0: number, a1: number, b0: number, b1: number): boole
 function fittedBox(anchorX: number, anchorY: number, width: number, height: number, margin: number): { x: number; y: number; box: DirectionRegion } | null {
   if (width > 1 - margin * 2 || height > 0.7 - margin) return null;
   const x = Math.min(1 - margin - width / 2, Math.max(margin + width / 2, anchorX));
-  const y = Math.min(0.7 - height / 2, Math.max(margin + height / 2, anchorY));
+  const y = Math.min(1 - margin - height / 2, Math.max(margin + height / 2, anchorY));
   return {
     x,
     y,
@@ -225,7 +228,16 @@ export function applyOwnLines(input: {
   const frameW = input.frameW ?? 1280;
   const frameH = input.frameH ?? 720;
   const kept = input.edit.layers.filter((layer) => layer.kind === "subtitle" || layer.locked);
-  const timed = timeCustomerLines(input.duration, input.lines, { shots: input.shots, instruction: input.instruction });
+  const lockedText = new Set(kept.filter((layer) => layer.kind === "text").map((layer) => layer.text));
+  const requested: string[] = [];
+  const seen = new Set<string>(lockedText);
+  for (const line of input.lines) {
+    const text = line.trim();
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    requested.push(text);
+  }
+  const timed = timeCustomerLines(input.duration, requested, { shots: input.shots, instruction: input.instruction });
   const occupied = [...(input.blocked ?? []), ...input.edit.subjects];
   for (const layer of kept) occupied.push(layerRegion(layer, frameW, frameH));
   if (input.edit.logo) {
@@ -241,25 +253,27 @@ export function applyOwnLines(input: {
   }
   let blockedSomewhere = false;
   const created: StudioEditLayer[] = timed.map((line, index) => {
-    const previous = input.edit.layers.find((layer) => layer.kind === "text" && layer.text === line.text);
+    const previous = input.edit.layers.find((layer) => layer.kind === "text" && !layer.locked && layer.text === line.text);
+    const start = previous?.start ?? line.start;
+    const end = previous?.end ?? Math.max(line.start + 0.4, line.end);
     const place = chooseTextPosition({
-      start: line.start,
-      end: line.end,
+      start,
+      end,
       blocked: occupied,
       text: line.text,
       frameW,
       frameH,
     });
     if (!place.clear) blockedSomewhere = true;
-    occupied.push({ ...place.box, start: line.start, end: line.end });
+    occupied.push({ ...place.box, start, end });
     return {
       id: `auto-${index + 1}`,
       kind: "text",
       text: line.text,
       x: place.x,
       y: place.y,
-      start: line.start,
-      end: Math.max(line.start + 0.4, line.end),
+      start,
+      end,
       size: place.size,
       locked: false,
       language: previous?.language,
@@ -282,6 +296,18 @@ export function protectArea(edit: StudioMediaEdit, area: DirectionRegion): Studi
   };
 }
 
+/** Local frames spread over the clip. Capped so a long video does not run the detector on every frame. */
+export function visionSampleTimes(duration: number, video: boolean): number[] {
+  if (!video || duration <= 0.2) return [0];
+  const count = Math.min(8, Math.max(4, Math.ceil(duration / 2.5)));
+  const times: number[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const at = index === count - 1 ? Math.max(0, duration - 0.15) : (duration * index) / (count - 1);
+    times.push(Number(at.toFixed(2)));
+  }
+  return [...new Set(times)];
+}
+
 export function subjectsFromDetections(samples: DetectionSample[], duration: number): {
   subjects: DirectionRegion[];
   labels: string[];
@@ -291,20 +317,34 @@ export function subjectsFromDetections(samples: DetectionSample[], duration: num
   const unsupported = ["face", "hand", "logo", "existing_text"];
   const kept = samples.filter((sample) => PROTECTED_LABELS.has(sample.label) && sample.confidence >= 0.4 && sample.w > 0.02 && sample.h > 0.02);
   if (kept.length === 0) return { subjects: [], labels: [], source: "none", unsupported };
-  const times = [...new Set(kept.map((sample) => sample.time))].sort((a, b) => a - b);
-  const subjects = kept.slice(0, 24).map((sample) => {
-    const next = times[times.indexOf(sample.time) + 1];
-    const end = next == null ? Math.min(duration || sample.time + 1.5, sample.time + 1.5) : next;
-    return {
-      x: sample.x,
-      y: sample.y,
-      w: sample.w,
-      h: sample.h,
-      start: sample.time,
-      end: Math.max(sample.time + 0.2, end),
-    };
-  });
-  return { subjects, labels: [...new Set(kept.map((sample) => sample.label))], source: "detected", unsupported };
+  const grouped = new Map<string, DetectionSample[]>();
+  for (const sample of kept) {
+    const list = grouped.get(sample.label) ?? [];
+    list.push(sample);
+    grouped.set(sample.label, list);
+  }
+  const subjects: DirectionRegion[] = [];
+  for (const list of grouped.values()) {
+    const ordered = [...list].sort((a, b) => a.time - b.time);
+    for (let index = 0; index < ordered.length; index += 1) {
+      const current = ordered[index]!;
+      const next = ordered[index + 1];
+      const end = next ? next.time : Math.max(current.time + 0.4, duration || current.time + 1.5);
+      const x = next ? Math.min(current.x, next.x) : current.x;
+      const y = next ? Math.min(current.y, next.y) : current.y;
+      const right = next ? Math.max(current.x + current.w, next.x + next.w) : current.x + current.w;
+      const bottom = next ? Math.max(current.y + current.h, next.y + next.h) : current.y + current.h;
+      subjects.push({
+        x,
+        y,
+        w: Math.max(0.02, right - x),
+        h: Math.max(0.02, bottom - y),
+        start: current.time,
+        end: Math.max(current.time + 0.2, end),
+      });
+    }
+  }
+  return { subjects: subjects.slice(0, 24), labels: [...new Set(kept.map((sample) => sample.label))], source: "detected", unsupported };
 }
 
 const FIXTURE_EN: Record<string, string> = {
