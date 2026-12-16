@@ -67,7 +67,7 @@ export function MotionVersionSelectors({
           </label>
           <select
             id={versionSelectId}
-            value={selectedSelectionKey ?? versionOptions[versionOptions.length - 1]?.selectionKey ?? ""}
+            value={selectedSelectionKey ?? ""}
             onChange={(e) => onVersionChange(e.target.value)}
             className="max-w-[12rem] rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs font-medium text-zinc-900"
           >

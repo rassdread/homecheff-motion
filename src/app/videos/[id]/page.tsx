@@ -17,6 +17,7 @@ import { ProjectDetailVersionToolbar } from "@/components/videos/project-detail-
 import {
   buildMotionVersionCatalogForProject,
   findMotionVersionSlot,
+  pickActiveProductionSlot,
   type MotionVersionCatalog,
 } from "@/lib/motion-version-catalog";
 import { isBundleSlotPlayable } from "@/lib/bundle-slot-actions";
@@ -68,6 +69,7 @@ import { TextRerenderEditorModal } from "@/components/instant/text-rerender-edit
 import { FullRerenderEditorModal } from "@/components/instant/full-rerender-editor-modal";
 import { VideoPreview } from "@/components/ui/video-preview";
 import { DialogueProofPlayers } from "@/components/studio/dialogue-proof-players";
+import { StudioCustomerProject } from "@/components/studio-2/studio-customer-project";
 import {
   ProjectDetailHeader,
   type ProjectDetailModeKind,
@@ -503,6 +505,7 @@ export default function VideoDetailPage() {
   const langFromUrl = searchParams.get("lang");
   const versionFromUrl = searchParams.get("ver");
   const selFromUrl = searchParams.get("sel");
+  const renderVersionIdFromUrl = searchParams.get("renderVersionId");
 
   const motionCatalog = useMemo((): MotionVersionCatalog | null => {
     if (!detail) {
@@ -552,6 +555,7 @@ export default function VideoDetailPage() {
             langFromUrl,
             versionFromUrl,
             selFromUrl,
+            renderVersionIdFromUrl,
           })
         : {
             invalidDeepLink: false,
@@ -559,7 +563,7 @@ export default function VideoDetailPage() {
             selectedLanguageCode: "nl",
             selectionKey: null,
           },
-    [motionCatalog, langFromUrl, versionFromUrl, selFromUrl]
+    [motionCatalog, langFromUrl, versionFromUrl, selFromUrl, renderVersionIdFromUrl]
   );
 
   const invalidMotionDeepLink = catalogSelection.invalidDeepLink;
@@ -947,8 +951,99 @@ export default function VideoDetailPage() {
   );
   const showRepairQuickAction = videoRepair.showRepairCard && !hasCompletedInstantFinal;
 
+  const versionSlots = motionCatalog?.slotsByLanguage[catalogSelection.selectedLanguageCode] ?? [];
+  const customerVideoSrc = resolvePlayableVideoSrc(activeFinalVideoUrl ?? originalPlaybackUrl);
+
   return (
-    <main className="mx-auto w-full max-w-3xl overflow-x-hidden px-4 py-8 sm:px-10 sm:py-10">
+    <main>
+      <StudioCustomerProject
+        locale={locale === "en" ? "en" : "nl"}
+        title={projectTitle}
+        statusLabel={t(displayStatusKey)}
+        createdLabel={detail.createdAt ? new Date(detail.createdAt).toLocaleString(dateLocale) : ""}
+        versionLabel={selectedCatalogSlot?.displayLabel ?? null}
+        versionNote={selectedCatalogSlot?.versionNote ?? null}
+        viewingActive={!selectedCatalogSlot || selectedCatalogSlot.isDefault === true}
+        videoSrc={customerVideoSrc}
+        cleanSrc={activeCleanVideoUrl}
+        poster={thumb}
+        editHref={`/videos/${id}/edit-version`}
+        versionsHref={`/videos/${id}/versions`}
+        downloadHref={slotDownloadHref}
+        sharePath={`/videos/${id}`}
+        versions={versionSlots.map((slot) => ({ key: slot.selectionKey, label: slot.displayLabel }))}
+        selectedKey={selectedCatalogSlot?.selectionKey ?? null}
+        onVersionChange={(key) => {
+          const slot = motionCatalog ? findMotionVersionSlot(motionCatalog, key) : null;
+          if (slot) setMotionVersionSelection(slot.languageCode, slot.selectionKey, slot.versionNumber);
+        }}
+        hcUsed={detail.costSummary ? detail.costSummary.creditsUsed : null}
+        continueHref={detail.status === "completed" ? null : `/videos/${id}/edit-version`}
+        newVersionHref={`/videos/${id}/edit-version`}
+        onRename={() => setRenameOpen(true)}
+        deleteBusy={deleteProjectBusy}
+        deleteError={deleteProjectError}
+        startClean={searchParams.get("clean") === "1"}
+        onDelete={() => {
+          if (!window.confirm(t("videos.deleteProjectConfirm"))) return;
+          setDeleteProjectError(null);
+          void (async () => {
+            setDeleteProjectBusy(true);
+            try {
+              const res = await fetch(`/api/animations/projects/${encodeURIComponent(id)}`, {
+                method: "DELETE",
+                credentials: "include",
+              });
+              const data = (await res.json().catch(() => ({}))) as { error?: string };
+              if (!res.ok) {
+                setDeleteProjectError(data.error ?? t("videos.deleteProjectFailed"));
+                return;
+              }
+              router.push("/studio/app/projects");
+              router.refresh();
+            } finally {
+              setDeleteProjectBusy(false);
+            }
+          })();
+        }}
+      />
+      <DialogueProofPlayers projectId={id} collapsed />
+      {renameOpen && session.user ? (
+        <ProjectBundleSettingsDialog
+          open
+          projectId={detail.id}
+          ownerId={session.user.id}
+          projectType={detail.projectType ?? "instant_premium"}
+          initialTitle={detail.title ?? null}
+          initialBundleName={detail.bundleName ?? null}
+          initialBundleKey={detail.bundleKey ?? null}
+          peers={(detail.bundlePeers ?? []).map((peer) => ({
+            id: peer.id,
+            title: peer.title,
+            bundleName: peer.bundleName,
+            bundleKey: peer.bundleKey,
+            projectType: peer.projectType,
+          }))}
+          onClose={() => setRenameOpen(false)}
+          onSaved={(result) => {
+            setDetail((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    title: result.title,
+                    bundleName: result.bundleName,
+                    bundleKey: result.bundleKey,
+                  }
+                : prev
+            );
+            setRenameOpen(false);
+          }}
+        />
+      ) : null}
+      {isAdmin ? (
+      <details className="mt-8 rounded-xl border border-zinc-200 bg-white p-4">
+        <summary className="cursor-pointer text-sm font-semibold">{locale === "en" ? "Advanced" : "Geavanceerd"}</summary>
+        <div className="mx-auto mt-4 w-full max-w-3xl">
       <ProjectDetailHeader
         title={projectTitle}
         statusLabelKey={displayStatusKey}
@@ -1213,9 +1308,9 @@ export default function VideoDetailPage() {
               }
               onLanguageChange={(code) => {
                 const slots = motionCatalog.slotsByLanguage[code] ?? [];
-                const latest = slots[slots.length - 1];
-                if (latest) {
-                  setMotionVersionSelection(code, latest.selectionKey, latest.versionNumber);
+                const chosen = pickActiveProductionSlot(slots) ?? slots[0];
+                if (chosen) {
+                  setMotionVersionSelection(code, chosen.selectionKey, chosen.versionNumber);
                 }
               }}
               onVersionChange={(key) => {
@@ -1709,6 +1804,9 @@ export default function VideoDetailPage() {
           }}
         />
       : null}
+        </div>
+      </details>
+      ) : null}
     </main>
   );
 }

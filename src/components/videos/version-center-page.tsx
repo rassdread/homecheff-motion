@@ -12,6 +12,9 @@ import {
 import { VersionIntelligencePanel } from "@/components/videos/version-intelligence-panel";
 import { VersionCenterComparePanel } from "@/components/videos/version-center-compare-panel";
 import { DialogueProofPlayers } from "@/components/studio/dialogue-proof-players";
+import { StudioVersionCenter } from "@/components/studio-2/studio-version-center";
+import { useLocale } from "@/i18n/client";
+import { useAuthSession } from "@/hooks/use-auth-session";
 import { VersionCenterLineagePanel } from "@/components/videos/version-center-lineage-panel";
 import { isStudioAiAssistantEnabled } from "@/lib/studio-ai-assistant-flag";
 import { useStudioProductionUiMode } from "@/lib/studio-advanced-features";
@@ -204,6 +207,9 @@ export function VersionCenterPage() {
   const searchParams = useSearchParams();
   const id = typeof params.id === "string" ? params.id : "";
   const t = useActiveTranslator();
+  const [locale] = useLocale();
+  const session = useAuthSession();
+  const isAdmin = session.user?.role === "admin";
   const uiMode = useStudioProductionUiMode();
   const [detail, setDetail] = useState<AnimationProjectDetailResponse | null>(null);
   const [error, setError] = useState("");
@@ -261,6 +267,21 @@ export function VersionCenterPage() {
       : versionCenterTabIntroKey(advancedTab);
 
   return (
+    <>
+      {loading ? <p>{locale === "en" ? "Loading…" : "Laden…"}</p> : null}
+      {error ? <p>{error}</p> : null}
+      {!loading && detail ? (
+        <StudioVersionCenter
+          locale={locale === "en" ? "en" : "nl"}
+          projectTitle={detail.title?.trim() || (locale === "en" ? "Project" : "Project")}
+          rows={rows}
+          onRestored={() => void load()}
+        />
+      ) : null}
+      {id ? <DialogueProofPlayers projectId={id} collapsed /> : null}
+      {isAdmin ? (
+      <details className="mt-8">
+        <summary className="cursor-pointer text-sm font-semibold">{locale === "en" ? "Advanced" : "Geavanceerd"}</summary>
     <main className={`min-h-screen flex-1 ${brand.softGradientBg}`}>
       <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
         <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
@@ -285,7 +306,7 @@ export function VersionCenterPage() {
           </div>
         </div>
 
-        {id ? <DialogueProofPlayers projectId={id} /> : null}
+        {null}
 
         {detail ?
           <VersionCenterLineagePanel detail={detail} />
@@ -364,5 +385,8 @@ export function VersionCenterPage() {
         </div>
       </div>
     </main>
+      </details>
+      ) : null}
+    </>
   );
 }

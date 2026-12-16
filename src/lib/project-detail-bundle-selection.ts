@@ -19,12 +19,44 @@ export type DetailCatalogSelection = {
   selectionKey: string | null;
 };
 
+function slotForRenderVersionId(
+  catalog: MotionVersionCatalog,
+  renderVersionId: string
+): MotionVersionSlot | null {
+  for (const slots of Object.values(catalog.slotsByLanguage)) {
+    const slot = slots.find((item) => item.renderVersionId === renderVersionId);
+    if (slot) return slot;
+  }
+  return null;
+}
+
 export function resolveDetailCatalogSelection(params: {
   catalog: MotionVersionCatalog;
   langFromUrl: string | null | undefined;
   versionFromUrl: string | null | undefined;
   selFromUrl: string | null | undefined;
+  renderVersionIdFromUrl?: string | null;
 }): DetailCatalogSelection {
+  const explicitSel = Boolean(params.selFromUrl?.trim());
+  const explicitVer = Boolean(params.versionFromUrl?.trim());
+  const renderVersionId = params.renderVersionIdFromUrl?.trim() ?? "";
+  if (renderVersionId && !explicitSel && !explicitVer) {
+    const slot = slotForRenderVersionId(params.catalog, renderVersionId);
+    if (!slot) {
+      return {
+        invalidDeepLink: true,
+        selectedCatalogSlot: null,
+        selectedLanguageCode: params.catalog.defaultLanguageCode,
+        selectionKey: null,
+      };
+    }
+    return {
+      invalidDeepLink: false,
+      selectedCatalogSlot: slot,
+      selectedLanguageCode: slot.languageCode,
+      selectionKey: slot.selectionKey,
+    };
+  }
   const invalidDeepLink = isExplicitMotionUrlSelectionInvalid(
     params.catalog,
     params.langFromUrl,

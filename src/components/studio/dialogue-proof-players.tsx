@@ -122,7 +122,7 @@ function media(projectId: string, kind: string, download = false): string {
  * The existing project player, for the dialogue proof and its shorter montage.
  * Download stays a separate link. Neither file replaces Montage v2.
  */
-export function DialogueProofPlayers(props: { projectId: string }) {
+export function DialogueProofPlayers(props: { projectId: string; collapsed?: boolean }) {
   const [status, setStatus] = useState<ProofStatus | null>(null);
 
   useEffect(() => {
@@ -143,7 +143,7 @@ export function DialogueProofPlayers(props: { projectId: string }) {
   const pause = status.proofCompactPauseSeconds ?? 0.85;
   const duration = status.proofCompactDurationSeconds ?? 5.81;
 
-  return (
+  const research = (
     <section className="space-y-3" data-testid="dialogue-proof-players">
       <h2 className="text-base font-semibold text-zinc-900">Dialoogproef</h2>
       {status.proofVerdict === "rejected" ? (
@@ -295,5 +295,15 @@ export function DialogueProofPlayers(props: { projectId: string }) {
         <p className="text-sm text-zinc-600">De punchline-opname is de bestaande opname. Er is geen nieuwe stem gemaakt.</p>
       ) : null}
     </section>
+  );
+  if (!props.collapsed) return research;
+  return (
+    <details className="mt-6">
+      <summary className="cursor-pointer text-sm font-semibold">Geavanceerd</summary>
+      <details className="mt-3">
+        <summary className="cursor-pointer text-sm font-semibold">Onderzoek en vergelijkingen</summary>
+        <div className="mt-3">{research}</div>
+      </details>
+    </details>
   );
 }

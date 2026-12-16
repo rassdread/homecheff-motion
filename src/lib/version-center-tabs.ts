@@ -38,6 +38,8 @@ export type VersionCenterRow = {
   languageCode?: string;
   kind?: ProjectRenderVersionSummary["kind"];
   href: string;
+  cleanVideoUrl?: string | null;
+  versionNote?: string | null;
   canOpenEditor: boolean;
   isDefault?: boolean;
   canRestore?: boolean;
@@ -105,7 +107,9 @@ export function buildVersionCenterRows(
       renderVersionId: version.id,
       renderVersionNumber: version.renderVersionNumber,
       kind: version.kind,
-      href: `/videos/${projectId}?renderVersionId=${encodeURIComponent(version.id)}`,
+      href: `/videos/${projectId}?sel=${encodeURIComponent(`render:${version.id}`)}`,
+      cleanVideoUrl: version.cleanVideoUrl,
+      versionNote: version.versionNote,
       canOpenEditor:
         Boolean(detail.comedyMontage && version.status === "completed") ||
         version.kind === "text_rerender" ||

@@ -62,46 +62,52 @@ export function ProjectVideoCostCard({ projectId, summary, isAdmin, className = 
               <dt className="text-zinc-500">{t("videos.cost.stills")}</dt>
               <dd className="font-medium text-zinc-900">{summary.stillHc ?? 0} HC</dd>
             </div>
-            <div>
-              <dt className="text-zinc-500">{t("videos.cost.packValue")}</dt>
-              <dd className="font-medium text-zinc-900">
-                {summary.packSalesValueEur != null ? `€${summary.packSalesValueEur.toFixed(2)}` : t("videos.cost.missing")}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-zinc-500">{t("videos.cost.received")}</dt>
-              <dd className="font-medium text-zinc-900">
-                {summary.receivedRevenueEur == null
-                  ? t("videos.cost.receivedNone")
-                  : `€${summary.receivedRevenueEur.toFixed(2)}`}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-zinc-500">{t("videos.cost.calculated")}</dt>
-              <dd className="font-medium text-zinc-900">
-                {summary.calculatedProviderUsd == null
-                  ? t("videos.cost.missing")
-                  : `$${summary.calculatedProviderUsd.toFixed(4)}`}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-zinc-500">{t("videos.cost.invoiced")}</dt>
-              <dd className="font-medium text-zinc-900">
-                {summary.invoicedProviderUsd == null
-                  ? t("videos.cost.missing")
-                  : `$${summary.invoicedProviderUsd.toFixed(4)}`}
-              </dd>
-            </div>
+            {isAdmin ?
+              <>
+                <div>
+                  <dt className="text-zinc-500">{t("videos.cost.packValue")}</dt>
+                  <dd className="font-medium text-zinc-900">
+                    {summary.packSalesValueEur != null ? `€${summary.packSalesValueEur.toFixed(2)}` : t("videos.cost.missing")}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-zinc-500">{t("videos.cost.received")}</dt>
+                  <dd className="font-medium text-zinc-900">
+                    {summary.receivedRevenueEur == null
+                      ? t("videos.cost.receivedNone")
+                      : `€${summary.receivedRevenueEur.toFixed(2)}`}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-zinc-500">{t("videos.cost.calculated")}</dt>
+                  <dd className="font-medium text-zinc-900">
+                    {summary.calculatedProviderUsd == null
+                      ? t("videos.cost.missing")
+                      : `$${summary.calculatedProviderUsd.toFixed(4)}`}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-zinc-500">{t("videos.cost.invoiced")}</dt>
+                  <dd className="font-medium text-zinc-900">
+                    {summary.invoicedProviderUsd == null
+                      ? t("videos.cost.missing")
+                      : `$${summary.invoicedProviderUsd.toFixed(4)}`}
+                  </dd>
+                </div>
+              </>
+            : null}
           </>
         : null}
         <div>
           <dt className="text-zinc-500">{t("videos.cost.credits")}</dt>
           <dd className="font-medium text-zinc-900">{summary.creditsUsed}</dd>
         </div>
-        <div>
-          <dt className="text-zinc-500">{t("videos.cost.events")}</dt>
-          <dd className="font-medium text-zinc-900">{summary.eventCount}</dd>
-        </div>
+        {isAdmin ?
+          <div>
+            <dt className="text-zinc-500">{t("videos.cost.events")}</dt>
+            <dd className="font-medium text-zinc-900">{summary.eventCount}</dd>
+          </div>
+        : null}
         {isAdmin && summary.internalCostUsd != null ?
           <>
             <div>

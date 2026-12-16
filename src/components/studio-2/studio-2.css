@@ -108,7 +108,7 @@
 .s2-drop input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .s2-preview { width: min(280px, 100%); border-radius: 16px; display: block; }
 .s2-field { display: grid; gap: 6px; margin-top: 14px; }
-.s2-field input, .s2-auth input {
+.s2-field select, .s2-field input, .s2-auth input {
   min-height: 44px; width: 100%; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); padding: 0 12px;
 }
 .s2-auth { width: min(420px, 100%); display: grid; gap: 12px; }

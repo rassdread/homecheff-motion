@@ -148,7 +148,9 @@ export function buildMotionVersionCatalogForProject(input: {
     input.thumbnailUrl?.trim() || input.thumbnailFallbackUrl?.trim() || null;
   const thumbFallback = input.thumbnailFallbackUrl?.trim() || null;
   const duration =
-    typeof input.durationSeconds === "number" && Number.isFinite(input.durationSeconds)
+    typeof input.durationSeconds === "number" &&
+    Number.isFinite(input.durationSeconds) &&
+    input.durationSeconds > 0
       ? input.durationSeconds
       : null;
   const slotMedia = {

@@ -156,6 +156,17 @@ export async function loadProjectVideoCostSummary(params: {
     status: pendingCount > 0 ? "pending" : costEvents.some((e) => e.status === "failed") ? "partial" : "complete",
   };
 
+  if (!params.isAdmin) {
+    delete summary.packSalesValueEur;
+    delete summary.invoicedProviderUsd;
+    delete summary.calculatedProviderUsd;
+    delete summary.receivedRevenueEur;
+    summary.grossPriceEur = 0;
+    summary.netPriceEur = 0;
+    summary.eventCount = 0;
+    summary.billingEventCount = 0;
+  }
+
   if (params.isAdmin) {
     summary.internalCostUsd = internalCostUsd;
     summary.internalCostEur = internalCostEur;
