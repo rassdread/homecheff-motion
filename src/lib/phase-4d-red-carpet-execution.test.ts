@@ -62,7 +62,7 @@ describe("phase 4d red carpet execution", () => {
     assert.equal(run.walletReservations, 0);
     assert.equal(run.orchestratorInvoked, true);
     assert.equal(run.lipsyncSent, false);
-    assert.equal(run.imageRequest?.model, "gpt-image-2.5-sunburst");
+    assert.equal(run.imageRequest?.model, "gpt-image-2.6-sunburst");
     assert.match(String(run.imageRequest?.prompt), /portrait-sergio/);
     assert.equal(run.motionRequest?.images.length, 1);
     assert.match(run.motionRequest?.images[0] ?? "", /^fixture:\/\/derived:/);

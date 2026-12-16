@@ -28,8 +28,8 @@ export function resolveOpenAiImageEditModel(): string {
   );
 }
 
-/** Documented editing model on the OpenAI image guide fetched 2026-12-16. Not a price. */
-export const LIVE_IMAGE_MODEL = "gpt-image-2.5-sunburst";
+/** Edit-precision model on the account and in the image guide fetched 2026-12-16. Not a price. */
+export const LIVE_IMAGE_MODEL = "gpt-image-2.6-sunburst";
 
 /** gpt-image-1 and DALL-E stopped before gpt-image-2. Stored job rows keep their original model string. */
 export function imageModelIsRetired(model: string): boolean {

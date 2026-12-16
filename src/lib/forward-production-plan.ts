@@ -101,9 +101,9 @@ export function animationReadyImageLines(requirements: ForwardRequirements): str
   if (!requirements.speak && !requirements.facialAnimationAfterMotion) return "";
   return [
     "ANIMATION MASTER, separate from the approved identity.",
-    "Prepare a neutral reference with relaxed closed lips, a natural jaw, relaxed cheeks, open eyes and neutral eyebrows.",
-    "Keep the recognizable face, hat, scarf, apron, gloves, proportions and illustration style.",
-    "Do not leave a permanent open smile, visible teeth, a covered mouth, or text inside the character.",
+    "Prepare a neutral reference when the chosen technique needs one. A relaxed closed mouth is a candidate for video lip-sync. It is not required for every technique.",
+    "Keep the recognizable face, clothing, proportions and illustration style.",
+    "Do not bake text into the character, and do not cover the mouth.",
     requirements.laterText ? "Leave open space for text that will be added later. Do not draw that text." : "",
     requirements.subtitles ? "Keep the lower frame usable for subtitles." : "",
     requirements.languages.length > 1 ? "Keep spoken audio, titles and subtitles as separate layers." : "",
@@ -116,9 +116,9 @@ export function lipsyncAwareMotionLines(requirements: ForwardRequirements): stri
     return requirements.walk ? "Natural walking. Do not add speech or moving lips." : "";
   }
   return [
-    "LATER SPEECH. Keep a relaxed closed mouth during this motion.",
+    "LATER SPEECH. Match the source mouth to the chosen technique. A closed mouth is not required for every technique.",
     "The head, eyes, body and hands may move naturally.",
-    "Do not invent talking, extra teeth, a frozen smile, or a hand over the mouth.",
+    "Do not cover the mouth or copy another character's accessories.",
     requirements.headTurn ? "A turn of the head keeps the mouth and jaw visible." : "",
     requirements.listen ? "The listener reacts without using the speaker's mouth shapes." : "",
     requirements.walk ? "Walking continues while the mouth stays available for later speech." : "",
@@ -141,8 +141,8 @@ export function cheffNeutralMasterRequest(): {
       "Create a separate neutral animation master of this same CHEFF.",
       "Keep the white chef hat, pale face, eyes, eyebrows, nose, green scarf, green apron, white gloves and the illustration style.",
       "Use the existing three-quarter pose.",
-      "Relaxed closed mouth, friendly expression, natural chin, relaxed jaw, even cheeks.",
-      "No visible teeth, no extra lip line, no stretched face.",
+      "A relaxed closed mouth is one candidate. Do not treat it as the only valid speaking face.",
+      "No extra lip line and no stretched face.",
       "Do not replace the approved identity portrait.",
     ].join(" "),
   };
@@ -156,7 +156,7 @@ export function imageEditCommercialDecision(): {
   return {
     executable: false,
     hc: null,
-    minimumDecision: "gpt-image-1 stopped on 2026-10-23. The edit endpoint to use is POST /v1/images/edits with gpt-image-2.5-sunburst. image_edit has no HC price. 12 HC belongs to image_generation and is not a measured edit price.",
+    minimumDecision: "The image guide and the configured account list gpt-image-2.6-sunburst for a source-image edit. image_edit has no HC price and is not booked as image_generation. A published calculator example of $0.02472 is output-only for a 1024 square image and is not the price of a portrait edit.",
   };
 }
 
@@ -171,9 +171,7 @@ export function assessAnimationSource(
     ? "pass"
     : source.neutralMasterApproved || mouth === "neutral_closed"
       ? "pass"
-      : mouth === "open_smile"
-        ? "fail"
-        : "unverified";
+      : "unverified";
   const angleStatus: PreparationCheck["status"] = !speech && !requirements.headTurn
     ? "pass"
     : angle === "incompatible"

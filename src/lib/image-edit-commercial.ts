@@ -9,7 +9,7 @@ export const IMAGE_EDIT_PRICE_SOURCE = {
   url: "https://developers.openai.com/api/docs/guides/image-generation",
   configuredModel: "gpt-image-1",
   configuredModelShutdown: "2026-10-23",
-  recommendedModel: "gpt-image-2.5-sunburst",
+  recommendedModel: "gpt-image-2.6-sunburst",
   endpoint: "POST /v1/images/edits",
   imageInputUsdPerMillion: 8,
   imageOutputUsdPerMillion: 30,
@@ -30,7 +30,7 @@ export type ImageCommercialDecision = {
   reservationAction: "image_generation" | "image_edit";
 };
 
-/** A source image is an edit. Its customer price stays pending, so the existing reservation action is unchanged. */
+/** A source image is an edit. It is not reserved as image_generation. */
 export function decideImageCommercial(input: { hasSourceImage: boolean }): ImageCommercialDecision {
   if (!input.hasSourceImage) {
     return {
@@ -48,7 +48,7 @@ export function decideImageCommercial(input: { hasSourceImage: boolean }): Image
     quotedHc: null,
     executable: false,
     mapping: "pending",
-    reservationAction: "image_generation",
+    reservationAction: "image_edit",
   };
 }
 

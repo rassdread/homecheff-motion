@@ -98,9 +98,9 @@ describe("openai-image-generation", () => {
     process.env.OPENAI_IMAGE_MODEL = "gpt-image-1";
     delete process.env.STUDIO_SCENE_IMAGE_MODEL;
     assert.equal(resolveOpenAiImageModel(), "gpt-image-1");
-    assert.equal(resolveLiveImageModel(), "gpt-image-2.5-sunburst");
-    assert.equal(resolveLiveImageEditModel(), "gpt-image-2.5-sunburst");
-    assert.equal(openAiImageEditSupportsMultiReference("gpt-image-2.5-sunburst"), true);
+    assert.equal(resolveLiveImageModel(), "gpt-image-2.6-sunburst");
+    assert.equal(resolveLiveImageEditModel(), "gpt-image-2.6-sunburst");
+    assert.equal(openAiImageEditSupportsMultiReference("gpt-image-2.6-sunburst"), true);
     assert.equal(resolveLiveImageModel("gpt-image-2"), "gpt-image-2");
   });
 

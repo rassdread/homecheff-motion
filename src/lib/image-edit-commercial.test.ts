@@ -9,7 +9,7 @@ test("a source image is a pending edit and does not receive the 12 HC generation
   assert.equal(edit.quotedHc, null);
   assert.equal(edit.executable, false);
   assert.equal(edit.mapping, "pending");
-  assert.equal(edit.reservationAction, "image_generation");
+  assert.equal(edit.reservationAction, "image_edit");
   const fresh = decideImageCommercial({ hasSourceImage: false });
   assert.equal(fresh.mapping, "aligned");
   assert.equal(fresh.quotedHc, 12);
