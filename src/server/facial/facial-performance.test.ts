@@ -13,7 +13,8 @@ import {
   cheffIsolateRig,
   mouthCoverIsPublishable,
 } from "@/server/facial/cheff-punchline";
-import { canCompositeMouth, followFaceBox, missingCalibrationAnchors, reviseReference } from "@/server/facial/facial-rig";
+import { applyJawOpen, canCompositeMouth, faceSimilarity, followFaceBox, missingCalibrationAnchors, reviseReference } from "@/server/facial/facial-rig";
+import { compositeMouthPatch } from "@/server/facial/mouth-compositor";
 import { ceilingRetailEuro, cheffMouthPreparationQuote, spokenSecondComparison, volumeScenario } from "@/server/facial/preparation-cost";
 import { decideSpeechPreparation, protectListenerMouth, selectiveRerenderPlan } from "@/server/facial/performance-plan";
 import { selectedTechnique } from "@/server/facial/selected-technique";
@@ -174,5 +175,47 @@ describe("preparation boundaries", () => {
     assert.equal(workerCanRunRhubarb({ rhubarbOnWorker: false, licenseNoticeIncluded: true }), false);
     assert.equal(FACIAL_WORKER_OBSERVATION.gpuRequired, false);
     assert.equal(FACIAL_WORKER_OBSERVATION.additionalSubscription, false);
+  });
+
+  it("tracks mouth scale and rotation and keeps the upper face still while the jaw opens", () => {
+    const rig = cheffIsolateRig();
+    const moved = faceSimilarity(
+      { x: 10, y: 20 },
+      { x: 30, y: 20 },
+      { x: 12, y: 18 },
+      { x: 52, y: 18 },
+    );
+    assert.equal(moved.scale, 2);
+    assert.ok(Math.abs(moved.rotation) < 0.001);
+    const opened = applyJawOpen(rig.anchors, 1, 8);
+    assert.equal(opened.eyeLeft?.y, rig.anchors.eyeLeft?.y);
+    assert.equal(opened.nose?.y, rig.anchors.nose?.y);
+    assert.ok((opened.chin?.y ?? 0) > (rig.anchors.chin?.y ?? 0));
+    assert.ok((opened.lowerLip?.y ?? 0) > (rig.anchors.lowerLip?.y ?? 0));
+  });
+
+  it("replaces only pixels inside the mouth ellipse", () => {
+    const width = 6;
+    const height = 6;
+    const frame = new Uint8ClampedArray(width * height * 4);
+    const patch = new Uint8ClampedArray(width * height * 4);
+    for (let i = 0; i < frame.length; i += 4) {
+      frame[i] = 10;
+      patch[i] = 200;
+      frame[i + 3] = 255;
+      patch[i + 3] = 255;
+    }
+    const outside = frame[0];
+    const result = compositeMouthPatch({
+      frame,
+      width,
+      height,
+      patch,
+      ellipse: { centerX: 3, centerY: 3, radiusX: 1.2, radiusY: 1.2, feather: 1 },
+    });
+    assert.equal(frame[0], outside);
+    assert.ok(result.changedPixels > 0);
+    assert.ok(result.preservedPixels > 0);
+    assert.ok(frame[(3 * width + 3) * 4] > outside);
   });
 });

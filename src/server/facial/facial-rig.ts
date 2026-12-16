@@ -130,6 +130,65 @@ export function canCompositeMouth(input: {
   };
 }
 
+export type FaceSimilarity = {
+  scale: number;
+  rotation: number;
+  dx: number;
+  dy: number;
+};
+
+/** Scale and rotation from the mouth corners, plus the center shift. Face boxes alone cannot show rotation. */
+export function faceSimilarity(
+  fromLeft: AnchorPoint,
+  fromRight: AnchorPoint,
+  toLeft: AnchorPoint,
+  toRight: AnchorPoint,
+): FaceSimilarity {
+  const fromDx = fromRight.x - fromLeft.x;
+  const fromDy = fromRight.y - fromLeft.y;
+  const toDx = toRight.x - toLeft.x;
+  const toDy = toRight.y - toLeft.y;
+  const fromLength = Math.hypot(fromDx, fromDy);
+  const toLength = Math.hypot(toDx, toDy);
+  const scale = fromLength > 0 ? toLength / fromLength : 1;
+  const rotation = Math.atan2(toDy, toDx) - Math.atan2(fromDy, fromDx);
+  return {
+    scale,
+    rotation,
+    dx: (toLeft.x + toRight.x) / 2 - (fromLeft.x + fromRight.x) / 2,
+    dy: (toLeft.y + toRight.y) / 2 - (fromLeft.y + fromRight.y) / 2,
+  };
+}
+
+const LOWER_FACE: ReadonlySet<FacialAnchorId> = new Set([
+  "mouthLeft",
+  "mouthRight",
+  "upperLip",
+  "lowerLip",
+  "mouthOpen",
+  "teeth",
+  "tongue",
+  "jaw",
+  "chin",
+  "cheekLeft",
+  "cheekRight",
+]);
+
+/** Opens the lower face from jawOpenAmount. Eyes, brows, nose and hat anchors stay put. */
+export function applyJawOpen(anchors: FacialRig["anchors"], jawOpen: number, maxDropPx: number): FacialRig["anchors"] {
+  const drop = Math.max(0, Math.min(1, jawOpen)) * maxDropPx;
+  const moved: FacialRig["anchors"] = {};
+  for (const [id, point] of Object.entries(anchors) as Array<[FacialAnchorId, AnchorPoint]>) {
+    if (!LOWER_FACE.has(id)) {
+      moved[id] = { ...point };
+      continue;
+    }
+    const share = id === "upperLip" ? 0.15 : id === "cheekLeft" || id === "cheekRight" ? 0.35 : 1;
+    moved[id] = { x: point.x, y: point.y + drop * share };
+  }
+  return moved;
+}
+
 /** Moves calibrated anchors by the same delta as an existing face box. This is not landmark tracking. */
 export function followFaceBox(anchors: FacialRig["anchors"], from: FaceBox, to: FaceBox): FacialRig["anchors"] {
   const dx = to[0] - from[0];

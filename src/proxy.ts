@@ -160,7 +160,7 @@ export function proxy(request: NextRequest) {
       request.cookies.get(AUTH_COOKIE_NAMES.studio)?.value ||
         request.cookies.get(AUTH_COOKIE_NAMES.legacy)?.value,
     );
-    if (!sessionExists && studioPageNeedsSession(pathname)) {
+    if (!sessionExists && studioPageNeedsSession(pathname, request.nextUrl.search)) {
       const login = NextResponse.redirect(new URL(studioLoginHref(`${pathname}${request.nextUrl.search}`), request.url));
       return login;
     }

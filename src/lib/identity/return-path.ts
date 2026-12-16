@@ -17,6 +17,7 @@ const ALLOWED_PREFIXES = [
   "/library",
   "/projects",
   "/mijn-verbruik",
+  "/motion",
   "/pricing",
   "/welcome",
   "/login",

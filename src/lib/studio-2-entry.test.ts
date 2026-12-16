@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { authenticatedStudioEntry } from "@/lib/studio-2-access";
+import { authenticatedStudioEntry, studioPageNeedsSession } from "@/lib/studio-2-access";
+import { isStudioWorkspacePath } from "@/lib/studio-2-paths";
 
 describe("authenticated Studio 2 entry", () => {
   it("sends the signed-in home and studio root into Studio 2", () => {
@@ -11,6 +12,24 @@ describe("authenticated Studio 2 entry", () => {
   it("keeps an existing studio deep link on its own page", () => {
     const search = new URLSearchParams("storyboardId=board-1");
     assert.equal(authenticatedStudioEntry("/studio", search), null);
+  });
+
+  it("puts existing customer tools in Studio 2 and keeps public pages public", () => {
+    assert.equal(isStudioWorkspacePath("/animate/instant"), true);
+    assert.equal(isStudioWorkspacePath("/projects"), true);
+    assert.equal(isStudioWorkspacePath("/mijn-verbruik"), true);
+    assert.equal(isStudioWorkspacePath("/studio/from/homecheff/dish/1"), true);
+    assert.equal(isStudioWorkspacePath("/studio", "?storyboardId=board-1"), true);
+    assert.equal(isStudioWorkspacePath("/motion/examples"), false);
+    assert.equal(isStudioWorkspacePath("/studio/examples"), false);
+    assert.equal(isStudioWorkspacePath("/library"), false);
+    assert.equal(isStudioWorkspacePath("/pricing"), false);
+    assert.equal(studioPageNeedsSession("/animate/instant"), true);
+    assert.equal(studioPageNeedsSession("/motion"), true);
+    assert.equal(studioPageNeedsSession("/motion/examples"), false);
+    assert.equal(studioPageNeedsSession("/studio/photo-video"), false);
+    assert.equal(studioPageNeedsSession("/studio", "?storyboardId=board-1"), true);
+    assert.equal(studioPageNeedsSession("/studio"), false);
   });
 
   it("leaves public and historical routes unchanged", () => {

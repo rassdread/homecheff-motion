@@ -47,5 +47,22 @@ export function studioBackTarget(pathname: string, search = ""): StudioBackLink 
   const historicalProject = path.match(/^\/videos\/([^/]+)\/(?:versions|edit-version)$/);
   if (historicalProject) return { href: `/videos/${historicalProject[1]}`, nl: "Project", en: "Project" };
   if (path.startsWith("/videos/")) return { href: "/studio/app/projects", nl: "Projecten", en: "Projects" };
+  if (path.startsWith("/animate/instant")) return { href: "/studio/app", nl: "Studio", en: "Studio" };
+  if (path.startsWith("/animate/")) return { href: "/studio/app/projects", nl: "Projecten", en: "Projects" };
+  if (path.startsWith("/projects")) return { href: "/studio/app/projects", nl: "Projecten", en: "Projects" };
+  if (path.startsWith("/mijn-verbruik")) return { href: "/studio/app/account", nl: "Account", en: "Account" };
+  if (
+    path.startsWith("/motion") ||
+    path.startsWith("/editor/") ||
+    path.startsWith("/publish/") ||
+    path.startsWith("/studio/experience") ||
+    path.startsWith("/studio/production") ||
+    path.startsWith("/studio/quick-ad") ||
+    path.startsWith("/studio/simple") ||
+    path.startsWith("/studio/from") ||
+    path === "/studio"
+  ) {
+    return { href: "/studio/app", nl: "Studio", en: "Studio" };
+  }
   return { href: "/studio/app", nl: "Studio", en: "Studio" };
 }

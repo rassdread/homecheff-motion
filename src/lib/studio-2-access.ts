@@ -9,9 +9,9 @@ import { studioRouteNeedsRootPage } from "@/lib/studio-product-landing-routes";
 
 export type StudioAccessProblem = "auth" | "forbidden" | "missing" | "failed";
 
-export function studioPageNeedsSession(pathname: string): boolean {
+export function studioPageNeedsSession(pathname: string, search = ""): boolean {
   const path = pathname.split("?")[0] || "/";
-  if (!isStudioWorkspacePath(path)) return false;
+  if (!isStudioWorkspacePath(path, search)) return false;
   if (path === "/login" || path.startsWith("/login/")) return false;
   if (path === "/signup" || path.startsWith("/signup/")) return false;
   if (path.startsWith("/auth/sso/")) return false;

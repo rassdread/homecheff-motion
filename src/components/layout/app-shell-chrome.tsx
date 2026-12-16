@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { HomeCheffBrandMark } from "@/components/brand/homecheff-brand-mark";
 import { HomeCheffAssistantMount } from "@/components/assistant/homecheff-assistant-mount";
 import { OntdekHomeCheffShellControl } from "@/components/ecosystem/ontdek-homecheff-shell-control";
@@ -20,9 +20,14 @@ import { Studio2Shell } from "@/components/studio-2/studio-2-shell";
 
 export function AppShellChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "";
+  const search = useSyncExternalStore(
+    () => () => undefined,
+    () => window.location.search,
+    () => "",
+  );
   const itemJourney = isPx4aItemCreatorPath(pathname);
   const standaloneCreator = isPx4aStandaloneCreatorPath(pathname);
-  if (isStudioWorkspacePath(pathname)) {
+  if (isStudioWorkspacePath(pathname, search)) {
     return <Studio2Shell>{children}</Studio2Shell>;
   }
 

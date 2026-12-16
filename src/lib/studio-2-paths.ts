@@ -1,3 +1,5 @@
+import { studioRouteNeedsRootPage } from "@/lib/studio-product-landing-routes";
+
 const WORKSPACE_PREFIXES = [
   "/studio/app",
   "/studio/creative",
@@ -11,14 +13,38 @@ const WORKSPACE_PREFIXES = [
   "/studio/my-studio",
   "/studio/account",
   "/studio/workspace",
+  "/studio/experience",
+  "/studio/production",
+  "/studio/quick-ad",
+  "/studio/simple",
+  "/studio/from",
   "/videos",
+  "/animate",
+  "/editor/start",
+  "/editor/fuse",
+  "/editor/transform",
+  "/motion",
+  "/publish/start",
+  "/projects",
+  "/mijn-verbruik",
   "/account",
   "/login",
   "/signup",
   "/auth/sso/error",
 ];
 
+/** Public examples stay on the marketing site. */
+const PUBLIC_SURFACE_PREFIXES = ["/motion/examples", "/editor/examples", "/publish/examples", "/studio/examples"];
+
 /** Customer routes that use the Studio 2.0 shell instead of the public website. */
-export function isStudioWorkspacePath(pathname: string): boolean {
-  return WORKSPACE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+export function isStudioWorkspacePath(pathname: string, search = ""): boolean {
+  const path = pathname.split("?")[0] || "/";
+  if (PUBLIC_SURFACE_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) {
+    return false;
+  }
+  if (path === "/studio") {
+    const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+    return studioRouteNeedsRootPage(params);
+  }
+  return WORKSPACE_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
