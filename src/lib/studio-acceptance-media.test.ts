@@ -5,6 +5,8 @@ import { resolveAcceptanceMedia } from "@/lib/studio-acceptance-media";
 test("acceptance media only serves the recovered comedy filenames", () => {
   const dir = "/private/comedy-acceptance";
   assert.equal(resolveAcceptanceMedia(dir, "montage-v2.mp4")?.mime, "video/mp4");
+  assert.equal(resolveAcceptanceMedia(dir, "montage-v3.mp4")?.mime, "video/mp4");
+  assert.equal(resolveAcceptanceMedia(dir, "opening-compare.mp4")?.mime, "video/mp4");
   assert.equal(resolveAcceptanceMedia(dir, "clean-v2.mp4")?.mime, "video/mp4");
   assert.equal(resolveAcceptanceMedia(dir, "pronunciation.mp3")?.mime, "audio/mpeg");
   assert.equal(resolveAcceptanceMedia(dir, "../montage-v2.mp4"), null);

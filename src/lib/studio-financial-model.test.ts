@@ -4,6 +4,7 @@ import {
   billedDuration,
   explainProviderCostGap,
   motionProviderUsd,
+  retailContribution,
   scenarioMoney,
   UNVERIFIED_PACK_ASSUMPTION,
 } from "@/lib/studio-financial-model";
@@ -24,6 +25,8 @@ test("scenario money uses the pack assumption and keeps contribution distinct fr
     UNVERIFIED_PACK_ASSUMPTION,
   );
   assert.equal(money.retailEur, 20.72);
+  const atFive = retailContribution(4.99, 2.3621, UNVERIFIED_PACK_ASSUMPTION);
+  assert.equal(atFive.contributionEur > 0, true);
   assert.equal(money.contributionMargin > 0, true);
   assert.notEqual(money.contributionMargin, money.markup);
 });

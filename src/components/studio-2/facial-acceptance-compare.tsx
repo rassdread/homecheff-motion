@@ -5,6 +5,10 @@ import { useRef } from "react";
 const MEDIA = "/api/studio/acceptance-media";
 
 const CLIPS = [
+  { title: "Montage v2, ongewijzigd", name: "montage-v2.mp4", kind: "video" },
+  { title: "Herstelde beweging, 8 seconden", name: "motion.mp4", kind: "video" },
+  { title: "Opening naast elkaar", name: "opening-compare.mp4", kind: "video" },
+  { title: "Montage v3, kandidaat", name: "montage-v3.mp4", kind: "video" },
   { title: "Origineel stilstaand", name: "f4a-original-still.png", kind: "image" },
   { title: "Afgekeurd: samengedrukte mond", name: "f4a-closed-still.png", kind: "image" },
   { title: "Afgekeurd: latere compressie", name: "f4b-closed-still.png", kind: "image" },

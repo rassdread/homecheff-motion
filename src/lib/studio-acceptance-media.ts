@@ -22,6 +22,8 @@ const PHASE_4F_MEDIA: Record<string, string> = {
 /** Filenames recovered for the local comedy acceptance copy. No remote addresses. */
 export const ACCEPTANCE_MEDIA_TYPES: Record<string, string> = {
   "montage-v2.mp4": "video/mp4",
+  "montage-v3.mp4": "video/mp4",
+  "opening-compare.mp4": "video/mp4",
   "nl-v1.mp4": "video/mp4",
   "continuity.mp4": "video/mp4",
   "voice-025.mp4": "video/mp4",

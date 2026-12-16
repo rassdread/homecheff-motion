@@ -41,6 +41,20 @@ export function grossEurPerHc(input: MoneyAssumption): number {
   return input.packGrossEur / input.packHc;
 }
 
+/** Net euro from a retail price when the customer paid through the pack. The card fee is still an assumption. */
+export function retailContribution(priceEur: number, variableUsd: number, assumption: MoneyAssumption): { netEur: number; contributionEur: number; margin: number } {
+  const gross = grossEurPerHc(assumption);
+  const netShare = gross > 0 ? netEurPerHc(assumption) / gross : 0;
+  const netEur = priceEur * netShare;
+  const variableEur = variableUsd * assumption.usdToEur;
+  const contributionEur = netEur - variableEur;
+  return {
+    netEur: Math.round(netEur * 100) / 100,
+    contributionEur: Math.round(contributionEur * 100) / 100,
+    margin: netEur > 0 ? Math.round((contributionEur / netEur) * 1000) / 1000 : 0,
+  };
+}
+
 export function billedDuration(creativeSeconds: number, incrementSeconds: number): number {
   if (incrementSeconds <= 0) throw new Error("increment");
   return Math.ceil(creativeSeconds / incrementSeconds) * incrementSeconds;
