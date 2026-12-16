@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
+import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 import { prisma } from "@/lib/prisma";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { createSession, hashPassword } from "@/server/auth/session";
@@ -24,7 +25,7 @@ import type { OpenAiImageEditReferenceImage } from "@/lib/openai-image-generatio
 export const maxDuration = 300;
 
 function fixtureOn(): boolean {
-  return process.env.HC_LOCAL_CREATIVE_FIXTURE === "1";
+  return localCreativeFixtureEnabled();
 }
 
 async function approvedSceneOwned(ownerId: string, projectId: string): Promise<boolean> {

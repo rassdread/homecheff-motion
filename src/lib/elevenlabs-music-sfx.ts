@@ -1,6 +1,7 @@
 /**
  * ElevenLabs music & SFX generation (V10).
  */
+import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 
 export type ElevenLabsMusicGenerationInput = {
   prompt: string;
@@ -101,7 +102,7 @@ export async function generateElevenLabsSfx(
   const duration = Math.min(22, Math.max(0.5, input.durationSeconds ?? 3));
   const providerAssetId = `sfx_${input.prompt.slice(0, 40)}_${duration}`;
 
-  if (!apiKey || process.env.HC_LOCAL_CREATIVE_FIXTURE === "1") {
+  if (!apiKey || localCreativeFixtureEnabled()) {
     const audioBuffer = buildMockAudioBuffer(duration);
     return {
       audioBuffer,

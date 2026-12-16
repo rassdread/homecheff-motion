@@ -2,6 +2,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 
 const OPENAI_IMAGE_GENERATIONS_URL = "https://api.openai.com/v1/images/generations";
 const OPENAI_IMAGE_EDITS_URL = "https://api.openai.com/v1/images/edits";
@@ -306,7 +307,7 @@ export async function fetchOpenAiImageEdits(params: {
   });
 
   const form = buildOpenAiImageEditFormData(editParams);
-  if (process.env.HC_LOCAL_CREATIVE_FIXTURE === "1") {
+  if (localCreativeFixtureEnabled()) {
     const sceneFile = join(process.cwd(), "public/fixtures/phase4f2b4-scene.png");
     const png = existsSync(sceneFile)
       ? readFileSync(sceneFile).toString("base64")

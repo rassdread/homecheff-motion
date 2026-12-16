@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { mapGrowthCustomerActivity } from "@/lib/hc-customer-activity";
+import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 import { fetchHcCustomerActivityFromGrowth } from "@/lib/studio-homecheff-hc-fetch";
 import { prisma } from "@/lib/prisma";
 import { requireActiveUser } from "@/server/auth/permissions";
@@ -46,7 +47,7 @@ export async function GET() {
 }
 
 async function readCentralActivity(centralUserId: string) {
-  if (process.env.HC_LOCAL_CREATIVE_FIXTURE === "1") {
+  if (localCreativeFixtureEnabled()) {
     return {
       transactionsAvailable: false,
       transactions: null,

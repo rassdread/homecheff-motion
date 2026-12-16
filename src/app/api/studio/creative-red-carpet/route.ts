@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
+import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 
 /** Closed unless a local fixture flag is set. Ordinary sessions cannot start a mocked production. */
 export async function POST() {
-  if (process.env.HC_LOCAL_CREATIVE_FIXTURE !== "1") {
+  if (!localCreativeFixtureEnabled()) {
     return NextResponse.json({ error: "Niet beschikbaar." }, { status: 404 });
   }
   return NextResponse.json(

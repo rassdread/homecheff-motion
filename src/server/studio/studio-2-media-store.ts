@@ -8,6 +8,7 @@ import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promise
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Prisma } from "@prisma/client";
+import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 import { prisma } from "@/lib/prisma";
 import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { resolveConfiguredFontPath } from "@/lib/video-ffmpeg-capability";
@@ -553,7 +554,7 @@ async function finishCustomerExport(input: {
   flight: string;
 }) {
   try {
-    if (process.env.HC_LOCAL_CREATIVE_FIXTURE === "1") {
+    if (localCreativeFixtureEnabled()) {
       await new Promise((resolve) => setTimeout(resolve, 8000));
     }
     const fresh = await ownedLocalAsset(input.ownerId, input.asset.id);

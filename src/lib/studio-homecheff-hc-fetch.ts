@@ -2,6 +2,7 @@
  * Motion → Growth internal Studio HC/billing API client.
  */
 import { homecheffIdentityOrigin } from "@/lib/identity/sso/exchange-client";
+import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 
 const TIMEOUT_MS = 8_000;
 
@@ -38,7 +39,7 @@ function growthHcApiOrigin(): string {
 }
 
 async function growthFetch(path: string, init: RequestInit & { centralUserId?: string } = {}) {
-  if (process.env.HC_LOCAL_CREATIVE_FIXTURE === "1") {
+  if (localCreativeFixtureEnabled()) {
     const { answerLocalGrowth } = await import("@/lib/local-creative-growth-ledger");
     return answerLocalGrowth(path, init);
   }

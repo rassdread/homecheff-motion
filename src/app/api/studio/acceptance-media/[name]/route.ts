@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
+import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 import { resolveAcceptanceMedia } from "@/lib/studio-acceptance-media";
 import { requireActiveUser } from "@/server/auth/permissions";
 
@@ -10,7 +11,7 @@ export const runtime = "nodejs";
 type Ctx = { params: Promise<{ name: string }> };
 
 export async function GET(request: Request, context: Ctx) {
-  if (process.env.HC_LOCAL_CREATIVE_FIXTURE !== "1") {
+  if (!localCreativeFixtureEnabled()) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
   const user = await requireActiveUser();

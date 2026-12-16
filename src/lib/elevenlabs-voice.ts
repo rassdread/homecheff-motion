@@ -2,6 +2,7 @@
  * Studio V28 — ElevenLabs request planning (no API calls).
  */
 
+import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 import {
   getVoiceProfilePreset,
   normalizeStudioNarrationMode,
@@ -266,7 +267,7 @@ export async function synthesizeElevenLabsSpeech(params: {
   voiceProfile: string;
 }): Promise<ElevenLabsSynthesisResult> {
   const voiceId = resolveElevenLabsVoiceId(params.voiceProfile);
-  if (process.env.HC_LOCAL_CREATIVE_FIXTURE === "1") {
+  if (localCreativeFixtureEnabled()) {
     const { spawnSync } = await import("node:child_process");
     const { mkdtempSync, readFileSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");

@@ -6,6 +6,7 @@ import type {
   VideoJobStatusResult,
   VideoProvider,
 } from "./types";
+import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 import { buildViduStartEndRequestBody } from "@/lib/vidu-start-end-request";
 import { buildViduReferenceToVideoRequest, reference2VideoLiveEnabled } from "@/lib/vidu-reference-request";
 import {
@@ -356,7 +357,7 @@ export class ViduVideoProvider implements VideoProvider {
       references: input.images.map((url) => ({ url, role: "identity" as const })),
     });
     if (!reference2VideoLiveEnabled()) {
-      if (process.env.HC_LOCAL_CREATIVE_FIXTURE !== "1") {
+      if (!localCreativeFixtureEnabled()) {
         throw new Error("REFERENCE2VIDEO_DISABLED");
       }
       return { providerJobId: "fixture-reference-local", status: "queued", providerKey: "vidu", request };

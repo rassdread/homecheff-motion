@@ -1,3 +1,5 @@
+import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
+
 /**
  * Body matching the existing image-to-video call.
  * One prepared plate is the only image. Audio stays off on this route.
@@ -35,7 +37,7 @@ export async function submitViduImageToVideo(input: {
   outputPath: string;
 }): Promise<{ request: ViduImageToVideoRequestBody; providerJobId: string; videoPath: string }> {
   const request = buildViduImageToVideoRequestBody(input);
-  if (process.env.HC_LOCAL_CREATIVE_FIXTURE !== "1") {
+  if (!localCreativeFixtureEnabled()) {
     throw new Error("REAL_PROVIDER_NOT_AUTHORIZED");
   }
   const { spawnSync } = await import("node:child_process");
