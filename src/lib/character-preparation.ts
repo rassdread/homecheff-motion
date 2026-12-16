@@ -67,8 +67,8 @@ export function characterPreparation(input: {
       {
         id: "appearance",
         state: portrait ? "available" : "missing",
-        nl: portrait ? "Beschikbaar voor video's" : "Portret ontbreekt",
-        en: portrait ? "Available for videos" : "Portrait is missing",
+        nl: portrait ? "Uiterlijk beschikbaar" : "Portret ontbreekt",
+        en: portrait ? "Appearance available" : "Portrait is missing",
       },
       {
         id: "viewpoints",
@@ -79,8 +79,8 @@ export function characterPreparation(input: {
       {
         id: "speech",
         state: mouths > 0 ? "awaiting_approval" : "missing",
-        nl: mouths > 0 ? "Mondbeelden wachten op goedkeuring" : "Voorbereiding voor spraak ontbreekt",
-        en: mouths > 0 ? "Mouth images are waiting for approval" : "Speech preparation is missing",
+        nl: mouths > 0 ? "Mondbeelden wachten op goedkeuring" : "Mondvoorbereiding vereist",
+        en: mouths > 0 ? "Mouth images are waiting for approval" : "Mouth preparation required",
       },
       {
         id: "voice",

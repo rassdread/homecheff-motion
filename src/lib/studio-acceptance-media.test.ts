@@ -9,6 +9,7 @@ test("acceptance media only serves the recovered comedy filenames", () => {
   assert.equal(resolveAcceptanceMedia(dir, "pronunciation.mp3")?.mime, "audio/mpeg");
   assert.equal(resolveAcceptanceMedia(dir, "../montage-v2.mp4"), null);
   assert.equal(resolveAcceptanceMedia(dir, "montage-v2.mp4/../../secret"), null);
+  assert.equal(resolveAcceptanceMedia(dir, "f4a-original-still.png")?.file, "/private/comedy-acceptance/phase4f4a/original-cheff-still.png");
   assert.equal(resolveAcceptanceMedia(dir, "cheff-face-control.mp4"), null);
   assert.equal(resolveAcceptanceMedia("comedy-acceptance", "montage-v2.mp4"), null);
 });

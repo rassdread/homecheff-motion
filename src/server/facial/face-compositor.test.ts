@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closeRestingMouth, closeTrackedMouth, mouthBoxFromAnchors } from "@/server/facial/face-compositor";
+import { closeRestingMouth, closeTrackedMouth, measureDarkMouth, mouthBoxFromAnchors } from "@/server/facial/face-compositor";
 import { cheffIsolateRig } from "@/server/facial/cheff-punchline";
 import { mouthCoverIsPublishable, CHEFF_NEUTRAL_MOUTH_PROBE } from "@/server/facial/cheff-punchline";
 
@@ -39,7 +39,36 @@ test("closing the mouth moves the chin and leaves the eyes untouched", () => {
   assert.equal(closed.frame[eye], frame[eye]);
   const mouth = (36 * width + 40) * 4;
   assert.equal(closed.frame[mouth] > 40, true);
+  const shirt = (70 * width + 40) * 4;
+  assert.equal(closed.frame[shirt], frame[shirt]);
   assert.equal(closed.preservedPixels > 0, true);
+  const belowChin = (70 * width + 40) * 4;
+  frame[belowChin] = 255;
+  const again = closeRestingMouth({ frame, width, height, anchors });
+  assert.equal(again.frame[belowChin], 255);
+});
+
+test("a scaled dark mouth measures a larger width", () => {
+  function paint(scale: number) {
+    const width = 80;
+    const height = 40;
+    const frame = new Uint8ClampedArray(width * height * 4);
+    frame.fill(220);
+    const w = Math.round(16 * scale);
+    for (let y = 10; y < 22; y += 1) {
+      for (let x = 32 - w / 2; x < 32 + w / 2; x += 1) {
+        const index = (y * width + Math.round(x)) * 4;
+        frame[index] = 10;
+        frame[index + 1] = 10;
+        frame[index + 2] = 10;
+      }
+    }
+    return measureDarkMouth({ frame, width, height, search: [0, 0, width, height] });
+  }
+  const base = paint(1);
+  const bigger = paint(1.5);
+  assert.ok(base && bigger);
+  assert.equal(bigger.width > base.width, true);
 });
 
 test("tracking reports scale and the rejected ellipse probe stays unpublished", () => {

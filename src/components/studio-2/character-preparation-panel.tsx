@@ -60,8 +60,7 @@ export function CharacterPreparationPanel({ id }: { id: string }) {
       {open ? (
         <div>
           <p>{en ? "What is already stored stays. Nothing is generated from this screen." : "Wat al is opgeslagen blijft staan. Dit scherm genereert niets."}</p>
-          <p>{en ? `A new still uses the existing image price: ${preparation.imageGenerationHc} HC.` : `Een nieuw stilstaand beeld gebruikt de bestaande beeldprijs: ${preparation.imageGenerationHc} HC.`}</p>
-          <p>{en ? "Editing the original photo has no HC price, so that step cannot be bought yet. Speech shapes stay optional." : "De oorspronkelijke foto bewerken heeft geen HC-prijs, dus die stap kan nog niet worden gekocht. Spraakvormen blijven optioneel."}</p>
+          <p>{en ? "Editing the original photo has no HC price, so that step cannot be started. A text-only still is a different operation and is not offered here." : "De oorspronkelijke foto bewerken heeft geen HC-prijs, dus die stap kan niet worden gestart. Een beeld zonder referentie is een andere bewerking en wordt hier niet aangeboden."}</p>
         </div>
       ) : null}
     </section>
