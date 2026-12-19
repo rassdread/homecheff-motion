@@ -17,9 +17,15 @@ test("owner production does not charge HC and unpriced customer production stays
 
 test("episode 3 live shots keep the approved lines and never speak the forbidden words", () => {
   const plan = planLiveShots({ messages: ["O DENNENBOOM"], title: "O DENNENBOOM" });
-  assert.equal(plan.shots.length, 8);
+  assert.equal(plan.shots.length, 10);
   assert.equal(plan.shots[2]?.speech, "Gisteren wel.");
+  assert.equal(plan.shots[4]?.speaker, "Rasta");
   assert.equal(plan.shots[4]?.speech, "Er hingen er twintig…");
+  assert.equal(plan.shots[5]?.speaker, null);
+  assert.equal(plan.shots[5]?.speech, null);
+  assert.equal(plan.shots[6]?.speaker, "Sergio");
+  assert.equal(plan.shots[6]?.speech, "Ik weet met wie ik te maken heb…");
+  assert.equal(plan.shots.some((shot) => shot.speaker === "CHEFF" && shot.speech), false);
   assert.equal(plan.shots.some((shot) => spokenTextForbidden(`${shot.speech ?? ""} ${shot.subtitle ?? ""}`)), false);
   assert.equal(plan.shots.find((shot) => shot.speaker === "Emma")?.lipsync, false);
   assert.equal(plan.catalogPriced, false);
@@ -32,4 +38,20 @@ test("a longer Emma voice-over lengthens the commercial close without cutting th
   const commercial = adapted.filter((shot) => shot.offScreen).reduce((total, shot) => total + shot.seconds, 0);
   assert.equal(commercial >= 8.4, true);
   assert.equal(adapted.find((shot) => shot.speaker === "Emma")?.lipsync, false);
+});
+
+test("a spoken line longer than the planned shot lengthens that shot instead of cutting the voice", () => {
+  const plan = planLiveShots({ messages: ["O DENNENBOOM"], title: "O DENNENBOOM" });
+  const shots = plan.shots.map((shot) => shot.speaker === "Sergio" ? { ...shot, speechSeconds: 4.2 } : { ...shot });
+  const adapted = adaptLiveShotDurations(shots);
+  assert.equal((adapted.find((shot) => shot.speaker === "Sergio")?.seconds ?? 0) >= 5, true);
+});
+
+test("Emma voice-over of 4.88 seconds stays inside the planned 22 second commercial window", () => {
+  const plan = planLiveShots({ messages: ["O DENNENBOOM"], title: "O DENNENBOOM" });
+  const shots = plan.shots.map((shot) => shot.speaker === "Emma" ? { ...shot, speechSeconds: 4.88 } : { ...shot });
+  const adapted = adaptLiveShotDurations(shots);
+  const total = adapted.reduce((sum, shot) => sum + shot.seconds, 0);
+  assert.equal(total >= 22, true);
+  assert.equal((adapted.find((shot) => shot.speaker === "Emma")?.seconds ?? 0) >= 3, true);
 });

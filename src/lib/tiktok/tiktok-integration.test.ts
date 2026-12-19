@@ -239,6 +239,20 @@ test("official genre library includes reggae and encodes reserved characters", (
   assert.equal(formatTrackDuration(null, 0, "en"), "Duration unknown");
 });
 
+test("comedy recommendations stay inside matching fetched tracks", () => {
+  const intent = readTikTokMusicIntent("Zoek iets grappigs voor mijn productvideo.");
+  assert.equal(intent.style, "comedy");
+  const suggestions = recommendTikTokTracks({
+    intent,
+    tracks: [
+      { commercialMusicId: "1", title: "Light and lively dance music", artist: "A", duration: 12, thumbnailUrl: null, previewUrl: null, genres: ["ELECTRONIC"], rankPosition: 1, rankChange: null, rankChangeDays: null, isNewEntry: false, trendingHistory: [], fullDurationSongClip: null, trendingSongClip: { songClipId: "11", previewUrl: "https://cdn.example/a", duration: 12 } },
+      { commercialMusicId: "2", title: "Comedy Detective", artist: "Studio", duration: 15, thumbnailUrl: null, previewUrl: null, genres: ["POP"], rankPosition: 8, rankChange: null, rankChangeDays: null, isNewEntry: false, trendingHistory: [], fullDurationSongClip: null, trendingSongClip: { songClipId: "12", previewUrl: "https://cdn.example/b", duration: 15 } },
+    ],
+  });
+  assert.equal(suggestions.length, 1);
+  assert.equal(suggestions[0]?.title, "Comedy Detective");
+});
+
 test("christmas chip stays active until 6 January 2027 and seasons stay configurable", () => {
   assert.equal(christmasChipVisible(new Date("2026-12-19T12:00:00+01:00")), true);
   assert.equal(christmasChipVisible(new Date("2027-01-06T12:00:00+01:00")), true);

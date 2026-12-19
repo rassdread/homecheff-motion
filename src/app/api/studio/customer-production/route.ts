@@ -4,6 +4,15 @@ import { assertLocalTestDatabase } from "@/server/studio/customer-local-revision
 import { advanceLiveProduction, readLiveProduction } from "@/server/studio/customer-live-production";
 import { reviseCustomerSimulation, runCustomerSimulation } from "@/server/studio/customer-production-run";
 import { isHomeCheffOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
+import { prisma } from "@/lib/prisma";
+
+async function latestLiveVersion(ownerId: string, projectId: string): Promise<number> {
+  const project = await prisma.animationProject.findFirst({
+    where: { id: projectId, ownerId },
+    select: { renderVersions: { select: { renderVersionNumber: true }, orderBy: { renderVersionNumber: "desc" }, take: 1 } },
+  });
+  return project?.renderVersions[0]?.renderVersionNumber ?? 1;
+}
 
 export const maxDuration = 300;
 
@@ -37,7 +46,7 @@ export async function GET(request: Request) {
     ok: live.status === "completed",
     projectId,
     status: live.status,
-    videoUrl: live.status === "completed" ? `/api/studio/creative-production/media?projectId=${projectId}&version=1` : null,
+    videoUrl: live.status === "completed" ? `/api/studio/creative-production/media?projectId=${projectId}&version=${await latestLiveVersion(user.id, projectId)}` : null,
     live,
     providerCalls: 0,
     hcReserved: 0,

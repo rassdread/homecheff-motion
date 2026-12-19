@@ -14,6 +14,7 @@ import {
 import { filterTracksByQuery, filterTracksByStyle, formatRankChange, formatTrackDuration, mergeUniqueTracks } from "@/lib/tiktok/music-search";
 import { activeTikTokSeasons, christmasChipVisible } from "@/lib/tiktok/seasons";
 import { recommendTikTokTracks, readTikTokMusicIntent } from "@/lib/tiktok/music-intent";
+import { rememberSelectedMusic, selectedMusicFromTikTok } from "@/lib/studio-selected-music";
 import type { TikTokTrendingTrack } from "@/lib/tiktok/cml";
 
 type Track = TikTokTrendingTrack;
@@ -97,7 +98,7 @@ export function TikTokMusicLibrary() {
   const seasons = now ? activeTikTokSeasons({ now, countryCode: country, language }).filter((season) => season.id !== "christmas") : [];
   const selectedProject = projects.find((item) => item.id === projectId) ?? null;
   const visibleGenres = genresMatchingQuery(genreQuery);
-  const requestKey = [chip, country, genre, dateRange, view, search, selectedProject?.durationSeconds ?? ""].join("|");
+  const requestKey = [chip, country, genre, dateRange, view, selectedProject?.durationSeconds ?? ""].join("|");
   const loading = loadedKey !== requestKey;
 
   useEffect(() => {
@@ -136,9 +137,8 @@ export function TikTokMusicLibrary() {
     if (view === "fit" && selectedProject?.durationSeconds) {
       params.video_duration = String(selectedProject.durationSeconds);
     }
-    if (search.trim()) params.search = search.trim();
     const handle = window.setTimeout(() => {
-      const load = chip === "christmas" && !search.trim()
+      const load = chip === "christmas"
         ? Promise.all([
             fetchCatalog({ country_code: "NL", genre: "HOLIDAY_MUSIC", date_range: dateRange, view: "list" }),
             fetchCatalog({ country_code: "NL", genre: "ALL", date_range: dateRange, view: "list", search: "christmas" }),
@@ -154,7 +154,7 @@ export function TikTokMusicLibrary() {
                 : `Zoeken in de opgehaalde TikTok-catalogus: Nederland · feestdagmuziek en passende kerstnummers (${tracks.length})`,
             };
           })
-        : chip === "comedy" && !search.trim()
+        : chip === "comedy"
           ? Promise.all([
               fetchCatalog({ country_code: country, genre: "ALL", date_range: dateRange, view: "list", search: "comedy" }),
               fetchCatalog({ country_code: country, genre: "ALL", date_range: dateRange, view: "list", search: "funny" }),
@@ -169,7 +169,7 @@ export function TikTokMusicLibrary() {
                   : `Zoeken in de opgehaalde TikTok-catalogus: comedy- en grappige nummers over beschikbare genrelijsten (${tracks.length})`,
               };
             })
-        : chip === "favorites" && !search.trim()
+        : chip === "favorites"
           ? Promise.all([
               fetchCatalog({ country_code: country, genre: "ALL", date_range: dateRange, view: "list" }),
               fetchCatalog({ country_code: country, genre: "HOLIDAY_MUSIC", date_range: dateRange, view: "list" }),
@@ -203,7 +203,7 @@ export function TikTokMusicLibrary() {
             genre: body.genre || genre,
             dateRange: body.dateRange || dateRange,
             view: body.view || view,
-            search: search.trim(),
+            search: "",
           });
           setError("");
         })
@@ -216,11 +216,11 @@ export function TikTokMusicLibrary() {
         .finally(() => {
           if (requestSeq.current === seq) setLoadedKey(requestKey);
         });
-    }, search.trim() ? 280 : 0);
+    }, 0);
     return () => {
       window.clearTimeout(handle);
     };
-  }, [chip, country, genre, dateRange, view, search, en, selectedProject?.durationSeconds, requestKey]);
+  }, [chip, country, genre, dateRange, view, en, selectedProject?.durationSeconds, requestKey]);
 
   useEffect(() => {
     void fetch(`/api/studio/tiktok/choice?projectId=${encodeURIComponent(projectId)}`, { cache: "no-store" })
@@ -235,7 +235,7 @@ export function TikTokMusicLibrary() {
   const tracks = useMemo(() => {
     let next = catalog;
     if (chip === "comedy") next = filterTracksByStyle(next, "comedy");
-    if (chip === "comedy" && search.trim()) next = filterTracksByQuery(next, search);
+    if (search.trim()) next = filterTracksByQuery(next, search);
     if (chip === "romantic") next = next.filter((track) => filterTracksByStyle([track], "romantic").length > 0 || track.genres.includes("R&B/SOUL") || track.genres.includes("SOUL"));
     if (showFavorites || chip === "favorites") {
       const fromCatalog = next.filter((track) => favorites.includes(track.commercialMusicId));
@@ -253,6 +253,26 @@ export function TikTokMusicLibrary() {
     }
     return next;
   }, [catalog, chip, search, showFavorites, favorites, favoriteTracks, view, selectedProject, country, genre, dateRange]);
+
+  function musicFromTrack(track: Track) {
+    const clip = track.trendingSongClip ?? track.fullDurationSongClip;
+    if (!clip) return null;
+    return selectedMusicFromTikTok({
+      title: track.title,
+      artist: track.artist,
+      durationSeconds: track.duration,
+      clipDurationSeconds: clip.duration ?? track.duration,
+      thumbnailUrl: track.thumbnailUrl,
+      previewUrl: clip.previewUrl || track.previewUrl,
+      commercialMusicId: track.commercialMusicId,
+      songClipId: clip.songClipId,
+      clipKind: track.trendingSongClip ? "trending" : "full",
+      rankPosition: track.rankPosition,
+      countryCode: country,
+      genre: track.genres[0] ?? genre,
+      dateRange,
+    });
+  }
 
   async function selectTrack(track: Track) {
     const clip = track.trendingSongClip ?? track.fullDurationSongClip;
@@ -274,7 +294,19 @@ export function TikTokMusicLibrary() {
         },
       }),
     });
+    const music = musicFromTrack(track);
+    if (music) rememberSelectedMusic(music);
     setChoice(clip.songClipId);
+  }
+
+  async function makeVideoOnTrack(track: Track) {
+    await selectTrack(track);
+    window.location.assign("/studio/app");
+  }
+
+  async function applyOnExistingProject(track: Track) {
+    await selectTrack(track);
+    window.location.assign(projectId && projectId !== "default" ? `/studio/app/projects/${projectId}` : "/studio/app/projects");
   }
 
   async function toggleFavorite(track: Track) {
@@ -529,7 +561,10 @@ export function TikTokMusicLibrary() {
               </div>
               <button type="button" className="s2-quiet" onClick={() => void toggleFavorite(track)}>{favorites.includes(track.commercialMusicId) ? "★" : "☆"}</button>
               <button type="button" className={playing && !paused ? "s2-primary" : "s2-quiet"} disabled={!preview} onClick={() => playTrack(track)}>{playing && !paused ? (en ? "Pause" : "Pauzeren") : (en ? "Preview" : "Beluisteren")}</button>
-              <button type="button" className="s2-primary" disabled={!clipId} onClick={() => void selectTrack(track)}>{selected ? (en ? "Selected" : "Gekozen") : (en ? "Select" : "Kiezen")}</button>
+              <button type="button" className="s2-primary" disabled={!clipId} onClick={() => void makeVideoOnTrack(track)}>{en ? "Make a video on this track" : "Maak een video op dit nummer"}</button>
+              <button type="button" className="s2-quiet" disabled={!clipId} onClick={() => void applyOnExistingProject(track)}>{en ? "Use on existing project" : "Gebruik bij bestaand project"}</button>
+              <button type="button" className="s2-quiet" onClick={() => void toggleFavorite(track)}>{en ? "Save as favorite" : "Bewaar als favoriet"}</button>
+              <button type="button" className="s2-quiet" disabled={!clipId} onClick={() => void selectTrack(track)}>{selected ? (en ? "Selected" : "Gekozen") : (en ? "Select" : "Kiezen")}</button>
             </article>
           );
         })}

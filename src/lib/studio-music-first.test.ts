@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import { musicRightsFor, alternativeMusicAdvice, musicNeedsAlternative } from "@/lib/studio-music-rights";
 import { clipSeconds, musicCardPrompt, parseSelectedMusic, selectedMusicFromTikTok } from "@/lib/studio-selected-music";
@@ -108,8 +110,10 @@ test("episode 3 concept stays generic in the engine and keeps the approved openi
   assert.match(spoken, /Gisteren wel/);
   assert.match(spoken, /Maar er hangen er maar vijf/);
   assert.match(spoken, /Er hingen er twintig/);
+  assert.match(spoken, /Ik weet met wie ik te maken heb/);
   assert.match(spoken, /Ontdek wat er bij jou in de buurt te vinden is op HomeCheff/);
   assert.doesNotMatch(spoken, /wietplant/i);
+  assert.doesNotMatch(spoken, /CHEFF: Er hingen/);
   assert.equal(board.scenes.at(-1)?.end, 22);
 });
 
@@ -118,6 +122,14 @@ test("own upload keeps editable licensed preview rights", () => {
   assert.equal(rights.editAllowed, true);
   assert.equal(rights.bakeIntoDownloadableMp4, true);
   assert.equal(rights.analysis.localAudioMeasurement, true);
+});
+
+test("the music library offers make, reuse and favorite after a track is chosen", () => {
+  const library = readFileSync(path.join(process.cwd(), "src/components/studio-2/tiktok-music-library.tsx"), "utf8");
+  assert.match(library, /Maak een video op dit nummer/);
+  assert.match(library, /Gebruik bij bestaand project/);
+  assert.match(library, /Bewaar als favoriet/);
+  assert.match(library, /rememberSelectedMusic/);
 });
 
 test("a longer story does not loop tiktok music", () => {

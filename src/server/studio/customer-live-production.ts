@@ -10,7 +10,7 @@ import sharp from "sharp";
 import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { fetchOpenAiImageEdits, resolveLiveImageEditModel } from "@/lib/openai-image-generation";
 import { prisma } from "@/lib/prisma";
-import { APPROVED_CHARACTER_VOICES, CHEFF_CHARACTER_ID, DESIGNER_CHARACTER_ID, RASTA_CHARACTER_ID } from "@/lib/studio-approved-character-voices";
+import { APPROVED_CHARACTER_VOICES, CHEFF_CHARACTER_ID, DESIGNER_CHARACTER_ID, RASTA_CHARACTER_ID, SERGIO_CHARACTER_ID } from "@/lib/studio-approved-character-voices";
 import { HOMECHEFF_SERIES_CHARACTER_IDS, isCommercialSpeaker, isHomeCheffOwnerEmail, officialHomeCheffBrandVoiceRequest } from "@/lib/studio-homecheff-brand-voice";
 import { liveProductionGate } from "@/lib/studio-live-production-gate";
 import { planLiveShots } from "@/lib/studio-live-shot-plan";
@@ -22,13 +22,27 @@ import {
   readLiveProductionState,
   saveLiveProductionState,
   type LiveProductionState,
+  type LiveShotState,
 } from "@/server/studio/live-montage-job";
 import { assertViduApiKeyPresent, assertViduRealCallsEnabled, viduBaseUrl } from "@/server/video-providers/vidu-config";
+import { getViduCreditBalance } from "@/server/video-providers/vidu-credits";
+import { VIDU_CREDIT_USD, VIDU_Q3_TURBO_1080_CREDITS_PER_SECOND, viduLipsyncQuote } from "@/lib/studio-2-vidu-quote";
+import { COST_ACTION, COST_UNIT } from "@/server/provider-cost/cost-event-types";
+import { recordCostEvent } from "@/server/provider-cost/provider-cost-event";
 
 type LiveState = LiveProductionState;
 
 function hashQuote(value: string): string {
   return createHash("sha256").update(value).digest("hex").slice(0, 24);
+}
+
+async function latestVersion(projectId: string): Promise<number> {
+  const row = await prisma.projectRenderVersion.findFirst({
+    where: { projectId },
+    orderBy: { renderVersionNumber: "desc" },
+    select: { renderVersionNumber: true },
+  });
+  return row?.renderVersionNumber ?? 1;
 }
 
 function readState(raw: unknown): LiveState | null {
@@ -37,6 +51,12 @@ function readState(raw: unknown): LiveState | null {
 
 async function saveState(projectId: string, state: LiveState, extra?: Record<string, unknown>) {
   await saveLiveProductionState(projectId, state, extra);
+}
+
+async function assertViduBudget(estimatedCredits: number) {
+  const balance = await getViduCreditBalance({ bypassCache: true });
+  if (!balance.ok || balance.credits == null) throw new Error("VIDU_BALANCE_UNAVAILABLE");
+  if (balance.credits < estimatedCredits) throw new Error("VIDU_BALANCE_LOW");
 }
 
 async function vidu(method: string, pathname: string, body?: unknown) {
@@ -107,6 +127,9 @@ async function speakerFaceRef(input: {
   } else if (twoShot && speaker.includes("cheff")) {
     left = Math.round(width * 0.36);
     cropWidth = Math.round(width * 0.42);
+  } else if (twoShot && speaker.includes("sergio")) {
+    left = Math.round(width * 0.08);
+    cropWidth = Math.round(width * 0.46);
   }
   const top = Math.round(height * 0.08);
   const cropHeight = Math.round(height * 0.38);
@@ -160,7 +183,9 @@ function voiceFor(speaker: string | null): { voiceId: string; modelId: string; l
     ? APPROVED_CHARACTER_VOICES[RASTA_CHARACTER_ID].voiceId
     : key.includes("cheff")
       ? APPROVED_CHARACTER_VOICES[CHEFF_CHARACTER_ID].voiceId
-      : APPROVED_CHARACTER_VOICES[DESIGNER_CHARACTER_ID].voiceId;
+      : key.includes("sergio")
+        ? APPROVED_CHARACTER_VOICES[SERGIO_CHARACTER_ID].voiceId
+        : APPROVED_CHARACTER_VOICES[DESIGNER_CHARACTER_ID].voiceId;
   return {
     voiceId,
     modelId: "eleven_multilingual_v2",
@@ -196,6 +221,7 @@ async function makePlate(input: { prompt: string; refs: Array<{ bytes: Buffer; c
       size: "1024x1536",
       imageBuffer: source.bytes,
       imageContentType: source.contentType,
+      inputFidelity: "high",
       additionalImages: input.refs.slice(1, 4).map((item, index) => ({ buffer: item.bytes, contentType: item.contentType, filename: `ref-${index}.jpg`, role: "reference" })),
     },
     logContext: { helperPath: "customerLiveProduction", route: "/api/studio/customer-production" },
@@ -258,8 +284,35 @@ export async function advanceLiveProduction(input: {
     ? await prisma.animationProject.findFirst({ where: { id: input.projectId, ownerId: input.userId } })
     : await prisma.animationProject.findFirst({ where: { ownerId: input.userId, bundleKey: `live-${expected}` } });
   let state = project ? readState(project.studioHandoffJson) : null;
-  if (state?.status === "completed" && project) {
-    return { ok: true as const, reused: true, projectId: project.id, status: state.status, videoUrl: `/api/studio/creative-production/media?projectId=${project.id}&version=1`, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: state };
+  if (state?.status === "completed" && project && state.quoteHash === expected) {
+    return { ok: true as const, reused: true, projectId: project.id, status: state.status, videoUrl: `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}`, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: state };
+  }
+  if (state?.status === "completed" && project && state.quoteHash !== expected) {
+    const previous = state;
+    const reusedShots: LiveShotState[] = plan.shots.map((shot) => {
+      const prior = previous.shots.find((item) => item.id === shot.id && item.speech === shot.speech && item.speaker === shot.speaker);
+      return prior ? { ...shot, plateUrl: prior.plateUrl, speechUrl: prior.speechUrl, speechSeconds: prior.speechSeconds, motionTaskId: prior.motionTaskId, motionUrl: prior.motionUrl, lipsyncTaskId: prior.lipsyncTaskId, lipsyncUrl: prior.lipsyncUrl } : shot;
+    });
+    state = {
+      status: "generating",
+      quoteHash: expected,
+      title: plan.title,
+      messages: input.messages,
+      mode: gate.mode,
+      chargeHc: gate.chargeHc,
+      hcReserved: 0,
+      hcConsumed: 0,
+      shots: reusedShots,
+      cursor: 0,
+      providers: reusedShots.flatMap((shot) => shot.motionUrl || shot.speechUrl || shot.plateUrl
+        ? [{ provider: "reuse", model: "existing-shot", purpose: "reuse-approved-shot", shotId: shot.id, estimatedUsd: 0, actualUsd: 0, result: "ok", reused: true }]
+        : []),
+      startedAt: new Date().toISOString(),
+    };
+    await saveState(project.id, state, {
+      previousLiveProduction: previous,
+      previousMasterUrl: previous.masterUrl ?? null,
+    });
   }
   if (!project) {
     project = await prisma.animationProject.create({
@@ -316,15 +369,43 @@ export async function advanceLiveProduction(input: {
   }
 
   try {
+    while (state.cursor < state.shots.length) {
+      const current = state.shots[state.cursor];
+      if (!current) break;
+      const pictureReady = Boolean(current.lipsyncUrl || (!current.lipsync && current.motionUrl));
+      const speechReady = !current.speech || Boolean(current.speechUrl);
+      if (current.plateUrl && speechReady && pictureReady) {
+        state.cursor += 1;
+        continue;
+      }
+      break;
+    }
+    await saveState(project.id, state);
+    if (state.cursor >= state.shots.length) {
+      const done = await finish(project.id, input.userId, state);
+      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
+    }
     const shot = state.shots[state.cursor];
     if (!shot) {
       const done = await finish(project.id, input.userId, state);
-      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" ? `/api/studio/creative-production/media?projectId=${project.id}&version=1` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
+      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
     }
     if (!shot.plateUrl) {
       const refs = await characterRefs(input.userId, input.email);
-      const preferred = refs.filter((item) => shot.characters.some((name) => item.name.toLocaleLowerCase("nl").includes(name.toLocaleLowerCase("nl"))));
-      const bytes = await makePlate({ prompt: shot.prompt, refs: preferred.length ? preferred : refs });
+      const preferred = refs
+        .filter((item) => shot.characters.some((name) => item.name.toLocaleLowerCase("nl").includes(name.toLocaleLowerCase("nl"))))
+        .sort((left, right) => {
+          const speaker = shot.speaker?.toLocaleLowerCase("nl") ?? "";
+          const leftHit = speaker && left.name.toLocaleLowerCase("nl").includes(speaker) ? 0 : 1;
+          const rightHit = speaker && right.name.toLocaleLowerCase("nl").includes(speaker) ? 0 : 1;
+          return leftHit - rightHit;
+        });
+      const previousPlate = [...state.shots].reverse().find((item) => item.plateUrl)?.plateUrl;
+      const continuity = previousPlate ? [{ name: "continuity", bytes: await download(previousPlate), contentType: "image/jpeg" }] : [];
+      const plateRefs = shot.characters.length
+        ? [...preferred, ...continuity, ...refs.filter((item) => !preferred.includes(item))]
+        : [...continuity, ...refs];
+      const bytes = await makePlate({ prompt: shot.prompt, refs: plateRefs.length ? plateRefs : refs });
       const uploaded = await uploadPublicBlob({
         pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-plate.png`,
         body: bytes,
@@ -354,11 +435,27 @@ export async function advanceLiveProduction(input: {
       return progress(project.id, state, 1);
     }
     if (!shot.motionTaskId && !shot.motionUrl) {
+      await assertViduBudget(shot.seconds * VIDU_Q3_TURBO_1080_CREDITS_PER_SECOND);
       const request = buildViduImageToVideoRequestBody({ imageUrl: shot.plateUrl, prompt: shot.prompt, duration: shot.seconds });
       const started = await vidu("POST", "/ent/v2/img2video", request);
       if (!started.ok || typeof started.json.task_id !== "string") throw new Error(`VIDU_MOTION_${started.status}`);
       shot.motionTaskId = started.json.task_id;
-      state.providers.push({ provider: "vidu", model: "viduq3-turbo", purpose: "motion-1080p", shotId: shot.id, estimatedUsd: shot.seconds * 13 * 0.005, actualUsd: null, result: "started", reused: false });
+      const motionCredits = shot.seconds * VIDU_Q3_TURBO_1080_CREDITS_PER_SECOND;
+      state.providers.push({ provider: "vidu", model: "viduq3-turbo", purpose: "motion-1080p", shotId: shot.id, estimatedUsd: motionCredits * VIDU_CREDIT_USD, actualUsd: null, result: "started", reused: false });
+      await recordCostEvent({
+        provider: "vidu",
+        actionType: COST_ACTION.VIDU_RENDER,
+        projectId: project.id,
+        userId: input.userId,
+        relatedJobId: shot.motionTaskId,
+        status: "running",
+        unitType: COST_UNIT.CREDITS,
+        unitsUsed: motionCredits,
+        unitCostUsd: VIDU_CREDIT_USD,
+        isEstimated: true,
+        skipBillingSync: true,
+        metadataJson: { purpose: "motion-1080p", shotId: shot.id, ownerProduction: gate.mode === "owner" },
+      }).catch(() => undefined);
       await saveState(project.id, state);
       return progress(project.id, state, 1);
     }
@@ -383,6 +480,8 @@ export async function advanceLiveProduction(input: {
           shotId: shot.id,
         })
         : undefined;
+      const lipsyncQuote = viduLipsyncQuote(Math.max(shot.speechSeconds ?? 0, shot.seconds));
+      await assertViduBudget(lipsyncQuote.credits);
       const started = await vidu("POST", "/ent/v2/lip-sync", {
         video_url: shot.motionUrl,
         audio_url: shot.speechUrl,
@@ -390,7 +489,21 @@ export async function advanceLiveProduction(input: {
       });
       if (!started.ok || typeof started.json.task_id !== "string") throw new Error(`VIDU_LIPSYNC_${started.status}`);
       shot.lipsyncTaskId = started.json.task_id;
-      state.providers.push({ provider: "vidu", model: "lip-sync", purpose: "lipsync", shotId: shot.id, estimatedUsd: 0.1, actualUsd: null, result: "started", reused: false });
+      state.providers.push({ provider: "vidu", model: "lip-sync", purpose: "lipsync", shotId: shot.id, estimatedUsd: lipsyncQuote.usd, actualUsd: null, result: "started", reused: false });
+      await recordCostEvent({
+        provider: "vidu",
+        actionType: COST_ACTION.VIDU_RENDER,
+        projectId: project.id,
+        userId: input.userId,
+        relatedJobId: shot.lipsyncTaskId,
+        status: "running",
+        unitType: COST_UNIT.CREDITS,
+        unitsUsed: lipsyncQuote.credits,
+        unitCostUsd: VIDU_CREDIT_USD,
+        isEstimated: true,
+        skipBillingSync: true,
+        metadataJson: { purpose: "lipsync", shotId: shot.id, ownerProduction: gate.mode === "owner" },
+      }).catch(() => undefined);
       await saveState(project.id, state);
       return progress(project.id, state, 1);
     }
@@ -408,7 +521,7 @@ export async function advanceLiveProduction(input: {
     await saveState(project.id, state);
     if (state.cursor >= state.shots.length) {
       const done = await finish(project.id, input.userId, state);
-      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" ? `/api/studio/creative-production/media?projectId=${project.id}&version=1` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
+      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
     }
     return progress(project.id, state, 0);
   } catch (error) {

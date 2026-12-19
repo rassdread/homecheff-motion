@@ -82,8 +82,7 @@ export function recommendTikTokTracks(input: {
   const limit = input.limit ?? 3;
   let pool = input.tracks;
   if (input.intent.style) {
-    const styled = filterTracksByStyle(pool, input.intent.style);
-    if (styled.length > 0) pool = styled;
+    pool = filterTracksByStyle(pool, input.intent.style);
   }
   if (input.intent.season === "christmas") {
     const seasonal = pool.filter((track) => track.genres.includes("HOLIDAY_MUSIC") || trackMatchesQuery(track, "kerst christmas holiday reggae"));

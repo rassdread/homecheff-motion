@@ -96,6 +96,11 @@ export async function GET(request: Request) {
       orderBy: { createdAt: "asc" },
       include: { renderVersions: { orderBy: { renderVersionNumber: "asc" } } },
     });
+    const latestCompleted = [...project.renderVersions].reverse().find((row) => row.status === "completed") ?? project.renderVersions.at(-1);
+    const latestSnapshot = latestCompleted?.settingsSnapshot && typeof latestCompleted.settingsSnapshot === "object" && !Array.isArray(latestCompleted.settingsSnapshot)
+      ? latestCompleted.settingsSnapshot as { durationSeconds?: number; width?: number; height?: number }
+      : null;
+    const handoffAssets = project.studioHandoffJson as { liveProduction?: { durationSeconds?: number }; durationSeconds?: number } | null;
     return NextResponse.json({
       ok: true,
       projectId: project.id,
@@ -116,6 +121,11 @@ export async function GET(request: Request) {
       sceneUrl: (project.studioHandoffJson as { creativeProduction?: { preparedImagePath?: string } } | null)?.creativeProduction?.preparedImagePath
         ? `/api/studio/creative-production/media?projectId=${project.id}&scene=prepared`
         : null,
+      durationSeconds: latestSnapshot?.durationSeconds ?? handoffAssets?.liveProduction?.durationSeconds ?? handoffAssets?.durationSeconds ?? null,
+      width: latestSnapshot?.width ?? null,
+      height: latestSnapshot?.height ?? null,
+      versionNumber: latestCompleted?.renderVersionNumber ?? null,
+      assets: libraryAssetLinks(project.id, latestCompleted?.renderVersionNumber ?? 1, project.studioHandoffJson, latestCompleted?.settingsSnapshot),
     });
   }
   const projects = await prisma.animationProject.findMany({
@@ -182,13 +192,16 @@ export async function GET(request: Request) {
       });
       const video = project.renderVersions.find((row) => row.status === "completed" && row.finalVideoUrl)?.finalVideoUrl ?? null;
       const latest = project.renderVersions.find((row) => row.status === "completed") ?? project.renderVersions[0];
+      const latestSnapshot = latest?.settingsSnapshot && typeof latest.settingsSnapshot === "object" && !Array.isArray(latest.settingsSnapshot)
+        ? latest.settingsSnapshot as { durationSeconds?: number }
+        : null;
       return {
         id: project.id,
         title: project.title,
         status: project.status,
         sourceProjectId: project.sourceProjectId,
         updatedAt: project.updatedAt.toISOString(),
-        durationSeconds: project.instantOutputDurationSeconds,
+        durationSeconds: latestSnapshot?.durationSeconds ?? project.instantOutputDurationSeconds,
         sceneDecision: handoff?.creativeProduction?.sceneDecision ?? null,
         previewUrl: scene ?? video,
         previewKind: scene ? "image" : video ? "video" : null,
@@ -599,13 +612,31 @@ export async function mediaResponse(request: Request, projectId: string, version
     }
     return NextResponse.json({ ok: false, code: "POSTER_MISSING" }, { status: 404 });
   }
-  const remoteUrl = typeof row?.finalVideoUrl === "string" && row.finalVideoUrl.startsWith("https://")
-    ? row.finalVideoUrl
-    : typeof (project?.studioHandoffJson as { liveMasterUrl?: string; importedMasterUrl?: string } | null)?.liveMasterUrl === "string"
-      ? (project?.studioHandoffJson as { liveMasterUrl?: string }).liveMasterUrl
-      : typeof (project?.studioHandoffJson as { importedMasterUrl?: string } | null)?.importedMasterUrl === "string"
-      ? (project?.studioHandoffJson as { importedMasterUrl?: string }).importedMasterUrl
+  const snapshot = row?.settingsSnapshot && typeof row.settingsSnapshot === "object" && !Array.isArray(row.settingsSnapshot)
+    ? row.settingsSnapshot as { liveMasterUrl?: string; importedMasterUrl?: string; brandedUrl?: string }
+    : null;
+  const choice = row ? readStoredBrandingChoice(row.settingsSnapshot, projectId, row.id) : null;
+  if (clean && choice && !customerMayDownloadClean(choice)) {
+    return NextResponse.json({ ok: false, code: "CLEAN_DOWNLOAD_REQUIRES_UPGRADE" }, { status: 403 });
+  }
+  const cleanRemote = typeof snapshot?.liveMasterUrl === "string" && snapshot.liveMasterUrl.startsWith("https://")
+    ? snapshot.liveMasterUrl
+    : typeof snapshot?.importedMasterUrl === "string" && snapshot.importedMasterUrl.startsWith("https://")
+      ? snapshot.importedMasterUrl
+      : typeof (project?.studioHandoffJson as { liveMasterUrl?: string; importedMasterUrl?: string } | null)?.liveMasterUrl === "string"
+        ? (project?.studioHandoffJson as { liveMasterUrl?: string }).liveMasterUrl
+        : typeof (project?.studioHandoffJson as { importedMasterUrl?: string } | null)?.importedMasterUrl === "string"
+          ? (project?.studioHandoffJson as { importedMasterUrl?: string }).importedMasterUrl
+          : null;
+  const brandedRemote = typeof snapshot?.brandedUrl === "string" && snapshot.brandedUrl.startsWith("https://")
+    ? snapshot.brandedUrl
+    : typeof (project?.studioHandoffJson as { liveProduction?: { brandedUrl?: string } } | null)?.liveProduction?.brandedUrl === "string"
+      ? (project?.studioHandoffJson as { liveProduction?: { brandedUrl?: string } }).liveProduction?.brandedUrl ?? null
       : null;
+  const remoteUrl = clean
+    ? cleanRemote
+    : brandedRemote || cleanRemote
+      || (typeof row?.finalVideoUrl === "string" && row.finalVideoUrl.startsWith("https://") ? row.finalVideoUrl : null);
   if ((!row || row.status !== "completed" || !filePath) && remoteUrl && row?.status === "completed") {
     const upstream = await fetch(remoteUrl, {
       headers: request.headers.get("range") ? { range: request.headers.get("range") as string } : undefined,
@@ -628,8 +659,7 @@ export async function mediaResponse(request: Request, projectId: string, version
   if (!row || row.status !== "completed" || !filePath) {
     return NextResponse.json({ ok: false, code: "NOT_READY" }, { status: 404 });
   }
-  const choice = readStoredBrandingChoice(row.settingsSnapshot, projectId, row.id);
-  if (clean && !customerMayDownloadClean(choice)) {
+  if (clean && !customerMayDownloadClean(readStoredBrandingChoice(row.settingsSnapshot, projectId, row.id))) {
     return NextResponse.json({ ok: false, code: "CLEAN_DOWNLOAD_REQUIRES_UPGRADE" }, { status: 403 });
   }
   const info = await stat(filePath).catch(() => null);
@@ -657,6 +687,71 @@ export async function mediaResponse(request: Request, projectId: string, version
   headers.set("Content-Length", String(info.size));
   const stream = createReadStream(filePath);
   return new NextResponse(Readable.toWeb(stream) as ReadableStream, { headers });
+}
+
+const LIBRARY_ASSETS = {
+  srt: { type: "application/x-subrip", file: "ondertiteling.srt" },
+  audio: { type: "audio/mp4", file: "audiomaster.m4a" },
+  dialogue: { type: "audio/mp4", file: "dialoog.m4a" },
+  commercial: { type: "audio/mp4", file: "commercial.m4a" },
+  subtitled: { type: "video/mp4", file: "ondertiteld.mp4" },
+} as const;
+
+function httpsUrl(value: unknown): string | null {
+  return typeof value === "string" && value.startsWith("https://") ? value : null;
+}
+
+function libraryAssetLinks(projectId: string, version: number, handoff: unknown, snapshot: unknown) {
+  const live = handoff && typeof handoff === "object" ? (handoff as { liveProduction?: Record<string, unknown> }).liveProduction : null;
+  const stored = snapshot && typeof snapshot === "object" && !Array.isArray(snapshot) ? snapshot as Record<string, unknown> : {};
+  const source = { ...(handoff && typeof handoff === "object" ? handoff as Record<string, unknown> : {}), ...(live ?? {}), ...stored };
+  const base = `/api/studio/creative-production/media?projectId=${encodeURIComponent(projectId)}&version=${version}`;
+  return {
+    srt: httpsUrl(source.srtUrl) ? `${base}&asset=srt` : null,
+    audio: httpsUrl(source.audioMasterUrl) ? `${base}&asset=audio` : null,
+    dialogue: httpsUrl(source.dialogueStemUrl) ? `${base}&asset=dialogue` : null,
+    commercial: httpsUrl(source.commercialStemUrl) ? `${base}&asset=commercial` : null,
+    subtitled: httpsUrl(source.subtitledUrl) ? `${base}&asset=subtitled` : null,
+    clean: `${base}&clean=1`,
+  };
+}
+
+export async function assetMediaResponse(request: Request, projectId: string, version: number, asset: string, ownerId: string): Promise<NextResponse> {
+  const chosen = LIBRARY_ASSETS[asset as keyof typeof LIBRARY_ASSETS];
+  if (!chosen) return NextResponse.json({ ok: false }, { status: 400 });
+  const project = await prisma.animationProject.findFirst({
+    where: { id: projectId, ownerId },
+    include: { renderVersions: true },
+  });
+  if (!project) return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
+  const row = project.renderVersions.find((item) => item.renderVersionNumber === version);
+  const live = (project.studioHandoffJson as { liveProduction?: Record<string, unknown> } | null)?.liveProduction;
+  const stored = row?.settingsSnapshot && typeof row.settingsSnapshot === "object" && !Array.isArray(row.settingsSnapshot)
+    ? row.settingsSnapshot as Record<string, unknown>
+    : {};
+  const handoff = project.studioHandoffJson && typeof project.studioHandoffJson === "object" ? project.studioHandoffJson as Record<string, unknown> : {};
+  const source = { ...handoff, ...(live ?? {}), ...stored };
+  const remote = asset === "srt" ? httpsUrl(source.srtUrl)
+    : asset === "audio" ? httpsUrl(source.audioMasterUrl)
+      : asset === "dialogue" ? httpsUrl(source.dialogueStemUrl)
+        : asset === "commercial" ? httpsUrl(source.commercialStemUrl)
+          : httpsUrl(source.subtitledUrl);
+  if (!remote) return NextResponse.json({ ok: false, code: "MEDIA_FILE_MISSING" }, { status: 404 });
+  const upstream = await fetch(remote, {
+    headers: request.headers.get("range") ? { range: request.headers.get("range") as string } : undefined,
+  });
+  if (!upstream.ok && upstream.status !== 206) return NextResponse.json({ ok: false, code: "MEDIA_FILE_MISSING" }, { status: 404 });
+  const headers = new Headers({
+    "Content-Type": chosen.type,
+    "Cache-Control": "private, no-store",
+    "Accept-Ranges": "bytes",
+    "Content-Disposition": `${new URL(request.url).searchParams.get("download") === "1" ? "attachment" : "inline"}; filename="${chosen.file}"`,
+  });
+  const length = upstream.headers.get("content-length");
+  const contentRange = upstream.headers.get("content-range");
+  if (length) headers.set("Content-Length", length);
+  if (contentRange) headers.set("Content-Range", contentRange);
+  return new NextResponse(upstream.body, { status: upstream.status, headers });
 }
 
 export async function sceneMediaResponse(projectId: string, ownerId: string): Promise<NextResponse> {

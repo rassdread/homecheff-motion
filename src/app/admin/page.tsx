@@ -65,6 +65,18 @@ export default function AdminDashboardPage() {
           </Link>
         </AppCard>
         <AppCard>
+          <h2 className="text-lg font-semibold">Providerkosten</h2>
+          <p className="mt-2 text-sm text-zinc-600">
+            Gemeten Vidu-saldo, geregistreerde productiekosten en onbevestigde bedragen.
+          </p>
+          <Link
+            href="/admin/provider-costs"
+            className="mt-4 inline-block text-sm font-medium text-emerald-700 underline"
+          >
+            Providerkosten openen →
+          </Link>
+        </AppCard>
+        <AppCard>
           <h2 className="text-lg font-semibold">{t("admin.nav.renderAnalytics")}</h2>
           <p className="mt-2 text-sm text-zinc-600">{t("admin.renderAnalytics.intro")}</p>
           <Link

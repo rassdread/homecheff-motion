@@ -73,7 +73,7 @@ function TikTokExportInner() {
       <h1>{en ? "Publish to TikTok" : "Publiceren op TikTok"}</h1>
       <p className="s2-muted">{en ? "Studio does not add its promotional credit to a TikTok API export. The original project files stay unchanged." : "Studio voegt geen eigen promotionele vermelding toe aan een TikTok-API-export. De originele projectbestanden blijven ongewijzigd."}</p>
       <video src="/api/studio/tiktok/export-preview" controls style={{ width: "100%", maxWidth: 360, background: "#111" }} />
-      <p><a href="/api/studio/approved-opening?file=onder-de-lampen-preview-v73.mp4&download=1&v=73">{en ? "Download video" : "Video downloaden"}</a></p>
+      <p className="s2-muted">{en ? "This TikTok export can be previewed here. A clean master download is not available on this route." : "Deze TikTok-export kun je hier bekijken. Een schone master downloaden is via deze route niet beschikbaar."}</p>
       {notice ? <p>{notice}</p> : null}
       {status ? <p>{en ? "Status" : "Status"}: {status}</p> : null}
 

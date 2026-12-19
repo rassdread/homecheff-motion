@@ -88,6 +88,25 @@ describe("generic duplicate audio qc", () => {
     assert.ok(result.reasons.includes("master-alongside-dialogue"));
   });
 
+  it("blocks the episode 2 effects.mp3 failure when hidden speech sits in the effects stem", () => {
+    const dirty = asset({
+      audioId: "effects.mp3",
+      kind: "SOUND_EFFECTS",
+      spokenLineIds: ["verborgen-dialoog"],
+      containsMusic: false,
+      sourceFiles: ["effects.mp3"],
+    });
+    const result = preRenderDuplicateCheck({
+      plan: plan({
+        dialogue: [asset({ audioId: "nieuwe-dialoog", kind: "DIALOGUE", spokenLineIds: ["regel-1"] })],
+        effects: [dirty],
+      }),
+      plannedLines: [{ id: "regel-1", speakerId: "rasta", start: 1, end: 3, variantId: "v74" }],
+    });
+    assert.equal(result.verdict, "FAIL");
+    assert.equal(result.reasons.some((reason) => reason.includes("contaminated-effects")), true);
+  });
+
   it("blocks an effects stem with hidden dialogue", () => {
     const dirty = asset({ audioId: "effects", kind: "SOUND_EFFECTS", spokenLineIds: ["hello"], containsMusic: false });
     assert.equal(contaminatedTrackDetected(dirty), true);

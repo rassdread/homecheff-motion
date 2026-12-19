@@ -239,6 +239,7 @@ export default function StudioHomePage() {
   const musicRef = useRef<HTMLAudioElement>(null);
   const effectRef = useRef<HTMLAudioElement>(null);
   const [playhead, setPlayhead] = useState(0);
+  const [videoDuration, setVideoDuration] = useState(4);
 
   useEffect(() => {
     if (voiceRef.current) voiceRef.current.volume = draft.voiceVolume;
@@ -264,7 +265,7 @@ export default function StudioHomePage() {
     const params = new URLSearchParams(window.location.search);
     const person = params.get("personage");
     if (person && params.get("act") === "aanpassen") {
-      setNotice(en ? `You are changing ${person}. The others stay as they are.` : `Je past ${person} aan. De anderen blijven zoals ze zijn.`);
+      queueMicrotask(() => setNotice(en ? `You are changing ${person}. The others stay as they are.` : `Je past ${person} aan. De anderen blijven zoals ze zijn.`));
     }
     const remembered = readRememberedMusic();
     if (remembered) queueMicrotask(() => setSelectedMusic(remembered));
@@ -627,7 +628,7 @@ export default function StudioHomePage() {
             selectedTitle: selection?.title ?? null,
             separateAudio: selection?.separateAudio === true,
           });
-          const tiktokIntent = tiktokAllowed ? readTikTokMusicIntent(chatText) : { matched: false, wantsRestore: false, wantsPreview: false, keepVoiceAndSfx: false, pickIndex: null };
+          const tiktokIntent = tiktokAllowed ? readTikTokMusicIntent(chatText) : { matched: false, wantsRestore: false, wantsPreview: false, keepVoiceAndSfx: false, pickIndex: null, style: null, season: null };
           const recovered = local.patches.some((patch) => patch.setting === "scenarioVersion") || local.questions.length > 0 || /productieconcept blijft/.test(local.summary);
           void (async () => {
           if (tiktokIntent.matched) {
@@ -643,7 +644,9 @@ export default function StudioHomePage() {
               }
               const response = await fetch(`/api/studio/tiktok/trending?q=${encodeURIComponent(chatText)}`, { cache: "no-store" });
               const body = await response.json() as { ok?: boolean; suggestions?: Array<{ commercialMusicId: string; title: string; artist: string; rankPosition: number; reason: string; previewUrl?: string | null; trendingSongClip?: { songClipId: string; previewUrl?: string | null; duration?: number | null } | null; fullDurationSongClip?: { songClipId: string; previewUrl?: string | null; duration?: number | null } | null }>; tracks?: Array<{ commercialMusicId: string; title: string; artist: string; rankPosition: number; previewUrl?: string | null; trendingSongClip?: { songClipId: string; previewUrl?: string | null; duration?: number | null } | null; fullDurationSongClip?: { songClipId: string; previewUrl?: string | null; duration?: number | null } | null }>; errorCode?: string };
-              const suggestions = body.suggestions && body.suggestions.length > 0 ? body.suggestions : (body.tracks ?? []).slice(0, 5);
+              const suggestions = body.suggestions && body.suggestions.length > 0
+                ? body.suggestions
+                : (tiktokIntent.style || tiktokIntent.season ? [] : (body.tracks ?? []).slice(0, 5));
               if (body.ok && suggestions.length > 0) {
                 const picked = tiktokIntent.pickIndex != null ? suggestions[tiktokIntent.pickIndex] : null;
                 const preview = (picked ?? suggestions[0])?.trendingSongClip?.previewUrl || (picked ?? suggestions[0])?.previewUrl;
@@ -664,7 +667,9 @@ export default function StudioHomePage() {
                 const keep = tiktokIntent.keepVoiceAndSfx ? (en ? " Dialogue and sound effects stay the same." : " Stemmen en geluidseffecten blijven hetzelfde.") : "";
                 setNotice(`${measured}${keep} ${en ? "Preview a track and choose it here. Nothing is published from chat." : "Beluister een nummer en kies het hier. Vanuit de chat wordt niets gepubliceerd."}`);
               } else {
-                setNotice(en ? "Current TikTok trend data is unavailable. You can still use the existing music library, uploads, AI music, earlier project music, or mute music." : "Actuele TikTok-trenddata is niet beschikbaar. Je kunt nog steeds de bestaande muziekbibliotheek, uploads, AI-muziek, muziek uit eerdere projecten of muziek uitschakelen gebruiken.");
+                setNotice(tiktokIntent.style || tiktokIntent.season
+                  ? (en ? "No matching tracks were found in the fetched TikTok catalog. Nothing was invented." : "In de opgehaalde TikTok-catalogus zijn geen passende nummers gevonden. Er is niets verzonnen.")
+                  : (en ? "Current TikTok trend data is unavailable. You can still use the existing music library, uploads, AI music, earlier project music, or mute music." : "Actuele TikTok-trenddata is niet beschikbaar. Je kunt nog steeds de bestaande muziekbibliotheek, uploads, AI-muziek, muziek uit eerdere projecten of muziek uitschakelen gebruiken."));
               }
             } catch {
               setNotice(en ? "Current TikTok trend data is unavailable. Existing music options stay available." : "Actuele TikTok-trenddata is niet beschikbaar. Bestaande muziekopties blijven beschikbaar.");
@@ -841,6 +846,60 @@ export default function StudioHomePage() {
           <button className="s2-primary" type="submit">{en ? "Make a proposal" : "Maak een voorstel"}</button>
         </div>
       </form>
+      {notice ? <p>{notice}</p> : null}
+      {tiktokAllowed && tiktokChatTracks.length > 0 ? (
+        <div className="s2-stack">
+          {tiktokChatTracks.map((track) => {
+            const preview = track.trendingSongClip?.previewUrl || track.previewUrl;
+            const clipId = track.trendingSongClip?.songClipId || track.fullDurationSongClip?.songClipId;
+            return (
+              <article key={track.commercialMusicId || `${track.rankPosition}-${track.title}`} className="s2-row" style={{ alignItems: "center", gap: 12 }}>
+                <div style={{ flex: 1 }}>
+                  <strong>{track.rankPosition}. {track.title}</strong>
+                  <div className="s2-muted">{track.artist}</div>
+                  {tiktokChatPlaying === clipId && preview ? <audio src={preview} controls autoPlay /> : null}
+                </div>
+                <button type="button" className="s2-quiet" disabled={!preview} onClick={() => setTiktokChatPlaying(clipId || null)}>{en ? "Preview" : "Beluisteren"}</button>
+                <button type="button" className="s2-primary" disabled={!clipId} onClick={() => {
+                  const clip = track.trendingSongClip ?? track.fullDurationSongClip;
+                  if (!clip) return;
+                  const music = selectedMusicFromTikTok({
+                    title: track.title,
+                    artist: track.artist,
+                    previewUrl: clip.previewUrl || track.previewUrl,
+                    songClipId: clip.songClipId,
+                    commercialMusicId: track.commercialMusicId,
+                    clipDurationSeconds: clip.duration,
+                    rankPosition: track.rankPosition,
+                    clipKind: track.trendingSongClip ? "trending" : "full",
+                  });
+                  rememberSelectedMusic(music);
+                  setSelectedMusic(music);
+                  void fetch("/api/studio/tiktok/choice", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      projectId: "default",
+                      choice: {
+                        commercialMusicId: track.commercialMusicId,
+                        title: track.title,
+                        artist: track.artist,
+                        songClipId: clip.songClipId,
+                        clipKind: track.trendingSongClip ? "trending" : "full",
+                        previewUrl: clip.previewUrl || track.previewUrl,
+                        previousMusicLabel: "existing-project-music",
+                        selectedAt: new Date().toISOString(),
+                        clipDurationSeconds: clip.duration,
+                        rankPosition: track.rankPosition,
+                      },
+                    }),
+                  }).then(() => setNotice(en ? `${track.title} is selected for Direct Post.` : `${track.title} is gekozen voor Direct Post.`));
+                }}>{en ? "Choose" : "Kiezen"}</button>
+              </article>
+            );
+          })}
+        </div>
+      ) : null}
       </div>
       <div className="s2-stage">
       {draft.timecode != null ? (
@@ -858,6 +917,7 @@ export default function StudioHomePage() {
             controls
             playsInline
             preload="metadata"
+            onLoadedMetadata={(event) => setVideoDuration(event.currentTarget.duration || 4)}
             onPlay={() => alignStems("play")}
             onPause={(event) => {
               setPausedAt(event.currentTarget.currentTime);
@@ -885,7 +945,7 @@ export default function StudioHomePage() {
             </p>
           ) : null}
           {selection.stems?.logo ? <img src={selection.stems.logo} alt="" style={{ position: "absolute", left: 8, bottom: 36, height: 28, pointerEvents: "none" }} /> : null}
-          {draft.website.trim() && playhead > Math.max(0.4, (videoRef.current?.duration || 4) - 0.8) ? (
+          {draft.website.trim() && playhead > Math.max(0.4, videoDuration - 0.8) ? (
             <p style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", margin: 0, background: "rgba(0,0,0,.55)", color: "white", fontSize: 22, pointerEvents: "none" }}>{draft.website}</p>
           ) : null}
         </div>
@@ -988,60 +1048,6 @@ export default function StudioHomePage() {
           </details>
         ))}
       </details>
-      {notice ? <p>{notice}</p> : null}
-      {tiktokAllowed && tiktokChatTracks.length > 0 ? (
-        <div className="s2-stack">
-          {tiktokChatTracks.map((track) => {
-            const preview = track.trendingSongClip?.previewUrl || track.previewUrl;
-            const clipId = track.trendingSongClip?.songClipId || track.fullDurationSongClip?.songClipId;
-            return (
-              <article key={track.commercialMusicId || `${track.rankPosition}-${track.title}`} className="s2-row" style={{ alignItems: "center", gap: 12 }}>
-                <div style={{ flex: 1 }}>
-                  <strong>{track.rankPosition}. {track.title}</strong>
-                  <div className="s2-muted">{track.artist}</div>
-                  {tiktokChatPlaying === clipId && preview ? <audio src={preview} controls autoPlay /> : null}
-                </div>
-                <button type="button" className="s2-quiet" disabled={!preview} onClick={() => setTiktokChatPlaying(clipId || null)}>{en ? "Preview" : "Beluisteren"}</button>
-                <button type="button" className="s2-primary" disabled={!clipId} onClick={() => {
-                  const clip = track.trendingSongClip ?? track.fullDurationSongClip;
-                  if (!clip) return;
-                  const music = selectedMusicFromTikTok({
-                    title: track.title,
-                    artist: track.artist,
-                    previewUrl: clip.previewUrl || track.previewUrl,
-                    songClipId: clip.songClipId,
-                    commercialMusicId: track.commercialMusicId,
-                    clipDurationSeconds: clip.duration,
-                    rankPosition: track.rankPosition,
-                    clipKind: track.trendingSongClip ? "trending" : "full",
-                  });
-                  rememberSelectedMusic(music);
-                  setSelectedMusic(music);
-                  void fetch("/api/studio/tiktok/choice", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      projectId: "default",
-                      choice: {
-                        commercialMusicId: track.commercialMusicId,
-                        title: track.title,
-                        artist: track.artist,
-                        songClipId: clip.songClipId,
-                        clipKind: track.trendingSongClip ? "trending" : "full",
-                        previewUrl: clip.previewUrl || track.previewUrl,
-                        previousMusicLabel: "existing-project-music",
-                        selectedAt: new Date().toISOString(),
-                        clipDurationSeconds: clip.duration,
-                        rankPosition: track.rankPosition,
-                      },
-                    }),
-                  }).then(() => setNotice(en ? `${track.title} is selected for Direct Post.` : `${track.title} is gekozen voor Direct Post.`));
-                }}>{en ? "Choose" : "Kiezen"}</button>
-              </article>
-            );
-          })}
-        </div>
-      ) : null}
       {picks.length > 0 ? (
         <ul className="s2-picks">
           {picks.map((pick) => (

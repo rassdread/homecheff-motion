@@ -18,6 +18,18 @@ type Detail = {
   sceneDecision?: string | null;
   fingerprint?: string | null;
   sceneUrl?: string | null;
+  durationSeconds?: number | null;
+  width?: number | null;
+  height?: number | null;
+  versionNumber?: number | null;
+  assets?: {
+    srt?: string | null;
+    audio?: string | null;
+    dialogue?: string | null;
+    commercial?: string | null;
+    subtitled?: string | null;
+    clean?: string | null;
+  } | null;
 };
 
 export default function ProjectPage() {
@@ -48,7 +60,8 @@ export default function ProjectPage() {
           return;
         }
         const body = (await response.json()) as Detail;
-        if (body.presetId?.startsWith("music-concept")) {
+        const playableVersion = [...(body.earlierVersions ?? []), ...(body.versions ?? [])].some((row) => row.url);
+        if (body.presetId?.startsWith("music-concept") && !playableVersion) {
           window.location.replace(`/studio/app/proposal?musicConcept=${encodeURIComponent(projectId)}`);
           return;
         }
@@ -173,6 +186,13 @@ export default function ProjectPage() {
     <main>
       <h1>{detail.title || "Project"}</h1>
       <p className="s2-muted">{customerProjectStatus({ status: detail.status, sceneDecision: detail.sceneDecision, locale })}</p>
+      {detail.durationSeconds || detail.versionNumber ? (
+        <p className="s2-muted">
+          {detail.durationSeconds ? `${detail.durationSeconds}s` : ""}
+          {detail.width && detail.height ? ` · ${detail.width}×${detail.height}` : ""}
+          {detail.versionNumber ? ` · ${say("Versie", "Version")} ${detail.versionNumber}` : ""}
+        </p>
+      ) : null}
       {detail?.sceneDecision === "pending" && detail.sceneUrl ? (
         <section>
           <h2>{say("Je scène staat klaar", "Your scene is ready")}</h2>
@@ -203,7 +223,13 @@ export default function ProjectPage() {
           </div>
           <div className="s2-actions">
             <button type="button" className="s2-primary" onClick={() => void openInEditor(active)}>{locale === "en" ? "Edit video" : "Video bewerken"}</button>
-            <a className="s2-quiet" href={active} download>{locale === "en" ? "Download" : "Downloaden"}</a>
+            <a className="s2-quiet" href={`${active}${active.includes("?") ? "&" : "?"}download=1`}>{locale === "en" ? "Download" : "Downloaden"}</a>
+            {detail.assets?.clean ? <a className="s2-quiet" href={`${detail.assets.clean}&download=1`}>{say("Download zonder Studio-balk", "Download without Studio bar")}</a> : null}
+            {detail.assets?.subtitled ? <a className="s2-quiet" href={`${detail.assets.subtitled}&download=1`}>{say("Download ondertiteld", "Download subtitled")}</a> : null}
+            {detail.assets?.srt ? <a className="s2-quiet" href={`${detail.assets.srt}&download=1`}>{say("Download SRT", "Download SRT")}</a> : null}
+            {detail.assets?.audio ? <a className="s2-quiet" href={`${detail.assets.audio}&download=1`}>{say("Download audiomaster", "Download audio master")}</a> : null}
+            {detail.assets?.dialogue ? <a className="s2-quiet" href={`${detail.assets.dialogue}&download=1`}>{say("Download dialoog", "Download dialogue")}</a> : null}
+            {detail.assets?.commercial ? <a className="s2-quiet" href={`${detail.assets.commercial}&download=1`}>{say("Download commercial", "Download commercial")}</a> : null}
           </div>
         </>
       ) : null}

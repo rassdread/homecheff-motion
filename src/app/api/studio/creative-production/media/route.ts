@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
-import { mediaResponse, sceneMediaResponse, stemMediaResponse } from "@/app/api/studio/creative-production/route";
+import { assetMediaResponse, mediaResponse, sceneMediaResponse, stemMediaResponse } from "@/app/api/studio/creative-production/route";
 
 export async function GET(request: Request) {
   const user = await requireActiveUser();
@@ -18,5 +18,7 @@ export async function GET(request: Request) {
   }
   const version = Number(url.searchParams.get("version") ?? "0");
   if (!projectId || !version) return NextResponse.json({ ok: false }, { status: 400 });
+  const asset = url.searchParams.get("asset");
+  if (asset) return assetMediaResponse(request, projectId, version, asset, user.id);
   return mediaResponse(request, projectId, version, user.id);
 }

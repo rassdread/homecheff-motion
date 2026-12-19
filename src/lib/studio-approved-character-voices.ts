@@ -52,6 +52,16 @@ export const APPROVED_CHARACTER_VOICES: Record<string, ApprovedCharacterVoice> =
     creativeApproval: "approved",
     commercialPublication: "unverified",
   },
+  [SERGIO_CHARACTER_ID]: {
+    characterId: SERGIO_CHARACTER_ID,
+    voiceId: "1c1Hg7vr1SSa6iuEnDTU",
+    voiceName: "Sergio",
+    provider: "elevenlabs",
+    modelId: APPROVED_TTS_MODEL,
+    nativeAccent: "nl-Rotterdam",
+    creativeApproval: "approved",
+    commercialPublication: "unverified",
+  },
 };
 
 export function approvedVoiceForCharacter(characterId: string): ApprovedCharacterVoice | null {

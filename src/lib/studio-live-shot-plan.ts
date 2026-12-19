@@ -51,15 +51,28 @@ export function planLiveShots(input: { messages: string[]; title?: string | null
         offScreen,
         characters: scene.characters,
         prompt: [
-          "Vertical 9:16 photoreal cinematic still, warm Christmas atmosphere in Rasta's recognizable home.",
-          "A large decorated Christmas tree plant with lights and exactly five real recognizable oliebollen hanging as ornaments.",
+          "Vertical 9:16 cinematic still in the established HomeCheff stylized 3D series look, warm Christmas atmosphere in Rasta's recognizable home.",
+          "Keep the same large decorated plant from the opening shot, with lights and exactly five real recognizable oliebollen hanging as ornaments.",
           "The oliebollen must look like fried dough balls with powdered sugar, not brown Christmas baubles.",
           scene.camera,
           scene.action,
           scene.expression,
-          scene.characters.length ? `Characters: ${scene.characters.join(", ")}.` : "No speaking character on screen.",
-          "Keep identity, clothing and hair consistent. No extra hair accessories. No text overlay.",
-        ].join(" "),
+          scene.characters.includes("CHEFF")
+            ? "CHEFF must be the established HomeCheff CHEFF mascot: white chef hat, green apron, stylized series character. Not a photoreal human."
+            : "",
+          scene.characters.includes("Rasta")
+            ? "Rasta must keep the established dreadlocks, green shirt and dry relaxed expression. No extra hair accessories."
+            : "",
+          scene.characters.includes("DESIGNER")
+            ? "DESIGNER must keep the established beret, navy outfit and natural surprise. No extra dialogue text."
+            : "",
+          scene.characters.includes("Sergio")
+            ? "Sergio must keep his established identity, natural Rotterdam presence, dry subtle smile. No exaggerated acting, no repeating blink cycle."
+            : "",
+          scene.characters.length ? `Characters: ${scene.characters.join(", ")}.` : "No person on screen. Product and stall only. No eating mouth during the commercial voice-over.",
+          scene.dialogue ? `Spoken line: ${scene.dialogue}.` : "No spoken dialogue in this shot. Mouths stay closed.",
+          "Keep identity, clothing and hair consistent. No extra hair accessories. No text overlay. No repeating motion loop.",
+        ].filter(Boolean).join(" "),
       };
     });
     return { title: EPISODE_3_TITLE, catalogPriced: false, shots };

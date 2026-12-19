@@ -5,6 +5,7 @@ import { searchTrendingCatalog, tiktokCatalogApiRequestCount } from "@/lib/tikto
 import { tiktokConfigReady } from "@/lib/tiktok/config";
 import { isSupportedCountry, isSupportedDateRange, isSupportedGenre, type TikTokDateRange } from "@/lib/tiktok/genres";
 import { readTikTokMusicIntent, recommendTikTokTracks } from "@/lib/tiktok/music-intent";
+import { mergeUniqueTracks } from "@/lib/tiktok/music-search";
 
 function lookbackDays(dateRange: TikTokDateRange): number {
   if (dateRange === "1DAY") return 1;
@@ -37,13 +38,32 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: false, errorCode: "invalid_params", tracks: [] }, { status: 400 });
   }
   try {
+    const intentQuery = intent?.style === "comedy"
+      ? "comedy"
+      : intent?.style === "reggae"
+        ? "reggae"
+        : intent?.season === "christmas"
+          ? "christmas"
+          : "";
     const result = await searchTrendingCatalog({
       countryCode,
       genre,
       dateRange: dateRangeRaw,
       query: search,
     });
-    const lookedBack = applyLookback(result.tracks, lookbackDays(dateRangeRaw));
+    let catalogTracks = result.tracks;
+    let searchedGenres = result.searchedGenres;
+    if (!search && intentQuery) {
+      const extra = await searchTrendingCatalog({
+        countryCode,
+        genre: "ALL",
+        dateRange: dateRangeRaw,
+        query: intentQuery,
+      });
+      catalogTracks = mergeUniqueTracks(catalogTracks, extra.tracks);
+      searchedGenres = [...new Set([...(searchedGenres ?? []), ...(extra.searchedGenres ?? [])])];
+    }
+    const lookedBack = applyLookback(catalogTracks, lookbackDays(dateRangeRaw));
     const videoDurationSec = Number(url.searchParams.get("video_duration") || "46");
     const tracks = view === "risers"
       ? fastestRisers(lookedBack)
@@ -62,7 +82,7 @@ export async function GET(request: Request) {
       dateRange: result.dateRange,
       view,
       search,
-      searchedGenres: result.searchedGenres,
+      searchedGenres,
       cached: result.cached,
       composedInternational: result.composedInternational === true,
       sourceCountries: result.sourceCountries ?? [],
