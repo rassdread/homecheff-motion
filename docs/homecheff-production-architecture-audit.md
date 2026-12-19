@@ -194,7 +194,7 @@ flowchart TB
 | Artifact | Purpose |
 |----------|---------|
 | `package.json` `build` | Vercel Next.js build |
-| `package.json` `build:worker` | Render/Railway worker image build (downloads RT-DETR + `next build`) |
+| `package.json` `build:worker` | Render/Railway worker image build (native FFmpeg + RT-DETR; start command is `tsx worker`) |
 | `Dockerfile.worker` | Video worker container |
 | `render.yaml` (root) | Render Blueprint for `homecheff-motion` |
 | `worker/ffmpeg-merge-worker/` | Separate merge microservice |

@@ -18,8 +18,10 @@ Render runs as a **native Node** service with root `/opt/render/project/src`. ON
 `build:worker` runs:
 
 ```bash
-npm run setup:vision-models -- --include-object-detector --kind=rtdetr && npm run build
+npx tsx scripts/install-native-worker-ffmpeg.ts && npm run setup:vision-models -- --include-object-detector --kind=rtdetr
 ```
+
+The Render start command is `npm run worker` (`tsx worker/video-worker.ts`). A full `next build` is not required for the worker process and does not fit in the current 2 GB Standard instance during TypeScript checking.
 
 This writes:
 

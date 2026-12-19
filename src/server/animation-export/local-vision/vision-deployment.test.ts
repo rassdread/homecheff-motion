@@ -31,14 +31,15 @@ describe("vision deployment (Render / Docker worker)", () => {
     assert.match(blueprint, /rtdetr/);
   });
 
-  it("build:worker script downloads RT-DETR and runs app build for native Render", async () => {
+  it("build:worker script downloads RT-DETR for native Render without a Next.js app build", async () => {
     const pkg = JSON.parse(await fs.readFile(path.join(REPO_ROOT, "package.json"), "utf8")) as {
       scripts: Record<string, string>;
     };
     assert.match(
       pkg.scripts["build:worker"],
-      /setup:vision-models.*--include-object-detector.*--kind=rtdetr.*&& npm run build/
+      /setup:vision-models.*--include-object-detector.*--kind=rtdetr/
     );
+    assert.doesNotMatch(pkg.scripts["build:worker"], /npm run build/);
   });
 
   it("Render native runtime path matches setup output under process.cwd()", () => {
