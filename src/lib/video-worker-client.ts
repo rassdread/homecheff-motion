@@ -371,6 +371,23 @@ export async function requestWorkerVisionDetect(input: {
   return body;
 }
 
+export async function requestWorkerLiveMontage(input: {
+  userId: string;
+  projectId: string;
+}): Promise<WorkerJobResponse> {
+  const res = await fetch(`${workerBaseUrl()}/jobs/live-montage/process`, {
+    method: "POST",
+    headers: workerHeaders(),
+    body: JSON.stringify(input),
+    signal: AbortSignal.timeout(180_000),
+  });
+  const body = (await res.json().catch(() => ({}))) as WorkerJobResponse & { error?: string; code?: string };
+  if (!res.ok) {
+    throw new Error(body.error ?? body.code ?? body.message ?? `Worker request failed (${res.status})`);
+  }
+  return body;
+}
+
 export async function requestWorkerLanguageExportRender(
   exportId: string
 ): Promise<LanguageExportWorkerJobResponse> {

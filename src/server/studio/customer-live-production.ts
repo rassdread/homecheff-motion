@@ -3,86 +3,39 @@
  * One poll advances at most one provider step. Owner productions register cost and do not debit HC.
  */
 
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { Prisma } from "@prisma/client";
 import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { fetchOpenAiImageEdits, resolveLiveImageEditModel } from "@/lib/openai-image-generation";
 import { prisma } from "@/lib/prisma";
 import { APPROVED_CHARACTER_VOICES, CHEFF_CHARACTER_ID, DESIGNER_CHARACTER_ID, RASTA_CHARACTER_ID } from "@/lib/studio-approved-character-voices";
 import { HOMECHEFF_SERIES_CHARACTER_IDS, isCommercialSpeaker, isHomeCheffOwnerEmail, officialHomeCheffBrandVoiceRequest } from "@/lib/studio-homecheff-brand-voice";
 import { liveProductionGate } from "@/lib/studio-live-production-gate";
-import { planLiveShots, type LiveShot } from "@/lib/studio-live-shot-plan";
+import { planLiveShots } from "@/lib/studio-live-shot-plan";
+import { getVideoWorkerBaseUrl, getVideoWorkerSecret } from "@/lib/video-render-mode";
 import { uploadPublicBlob } from "@/lib/vercel-blob-config";
 import { buildViduImageToVideoRequestBody } from "@/lib/vidu-image-to-video-request";
+import {
+  finishLiveMontage,
+  readLiveProductionState,
+  saveLiveProductionState,
+  type LiveProductionState,
+} from "@/server/studio/live-montage-job";
 import { assertViduApiKeyPresent, assertViduRealCallsEnabled, viduBaseUrl } from "@/server/video-providers/vidu-config";
 
-type ShotState = LiveShot & {
-  plateUrl?: string;
-  speechUrl?: string;
-  speechSeconds?: number;
-  motionTaskId?: string;
-  motionUrl?: string;
-  lipsyncTaskId?: string;
-  lipsyncUrl?: string;
-};
-
-type ProviderLog = {
-  provider: string;
-  model: string;
-  purpose: string;
-  shotId: string;
-  estimatedUsd: number | null;
-  actualUsd: number | null;
-  result: string;
-  reused: boolean;
-};
-
-type LiveState = {
-  status: "generating" | "completed" | "failed";
-  quoteHash: string;
-  title: string;
-  messages: string[];
-  mode: "owner" | "customer";
-  chargeHc: false | true;
-  hcReserved: number;
-  hcConsumed: number;
-  shots: ShotState[];
-  cursor: number;
-  providers: ProviderLog[];
-  masterUrl?: string;
-  brandedUrl?: string;
-  posterUrl?: string;
-  srt?: string;
-  error?: string;
-  startedAt: string;
-};
+type LiveState = LiveProductionState;
 
 function hashQuote(value: string): string {
   return createHash("sha256").update(value).digest("hex").slice(0, 24);
 }
 
 function readState(raw: unknown): LiveState | null {
-  if (!raw || typeof raw !== "object") return null;
-  const state = (raw as { liveProduction?: LiveState }).liveProduction;
-  return state?.quoteHash ? state : null;
+  return readLiveProductionState(raw);
 }
 
 async function saveState(projectId: string, state: LiveState, extra?: Record<string, unknown>) {
-  const project = await prisma.animationProject.findUnique({ where: { id: projectId }, select: { studioHandoffJson: true } });
-  const current = project?.studioHandoffJson && typeof project.studioHandoffJson === "object" && !Array.isArray(project.studioHandoffJson)
-    ? project.studioHandoffJson as Record<string, unknown>
-    : {};
-  await prisma.animationProject.update({
-    where: { id: projectId },
-    data: {
-      status: state.status === "completed" ? "completed" : state.status === "failed" ? "failed" : "generating",
-      studioHandoffJson: { ...current, ...extra, liveProduction: state, liveMasterUrl: state.masterUrl ?? current.liveMasterUrl, importedPosterUrl: state.posterUrl ?? current.importedPosterUrl } as Prisma.InputJsonValue,
-    },
-  });
+  await saveLiveProductionState(projectId, state, extra);
 }
 
 async function vidu(method: string, pathname: string, body?: unknown) {
@@ -192,125 +145,28 @@ async function makePlate(input: { prompt: string; refs: Array<{ bytes: Buffer; c
   return Buffer.from(b64, "base64");
 }
 
-function run(command: string, args: string[]): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { shell: false, stdio: ["ignore", "ignore", "pipe"] });
-    let stderr = "";
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      reject(new Error("FFMPEG_TIMEOUT"));
-    }, 120_000);
-    child.stderr.on("data", (chunk: Buffer) => {
-      stderr = `${stderr}${chunk.toString("utf8")}`.slice(-4000);
-    });
-    child.on("error", reject);
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      if (code === 0) resolve();
-      else reject(new Error(stderr || "FFMPEG_FAILED"));
-    });
-  });
-}
-
-async function montage(state: LiveState, dir: string): Promise<{ master: string; branded: string; poster: string; srt: string }> {
-  const bins = await resolveFfmpegBinaries();
-  if (!bins.ffmpegExists) throw new Error("FFMPEG_MISSING");
-  const clips: string[] = [];
-  let cursor = 0;
-  const srt: string[] = [];
-  for (const [index, shot] of state.shots.entries()) {
-    const sourceUrl = shot.lipsyncUrl || shot.motionUrl;
-    if (!sourceUrl) throw new Error("SHOT_MEDIA_MISSING");
-    const clip = path.join(dir, `${shot.id}.mp4`);
-    await writeFile(clip, await download(sourceUrl));
-    const trimmed = path.join(dir, `${shot.id}-trim.mp4`);
-    const audio = shot.speechUrl ? path.join(dir, `${shot.id}.mp3`) : null;
-    if (audio && shot.speechUrl) await writeFile(audio, await download(shot.speechUrl));
-    const args = ["-y", "-i", clip];
-    if (audio) args.push("-i", audio);
-    args.push("-t", String(shot.seconds), "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:black,fps=24,setsar=1", "-c:v", "libx264", "-pix_fmt", "yuv420p");
-    if (audio) args.push("-c:a", "aac", "-shortest");
-    else args.push("-an");
-    args.push(trimmed);
-    await run(bins.ffmpegPath, args);
-    clips.push(trimmed);
-    if (shot.subtitle) {
-      const start = cursor;
-      const end = cursor + shot.seconds;
-      srt.push(`${index + 1}\n${stamp(start)} --> ${stamp(end)}\n${shot.subtitle}\n`);
-    }
-    cursor += shot.seconds;
-  }
-  const list = path.join(dir, "concat.txt");
-  await writeFile(list, clips.map((file) => `file '${file}'`).join("\n"));
-  const master = path.join(dir, "master.mp4");
-  await run(bins.ffmpegPath, ["-y", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", master]);
-  const branded = path.join(dir, "branded.mp4");
-  await run(bins.ffmpegPath, ["-y", "-i", master, "-vf", "drawtext=text='Gemaakt met HomeCheff Studio':x=36:y=48:fontsize=28:fontcolor=white:box=1:boxcolor=black@0.35", "-c:a", "copy", branded]);
-  const poster = path.join(dir, "cover.jpg");
-  await run(bins.ffmpegPath, ["-y", "-ss", "1", "-i", master, "-frames:v", "1", "-q:v", "3", poster]);
-  return { master, branded, poster, srt: srt.join("\n") };
-}
-
-function stamp(seconds: number): string {
-  const whole = Math.floor(seconds);
-  const ms = Math.round((seconds - whole) * 1000);
-  const h = String(Math.floor(whole / 3600)).padStart(2, "0");
-  const m = String(Math.floor((whole % 3600) / 60)).padStart(2, "0");
-  const s = String(whole % 60).padStart(2, "0");
-  return `${h}:${m}:${s},${String(ms).padStart(3, "0")}`;
-}
-
 async function finish(projectId: string, ownerId: string, state: LiveState): Promise<LiveState> {
-  const dir = await mkdtemp(path.join(tmpdir(), "hc-live-"));
-  const files = await montage(state, dir);
-  const masterBytes = await readFile(files.master);
-  const brandedBytes = await readFile(files.branded);
-  const posterBytes = await readFile(files.poster);
-  const master = await uploadPublicBlob({
-    pathname: `studio/${ownerId}/live/${projectId}/master.mp4`,
-    body: masterBytes,
-    contentType: "video/mp4",
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    context: { uploadTarget: "live-production-master", provider: "vercel_blob" },
+  const bins = await resolveFfmpegBinaries();
+  if (bins.ffmpegExists) {
+    return finishLiveMontage({ userId: ownerId, projectId });
+  }
+  const base = getVideoWorkerBaseUrl();
+  const secret = getVideoWorkerSecret();
+  if (!base || !secret) throw new Error("WORKER_MONTAGE_UNAVAILABLE");
+  const res = await fetch(`${base}/jobs/live-montage/process`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ userId: ownerId, projectId }),
+    signal: AbortSignal.timeout(180_000),
   });
-  const branded = await uploadPublicBlob({
-    pathname: `studio/${ownerId}/live/${projectId}/branded.mp4`,
-    body: brandedBytes,
-    contentType: "video/mp4",
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    context: { uploadTarget: "live-production-branded", provider: "vercel_blob" },
-  });
-  const poster = await uploadPublicBlob({
-    pathname: `studio/${ownerId}/live/${projectId}/cover.jpg`,
-    body: posterBytes,
-    contentType: "image/jpeg",
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    context: { uploadTarget: "live-production-poster", provider: "vercel_blob" },
-  });
-  const next: LiveState = { ...state, status: "completed", masterUrl: master.url, brandedUrl: branded.url, posterUrl: poster.url, srt: files.srt };
-  await prisma.projectRenderVersion.create({
-    data: {
-      projectId,
-      renderVersionNumber: 1,
-      kind: "initial",
-      status: "completed",
-      sourceImageSetId: projectId,
-      isDefault: true,
-      finalVideoUrl: `/api/studio/creative-production/media?projectId=${projectId}&version=1`,
-      cleanVideoUrl: `/api/studio/creative-production/media?projectId=${projectId}&version=1&clean=1`,
-      promptSnapshot: { live: true, quoteHash: state.quoteHash },
-      storyboardSnapshot: { title: state.title, shots: state.shots.map((shot) => shot.id) },
-      settingsSnapshot: { liveMasterUrl: master.url, brandedUrl: branded.url, importedMasterUrl: master.url },
-      versionNote: "Live klantproductie",
-      completedAt: new Date(),
-    },
-  });
-  await saveState(projectId, next, { importedMasterUrl: master.url, importedPosterUrl: poster.url, liveMasterUrl: master.url });
-  return next;
+  const body = (await res.json().catch(() => ({}))) as { ok?: boolean; code?: string; status?: string; live?: LiveState };
+  if (!res.ok || !body.ok) throw new Error(body.code || "WORKER_MONTAGE_FAILED");
+  if (body.live?.status === "completed") return body.live;
+  const project = await prisma.animationProject.findFirst({ where: { id: projectId, ownerId }, select: { studioHandoffJson: true } });
+  const next = readState(project?.studioHandoffJson);
+  if (next?.status === "completed") return next;
+  if (body.status === "running") return state;
+  throw new Error("WORKER_MONTAGE_INCOMPLETE");
 }
 
 export async function readLiveProduction(userId: string, projectId: string) {
@@ -372,15 +228,35 @@ export async function advanceLiveProduction(input: {
       startedAt: new Date().toISOString(),
     };
     await saveState(project.id, state);
+  } else if (!state) {
+    state = {
+      status: "generating",
+      quoteHash: expected,
+      title: plan.title,
+      messages: input.messages,
+      mode: gate.mode,
+      chargeHc: gate.chargeHc,
+      hcReserved: 0,
+      hcConsumed: 0,
+      shots: plan.shots,
+      cursor: 0,
+      providers: [],
+      startedAt: new Date().toISOString(),
+    };
+    await saveState(project.id, state);
   }
   if (!state) throw new Error("LIVE_STATE_MISSING");
-  if (state.status === "failed") return { ok: false as const, status: 409, code: state.error || "PRODUCTION_FAILED", projectId: project.id, providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
+  if (state.status === "failed") {
+    state.status = "generating";
+    state.error = undefined;
+    await saveState(project.id, state);
+  }
 
   try {
     const shot = state.shots[state.cursor];
     if (!shot) {
       const done = await finish(project.id, input.userId, state);
-      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: `/api/studio/creative-production/media?projectId=${project.id}&version=1`, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
+      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" ? `/api/studio/creative-production/media?projectId=${project.id}&version=1` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
     }
     if (!shot.plateUrl) {
       const refs = await characterRefs(input.userId, input.email);
@@ -455,7 +331,7 @@ export async function advanceLiveProduction(input: {
     await saveState(project.id, state);
     if (state.cursor >= state.shots.length) {
       const done = await finish(project.id, input.userId, state);
-      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: `/api/studio/creative-production/media?projectId=${project.id}&version=1`, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
+      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" ? `/api/studio/creative-production/media?projectId=${project.id}&version=1` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
     }
     return progress(project.id, state, 0);
   } catch (error) {

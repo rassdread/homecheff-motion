@@ -568,7 +568,14 @@ export default function CustomerProposalPage() {
       const started = await fetch("/api/studio/customer-production", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ live: true, confirmed: true, messages, quoteHash: "live", title: editedStoryboard?.title ?? savedConcept?.storyboard?.title ?? plan?.musicStoryboard?.title ?? null }),
+        body: JSON.stringify({
+          live: true,
+          confirmed: true,
+          messages: messages.length ? messages : [savedConcept?.request || editedStoryboard?.title || "O DENNENBOOM"],
+          quoteHash: "live",
+          title: editedStoryboard?.title ?? savedConcept?.storyboard?.title ?? plan?.musicStoryboard?.title ?? null,
+          projectId: conceptProjectId,
+        }),
       });
       const body = (await started.json()) as { ok?: boolean; code?: string; projectId?: string; status?: string; videoUrl?: string | null; reason?: string };
       if (!started.ok || !body.ok || !body.projectId) {
@@ -577,9 +584,9 @@ export default function CustomerProposalPage() {
         return;
       }
       const projectId = body.projectId;
-      for (let attempt = 0; attempt < 80; attempt += 1) {
+      for (let attempt = 0; attempt < 400; attempt += 1) {
         if (body.videoUrl) break;
-        await new Promise((resolve) => setTimeout(resolve, 4000));
+        await new Promise((resolve) => setTimeout(resolve, 3000));
         const poll = await fetch(`/api/studio/customer-production?projectId=${encodeURIComponent(projectId)}`, { cache: "no-store" });
         const next = (await poll.json()) as { ok?: boolean; status?: string; videoUrl?: string | null; code?: string };
         if (next.videoUrl) {
@@ -827,6 +834,21 @@ export default function CustomerProposalPage() {
           />
           {saveNote ? <p>{saveNote}</p> : null}
           <StudioMusicPreview music={selectedMusic} storyboard={(editedStoryboard || savedConcept?.storyboard || plan?.musicStoryboard)!} en={en} />
+          {savedConcept ? (
+            <section>
+              <p>{en ? "This is a proposal. Production has not started yet." : "Dit is een voorstel. De productie is nog niet gestart."}</p>
+              <button className="s2-primary" type="button" onClick={() => setConfirmed(true)}>
+                {en ? "Keep this proposal" : "Dit voorstel aanhouden"}
+              </button>
+              {confirmed ? <p>{en ? "The proposal is kept. Production has not started yet." : "Het voorstel blijft staan. De productie is nog niet gestart."}</p> : null}
+              {confirmed ? (
+                <button className="s2-primary" type="button" disabled={simulating} onClick={() => void startLiveProduction()}>
+                  {simulating ? (en ? "Production is running…" : "Productie loopt…") : (en ? "Start production" : "Start productie")}
+                </button>
+              ) : null}
+              {simulationNote ? <p>{simulationNote}</p> : null}
+            </section>
+          ) : null}
         </>
       ) : null}
       {savedConcept ? null : <p>{selection?.title === "Dagelijkse proef"

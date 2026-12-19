@@ -16,6 +16,7 @@ import {
 } from "../src/server/studio/reuse-media-production";
 import { executeExistingContinuityEdit } from "../src/server/studio/existing-continuity-edit";
 import { finishComedyMontage } from "../src/server/studio/generative-montage-production";
+import { finishLiveMontage } from "../src/server/studio/live-montage-job";
 import {
   buildProofCompactPlayback,
   extractDialogueFaceFrames,
@@ -414,6 +415,30 @@ app.post("/jobs/comedy-montage/proof-compact", requireWorkerAuth, async (req, re
   } catch (error) {
     const code = error instanceof Error ? error.message : "COMPACT_MONTAGE_FAILED";
     res.status(500).json({ ok: false, code, viduCalled: false, creditsConsumed: 0 });
+  } finally {
+    RUNNING.delete(jobKey);
+  }
+});
+
+app.post("/jobs/live-montage/process", requireWorkerAuth, async (req, res) => {
+  const userId = String(req.body?.userId ?? "").trim();
+  const projectId = String(req.body?.projectId ?? "").trim();
+  if (!userId || !projectId) {
+    res.status(400).json({ ok: false, code: "MALFORMED" });
+    return;
+  }
+  const jobKey = `live:${projectId}`;
+  if (RUNNING.has(jobKey)) {
+    res.status(200).json({ ok: true, status: "running" });
+    return;
+  }
+  RUNNING.add(jobKey);
+  try {
+    const live = await finishLiveMontage({ userId, projectId });
+    res.status(200).json({ ok: true, live, status: live.status });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "LIVE_MONTAGE_FAILED";
+    res.status(500).json({ ok: false, code });
   } finally {
     RUNNING.delete(jobKey);
   }

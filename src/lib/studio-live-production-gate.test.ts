@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { liveProductionGate, spokenTextForbidden } from "./studio-live-production-gate";
 import { planLiveShots } from "./studio-live-shot-plan";
+import { adaptLiveShotDurations } from "@/server/studio/live-montage-job";
 
 test("owner production does not charge HC and unpriced customer production stays blocked", () => {
   const owner = liveProductionGate({ email: "admin@homecheff.eu", role: "user", confirmed: true, catalogPriced: false });
@@ -22,4 +23,13 @@ test("episode 3 live shots keep the approved lines and never speak the forbidden
   assert.equal(plan.shots.some((shot) => spokenTextForbidden(`${shot.speech ?? ""} ${shot.subtitle ?? ""}`)), false);
   assert.equal(plan.shots.find((shot) => shot.speaker === "Emma")?.lipsync, false);
   assert.equal(plan.catalogPriced, false);
+});
+
+test("a longer Emma voice-over lengthens the commercial close without cutting the spoken line", () => {
+  const plan = planLiveShots({ messages: ["O DENNENBOOM"], title: "O DENNENBOOM" });
+  const shots = plan.shots.map((shot) => shot.speaker === "Emma" ? { ...shot, speechSeconds: 8.4 } : { ...shot });
+  const adapted = adaptLiveShotDurations(shots);
+  const commercial = adapted.filter((shot) => shot.offScreen).reduce((total, shot) => total + shot.seconds, 0);
+  assert.equal(commercial >= 8.4, true);
+  assert.equal(adapted.find((shot) => shot.speaker === "Emma")?.lipsync, false);
 });
