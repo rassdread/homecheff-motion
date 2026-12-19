@@ -333,6 +333,11 @@ model User {
   studioFavorites        StudioFavorite[]
   studioBrandKits        StudioBrandKit[]
   studioPromptPresets    StudioPromptPreset[]
+  tiktokConnections      TikTokConnection[]
+  tiktokMusicChoices     TikTokMusicChoice[]
+  tiktokPublishJobs      TikTokPublishJob[]
+  tiktokMediaGrants      TikTokMediaGrant[]
+  tiktokMusicFavorites   TikTokMusicFavorite[]
 }
 
 /** HomeCheff Studio account — plan, billing, credit policy (1:1 with User). */
@@ -1675,4 +1680,83 @@ model StudioAssetUsageEvent {
 
   @@index([assetId, createdAt])
   @@index([entityType, entityId])
+}
+
+/** Encrypted TikTok OAuth tokens, isolated per Studio user and environment. */
+model TikTokConnection {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /** sandbox | production */
+  environment      String
+  openId           String
+  scope            String
+  displayName      String?
+  username         String?
+  avatarUrl        String?
+  encryptedTokens  String
+  connectedAt      DateTime
+  updatedAt        DateTime @updatedAt
+
+  @@unique([userId, environment])
+  @@index([userId])
+}
+
+model TikTokMusicChoice {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  environment  String
+  projectId    String
+  payload      Json
+  updatedAt    DateTime @updatedAt
+
+  @@unique([userId, environment, projectId])
+  @@index([userId])
+}
+
+model TikTokPublishJob {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  environment     String
+  idempotencyKey  String
+  mode            String
+  publishId       String?
+  status          String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([userId, environment, idempotencyKey])
+  @@index([userId])
+}
+
+/** Per-user TikTok music favorites, isolated by Studio user and environment. */
+model TikTokMusicFavorite {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  environment  String
+  ids          Json
+  updatedAt    DateTime @updatedAt
+
+  @@unique([userId, environment])
+  @@index([userId])
+}
+
+/** Temporary signed media grant for TikTok PULL_FROM_URL. Token itself is never stored. */
+model TikTokMediaGrant {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  environment  String
+  tokenHash    String   @unique
+  storageKind  String
+  storageKey   String
+  contentType  String   @default("video/mp4")
+  bytes        Int
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([userId, expiresAt])
 }

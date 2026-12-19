@@ -6,6 +6,7 @@ import { useLocale } from "@/i18n/client";
 import { invalidateAuthSessionCache } from "@/lib/auth-session-client";
 import { postStudioAuthChannel } from "@/lib/identity/studio-session-identity-channel";
 import { customerPlanLabel } from "@/lib/studio-2-customer-status";
+import { useTikTokInternalAccess } from "@/components/studio-2/use-tiktok-internal-access";
 
 type Profile = { displayName?: string; avatarUrl?: string | null };
 
@@ -18,6 +19,7 @@ export default function AccountPage() {
   const [locale] = useLocale();
   const en = locale === "en";
   const [planRaw, setPlanRaw] = useState({ plan: "", status: "" });
+  const tiktokAllowed = useTikTokInternalAccess();
   const plan = planRaw.plan || planRaw.status ? customerPlanLabel(planRaw.plan, planRaw.status, locale) : "";
   const [signedOut, setSignedOut] = useState(false);
 
@@ -108,6 +110,7 @@ export default function AccountPage() {
         <Link className="s2-row" href="/studio/app/account/credits"><span>{en ? "HC and transactions" : "Mijn HC en transacties"}</span><span>{balanceLabel}</span></Link>
         <Link className="s2-row" href="/studio/app/account/subscription"><span>{en ? "Subscription" : "Mijn abonnement"}</span></Link>
         <Link className="s2-row" href="/studio/app/account/storage"><span>{en ? "Storage" : "Mijn opslag"}</span></Link>
+        {tiktokAllowed ? <Link className="s2-row" href="/studio/app/account/linked"><span>{en ? "Linked accounts" : "Gekoppelde accounts"}</span></Link> : null}
       </div>
 
       <h2>{en ? "Earn" : "Verdienen"}</h2>

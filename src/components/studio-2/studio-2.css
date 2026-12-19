@@ -266,3 +266,14 @@
   .s2-compare { grid-template-columns: 1fr 1fr; }
   .s2-compare-second { display: block; }
 }
+.s2-tiktok-music { display: grid; gap: 8px; }
+.s2-tiktok-filters { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.s2-tiktok-track { align-items: center; gap: 12px; }
+.s2-tiktok-track.is-selected { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
+.s2-tiktok-track.is-playing { background: var(--green-soft); }
+.s2-tiktok-player { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.s2-tiktok-player audio { width: 100%; }
+@media (max-width: 720px) {
+  .s2-tiktok-track { flex-wrap: wrap; }
+  .s2-tiktok-filters { grid-template-columns: 1fr; }
+}
