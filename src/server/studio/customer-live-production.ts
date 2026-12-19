@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import sharp from "sharp";
 import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { fetchOpenAiImageEdits, resolveLiveImageEditModel } from "@/lib/openai-image-generation";
 import { prisma } from "@/lib/prisma";
@@ -64,6 +65,66 @@ async function download(url: string): Promise<Buffer> {
   const res = await fetch(url);
   if (!res.ok) throw new Error("MEDIA_DOWNLOAD_FAILED");
   return Buffer.from(await res.arrayBuffer());
+}
+
+async function persistRemote(url: string, pathname: string, contentType: string): Promise<string> {
+  if (url.includes("blob.vercel-storage.com")) return url;
+  const uploaded = await uploadPublicBlob({
+    pathname,
+    body: await download(url),
+    contentType,
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    context: { uploadTarget: "live-production-persist", provider: "vercel_blob" },
+  });
+  return uploaded.url;
+}
+
+async function speakerFaceRef(input: {
+  plateUrl: string;
+  speaker: string | null;
+  characters: string[];
+  ownerId: string;
+  projectId: string;
+  shotId: string;
+}): Promise<string> {
+  const plate = await download(input.plateUrl);
+  const image = sharp(plate);
+  const meta = await image.metadata();
+  const width = meta.width ?? 0;
+  const height = meta.height ?? 0;
+  if (width < 192 || height < 192) return input.plateUrl;
+  const speaker = input.speaker?.toLocaleLowerCase("nl") ?? "";
+  const twoShot = input.characters.length > 1;
+  let left = Math.round(width * 0.22);
+  let cropWidth = Math.round(width * 0.56);
+  if (twoShot && speaker.includes("designer")) {
+    left = 0;
+    cropWidth = Math.round(width * 0.28);
+  } else if (twoShot && speaker.includes("rasta")) {
+    left = Math.round(width * 0.42);
+    cropWidth = Math.round(width * 0.40);
+  } else if (twoShot && speaker.includes("cheff")) {
+    left = Math.round(width * 0.36);
+    cropWidth = Math.round(width * 0.42);
+  }
+  const top = Math.round(height * 0.08);
+  const cropHeight = Math.round(height * 0.38);
+  const cropped = await sharp(plate).extract({
+    left,
+    top,
+    width: Math.min(cropWidth, width - left),
+    height: Math.min(cropHeight, height - top),
+  }).jpeg({ quality: 90 }).toBuffer();
+  const uploaded = await uploadPublicBlob({
+    pathname: `studio/${input.ownerId}/live/${input.projectId}/${input.shotId}-face.jpg`,
+    body: cropped,
+    contentType: "image/jpeg",
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    context: { uploadTarget: "live-production-face-ref", provider: "vercel_blob" },
+  });
+  return uploaded.url;
 }
 
 async function characterRefs(ownerId: string, email: string | null): Promise<Array<{ name: string; bytes: Buffer; contentType: string }>> {
@@ -249,6 +310,8 @@ export async function advanceLiveProduction(input: {
   if (state.status === "failed") {
     state.status = "generating";
     state.error = undefined;
+    const current = state.shots[state.cursor];
+    if (current?.lipsyncTaskId && !current.lipsyncUrl) current.lipsyncTaskId = undefined;
     await saveState(project.id, state);
   }
 
@@ -305,12 +368,26 @@ export async function advanceLiveProduction(input: {
       const status = typeof polled.json.state === "string" ? polled.json.state.toLowerCase() : "";
       if (status === "failed") throw new Error("VIDU_MOTION_FAILED");
       if (!url) return progress(project.id, state, 0);
-      shot.motionUrl = url;
+      shot.motionUrl = await persistRemote(url, `studio/${input.userId}/live/${project.id}/${shot.id}-motion.mp4`, "video/mp4");
       await saveState(project.id, state);
       return progress(project.id, state, 0);
     }
     if (shot.lipsync && shot.speechUrl && shot.motionUrl && !shot.lipsyncTaskId && !shot.lipsyncUrl) {
-      const started = await vidu("POST", "/ent/v2/lip-sync", { video_url: shot.motionUrl, audio_url: shot.speechUrl, ref_photo_url: shot.plateUrl });
+      const faceRef = shot.plateUrl
+        ? await speakerFaceRef({
+          plateUrl: shot.plateUrl,
+          speaker: shot.speaker,
+          characters: shot.characters,
+          ownerId: input.userId,
+          projectId: project.id,
+          shotId: shot.id,
+        })
+        : undefined;
+      const started = await vidu("POST", "/ent/v2/lip-sync", {
+        video_url: shot.motionUrl,
+        audio_url: shot.speechUrl,
+        ...(faceRef ? { ref_photo_url: faceRef } : {}),
+      });
       if (!started.ok || typeof started.json.task_id !== "string") throw new Error(`VIDU_LIPSYNC_${started.status}`);
       shot.lipsyncTaskId = started.json.task_id;
       state.providers.push({ provider: "vidu", model: "lip-sync", purpose: "lipsync", shotId: shot.id, estimatedUsd: 0.1, actualUsd: null, result: "started", reused: false });
@@ -321,9 +398,9 @@ export async function advanceLiveProduction(input: {
       const polled = await vidu("GET", `/ent/v2/tasks/${shot.lipsyncTaskId}/creations`);
       const url = viduUrl(polled.json);
       const status = typeof polled.json.state === "string" ? polled.json.state.toLowerCase() : "";
-      if (status === "failed") throw new Error("VIDU_LIPSYNC_FAILED");
+      if (status === "failed") throw new Error(typeof polled.json.err_code === "string" && polled.json.err_code ? `VIDU_LIPSYNC_${polled.json.err_code}` : "VIDU_LIPSYNC_FAILED");
       if (!url) return progress(project.id, state, 0);
-      shot.lipsyncUrl = url;
+      shot.lipsyncUrl = await persistRemote(url, `studio/${input.userId}/live/${project.id}/${shot.id}-lipsync.mp4`, "video/mp4");
       await saveState(project.id, state);
       return progress(project.id, state, 0);
     }
