@@ -11,6 +11,7 @@ export async function requireTikTokInternalUser(): Promise<SessionUser | NextRes
   const allowed = tiktokInternalTesterAllowed({
     userId: user.id,
     role: user.role,
+    email: user.email,
     host: headerStore.get("host"),
     forwardedHost: headerStore.get("x-forwarded-host"),
   });
@@ -31,6 +32,7 @@ export async function tiktokInternalAccessState(): Promise<
     allowed: tiktokInternalTesterAllowed({
       userId: user.id,
       role: user.role,
+      email: user.email,
       host: headerStore.get("host"),
       forwardedHost: headerStore.get("x-forwarded-host"),
     }),

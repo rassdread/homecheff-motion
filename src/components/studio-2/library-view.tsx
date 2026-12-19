@@ -18,6 +18,7 @@ import {
 } from "@/lib/studio-2-library";
 import { loadLibraryCatalog, searchLibrary, type LibraryCatalog, type LibraryCollection } from "@/lib/studio-2-library-client";
 import { mediaUseDestinations } from "@/lib/studio-2-media";
+import { useTikTokInternalAccess } from "@/components/studio-2/use-tiktok-internal-access";
 
 function text(locale: string, nl: string, en: string) {
   return locale === "en" ? en : nl;
@@ -359,6 +360,7 @@ export function LibraryPicker({
 
 export function LibraryExperience({ category }: { category?: LibraryCategoryId }) {
   const [locale] = useLocale();
+  const tiktokAllowed = useTikTokInternalAccess();
   const [catalog, setCatalog] = useState<LibraryCatalog | null>(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<LibraryItem[] | null>(null);
@@ -431,6 +433,12 @@ export function LibraryExperience({ category }: { category?: LibraryCategoryId }
             ))}
           </div>
         </>
+      ) : null}
+
+      {!category && !query.trim() && tiktokAllowed ? (
+        <p>
+          <Link href="/studio/app/tiktok/music">{text(locale, "TikTok-muziekbibliotheek", "TikTok music library")}</Link>
+        </p>
       ) : null}
 
       {!category && !query.trim() ? (

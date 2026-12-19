@@ -4,6 +4,13 @@ function hostName(value: string | null | undefined): string {
   return (value ?? "").split(",")[0]?.trim().split(":")[0]?.toLowerCase() ?? "";
 }
 
+function csvEnv(name: string): string[] {
+  return (process.env[name] ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 function localTikTokTesterAllowed(input: { host: string | null; forwardedHost?: string | null }): boolean {
   if (!localCreativeFixtureEnabled()) return false;
   const databaseUrl = process.env.DATABASE_URL ?? "";
@@ -18,15 +25,16 @@ function localTikTokTesterAllowed(input: { host: string | null; forwardedHost?: 
 export function tiktokInternalTesterAllowed(input: {
   userId: string;
   role: string;
+  email?: string | null;
   host: string | null;
   forwardedHost?: string | null;
 }): boolean {
   if (input.role === "admin") return true;
-  const allowlist = (process.env.TIKTOK_INTERNAL_TEST_USER_IDS ?? "")
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-  if (allowlist.includes(input.userId)) return true;
+  if (csvEnv("TIKTOK_INTERNAL_TEST_USER_IDS").includes(input.userId)) return true;
+  const email = (input.email ?? "").trim().toLowerCase();
+  if (email && csvEnv("TIKTOK_INTERNAL_TEST_EMAILS").map((item) => item.toLowerCase()).includes(email)) {
+    return true;
+  }
   return localTikTokTesterAllowed({
     host: input.host,
     forwardedHost: input.forwardedHost,

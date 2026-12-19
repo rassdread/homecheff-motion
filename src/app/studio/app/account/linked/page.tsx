@@ -80,7 +80,7 @@ function LinkedAccountsInner() {
             <div>
               <strong>{account.displayName || "TikTok"}</strong>
               <div className="s2-muted">{account.username ? `@${account.username}` : (en ? "Username is not available with the current permission." : "Gebruikersnaam is niet beschikbaar met de huidige toestemming.")}</div>
-              <div className="s2-muted">{account.needsReconnect ? (en ? "Reconnect needed" : "Opnieuw verbinden nodig") : (en ? "Connected" : "Verbonden")} · {account.environment}</div>
+              <div className="s2-muted">{en ? "Connection status" : "Verbindingsstatus"}: {account.needsReconnect ? (en ? "Reconnect needed" : "Opnieuw verbinden nodig") : (en ? "Connected" : "Verbonden")} · {account.environment}</div>
               <div className="s2-muted">{account.scope}</div>
             </div>
           </div>
@@ -88,8 +88,9 @@ function LinkedAccountsInner() {
           <p>{en ? "No TikTok account is connected." : "Er is geen TikTok-account gekoppeld."}</p>
         )}
         <div className="s2-actions">
-          <a className="s2-primary" href="/api/auth/tiktok/start?returnTo=%2Fstudio%2Fapp%2Faccount%2Flinked">{account?.connected ? (en ? "Reconnect" : "Opnieuw verbinden") : (en ? "Connect account" : "Account koppelen")}</a>
-          {account?.connected ? <button type="button" className="s2-quiet" onClick={() => void disconnect()}>{en ? "Disconnect" : "Verbinding verbreken"}</button> : null}
+          <a className="s2-primary" href="/api/auth/tiktok/start?returnTo=%2Fstudio%2Fapp%2Faccount%2Flinked">{account?.connected ? (en ? "Reconnect" : "Opnieuw verbinden") : (en ? "TikTok — Connect account" : "TikTok — Account koppelen")}</a>
+          {account?.connected ? <Link className="s2-quiet" href="/studio/app/tiktok/music">{en ? "Open trending music" : "Trending muziek openen"}</Link> : null}
+          {account?.connected ? <button type="button" className="s2-quiet" onClick={() => void disconnect()}>{en ? "Disconnect account" : "Account ontkoppelen"}</button> : null}
         </div>
       </section>
     </main>

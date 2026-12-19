@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocale } from "@/i18n/client";
 import {
   TIKTOK_CML_GENRES,
@@ -17,6 +17,15 @@ import { recommendTikTokTracks, readTikTokMusicIntent } from "@/lib/tiktok/music
 import type { TikTokTrendingTrack } from "@/lib/tiktok/cml";
 
 type Track = TikTokTrendingTrack;
+
+let clientClock: Date | null = null;
+function subscribeClock() {
+  return () => undefined;
+}
+function readClientClock() {
+  if (!clientClock) clientClock = new Date();
+  return clientClock;
+}
 
 type ProjectOption = {
   id: string;
@@ -68,7 +77,7 @@ export function TikTokMusicLibrary() {
   const [catalog, setCatalog] = useState<Track[]>([]);
   const [catalogLabel, setCatalogLabel] = useState("");
   const [applied, setApplied] = useState({ country: "NL", genre: "ALL", dateRange: "7DAY", view: "list", search: "" });
-  const [loading, setLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState("");
   const [error, setError] = useState("");
   const [choice, setChoice] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<string[]>([]);
@@ -83,14 +92,13 @@ export function TikTokMusicLibrary() {
   const [volume, setVolume] = useState(1);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const requestSeq = useRef(0);
-  const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => {
-    setNow(new Date());
-  }, []);
+  const now = useSyncExternalStore(subscribeClock, readClientClock, () => null);
   const christmasVisible = now ? christmasChipVisible(now) : false;
   const seasons = now ? activeTikTokSeasons({ now, countryCode: country, language }).filter((season) => season.id !== "christmas") : [];
   const selectedProject = projects.find((item) => item.id === projectId) ?? null;
   const visibleGenres = genresMatchingQuery(genreQuery);
+  const requestKey = [chip, country, genre, dateRange, view, search, selectedProject?.durationSeconds ?? ""].join("|");
+  const loading = loadedKey !== requestKey;
 
   useEffect(() => {
     void fetch("/api/studio/tiktok/favorites", { cache: "no-store" })
@@ -119,7 +127,6 @@ export function TikTokMusicLibrary() {
   useEffect(() => {
     const seq = requestSeq.current + 1;
     requestSeq.current = seq;
-    setLoading(true);
     const params: Record<string, string> = {
       country_code: country,
       genre,
@@ -207,13 +214,13 @@ export function TikTokMusicLibrary() {
           setError(en ? "Current TikTok trends are unavailable." : "Actuele TikTok-trends zijn niet beschikbaar.");
         })
         .finally(() => {
-          if (requestSeq.current === seq) setLoading(false);
+          if (requestSeq.current === seq) setLoadedKey(requestKey);
         });
     }, search.trim() ? 280 : 0);
     return () => {
       window.clearTimeout(handle);
     };
-  }, [chip, country, genre, dateRange, view, search, en, selectedProject?.durationSeconds]);
+  }, [chip, country, genre, dateRange, view, search, en, selectedProject?.durationSeconds, requestKey]);
 
   useEffect(() => {
     void fetch(`/api/studio/tiktok/choice?projectId=${encodeURIComponent(projectId)}`, { cache: "no-store" })

@@ -254,8 +254,37 @@ test("server videos use PULL_FROM_URL and device videos use FILE_UPLOAD", () => 
 });
 
 test("sandbox tiktok access stays limited to internal testers", () => {
-  assert.equal(tiktokInternalTesterAllowed({ userId: "admin-1", role: "admin", host: "studio.homecheff.eu" }), true);
-  assert.equal(tiktokInternalTesterAllowed({ userId: "customer-1", role: "user", host: "studio.homecheff.eu" }), false);
+  const previousIds = process.env.TIKTOK_INTERNAL_TEST_USER_IDS;
+  const previousEmails = process.env.TIKTOK_INTERNAL_TEST_EMAILS;
+  try {
+    delete process.env.TIKTOK_INTERNAL_TEST_USER_IDS;
+    delete process.env.TIKTOK_INTERNAL_TEST_EMAILS;
+    assert.equal(tiktokInternalTesterAllowed({ userId: "admin-1", role: "admin", host: "studio.homecheff.eu" }), true);
+    assert.equal(tiktokInternalTesterAllowed({ userId: "customer-1", role: "user", host: "studio.homecheff.eu" }), false);
+    process.env.TIKTOK_INTERNAL_TEST_USER_IDS = "owner-1";
+    assert.equal(tiktokInternalTesterAllowed({ userId: "owner-1", role: "user", host: "studio.homecheff.eu" }), true);
+    assert.equal(tiktokInternalTesterAllowed({ userId: "customer-1", role: "user", host: "studio.homecheff.eu" }), false);
+    process.env.TIKTOK_INTERNAL_TEST_EMAILS = "Admin@HomeCheff.eu";
+    assert.equal(tiktokInternalTesterAllowed({ userId: "owner-2", role: "user", email: "admin@homecheff.eu", host: "studio.homecheff.eu" }), true);
+    assert.equal(tiktokInternalTesterAllowed({ userId: "customer-2", role: "user", email: "klant@example.com", host: "studio.homecheff.eu" }), false);
+  } finally {
+    if (previousIds === undefined) delete process.env.TIKTOK_INTERNAL_TEST_USER_IDS;
+    else process.env.TIKTOK_INTERNAL_TEST_USER_IDS = previousIds;
+    if (previousEmails === undefined) delete process.env.TIKTOK_INTERNAL_TEST_EMAILS;
+    else process.env.TIKTOK_INTERNAL_TEST_EMAILS = previousEmails;
+  }
+});
+
+test("account and library expose tiktok linking for authorized testers", () => {
+  const account = readFileSync(path.join(process.cwd(), "src/app/studio/app/account/page.tsx"), "utf8");
+  const linked = readFileSync(path.join(process.cwd(), "src/app/studio/app/account/linked/page.tsx"), "utf8");
+  const library = readFileSync(path.join(process.cwd(), "src/components/studio-2/library-view.tsx"), "utf8");
+  assert.match(account, /Gekoppelde accounts/);
+  assert.match(account, /TikTok — Account koppelen/);
+  assert.match(linked, /TikTok — Account koppelen/);
+  assert.match(linked, /Trending muziek openen/);
+  assert.match(linked, /Account ontkoppelen/);
+  assert.match(library, /TikTok-muziekbibliotheek/);
 });
 
 test("studio chat understands christmas and reggae music requests", () => {

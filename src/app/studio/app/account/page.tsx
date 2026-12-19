@@ -110,7 +110,12 @@ export default function AccountPage() {
         <Link className="s2-row" href="/studio/app/account/credits"><span>{en ? "HC and transactions" : "Mijn HC en transacties"}</span><span>{balanceLabel}</span></Link>
         <Link className="s2-row" href="/studio/app/account/subscription"><span>{en ? "Subscription" : "Mijn abonnement"}</span></Link>
         <Link className="s2-row" href="/studio/app/account/storage"><span>{en ? "Storage" : "Mijn opslag"}</span></Link>
-        {tiktokAllowed ? <Link className="s2-row" href="/studio/app/account/linked"><span>{en ? "Linked accounts" : "Gekoppelde accounts"}</span></Link> : null}
+        {tiktokAllowed ? (
+          <>
+            <Link className="s2-row" href="/studio/app/account/linked"><span>{en ? "Linked accounts" : "Gekoppelde accounts"}</span></Link>
+            <Link className="s2-row" href="/studio/app/account/linked"><span>{en ? "TikTok — Connect account" : "TikTok — Account koppelen"}</span></Link>
+          </>
+        ) : null}
       </div>
 
       <h2>{en ? "Earn" : "Verdienen"}</h2>

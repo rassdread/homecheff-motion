@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { useTikTokInternalAccessState } from "@/components/studio-2/use-tiktok-internal-access";
+
+function subscribeMounted() {
+  return () => undefined;
+}
 
 export function TikTokInternalGate({ children, en }: { children: React.ReactNode; en?: boolean }) {
   const access = useTikTokInternalAccessState();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useSyncExternalStore(subscribeMounted, () => true, () => false);
   if (!mounted || access === "loading") {
     return (
       <main>
