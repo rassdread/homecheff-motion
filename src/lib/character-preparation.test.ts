@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { characterPreparation } from "@/lib/character-preparation";
+import { characterPreparation, customerPreparationLabel, selectStoredReferences } from "@/lib/character-preparation";
 import { selectShotReferences } from "@/lib/studio-pose-reference-selection";
 import { assessDutchPunchlineTiming, CHEFF_PUNCHLINE_RHUBARB_CUES, CHEFF_PUNCHLINE_USED_SHAPES } from "@/server/facial/cheff-punchline";
 import { RHUBARB_SHAPES, jawOpenAmount } from "@/server/facial/rhubarb-shapes";
@@ -25,6 +25,39 @@ test("preparation reads stored files and does not invent an edit price", () => {
   assert.equal(result.viewpoints, 1);
   assert.equal(result.parts.find((part) => part.id === "speech")?.state, "missing");
   assert.equal(result.parts.find((part) => part.id === "voice")?.state, "available");
+});
+
+test("speech preparation stays unapproved until a reference is explicitly approved", () => {
+  const missing = customerPreparationLabel({
+    hasPortrait: true,
+    speechRequested: true,
+    approvedSpeechReference: false,
+    needsReview: false,
+  });
+  assert.equal(missing.nl, "Aanvullende voorbereiding nodig");
+  const motion = customerPreparationLabel({
+    hasPortrait: true,
+    speechRequested: false,
+    approvedSpeechReference: false,
+    needsReview: false,
+  });
+  assert.equal(motion.nl, "Geschikt voor beweging");
+});
+
+test("a dialogue sends the speaking reference and leaves the other views out", () => {
+  const selected = selectStoredReferences({
+    limit: 2,
+    uses: ["original_identity", "speaking"],
+    references: [
+      { label: "Originele identiteit", url: "identity" },
+      { label: "Spreekreferentie", url: "speak" },
+      { label: "Luisterreferentie", url: "listen" },
+      { label: "Vooraanzicht", url: "front" },
+      { label: "Blij", url: "happy" },
+    ],
+  });
+  assert.deepEqual(selected.kept.map((item) => item.url), ["identity", "speak"]);
+  assert.equal(selected.omitted, 0);
 });
 
 test("a shot keeps one prepared image for Vidu and drops the garden", () => {

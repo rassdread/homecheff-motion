@@ -87,4 +87,23 @@ test("img2video keeps one plate and does not attach a second character photograp
   assert.match(request.prompt, /not a measured visual lock/);
   const rasta = request.prompt.split("Stored preference for Rasta")[1]?.split("Stored preference for CHEFF")[0] ?? "";
   assert.equal(rasta.includes("green apron"), false);
+  assert.equal(request.prompt.includes("founder of HomeCheff"), false);
+});
+
+test("Sergio's saved performance stays off the other people in the same shot", () => {
+  const request = buildCharacterImg2VideoRequest({
+    plateUrl: "http://127.0.0.1:3100/group.png",
+    presetId: "red_carpet_moment",
+    characters: [
+      { id: "rasta", name: "Rasta", referenceImageUrl: "http://127.0.0.1:3100/rasta.png" },
+      { id: "sergio", name: "Sergio", referenceImageUrl: "http://127.0.0.1:3100/sergio.png" },
+      { id: "cheff", name: "CHEFF", referenceImageUrl: "http://127.0.0.1:3100/cheff.png" },
+    ],
+    requestText: "dance together",
+  });
+  assert.match(request.prompt, /Performance of Sergio only/);
+  assert.match(request.prompt, /almost still/);
+  assert.match(request.prompt, /no wide smile/i);
+  assert.match(request.prompt, /Rasta keeps dancing smoothly/);
+  assert.equal(request.images.length, 1);
 });

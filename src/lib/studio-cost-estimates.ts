@@ -12,11 +12,15 @@ export const OPENAI_VISION_BASE_USD = 0.012;
 /** Additional reference image in same vision call. */
 export const OPENAI_VISION_EXTRA_IMAGE_USD = 0.003;
 
-/** ElevenLabs Multilingual v2 — $0.10 / 1K characters (API pricing page). */
-export const ELEVENLABS_MULTILINGUAL_V2_PER_CHAR_USD = 0.1 / 1000;
+/**
+ * ElevenLabs TTS list price, 11 Dec 2026 API pricing page.
+ * v4, v3 and Multilingual v2 are $0.08 per 1,000 characters.
+ * v4 Turbo, v3 Conversational, Flash and Turbo are $0.04.
+ */
+export const ELEVENLABS_MULTILINGUAL_V2_PER_CHAR_USD = 0.08 / 1000;
 
-/** ElevenLabs Flash/Turbo — $0.05 / 1K characters. */
-export const ELEVENLABS_FLASH_PER_CHAR_USD = 0.05 / 1000;
+/** ElevenLabs Flash/Turbo and v4 Turbo — $0.04 / 1K characters. */
+export const ELEVENLABS_FLASH_PER_CHAR_USD = 0.04 / 1000;
 
 /** ElevenLabs STT Scribe — ~$0.22 / audio minute (API pricing; estimated). */
 export const ELEVENLABS_STT_PER_MINUTE_USD = 0.22 / 60;

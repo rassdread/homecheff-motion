@@ -10,6 +10,7 @@ type Props = {
   ssoEnabled: boolean;
   legacyEnabled: boolean;
   returnTo: string;
+  localTest?: boolean;
 };
 
 /**
@@ -20,7 +21,7 @@ type Props = {
  * interaction=login (default CTAs): HC continue-as when a session exists.
  * interaction=select_account: only "Use another account".
  */
-export function LoginPageContent({ ssoEnabled, legacyEnabled, returnTo }: Props) {
+export function LoginPageContent({ ssoEnabled, legacyEnabled, returnTo, localTest = false }: Props) {
   const t = useActiveTranslator();
   const [email, setEmail] = useState("");
   const [showEmailStep, setShowEmailStep] = useState(false);
@@ -53,6 +54,12 @@ export function LoginPageContent({ ssoEnabled, legacyEnabled, returnTo }: Props)
 
   return (
     <main className="s2-auth">
+      {localTest ? (
+        <form action="/api/auth/local-test-customer" method="post">
+          <button type="submit" className="s2-primary">Open lokale testomgeving als Steve</button>
+          <p className="s2-muted">Alleen op deze computer, alleen de lokale test. Het gewone wachtwoord hoort hier niet.</p>
+        </form>
+      ) : null}
       <p className="s2-muted">{t("auth.login.brandStudio")}</p>
       <h1>{t("auth.login.welcomeBack")}</h1>
       <p>{t("auth.login.oneAccountLine")}</p>

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { StudioAudioPreviewPlayer } from "@/components/studio/studio-audio-preview-player";
 import { useActiveTranslator } from "@/i18n/client";
-import { VOICE_GENERATION_DISPLAY_CREDITS } from "@/lib/studio-credit-constants";
+import { STUDIO_NL_HC_ACTION_TARGETS } from "@/lib/studio-nl-b2c-catalog";
 import { trackStudioCreativeEvent } from "@/lib/studio-creative-analytics";
 import { StudioGenerationStatusChrome } from "@/components/studio/studio-generation-status-chrome";
 import {
@@ -19,6 +19,7 @@ type Props = {
   enabled: boolean;
   language: string;
   voiceProfile: string;
+  speechModelId?: string;
   canModify?: boolean;
   onVoiceGenerated?: () => void;
 };
@@ -28,6 +29,7 @@ export function StudioVoicePreviewPanel({
   enabled,
   language,
   voiceProfile,
+  speechModelId = "",
   canModify,
   onVoiceGenerated,
 }: Props) {
@@ -104,7 +106,11 @@ export function StudioVoicePreviewPanel({
       tool: "voice",
     });
     try {
-      const res = await generateStoryboardVoiceApi(storyboardId, { language });
+      const res = await generateStoryboardVoiceApi(storyboardId, {
+        language,
+        modelId: speechModelId || undefined,
+        regenerate: ready,
+      });
       if (!res.ok) {
         trackStudioCreativeEvent("GENERATION_FAILED", {
           storyboardId,
@@ -197,13 +203,13 @@ export function StudioVoicePreviewPanel({
               {generating ?
                 t("studio.voice.preview.generating")
               : ready ?
-                `${t("studio.voice.preview.regenerate")} · ${t("studio.paidAction.credits", { credits: VOICE_GENERATION_DISPLAY_CREDITS })}`
-              : `${t("studio.voice.preview.generate")} · ${t("studio.paidAction.credits", { credits: VOICE_GENERATION_DISPLAY_CREDITS })}`}
+                `${t("studio.voice.preview.regenerate")} · ${t("studio.paidAction.credits", { credits: STUDIO_NL_HC_ACTION_TARGETS.voice_generation })}`
+              : `${t("studio.voice.preview.generate")} · ${t("studio.paidAction.credits", { credits: STUDIO_NL_HC_ACTION_TARGETS.voice_generation })}`}
             </button>
             <p className="w-full text-xs text-zinc-600" data-testid="studio-voice-credit-hint">
               {t("studio.paidAction.beforeGenerate", {
                 action: ready ? t("studio.voice.preview.regenerate") : t("studio.voice.preview.generate"),
-                credits: VOICE_GENERATION_DISPLAY_CREDITS,
+                credits: STUDIO_NL_HC_ACTION_TARGETS.voice_generation,
               })}
             </p>
           </>

@@ -1,0 +1,521 @@
+/**
+ * Customer proposal for the existing Studio 2.0 chat.
+ * Plans with the existing route, forward rules and image-edit decision.
+ * Does not call a provider, reserve HC, or change a catalog price.
+ */
+
+import { decideImageCommercial } from "@/lib/image-edit-commercial";
+import { missingPayloadReferences, referenceAssignments } from "@/lib/studio-2-character-preservation";
+/** Episode shape stays shared. The visual storyboard is a separate module. */
+import { isSecondEpisodeRequest, prepareSecondEpisode, separateStemsRequired, type EpisodePreparation } from "@/lib/studio-2-episode-plan";
+
+
+import { planCustomerTurn, type CustomerTurn } from "@/lib/studio-2-customer-ai";
+import type { CustomerMemory } from "@/lib/studio-2-customer-memory";
+import { fictionalCharacterRequest } from "@/lib/studio-2-intent-layers";
+import { isLampEpisodeRequest, prepareLampEpisode } from "@/lib/studio-2-lamp-episode";
+import {
+  animationReadyImageLines,
+  assessAnimationSource,
+  inferForwardRequirements,
+  lipsyncAwareMotionLines,
+} from "@/lib/forward-production-plan";
+import { STUDIO_NL_HC_ACTION_TARGETS, STUDIO_NL_HC_PENDING_ACTIONS } from "@/lib/studio-nl-b2c-catalog";
+import { quoteMotion1080p, quoteViduLipsync } from "@/lib/studio-2-customer-prices";
+import { interpretCustomerProductionRequest, routeStudioGeneration, type StudioGenerationMethod } from "@/lib/studio-motion-route";
+import {
+  readCustomerIntent,
+  threadText,
+  type CustomerIntent,
+  type CustomerPart,
+  type CustomerWorkflow,
+} from "@/lib/studio-2-customer-intent";
+import { selectProductionTechniques, type ProductionTechnique } from "@/lib/studio-2-production-knowledge";
+import { providerClauses } from "@/lib/studio-2-production-inventory";
+import { assembleCreativeSpecification } from "@/lib/studio-prompt-matrix/assemble";
+import { emptyContinuityBundle } from "@/lib/studio-prompt-matrix/continuity-bundle";
+import type { StudioCreativeExperienceId } from "@/lib/studio-prompt-matrix/experience-ids";
+import { buildDirectorCameraPrompt } from "@/lib/studio-scene-director";
+import { actingPromptFor, savedActingForCharacter } from "@/lib/studio-2-acting-profile";
+import { chooseCustomerProduction, customerShots, directionChecks, performanceClause, prepareProvenViduSpeech, spokenLinesFrom, type CustomerProductionChoice, type DirectionCheck, type DirectionShot, type SpokenLine, type ViduSpeechDryRun } from "@/lib/studio-2-customer-direction";
+
+/** Discussed character-edit proposal. Not a catalog price and not added to the bill. */
+export const CHARACTER_EDIT_PROPOSAL_HC = 40;
+
+export type ProposalReference = {
+  kind: "character" | "image" | "video" | "audio" | "location" | "brand" | "prop" | "world" | "preset";
+  id: string;
+  name?: string;
+};
+
+export type ProposalCost = {
+  id: string;
+  action: string;
+  status: "priced" | "unpriced" | "reuse" | "local";
+  hc: number | null;
+  proposalHc: number | null;
+  executed: false;
+};
+
+export type CustomerProposal = {
+  requestText: string;
+  workflow: CustomerWorkflow;
+  parts: CustomerPart[];
+  summary: string;
+  scenes: string[];
+  questions: string[];
+  style: string[];
+  seconds: number | null;
+  aspect: "9:16" | "16:9" | null;
+  language: "nl" | "en" | null;
+  method: StudioGenerationMethod | "edit_only";
+  costs: ProposalCost[];
+  totalHc: number;
+  totalKnown: boolean;
+  lines: SpokenLine[];
+  shots: DirectionShot[];
+  production: { choice: CustomerProductionChoice; experimental: boolean; sentence: string };
+  dryRun: ViduSpeechDryRun | null;
+  checks: DirectionCheck[];
+  imageEditBookedAsGeneration: false;
+  techniques: string[];
+  rejectedAvoided: string[];
+  preparation: string;
+  motionLines: string;
+  existingInterpreter: string | null;
+  direction: {
+    shot: string;
+    movement: string;
+    energy: string;
+    sentence: string;
+    directorPrompt: string;
+    experience: StudioCreativeExperienceId;
+    modules: string[];
+    providerCalled: false;
+  };
+  episode: EpisodePreparation | null;
+  interpretation: CustomerTurn;
+  referencePlan: { roles: Array<{ role: string; source: string }>; missing: string[]; paidCallAllowed: false } | null;
+  confirmable: boolean;
+  executable: false;
+  providerCalls: 0;
+  hcReserved: 0;
+  hcConsumed: 0;
+  referencesReceived: ProposalReference[];
+};
+
+function countKind(references: ProposalReference[], kind: ProposalReference["kind"]): number {
+  return references.filter((reference) => reference.kind === kind).length;
+}
+
+function motionBlocks(intent: CustomerIntent): number {
+  if (intent.workflow === "edit_video" && !intent.parts.includes("replace_scene")) return 0;
+  if (intent.workflow === "combine_media" || intent.workflow === "language_version" || intent.workflow === "new_image" || intent.workflow === "new_character") {
+    return 0;
+  }
+  if (intent.parts.includes("replace_scene")) return 1;
+  if (intent.parts.includes("dialogue")) return 2;
+  if (intent.seconds) return Math.ceil(intent.seconds / 5);
+  return 1;
+}
+
+function needsImageEdit(intent: CustomerIntent, references: ProposalReference[]): boolean {
+  if (intent.workflow === "new_character" || intent.workflow === "new_image" || intent.parts.includes("image_then_speak")) return true;
+  if (intent.parts.includes("dialogue") || intent.parts.includes("walk") || intent.parts.includes("reveal")) return true;
+  if (intent.workflow === "new_video" && (countKind(references, "character") > 0 || intent.parts.includes("characters") || intent.parts.includes("product"))) {
+    return true;
+  }
+  return false;
+}
+
+function summaryOf(intent: CustomerIntent): string {
+  const nl = intent.locale === "nl";
+  if (intent.workflow === "edit_video" && intent.parts.includes("subtitles") && intent.parts.includes("music_level")) {
+    const site = intent.parts.includes("website") ? (nl ? " en zet je website aan het einde" : " and add your website at the end") : "";
+    return nl
+      ? `Ik verander de ondertiteling, zet de achtergrondmuziek iets zachter${site}. Beeld, stem en de overige scènes blijven. Er wordt geen nieuwe stem of beweging besteld.`
+      : `I will change the subtitles, lower the background music${site}. Picture, voice and the other scenes stay. No new voice or motion is ordered.`;
+  }
+  if (intent.workflow === "edit_video" && intent.parts.includes("music_level")) {
+    return nl ? "Ik zet de achtergrondmuziek van deze video zachter. De beelden blijven hetzelfde." : "I will lower the background music of this video. The pictures stay the same.";
+  }
+  if (intent.workflow === "edit_video" && intent.parts.includes("replace_scene")) {
+    return nl ? "Ik vervang alleen de laatste scène. De rest van de video blijft staan." : "I will replace only the last scene. The rest of the video stays.";
+  }
+  if (intent.workflow === "language_version") {
+    return nl ? "Ik maak een Engelse versie van dezelfde video. Het beeld wordt niet opnieuw gegenereerd." : "I will make an English version of the same video. The picture is not generated again.";
+  }
+  if (intent.workflow === "combine_media") {
+    return nl ? "Ik maak van de bestaande video's één filmpje, met muziek, jouw stem en ondertiteling." : "I will cut the existing videos into one film, with music, your voice and subtitles.";
+  }
+  if (intent.workflow === "new_character" && /(tweede outfit|second outfit|dezelfde kleding|same clothes|same outfit)/.test(intent.requestText)) {
+    return nl ? "Ik bewaar deze kleding bij het personage. Er wordt nog geen video gemaakt." : "I will save this outfit on the character. No video is made yet.";
+  }
+  if (intent.workflow === "new_character" && !/(foto|photo)/.test(intent.requestText)) {
+    return nl ? "Ik bereid een personage voor. Kies een bestaand personage of stuur de foto's die ik moet gebruiken." : "I will prepare a character. Choose an existing one, or send the photos I should use.";
+  }
+  if (intent.workflow === "new_character") {
+    return nl ? "Ik maak van de foto's één personage dat je later in video's kunt gebruiken." : "I will make one character from the photos, ready for later videos.";
+  }
+  if (intent.workflow === "new_image") {
+    return nl ? "Ik maak een professionele foto van dit product. Er komt nog geen video." : "I will make a professional photo of this product. There is no video yet.";
+  }
+  const bits: string[] = [];
+  bits.push(intent.parts.includes("funny") ? (nl ? "een grappige video" : "a funny video") : intent.parts.includes("luxury") ? (nl ? "een luxe reclamevideo" : "a luxury commercial") : intent.parts.includes("ad") ? (nl ? "een video voor je bedrijf" : "a video for your business") : nl ? "een video" : "a video");
+  if (intent.seconds) bits.push(nl ? `van ${intent.seconds} seconden` : `of ${intent.seconds} seconds`);
+  if (intent.parts.includes("vertical")) bits.push(nl ? "verticaal" : "vertical");
+  if (intent.parts.includes("characters")) bits.push(nl ? "met jouw personages" : "with your characters");
+  if (intent.parts.includes("voice")) bits.push(nl ? "en je eigen stem" : "and your own voice");
+  if (intent.parts.includes("voice_over")) bits.push(nl ? "met een rustige Nederlandse voice-over" : "with a calm voice-over");
+  if (intent.parts.includes("music")) bits.push(nl ? "met muziek" : "with music");
+  if (intent.parts.includes("subtitles")) bits.push(nl ? "en Nederlandse ondertiteling" : "and subtitles");
+  if (isLampEpisodeRequest(intent.requestText)) {
+    return nl
+      ? "Ik bereid Onder de lampen voor. DESIGNER is een nieuw fictief personage. Het kralenboompje blijft een productreferentie. Er wordt niets besteld."
+      : "I will prepare Under the lights. DESIGNER is a new fictional character. The bead tree stays a product reference. Nothing is ordered.";
+  }
+  if (intent.parts.includes("episode_reuse") && /designer/i.test(intent.requestText)) {
+    return nl
+      ? "Ik bereid een tweede aflevering voor met dezelfde personages, stemmen, kleding en tuin. De situatie gaat over DESIGNER. Sergio blijft rustig en zelfverzekerd. Er wordt niets gegenereerd."
+      : "I will prepare a second episode with the same characters, voices, clothes and garden. The situation is about DESIGNER. Sergio stays calm and self-assured. Nothing is generated.";
+  }
+  if (intent.parts.includes("episode_reuse")) return nl ? "Ik maak een nieuwe aflevering met dezelfde personages en dezelfde stemmen." : "I will make a new episode with the same characters and the same voices.";
+  if (intent.parts.includes("image_then_speak")) return nl ? "Ik maak eerst een foto van je als kok en daarna een uitleg met jouw gezicht." : "I will first make a photo of you as a cook, then an explanation on your face.";
+  if (intent.parts.includes("reveal")) return nl ? "Je begint van achteren te praten. Daarna wissel ik naar je gezicht." : "You start speaking from behind. Then I cut to your face.";
+  if (intent.parts.includes("dialogue")) return nl ? "Ik laat de personages een gesprek voeren, met aparte close-ups." : "I will have the characters talk, in separate close-ups.";
+  if (intent.parts.includes("walk")) return nl ? "Ik laat je met de personages lopen, na één gezamenlijke plaat." : "I will have you walk with the characters, after one shared plate.";
+  return (nl ? "Ik maak " : "I will make ") + bits.join(", ").replace(", en", " en").replace(", and", " and") + ".";
+}
+
+function scenesFor(intent: CustomerIntent): string[] {
+  const nl = intent.locale === "nl";
+  if (intent.parts.includes("dialogue")) {
+    return nl
+      ? ["Gezamenlijke stille scène.", "Pratende close-up van één gezicht.", "Reactie van de luisteraar.", "J-cut waar de stem iets eerder begint.", "Gezamenlijke afsluiting zonder twee monden."]
+      : ["Shared silent scene.", "Speaking close-up of one face.", "Listener reaction.", "J-cut where the voice starts slightly earlier.", "Shared ending without two mouths."];
+  }
+  if (intent.parts.includes("reveal")) {
+    return nl
+      ? ["Eerst de rug, de stem begint daar.", "Daarna het gezicht, één mond.", "Geen lipsync op de achterkant van het hoofd."]
+      : ["The back view first, with the voice already started.", "Then the face, one mouth.", "No lip-sync on the back of the head."];
+  }
+  if (intent.parts.includes("walk")) {
+    return nl
+      ? ["Eén plaat met iedereen op de locatie.", "Beweging pas met een ander eindbeeld. Geen inzoom op hetzelfde beeld."]
+      : ["One plate with everyone in the location.", "Motion only with a different end frame. No push-in on the same frame."];
+  }
+  if (intent.parts.includes("image_then_speak")) {
+    return nl
+      ? ["Foto waarop het gezicht en de mond vrij blijven.", "Daarna een pratende close-up."]
+      : ["A photo that keeps the face and mouth clear.", "Then a speaking close-up."];
+  }
+  if (intent.workflow === "new_image" || intent.workflow === "new_character") {
+    return nl ? ["Eén beeld. Nog geen video."] : ["One picture. No video yet."];
+  }
+  if (intent.workflow === "combine_media") {
+    return nl ? ["De bestaande video's op volgorde.", "Muziek, stem en ondertiteling op de tijdlijn."] : ["The existing videos in order.", "Music, voice and subtitles on the timeline."];
+  }
+  if (intent.workflow === "language_version") {
+    return nl ? ["Hetzelfde beeld.", "Engelse versie op de bestaande tijdlijn."] : ["The same picture.", "English version on the existing timeline."];
+  }
+  if (intent.parts.includes("replace_scene")) {
+    return nl ? ["Alle scènes behalve de laatste blijven.", "Alleen de laatste scène is nieuw."] : ["Every scene except the last stays.", "Only the last scene is new."];
+  }
+  if (intent.parts.includes("episode_reuse")) {
+    return nl ? ["Personages en stemmen van de vorige video.", "Alleen de nieuwe scènes tellen mee."] : ["Characters and voices from the previous video.", "Only the new scenes are counted."];
+  }
+  if (intent.workflow === "edit_video") return nl ? ["De bestaande video blijft de bron."] : ["The existing video stays the source."];
+  const open = nl ? "Opening." : "Opening.";
+  const body = intent.parts.includes("product") ? (nl ? "Het product in beeld, tekst pas later." : "The product in frame, text added later.") : nl ? "De scène." : "The scene.";
+  const end = intent.parts.includes("logo") ? (nl ? "Logo op de tijdlijn, niet in het gegenereerde beeld." : "Logo on the timeline, not inside the generated picture.") : nl ? "Afsluiting." : "Ending.";
+  return [open, body, end];
+}
+
+function questionsFor(intent: CustomerIntent, references: ProposalReference[]): string[] {
+  const nl = intent.locale === "nl";
+  const questions: string[] = [];
+  if ((intent.parts.includes("characters") || intent.parts.includes("episode_reuse") || intent.parts.includes("dialogue") || intent.parts.includes("walk")) && countKind(references, "character") === 0) {
+    questions.push(nl ? "Welke personages gebruik ik?" : "Which characters should I use?");
+  }
+  if ((intent.parts.includes("voice") || intent.parts.includes("voice_over") || intent.parts.includes("episode_reuse")) && countKind(references, "audio") === 0) {
+    questions.push(nl ? "Welke stem gebruik ik?" : "Which voice should I use?");
+  }
+  if (intent.needsExistingMedia && countKind(references, "video") === 0 && intent.workflow !== "new_video") {
+    questions.push(nl ? "Welke video is de bron?" : "Which video is the source?");
+  }
+  if ((intent.parts.includes("location") || intent.parts.includes("episode_reuse")) && countKind(references, "location") === 0 && intent.workflow === "new_video") {
+    questions.push(nl ? "Welke locatie gebruik ik?" : "Which location should I use?");
+  }
+  if ((intent.workflow === "new_character" || intent.workflow === "new_image" || intent.parts.includes("image_then_speak") || intent.parts.includes("product") || /(foto|photo)/i.test(intent.requestText)) && countKind(references, "image") === 0 && countKind(references, "character") === 0 && !fictionalCharacterRequest(intent.requestText) && !isLampEpisodeRequest(intent.requestText)) {
+    questions.push(nl ? "Welke foto stuur ik mee?" : "Which photo should I use?");
+  }
+  if (intent.parts.includes("episode_reuse") && /designer/i.test(intent.requestText) && !isLampEpisodeRequest(intent.requestText)) {
+    questions.push(nl ? "Welke grap moet erin? Een kledingregel maak ik niet tot een zin." : "Which joke should be in it? I will not turn a clothing rule into a line.");
+  }
+  if (intent.parts.includes("voice_clone")) {
+    questions.push(nl ? "Bevestig dat dit je eigen stem is. Klonen kost het bestaande tarief en wordt pas na jouw bevestiging voorbereid. Er gaat nog niets naar de aanbieder." : "Confirm this is your own voice. Cloning uses the existing rate and is only prepared after you confirm. Nothing is sent yet.");
+  }
+  return questions;
+}
+
+function experienceFor(intent: CustomerIntent): StudioCreativeExperienceId {
+  if (intent.workflow === "language_version") return "TRANSLATE_EXPORT";
+  if (intent.workflow === "combine_media" || intent.workflow === "edit_video") return "PUBLISH_EXPORT";
+  if (intent.workflow === "new_character") return "CHARACTER_FUSION";
+  if (intent.parts.includes("image_then_speak")) return "COOKING_SHOW";
+  if (intent.workflow === "new_image" && intent.parts.includes("product")) return "FOOD_PROMO";
+  if (intent.workflow === "new_image") return "SCENE_STILL";
+  if (intent.parts.includes("vertical")) return "SOCIAL_CAMPAIGN";
+  if (intent.parts.includes("ad") && intent.parts.includes("product")) return "FOOD_PROMO";
+  return "VIDEO_INTENT";
+}
+
+function creativeDirection(intent: CustomerIntent, references: ProposalReference[]): CustomerProposal["direction"] {
+  const shot = intent.parts.includes("dialogue") || intent.parts.includes("speak") || intent.parts.includes("reveal") || intent.parts.includes("image_then_speak")
+    ? "close_up"
+    : intent.parts.includes("walk")
+      ? "wide"
+      : intent.workflow === "new_image" || intent.parts.includes("product")
+        ? "detail_shot"
+        : "medium";
+  const movement = intent.parts.includes("walk") ? "tracking" : "static";
+  const energy = intent.parts.includes("funny") ? "dynamic" : intent.parts.includes("calm") || intent.parts.includes("luxury") ? "calm" : "neutral";
+  const nl = intent.locale === "nl";
+  const shotLabel = shot === "close_up" ? (nl ? "een close-up" : "a close-up") : shot === "wide" ? (nl ? "een totaalbeeld" : "a wide shot") : shot === "detail_shot" ? (nl ? "een detailshot" : "a detail shot") : (nl ? "een medium shot" : "a medium shot");
+  const moveLabel = movement === "tracking" ? (nl ? "een meelopende camera" : "a tracking camera") : (nl ? "een stilstaande camera" : "a static camera");
+  const energyLabel = energy === "dynamic" ? (nl ? "een vlot tempo" : "a lively pace") : energy === "calm" ? (nl ? "een rustig tempo" : "a calm pace") : (nl ? "een neutraal tempo" : "a neutral pace");
+  const bundle = emptyContinuityBundle({
+    scene: {
+      sceneId: null,
+      title: null,
+      description: intent.requestText.slice(0, 280),
+      action: intent.workflow,
+      emotion: energy,
+      camera: shot,
+      shotType: shot,
+      cameraMovement: movement,
+      sceneEnergy: energy,
+      durationSeconds: intent.seconds,
+    },
+    camera: { shotType: shot, cameraMovement: movement, sceneEnergy: energy, camera: shot },
+    style: { styleProfile: intent.parts.includes("cartoon") ? "cartoon" : intent.parts.includes("luxury") ? "luxury" : null, worldVisualStyle: null },
+    continuityMeta: {
+      continuityStrength: null,
+      continuityCase: "none",
+      identityRules: references.some((reference) => reference.kind === "character") ? ["Keep each selected character separate."] : [],
+    },
+  });
+  const specification = assembleCreativeSpecification({
+    experienceId: experienceFor(intent),
+    continuity: bundle,
+    detailLevel: "PROFESSIONAL",
+    selections: {
+      shotType: shot,
+      cameraMovement: movement,
+      energy,
+      action: intent.workflow,
+      emotion: energy,
+      durationSeconds: intent.seconds,
+      aspectRatio: intent.aspect,
+      platform: intent.parts.includes("vertical") ? "instagram" : null,
+    },
+  });
+  return {
+    shot,
+    movement,
+    energy,
+    sentence: nl ? `De regie kiest ${shotLabel}, ${moveLabel} en ${energyLabel}.` : `Direction chooses ${shotLabel}, ${moveLabel} and ${energyLabel}.`,
+    directorPrompt: buildDirectorCameraPrompt({ shotType: shot, cameraMovement: movement, sceneEnergy: energy }),
+    experience: specification.experience,
+    modules: specification.modulesIncluded,
+    providerCalled: false,
+  };
+}
+
+function styleOf(intent: CustomerIntent): string[] {
+  const style: string[] = [];
+  if (intent.parts.includes("funny")) style.push(intent.locale === "nl" ? "Grappig" : "Funny");
+  if (intent.parts.includes("luxury")) style.push(intent.locale === "nl" ? "Luxe" : "Luxury");
+  if (intent.parts.includes("calm")) style.push(intent.locale === "nl" ? "Rustig" : "Calm");
+  if (intent.parts.includes("professional")) style.push(intent.locale === "nl" ? "Professioneel" : "Professional");
+  if (intent.parts.includes("cartoon")) style.push("Cartoon");
+  if (intent.parts.includes("ad")) style.push(intent.locale === "nl" ? "Commercieel" : "Commercial");
+  return style;
+}
+
+export function buildCustomerProposal(input: {
+  messages: string[];
+  references?: ProposalReference[];
+  locale?: "nl" | "en";
+  memory?: CustomerMemory;
+  cast?: Array<{ name: string; kind: "woman" | "man" | "mascot" }>;
+  musicSeconds?: number | null;
+}): CustomerProposal {
+  const references = input.references ?? [];
+  const requestText = threadText(input.messages);
+  const intent = readCustomerIntent(requestText, input.locale);
+  const forward = inferForwardRequirements(requestText);
+  const assessment = assessAnimationSource(forward);
+  const route = routeStudioGeneration({
+    requestText,
+    characterCount: Math.max(countKind(references, "character"), intent.parts.includes("characters") || intent.parts.includes("dialogue") ? 2 : 0),
+    hasLocation: intent.parts.includes("walk") || intent.parts.includes("dialogue") || countKind(references, "location") > 0,
+    hasProduct: intent.parts.includes("product") || countKind(references, "prop") > 0,
+    hasPreparedPlate: false,
+    startFrame: countKind(references, "character") + countKind(references, "image") > 0 ? "selected-still" : null,
+  });
+  const imageDecision = decideImageCommercial({ hasSourceImage: needsImageEdit(intent, references) });
+  const costs: ProposalCost[] = [];
+  if (intent.parts.includes("characters") || intent.parts.includes("episode_reuse") || intent.parts.includes("voice") || intent.parts.includes("episode_reuse")) {
+    if (intent.parts.includes("characters") || intent.parts.includes("episode_reuse")) {
+      costs.push({ id: "characters", action: "character_reuse", status: "reuse", hc: 0, proposalHc: null, executed: false });
+    }
+  }
+  if (intent.parts.includes("voice") || intent.parts.includes("episode_reuse")) {
+    costs.push({ id: "voice", action: "voice_reuse", status: "reuse", hc: 0, proposalHc: null, executed: false });
+  }
+  if (intent.parts.includes("voice_over")) {
+    costs.push({
+      id: "voice-over",
+      action: "voice_generation",
+      status: "priced",
+      hc: STUDIO_NL_HC_ACTION_TARGETS.voice_generation,
+      proposalHc: null,
+      executed: false,
+    });
+  }
+  if (imageDecision.quotedAction === "image_edit") {
+    costs.push({
+      id: "image-edit",
+      action: "image_edit",
+      status: "unpriced",
+      hc: STUDIO_NL_HC_PENDING_ACTIONS.image_edit.hc,
+      proposalHc: intent.workflow === "new_character" ? CHARACTER_EDIT_PROPOSAL_HC : null,
+      executed: false,
+    });
+  } else if (intent.workflow === "new_image") {
+    costs.push({
+      id: "image",
+      action: "image_generation",
+      status: "priced",
+      hc: STUDIO_NL_HC_ACTION_TARGETS.image_generation,
+      proposalHc: null,
+      executed: false,
+    });
+  }
+  const episode = isLampEpisodeRequest(intent.requestText)
+    ? prepareLampEpisode(intent)
+    : isSecondEpisodeRequest(intent)
+      ? prepareSecondEpisode(intent, references.map((reference) => reference.name ?? ""))
+      : null;
+  const lines = episode && episode.script.length > 0 ? episode.script : spokenLinesFrom(intent.requestText);
+  const shots = episode && episode.shots.length > 0 ? episode.shots : customerShots(intent, lines);
+  const assignments = referenceAssignments(intent.requestText);
+  const referencePlan = assignments.length === 0
+    ? null
+    : {
+        roles: assignments,
+        missing: missingPayloadReferences({ required: assignments.map((item) => item.role), attached: [] }),
+        paidCallAllowed: false as const,
+      };
+  const stemNote = separateStemsRequired({
+    hasSpeech: intent.parts.includes("speak") || intent.parts.includes("dialogue") || intent.parts.includes("voice") || Boolean(episode),
+    hasMusic: intent.parts.includes("music") || intent.parts.includes("music_level") || Boolean(episode),
+  });
+  const production = chooseCustomerProduction(intent);
+  const speaksOnCamera = intent.parts.includes("speak") || intent.parts.includes("dialogue") || intent.parts.includes("reveal") || intent.parts.includes("image_then_speak") || (intent.parts.includes("voice") && intent.parts.includes("characters"));
+  const needsProvenMotion = motionBlocks(intent) > 0;
+  if (needsProvenMotion) {
+    costs.push({
+      id: "proven-motion",
+      action: "vidu_q3_turbo_1080p_5s",
+      status: "unpriced",
+      hc: null,
+      proposalHc: quoteMotion1080p(5).technicalHc,
+      executed: false,
+    });
+  }
+  const speakingFaces = Math.max(speaksOnCamera && needsProvenMotion ? 1 : 0, shots.filter((shot) => shot.lipsync === "one-face").length);
+  for (let index = 0; index < speakingFaces; index += 1) {
+    costs.push({
+      id: `lipsync-${index + 1}`,
+      action: "vidu_lipsync_one_face",
+      status: "unpriced",
+      hc: null,
+      proposalHc: quoteViduLipsync(5).technicalHc,
+      executed: false,
+    });
+  }
+  if (intent.parts.includes("voice_clone")) {
+    costs.push({
+      id: "clone",
+      action: "voice_clone",
+      status: "priced",
+      hc: STUDIO_NL_HC_ACTION_TARGETS.voice_clone,
+      proposalHc: null,
+      executed: false,
+    });
+  }
+  if (intent.parts.includes("music") || intent.parts.includes("music_level") || intent.parts.includes("subtitles") || intent.parts.includes("website") || intent.parts.includes("logo") || intent.workflow === "combine_media" || intent.workflow === "language_version" || intent.workflow === "edit_video") {
+    costs.push({ id: "timeline", action: "local_edit", status: "local", hc: 0, proposalHc: null, executed: false });
+  }
+  const totalKnown = !costs.some((line) => line.status === "unpriced");
+  const totalHc = costs.reduce((sum, line) => sum + (line.status === "priced" ? line.hc ?? 0 : 0), 0);
+  const dryRun = speaksOnCamera && needsProvenMotion
+    ? prepareProvenViduSpeech({
+        imageRef: references.find((reference) => reference.kind === "character" || reference.kind === "image")?.id ?? "selected-still",
+        locationRef: references.find((reference) => reference.kind === "location")?.id ?? null,
+        audioRef: references.find((reference) => reference.kind === "audio")?.id ?? null,
+        prompt: [intent.requestText.slice(0, 280), performanceClause(intent.requestText), actingPromptFor(intent.requestText), references.some((reference) => reference.name?.toLocaleLowerCase("nl") === "sergio") ? savedActingForCharacter({ name: "Sergio" }) : ""].filter(Boolean).join(" "),
+        presenterKind: intent.parts.includes("cartoon") || /animatie|animation|cartoon/i.test(intent.requestText) ? "stylized-animation" : "photoreal-human",
+        sceneIntent: /grap|punch|droog|nee broer/i.test(intent.requestText) ? "dry-reaction" : /verbaas|serieus\?!/i.test(intent.requestText) ? "surprised-reaction" : /studio|verkoop|presenteer|ondernem/i.test(intent.requestText) ? "business-presentation" : "informal-social",
+        spokenText: intent.requestText,
+      })
+    : null;
+  const techniques = selectProductionTechniques(intent);
+  if (dryRun) {
+    dryRun.motion.prompt = [dryRun.motion.prompt, providerClauses(techniques.map((technique) => technique.id))].filter(Boolean).join(" ");
+  }
+  const latest = input.messages.at(-1) ?? intent.requestText;
+  const interpretation = planCustomerTurn({ message: latest, earlier: input.messages.slice(0, -1), memory: input.memory, cast: input.cast });
+  const existing = interpretCustomerProductionRequest(requestText);
+  const videoWorkflow = intent.workflow === "new_video" || intent.parts.includes("replace_scene");
+  const method: CustomerProposal["method"] = videoWorkflow ? route.method : "edit_only";
+  return {
+    requestText: intent.requestText,
+    workflow: intent.workflow,
+    parts: intent.parts,
+    summary: /Hergebruik|standaardoutfit|deze aflevering|samenbeeld/.test(interpretation.summary) ? `${summaryOf(intent)} ${interpretation.summary}` : summaryOf(intent),
+    scenes: scenesFor(intent),
+    questions: [...questionsFor(intent, references), ...interpretation.questions.filter((question) => !questionsFor(intent, references).includes(question))],
+    style: styleOf(intent),
+    direction: creativeDirection(intent, references),
+    seconds: input.musicSeconds ?? intent.seconds,
+    aspect: intent.aspect,
+    language: intent.language,
+    method,
+    costs,
+    totalHc,
+    totalKnown,
+    lines,
+    shots,
+    production,
+    dryRun,
+    checks: directionChecks(intent.requestText, shots),
+    imageEditBookedAsGeneration: false,
+    techniques: techniques.map((technique: ProductionTechnique) => technique.id),
+    rejectedAvoided: ["sync3-still-stylized", "sonic-instead-of-motion", "multi-face-lipsync"],
+    episode,
+    interpretation,
+    referencePlan,
+    preparation: [animationReadyImageLines(forward), assessment.motionAllowed ? "" : "De bron is nog niet klaar voor beweging.", stemNote ?? "", referencePlan ? "Elke genoemde referentie blijft in de aanvraag. Ontbreekt er één, dan gaat er niets naar de aanbieder." : ""].filter(Boolean).join(" "),
+    motionLines: lipsyncAwareMotionLines(forward),
+    existingInterpreter: existing?.summary ?? null,
+    confirmable: true,
+    executable: false,
+    providerCalls: 0,
+    hcReserved: 0,
+    hcConsumed: 0,
+    referencesReceived: references,
+  };
+}

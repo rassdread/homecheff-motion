@@ -204,6 +204,8 @@ export type OpenAiImageEditParams = {
   maskFilename?: string;
   inputFidelity?: "high" | "low";
   n?: number;
+  quality?: string;
+  outputFormat?: "png" | "jpeg" | "webp";
 };
 
 export function buildOpenAiImageEditFormData(params: OpenAiImageEditParams): FormData {
@@ -216,6 +218,8 @@ export function buildOpenAiImageEditFormData(params: OpenAiImageEditParams): For
   form.append("prompt", params.prompt.slice(0, 32000));
   form.append("size", params.size);
   form.append("n", String(params.n ?? 1));
+  if (params.quality) form.append("quality", params.quality);
+  if (params.outputFormat) form.append("output_format", params.outputFormat);
 
   const supportsMulti = openAiImageEditSupportsMultiReference(params.model);
   const hasAdditional = supportsMulti && Boolean(params.additionalImages?.length);
@@ -310,6 +314,8 @@ export async function fetchSourceImageBuffer(imageUrl: string): Promise<{
 export async function fetchOpenAiImageEdits(params: {
   apiKey: string;
   edit: OpenAiImageEditParams;
+  /** Local fixture mode returns a stand-in image. A live internal edit sets this so the same edit call reaches the provider. */
+  forceLiveProvider?: boolean;
   logContext?: Omit<OpenAiImageEditLogContext, "model" | "hasSourceImage" | "inputFidelity"> & {
     model?: string;
   };
@@ -329,7 +335,7 @@ export async function fetchOpenAiImageEdits(params: {
   });
 
   const form = buildOpenAiImageEditFormData(editParams);
-  if (localCreativeFixtureEnabled()) {
+  if (localCreativeFixtureEnabled() && !params.forceLiveProvider) {
     const sceneFile = join(process.cwd(), "public/fixtures/phase4f2b4-scene.png");
     const png = existsSync(sceneFile)
       ? readFileSync(sceneFile).toString("base64")

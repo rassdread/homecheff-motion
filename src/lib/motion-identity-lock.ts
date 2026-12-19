@@ -2,10 +2,14 @@ import { buildMotionInstantIdentityPromptBlock } from "@/lib/motion-instant-iden
 import type { MotionIdentityProfile } from "@/types/motion-preset-engine";
 import type { MotionReferenceVisionSignals } from "@/lib/motion-reference-vision-signals";
 
+export const BODY_BUILD_LOCK =
+  "Keep the same body build, age and facial proportions in every scene: head width and height, cheek volume, jaw, chin, neck width, shoulders, chest, waist, arms and the body length relative to the head. Do not slim, widen, stretch, shorten or age the person. A head-and-shoulders reference does not permit a narrower invented body; match the full-body reference when one is supplied. This applies to cartoon characters and photoreal people.";
+
 const CONSISTENCY_RULES = [
   "Never redesign the subject — preserve face, hair, skin tone, body shape, clothing, accessories, mascot traits, logo marks, and brand colors.",
   "Do not add random accessories, change outfit palette, or morph identity between frames.",
   "Keep the uploaded subject visually linked to the source reference throughout the entire clip.",
+  BODY_BUILD_LOCK,
 ];
 
 export type MotionIdentityLockBlock = {

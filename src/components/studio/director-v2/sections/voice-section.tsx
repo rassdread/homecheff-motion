@@ -13,14 +13,17 @@ type Props = {
   allCharacters: StudioCharacterListItem[];
   storyLanguage: string;
   storyVoiceProfile?: string | null;
+  speechModelId?: string;
 };
 
 function CharacterVoicePreviewButton({
   characterId,
   language,
+  speechModelId,
 }: {
   characterId: string;
   language: string;
+  speechModelId?: string;
 }) {
   const t = useActiveTranslator();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -37,7 +40,7 @@ function CharacterVoicePreviewButton({
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ language }),
+          body: JSON.stringify({ language, modelId: speechModelId || undefined }),
         }
       );
       const json: unknown = await res.json().catch(() => null);
@@ -92,6 +95,7 @@ export function StudioDirectorSectionVoice({
   allCharacters,
   storyLanguage,
   storyVoiceProfile,
+  speechModelId,
 }: Props) {
   const t = useActiveTranslator();
   const sceneCharacters = scene.characters
@@ -139,6 +143,7 @@ export function StudioDirectorSectionVoice({
               <CharacterVoicePreviewButton
                 characterId={character.id}
                 language={storyLanguage}
+                speechModelId={speechModelId}
               />
             : null}
           </div>

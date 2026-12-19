@@ -173,14 +173,36 @@ export function defaultProviderCostSpec(input: {
         estimateReason: "studio_action_registry",
       };
     case "motion_render":
+      if (input.unitsUsed != null && input.unitsUsed > 0) {
+        return {
+          ...base,
+          provider: "vidu",
+          costActionType: COST_ACTION.VIDU_RENDER,
+          unitType: COST_UNIT.CREDITS,
+          unitsUsed: input.unitsUsed,
+          unitCostUsd: UNIT_COST_USD.vidu_credit,
+          estimateReason: "calculated_from_measured_vidu_credits",
+          metadataJson: {
+            ...base.metadataJson,
+            costLayer: "calculated",
+            invoicedUsd: null,
+          },
+        };
+      }
       return {
         ...base,
         provider: "vidu",
         costActionType: COST_ACTION.VIDU_RENDER,
-        unitType: COST_UNIT.CREDITS,
-        unitsUsed: input.unitsUsed ?? registry.defaultCreditCost,
-        unitCostUsd: UNIT_COST_USD.vidu_credit,
-        estimateReason: "studio_action_registry",
+        unitType: COST_UNIT.REQUEST,
+        unitsUsed: 1,
+        unitCostUsd: registry.reservedCostUsd,
+        estimateReason: "reservation_vidu_credits_not_measured",
+        metadataJson: {
+          ...base.metadataJson,
+          costLayer: "reservation",
+          measuredCredits: null,
+          invoicedUsd: null,
+        },
       };
     case "assistant_interpret":
       return {

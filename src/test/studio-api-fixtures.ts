@@ -191,6 +191,7 @@ export function studioStoryboardDetail(
     aiDirectorPrompt: partial.aiDirectorPrompt ?? "",
     aiDirectorStyleStrength: partial.aiDirectorStyleStrength ?? "balanced",
     voiceEnabled: partial.voiceEnabled ?? false,
+    speechModelId: partial.speechModelId ?? "",
     voiceLanguage: partial.voiceLanguage ?? "en",
     voiceStyle: partial.voiceStyle ?? "",
     voiceProfile: partial.voiceProfile ?? "warm_narrator",

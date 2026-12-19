@@ -53,6 +53,8 @@ export type StudioStoryboardUpdateInput = {
   audioNotes?: string;
   audioAssetsEnabled?: boolean;
   audioAssetNotes?: string;
+  /** Empty keeps the historical v2 default. A known id is an explicit project choice. */
+  speechModelId?: string;
 };
 
 export type ValidationResult<T> =

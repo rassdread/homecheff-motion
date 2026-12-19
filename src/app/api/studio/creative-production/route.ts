@@ -1,11 +1,16 @@
 import { createReadStream } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
+import { byteRange } from "@/lib/byte-range";
+import { voiceTakeLine } from "@/lib/studio-2-customer-draft";
+import { recoverTracks, type SourceLayer } from "@/lib/studio-2-production-tracks";
+import { editabilityFromTracks } from "@/lib/studio-2-series";
 import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 import { prisma } from "@/lib/prisma";
 import { requireActiveUser } from "@/server/auth/permissions";
+import { customerMayDownloadClean, readStoredBrandingChoice } from "@/lib/studio-2-branding-choice";
 import { createSession, hashPassword } from "@/server/auth/session";
 import {
   confirmCreativeCustomerProduction,
@@ -19,7 +24,7 @@ import { isPersistedLibraryId, type LibraryItemKind } from "@/lib/studio-2-libra
 import { localPublicPortraitPath } from "@/lib/studio-2-character";
 import { characterMotionInstruction } from "@/lib/studio-2-character-motion";
 import { planCustomerProduction } from "@/lib/studio-2-customer-plan";
-import { APPLICATION_ADDITIONAL_IMAGE_CAP, rankCharacterReferences } from "@/lib/studio-2-reference-selection";
+import { APPLICATION_ADDITIONAL_IMAGE_CAP, attachEditImages, rankCharacterReferences } from "@/lib/studio-2-reference-selection";
 import type { OpenAiImageEditReferenceImage } from "@/lib/openai-image-generation";
 
 export const maxDuration = 300;
@@ -121,25 +126,62 @@ export async function GET(request: Request) {
       id: true,
       title: true,
       status: true,
+      bundleName: true,
+      bundleKey: true,
       sourceProjectId: true,
       updatedAt: true,
       instantOutputDurationSeconds: true,
       studioHandoffJson: true,
       renderVersions: {
         orderBy: { renderVersionNumber: "desc" },
-        take: 1,
-        select: { finalVideoUrl: true },
+        take: 8,
+        select: { id: true, renderVersionNumber: true, finalVideoUrl: true, status: true, versionNote: true, cleanVideoUrl: true, createdAt: true, storyboardSnapshot: true, settingsSnapshot: true },
       },
     },
   });
-  return NextResponse.json({
-    ok: true,
-    projects: projects.map((project) => {
+  const listed = await Promise.all(projects.map(async (project) => {
       const handoff = project.studioHandoffJson as { creativeProduction?: { preparedImagePath?: string; sceneDecision?: string } } | null;
       const scene = handoff?.creativeProduction?.preparedImagePath
         ? `/api/studio/creative-production/media?projectId=${project.id}&scene=prepared`
         : null;
-      const video = project.renderVersions[0]?.finalVideoUrl ?? null;
+      const creative = (project.studioHandoffJson as { creativeProduction?: { customerLayers?: Record<string, unknown>; timeline?: unknown; sourceLayers?: SourceLayer[] } } | null)?.creativeProduction;
+      const creativeRecord = creative as { sourceLayers?: SourceLayer[]; series?: unknown } | undefined;
+      const series = creativeRecord?.series && typeof creativeRecord.series === "object" ? creativeRecord.series : null;
+      const layers = creative?.customerLayers ?? {};
+      const sourceLayers = Array.isArray(creativeRecord?.sourceLayers) ? [...creativeRecord.sourceLayers] : [];
+      if (typeof layers.subtitle === "string" && layers.subtitle.trim() && layers.bakedText !== true) {
+        sourceLayers.push({ kind: "subtitle", present: true, separateFromMix: true });
+      }
+      if (typeof layers.website === "string" && layers.website.trim()) {
+        sourceLayers.push({ kind: "end-card", present: true, separateFromMix: true });
+      }
+      const recovered = recoverTracks(sourceLayers);
+      const cues = Array.isArray(creative?.timeline)
+        ? creative.timeline.flatMap((row) => {
+            if (!row || typeof row !== "object") return [];
+            const cue = row as { start?: unknown; length?: unknown; caption?: unknown };
+            if (typeof cue.start !== "number" || typeof cue.length !== "number" || typeof cue.caption !== "string" || !cue.caption.trim()) return [];
+            return [{ start: cue.start, length: cue.length, caption: cue.caption.replace(/\\N/g, " ") }];
+          })
+        : [];
+      const voicePath = typeof layers.voicePath === "string" ? layers.voicePath : "";
+      const voiceRoot = path.resolve(process.cwd(), ".local-media", "creative", project.id);
+      const voiceFile = path.resolve(voicePath);
+      const voiceMtimeMs = voicePath && voiceFile.startsWith(`${voiceRoot}${path.sep}`)
+        ? await stat(voiceFile).then((info) => info.mtimeMs).catch(() => null)
+        : null;
+      const recordedSpoken = voiceTakeLine({
+        recordedSpoken: typeof layers.recordedSpoken === "string" ? layers.recordedSpoken : "",
+        voiceMtimeMs,
+        versions: project.renderVersions.map((row) => ({
+          spoken: row.storyboardSnapshot && typeof row.storyboardSnapshot === "object" && typeof (row.storyboardSnapshot as { spoken?: unknown }).spoken === "string"
+            ? (row.storyboardSnapshot as { spoken: string }).spoken
+            : "",
+          createdAtMs: row.createdAt.getTime(),
+        })),
+      });
+      const video = project.renderVersions.find((row) => row.status === "completed" && row.finalVideoUrl)?.finalVideoUrl ?? null;
+      const latest = project.renderVersions.find((row) => row.status === "completed") ?? project.renderVersions[0];
       return {
         id: project.id,
         title: project.title,
@@ -150,9 +192,40 @@ export async function GET(request: Request) {
         sceneDecision: handoff?.creativeProduction?.sceneDecision ?? null,
         previewUrl: scene ?? video,
         previewKind: scene ? "image" : video ? "video" : null,
+        videoUrl: video,
+        posterUrl: video ? `${video}${video.includes("?") ? "&" : "?"}poster=1` : null,
+        recovery: recovered.recovery,
+        editability: editabilityFromTracks(recovered.tracks, Boolean(video)),
+        tracks: recovered.tracks,
+        bundleName: project.bundleName,
+        bundleKey: project.bundleKey,
+        series,
+        versionId: latest?.id ?? null,
+        versionNumber: latest?.renderVersionNumber ?? null,
+        separateAudio: layers.separateAudio === true,
+        bakedText: layers.bakedText === true,
+        spoken: typeof layers.spoken === "string" ? layers.spoken : "",
+        recordedSpoken,
+        subtitle: typeof layers.subtitle === "string" ? layers.subtitle : "",
+        website: typeof layers.website === "string" ? layers.website : "",
+        musicVolume: typeof layers.musicVolume === "number" ? layers.musicVolume : 1,
+        textSize: typeof layers.textSize === "number" ? layers.textSize : 4,
+        textX: typeof layers.textX === "number" ? layers.textX : 0.5,
+        textY: typeof layers.textY === "number" ? layers.textY : 0.82,
+        cues,
+        versions: project.renderVersions
+          .filter((row) => row.status === "completed" && row.finalVideoUrl)
+          .map((row) => ({
+            id: row.id,
+            number: row.renderVersionNumber,
+            url: row.finalVideoUrl,
+            cleanUrl: customerMayDownloadClean(readStoredBrandingChoice(row.settingsSnapshot, project.id, row.id)) ? row.cleanVideoUrl : null,
+            note: row.versionNote,
+          })),
+        stems: await stemUrls(project.id),
       };
-    }),
-  });
+  }));
+  return NextResponse.json({ ok: true, projects: listed });
 }
 
 export async function POST(request: Request) {
@@ -184,17 +257,33 @@ export async function POST(request: Request) {
 
   if (body.stage === "local-session") {
     if (!fixtureOn()) return NextResponse.json({ ok: false }, { status: 404 });
-    const requestedEmail = typeof body.email === "string" ? body.email : "";
-    const email = requestedEmail === "phase4f2b3-customer@localhost.test"
-      ? requestedEmail
-      : "phase4d1-customer@localhost.test";
+    const databaseHost = (() => {
+      try {
+        return new URL(process.env.DATABASE_URL ?? "").hostname;
+      } catch {
+        return "";
+      }
+    })();
+    if (databaseHost !== "127.0.0.1" && databaseHost !== "localhost") {
+      return NextResponse.json({ ok: false, code: "LOCAL_DATABASE_REQUIRED" }, { status: 409 });
+    }
+    const requestedEmail = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const localCustomers: Record<string, string> = {
+      "phase4d1-customer@localhost.test": "local-phase4d1-customer",
+      "phase4f2b3-customer@localhost.test": "local-phase4f2b3-customer",
+      "steve@homecheff.eu": "local-steve-homecheff",
+    };
+    const email = localCustomers[requestedEmail] ? requestedEmail : "phase4d1-customer@localhost.test";
     const existing = await prisma.user.findUnique({ where: { email } });
+    if (existing && existing.role !== "user") {
+      return NextResponse.json({ ok: false, code: "CUSTOMER_ROLE_REQUIRED" }, { status: 403 });
+    }
     const user = existing ?? await prisma.user.create({
       data: {
         email,
         role: "user",
         isActive: true,
-        centralUserId: email === "phase4f2b3-customer@localhost.test" ? "local-phase4f2b3-customer" : "local-phase4d1-customer",
+        centralUserId: localCustomers[email],
         passwordHash: hashPassword("local-only"),
       },
     });
@@ -309,23 +398,39 @@ export async function POST(request: Request) {
       referenceImageUrl: portrait.referenceImageUrl,
       referenceNotes: portrait.referenceNotes,
     })),
-    intent: presetId === "score_goal" || presetId === "red_carpet_moment" ? "full_body" : "product",
+    intent: presetId === "score_goal" || presetId === "red_carpet_moment" ? "full_body" : "close_up",
     maxAdditional: APPLICATION_ADDITIONAL_IMAGE_CAP,
   });
+  const attached = attachEditImages({
+    primaryUrl: portraits[0]?.referenceImageUrl ?? null,
+    ranked,
+    cap: APPLICATION_ADDITIONAL_IMAGE_CAP,
+  });
+  if (attached.missing.length > 0) {
+    return NextResponse.json({ ok: false, code: "REFERENCE_NOT_ATTACHED", missing: attached.missing }, { status: 409 });
+  }
   const candidates: Array<OpenAiImageEditReferenceImage & { semantic: string }> = [];
+  for (const item of attached.additional.filter((row) => row.semantic === "body" || row.semantic === "location")) {
+    const file = localPublicPortraitPath(item.url, path.join(process.cwd(), "public"));
+    if (!file) return NextResponse.json({ ok: false, code: "REFERENCE_FILE_UNAVAILABLE" }, { status: 409 });
+    candidates.push({ buffer: await readFile(file), role: "reference", filename: `${item.semantic}.png`, semantic: item.semantic });
+  }
   for (const ref of persisted.filter((row) => row.kind !== "character")) {
     const bytes = await localReferenceBytes(user.id, String(ref.kind), String(ref.id));
     if (!bytes) return NextResponse.json({ ok: false, code: "REFERENCE_FILE_UNAVAILABLE" }, { status: 409 });
     const role = ref.role === "ENVIRONMENT_REFERENCE" ? "background" : ref.role === "PRODUCT_REFERENCE" ? "product" : "reference";
     candidates.push({ buffer: bytes, role, filename: `${role}.png`, semantic: role });
   }
-  for (const item of ranked.kept) {
+  for (const item of attached.additional.filter((row) => row.semantic !== "body" && row.semantic !== "location")) {
     const file = localPublicPortraitPath(item.url, path.join(process.cwd(), "public"));
     if (!file) return NextResponse.json({ ok: false, code: "REFERENCE_FILE_UNAVAILABLE" }, { status: 409 });
-    const bytes = await readFile(file);
-    candidates.push({ buffer: bytes, role: "reference", filename: `${item.semantic}.png`, semantic: item.semantic });
+    candidates.push({ buffer: await readFile(file), role: "reference", filename: `${item.semantic}.png`, semantic: item.semantic });
   }
   const additionalImages = candidates.slice(0, APPLICATION_ADDITIONAL_IMAGE_CAP);
+  const sentSemantics = new Set(additionalImages.map((item) => item.semantic));
+  if (attached.additional.some((item) => (item.semantic === "body" || item.semantic === "location") && !sentSemantics.has(item.semantic))) {
+    return NextResponse.json({ ok: false, code: "REFERENCE_NOT_ATTACHED", missing: ["body"] }, { status: 409 });
+  }
   const omitted = [
     ...ranked.omitted.map((item) => item.semantic),
     ...candidates.slice(APPLICATION_ADDITIONAL_IMAGE_CAP).map((item) => item.semantic),
@@ -396,6 +501,7 @@ export async function POST(request: Request) {
       motionStarted: false,
       testMedia: true,
       fingerprint: plan.fingerprint,
+      proposedBody: attached.proposedBody,
     });
   }
   return NextResponse.json({
@@ -409,28 +515,156 @@ export async function POST(request: Request) {
   });
 }
 
-export async function mediaResponse(projectId: string, version: number, ownerId: string): Promise<NextResponse> {
+const STEM_FILES = {
+  picture: { file: "picture.mp4", type: "video/mp4" },
+  voice: { file: "voice.m4a", type: "audio/mp4" },
+  music: { file: "music.m4a", type: "audio/mp4" },
+  sfx: { file: "sfx.m4a", type: "audio/mp4" },
+  logo: { file: "logo.png", type: "image/png" },
+} as const;
+
+async function stemUrls(projectId: string): Promise<{ picture: string; voice: string; music: string; sfx?: string; logo?: string } | null> {
+  if (!/^[a-z0-9-]{3,80}$/.test(projectId)) return null;
+  const root = path.join(process.cwd(), ".local-media", "creative", projectId, "stems");
+  const present = async (name: string) => {
+    const info = await stat(path.join(root, name)).catch(() => null);
+    return Boolean(info?.isFile() && info.size > 0);
+  };
+  if (!await present("picture.mp4") || !await present("voice.m4a") || !await present("music.m4a")) return null;
+  const base = `/api/studio/creative-production/media?projectId=${encodeURIComponent(projectId)}&stem=`;
+  return {
+    picture: `${base}picture`,
+    voice: `${base}voice`,
+    music: `${base}music`,
+    ...(await present("sfx.m4a") ? { sfx: `${base}sfx` } : {}),
+    ...(await present("logo.png") ? { logo: `${base}logo` } : {}),
+  };
+}
+
+export async function stemMediaResponse(request: Request, projectId: string, stem: string, ownerId: string): Promise<NextResponse> {
+  const chosen = STEM_FILES[stem as keyof typeof STEM_FILES];
+  if (!chosen || !/^[a-z0-9-]{3,80}$/.test(projectId)) return NextResponse.json({ ok: false }, { status: 400 });
+  const project = await prisma.animationProject.findFirst({ where: { id: projectId, ownerId }, select: { id: true } });
+  if (!project) return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
+  const filePath = path.join(process.cwd(), ".local-media", "creative", projectId, "stems", chosen.file);
+  const info = await stat(filePath).catch(() => null);
+  if (!info?.isFile() || info.size < 1) return NextResponse.json({ ok: false, code: "MEDIA_FILE_MISSING" }, { status: 404 });
+  const headers = new Headers({
+    "Content-Type": chosen.type,
+    "Cache-Control": "private, no-store",
+    "Accept-Ranges": "bytes",
+    "Content-Disposition": `inline; filename="${chosen.file}"`,
+  });
+  const range = byteRange(request.headers.get("range"), info.size);
+  if (range === "unsatisfiable") {
+    headers.set("Content-Range", `bytes */${info.size}`);
+    return new NextResponse(null, { status: 416, headers });
+  }
+  if (range) {
+    headers.set("Content-Range", `bytes ${range.start}-${range.end}/${info.size}`);
+    headers.set("Content-Length", String(range.end - range.start + 1));
+    const stream = createReadStream(filePath, { start: range.start, end: range.end });
+    return new NextResponse(Readable.toWeb(stream) as ReadableStream, { status: 206, headers });
+  }
+  headers.set("Content-Length", String(info.size));
+  return new NextResponse(Readable.toWeb(createReadStream(filePath)) as ReadableStream, { headers });
+}
+
+export async function mediaResponse(request: Request, projectId: string, version: number, ownerId: string): Promise<NextResponse> {
   const project = await prisma.animationProject.findFirst({
     where: { id: projectId, ownerId },
     include: { renderVersions: true },
   });
   const row = project?.renderVersions.find((item) => item.renderVersionNumber === version);
-  const state = project?.studioHandoffJson as { creativeProduction?: { versions?: Array<{ number: number; path: string }> } } | null;
-  const filePath = state?.creativeProduction?.versions?.find((item) => item.number === version)?.path;
+  const state = project?.studioHandoffJson as { creativeProduction?: { versions?: Array<{ number: number; path: string; cleanPath?: string; creditPath?: string }> } } | null;
+  const stored = state?.creativeProduction?.versions?.find((item) => item.number === version);
+  const url = new URL(request.url);
+  const clean = url.searchParams.get("clean") === "1";
+  const credit = url.searchParams.get("credit") === "1";
+  const filePath = clean ? stored?.cleanPath || null : credit ? stored?.creditPath || stored?.path : stored?.path;
+  if (url.searchParams.get("poster") === "1" && project && version) {
+    const posterPath = path.join(process.cwd(), ".local-media", "posters", `${projectId}-v${version}.jpg`);
+    const poster = await stat(posterPath).catch(() => null);
+    if (poster?.isFile()) {
+      const bytes = await readFile(posterPath);
+      return new NextResponse(bytes, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=3600" } });
+    }
+    const remotePoster = typeof (project.studioHandoffJson as { importedPosterUrl?: string } | null)?.importedPosterUrl === "string"
+      ? (project.studioHandoffJson as { importedPosterUrl?: string }).importedPosterUrl
+      : null;
+    if (remotePoster?.startsWith("https://")) {
+      const upstream = await fetch(remotePoster);
+      if (!upstream.ok) return NextResponse.json({ ok: false, code: "POSTER_MISSING" }, { status: 404 });
+      return new NextResponse(upstream.body, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=3600" } });
+    }
+    return NextResponse.json({ ok: false, code: "POSTER_MISSING" }, { status: 404 });
+  }
+  const remoteUrl = typeof row?.finalVideoUrl === "string" && row.finalVideoUrl.startsWith("https://")
+    ? row.finalVideoUrl
+    : typeof (project?.studioHandoffJson as { liveMasterUrl?: string; importedMasterUrl?: string } | null)?.liveMasterUrl === "string"
+      ? (project?.studioHandoffJson as { liveMasterUrl?: string }).liveMasterUrl
+      : typeof (project?.studioHandoffJson as { importedMasterUrl?: string } | null)?.importedMasterUrl === "string"
+      ? (project?.studioHandoffJson as { importedMasterUrl?: string }).importedMasterUrl
+      : null;
+  if ((!row || row.status !== "completed" || !filePath) && remoteUrl && row?.status === "completed") {
+    const upstream = await fetch(remoteUrl, {
+      headers: request.headers.get("range") ? { range: request.headers.get("range") as string } : undefined,
+    });
+    if (!upstream.ok && upstream.status !== 206) {
+      return NextResponse.json({ ok: false, code: "MEDIA_FILE_MISSING" }, { status: 404 });
+    }
+    const headers = new Headers({
+      "Content-Type": "video/mp4",
+      "Cache-Control": "private, no-store",
+      "Accept-Ranges": "bytes",
+      "Content-Disposition": `${url.searchParams.get("download") === "1" ? "attachment" : "inline"}; filename="versie-${version}.mp4"`,
+    });
+    const length = upstream.headers.get("content-length");
+    const contentRange = upstream.headers.get("content-range");
+    if (length) headers.set("Content-Length", length);
+    if (contentRange) headers.set("Content-Range", contentRange);
+    return new NextResponse(upstream.body, { status: upstream.status, headers });
+  }
   if (!row || row.status !== "completed" || !filePath) {
     return NextResponse.json({ ok: false, code: "NOT_READY" }, { status: 404 });
   }
-  const stream = createReadStream(filePath);
-  return new NextResponse(Readable.toWeb(stream) as ReadableStream, {
-    headers: { "Content-Type": "video/mp4" },
+  const choice = readStoredBrandingChoice(row.settingsSnapshot, projectId, row.id);
+  if (clean && !customerMayDownloadClean(choice)) {
+    return NextResponse.json({ ok: false, code: "CLEAN_DOWNLOAD_REQUIRES_UPGRADE" }, { status: 403 });
+  }
+  const info = await stat(filePath).catch(() => null);
+  if (!info?.isFile() || info.size < 1) {
+    return NextResponse.json({ ok: false, code: "MEDIA_FILE_MISSING" }, { status: 404 });
+  }
+  const download = url.searchParams.get("download") === "1";
+  const headers = new Headers({
+    "Content-Type": "video/mp4",
+    "Cache-Control": "private, no-store",
+    "Accept-Ranges": "bytes",
+    "Content-Disposition": `${download ? "attachment" : "inline"}; filename="versie-${version}${clean ? "-zonder-vermelding" : ""}.mp4"`,
   });
+  const range = byteRange(request.headers.get("range"), info.size);
+  if (range === "unsatisfiable") {
+    headers.set("Content-Range", `bytes */${info.size}`);
+    return new NextResponse(null, { status: 416, headers });
+  }
+  if (range) {
+    headers.set("Content-Range", `bytes ${range.start}-${range.end}/${info.size}`);
+    headers.set("Content-Length", String(range.end - range.start + 1));
+    const stream = createReadStream(filePath, { start: range.start, end: range.end });
+    return new NextResponse(Readable.toWeb(stream) as ReadableStream, { status: 206, headers });
+  }
+  headers.set("Content-Length", String(info.size));
+  const stream = createReadStream(filePath);
+  return new NextResponse(Readable.toWeb(stream) as ReadableStream, { headers });
 }
 
 export async function sceneMediaResponse(projectId: string, ownerId: string): Promise<NextResponse> {
   const project = await prisma.animationProject.findFirst({ where: { id: projectId, ownerId } });
   const state = project?.studioHandoffJson as { creativeProduction?: { preparedImagePath?: string } } | null;
   const filePath = state?.creativeProduction?.preparedImagePath;
-  if (!filePath) return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
+  const info = filePath ? await stat(filePath).catch(() => null) : null;
+  if (!filePath || !info?.isFile()) return NextResponse.json({ ok: false, code: "MEDIA_FILE_MISSING" }, { status: 404 });
   const stream = createReadStream(filePath);
   return new NextResponse(Readable.toWeb(stream) as ReadableStream, {
     headers: { "Content-Type": "image/png", "Cache-Control": "private, no-store" },

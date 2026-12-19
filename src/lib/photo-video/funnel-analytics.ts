@@ -26,10 +26,16 @@ export type PhotoVideoFunnelEvent = {
 const STORAGE_KEY = "hc-px4a-funnel-analytics-v1";
 const MAX_EVENTS = 60;
 
+const memoryEvents: PhotoVideoFunnelEvent[] = [];
+
 function getLocalStorage(): Storage | null {
   try {
     const store = (globalThis as { localStorage?: Storage }).localStorage;
-    return store ?? null;
+    if (!store) return null;
+    const probe = "__hc_funnel_probe__";
+    store.setItem(probe, "1");
+    store.removeItem(probe);
+    return store;
   } catch {
     return null;
   }
@@ -37,22 +43,24 @@ function getLocalStorage(): Storage | null {
 
 function readEvents(): PhotoVideoFunnelEvent[] {
   const store = getLocalStorage();
-  if (!store) return [];
+  if (!store) return memoryEvents;
   try {
     const raw = store.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as PhotoVideoFunnelEvent[];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return [];
+    return memoryEvents;
   }
 }
 
 function writeEvents(events: PhotoVideoFunnelEvent[]): void {
+  const next = events.slice(0, MAX_EVENTS);
+  memoryEvents.splice(0, memoryEvents.length, ...next);
   const store = getLocalStorage();
   if (!store) return;
   try {
-    store.setItem(STORAGE_KEY, JSON.stringify(events.slice(0, MAX_EVENTS)));
+    store.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
     /* ignore */
   }

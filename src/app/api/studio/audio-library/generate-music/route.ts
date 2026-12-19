@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { quoteLockedMusicCharge } from "@/lib/elevenlabs-audio-pricing";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { withEstimatedCredits } from "@/server/studio-account/studio-billed-route";
 import { generateStudioMusicAsset } from "@/server/studio/generate-studio-provider-audio";
@@ -34,8 +35,20 @@ export async function POST(request: Request) {
   const prompt = typeof body.prompt === "string" ? body.prompt : "";
   const genre = typeof body.genre === "string" ? body.genre : "cinematic";
   const mood = typeof body.mood === "string" ? body.mood : "warm";
-  const durationSeconds =
+  const requestedDuration =
     typeof body.durationSeconds === "number" ? body.durationSeconds : 30;
+  const durationSeconds = Math.min(60, Math.max(5, Math.round(requestedDuration)));
+  const musicQuote = quoteLockedMusicCharge({ durationSeconds, variants: 1, finetune: false });
+  if (musicQuote.chargeHc == null) {
+    return NextResponse.json(
+      {
+        error: "The locked music price does not cover this duration. No new HC price is active.",
+        code: "PRICE_DECISION_REQUIRED",
+        quote: musicQuote,
+      },
+      { status: 422 }
+    );
+  }
   const instrumental = body.instrumental !== false;
   const name = typeof body.name === "string" ? body.name : undefined;
   const clientMutationId =

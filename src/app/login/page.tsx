@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { localTestCustomerAllowed } from "@/server/auth/local-test-customer";
 import { LoginPageContent } from "@/components/auth/login-page-content";
 import {
   getCentralIdentityFlags,
@@ -28,8 +29,14 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
     redirect(returnTo);
   }
 
-  // SP.2B.5 — one silent SSO attempt before rendering login (unless skipped / already tried).
-  if (ssoEnabled) {
+  const headerList = await headers();
+  const localTest = localTestCustomerAllowed({
+    host: headerList.get("host"),
+    forwardedHost: headerList.get("x-forwarded-host"),
+  });
+
+  // A local test server must not send the owner to the production login.
+  if (ssoEnabled && !localTest) {
     const jar = await cookies();
     const header = jar
       .getAll()
@@ -45,6 +52,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
       ssoEnabled={ssoEnabled}
       legacyEnabled={legacyEnabled}
       returnTo={returnTo}
+      localTest={localTest}
     />
   );
 }

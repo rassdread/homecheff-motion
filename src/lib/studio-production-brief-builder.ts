@@ -97,6 +97,7 @@ function emptyBriefStoryboard(
     aiDirectorPrompt: idea,
     aiDirectorStyleStrength: styleStrength,
     voiceEnabled: true,
+    speechModelId: "",
     musicEnabled: true,
     soundEnabled: true,
     voiceLanguage: "nl",

@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { NextResponse } from "next/server";
+import { mediaDocumentWatchPath } from "@/lib/studio-2-access";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
 import { serializeLibraryAsset } from "@/server/studio-library/serialize";
@@ -18,9 +19,20 @@ export const runtime = "nodejs";
 type Ctx = { params: Promise<{ assetId: string }> };
 
 export async function GET(request: Request, context: Ctx) {
+  const { assetId } = await context.params;
+  const url = new URL(request.url);
+  const watch = mediaDocumentWatchPath({
+    assetId,
+    accept: request.headers.get("accept") ?? "",
+    edit: url.searchParams.get("edit"),
+    download: url.searchParams.get("download"),
+    range: request.headers.get("range"),
+  });
+  if (watch) {
+    return new NextResponse(null, { status: 307, headers: { Location: watch } });
+  }
   const user = await requireActiveUser();
   if (user instanceof NextResponse) return user;
-  const { assetId } = await context.params;
   if (new URL(request.url).searchParams.get("edit") === "1") {
     const recipe = await readCustomerMediaEdit(user.id, assetId);
     if (!recipe) return NextResponse.json({ error: "Not found.", code: "not_found" }, { status: 404 });

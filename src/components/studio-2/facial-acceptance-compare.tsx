@@ -5,6 +5,14 @@ import { useRef } from "react";
 const MEDIA = "/api/studio/acceptance-media";
 
 const PRIMARY = [
+  { title: "Originele tuinvideo", name: "f4j-cheff-source.mp4", kind: "video" },
+  { title: "Genormaliseerde tuinvideo, 25 fps", name: "f4k-normalized.mp4", kind: "video" },
+  { title: "Sync-uitvoer", name: "f4k-sync.mp4", kind: "video" },
+  { title: "Genormaliseerd naast de uitvoer", name: "f4k-side.mp4", kind: "video", wide: true },
+  { title: "Vergrote CHEFF-vergelijking", name: "f4k-cheff.mp4", kind: "video", wide: true },
+  { title: "Vergrote Rasta-vergelijking", name: "f4k-rasta.mp4", kind: "video", wide: true },
+  { title: "Vertraagde vergelijking, kwart snelheid", name: "f4k-slow.mp4", kind: "video", wide: true },
+  { title: "Portretdialoog naast de uitvoer", name: "f4k-portrait.mp4", kind: "video", wide: true },
   { title: "Verkorte comedy", name: "f4g-intro-a.mp4", kind: "video" },
   { title: "Originele tuinbeweging", name: "motion.mp4", kind: "video" },
   { title: "Gereedstaande CHEFF-test, nog niet verstuurd", name: "f4j-cheff-source.mp4", kind: "video" },
@@ -88,12 +96,12 @@ export function FacialAcceptanceCompare() {
     <div className="space-y-6">
       <div ref={stage} className="grid gap-4 md:grid-cols-2">
         <figure className="space-y-2">
-          <video ref={previous} className="aspect-[782/1174] w-full rounded-xl bg-black object-contain" controls playsInline preload="metadata" src={href("f4j-cheff-source.mp4")} />
-          <figcaption className="text-sm">Schone testvideo. Dit bestand zou naar de provider gaan.</figcaption>
+          <video ref={previous} className="aspect-[782/1174] w-full rounded-xl bg-black object-contain" controls playsInline preload="metadata" src={href("f4k-normalized.mp4")} />
+          <figcaption className="text-sm">Genormaliseerde bron. Dit bestand is naar Sync gegaan.</figcaption>
         </figure>
         <figure className="space-y-2">
-          <video ref={latest} className="aspect-[782/1174] w-full rounded-xl bg-black object-contain" controls playsInline preload="metadata" src={href("f4j-timing.mp4")} />
-          <figcaption className="text-sm">Zelfde beeld met de bestaande stem. Timingvoorbeeld, geen lipsync.</figcaption>
+          <video ref={latest} className="aspect-[782/1174] w-full rounded-xl bg-black object-contain" controls playsInline preload="metadata" src={href("f4k-sync.mp4")} />
+          <figcaption className="text-sm">Sync-uitvoer, met de bestaande Victor-opname.</figcaption>
         </figure>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -110,7 +118,7 @@ export function FacialAcceptanceCompare() {
             {clip.kind === "audio" ? (
               <audio className="w-full" controls preload="metadata" src={href(clip.name)} />
             ) : (
-              <video className="aspect-[782/1174] w-full rounded-xl bg-black object-contain" controls playsInline preload="metadata" src={href(clip.name)} />
+              <video className={`${"wide" in clip && clip.wide ? "aspect-video" : "aspect-[782/1174]"} w-full rounded-xl bg-black object-contain`} controls playsInline preload="metadata" src={href(clip.name)} />
             )}
             <figcaption className="text-sm">{clip.title}</figcaption>
             <a className="inline-block text-sm underline" href={href(clip.name)} download={clip.name}>Download</a>

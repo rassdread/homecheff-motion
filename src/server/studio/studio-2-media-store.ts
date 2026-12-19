@@ -196,7 +196,16 @@ export async function ingestCustomerMedia(input: {
 
   const hold = await reserveUserStorage(input.ownerId, input.bytes.length);
   if (!hold.ok) {
-    return { ok: false, status: 413, code: "STORAGE_QUOTA_EXCEEDED", messageNl: "Je opslag is vol." };
+    const body = (await hold.response.json().catch(() => null)) as { code?: string } | null;
+    const unresolved = body?.code === "STORAGE_SIZE_UNRESOLVED";
+    return {
+      ok: false,
+      status: 413,
+      code: unresolved ? "STORAGE_SIZE_UNRESOLVED" : "STORAGE_QUOTA_EXCEEDED",
+      messageNl: unresolved
+        ? "De grootte van een eerder bestand is nog niet bekend. Er is niets bij gekomen."
+        : "Je opslag is vol.",
+    };
   }
   const fileName = `${hash}.${classified.media.extension}`;
   try {

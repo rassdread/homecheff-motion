@@ -233,5 +233,17 @@ export function isCharacterReferenceStale(params: {
 export function isCharacterSupportingReferenceRole(
   value: string
 ): value is CharacterSupportingReferenceRole {
-  return value === "face" || value === "outfit" || value === "style" || value === "expression";
+  return (
+    value === "face" ||
+    value === "body" ||
+    value === "hair" ||
+    value === "facial-hair" ||
+    value === "clothing" ||
+    value === "outfit" ||
+    value === "accessories" ||
+    value === "pose" ||
+    value === "location" ||
+    value === "style" ||
+    value === "expression"
+  );
 }

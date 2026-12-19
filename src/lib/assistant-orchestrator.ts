@@ -669,9 +669,32 @@ export function processAssistantTurn(input: AssistantTurnInput): AssistantTurnRe
       memory = { ...memory, conversationMemory: v3Turn.memoryPatch.conversationMemory };
     }
     memory = { ...memory, lastIntent: "assistant_v3_copilot" };
+    let producer = v3Turn.producerResponse;
+    if (!producer.executionChain && /(doelpuntvideo|doelpuntviering|goal celebration)/i.test(resolvedMessage)) {
+      const chain = buildExecutionChainForPreset(
+        "goal_celebration",
+        {
+          projects: [],
+          storyboards: [],
+          library: {
+            characters: studio.characters,
+            fusionOutputs: [],
+            motionVideos: [],
+            publishExports: [],
+            references: [],
+            voice: [],
+            music: [],
+            sfx: [],
+            assets: studio.assets,
+          },
+        },
+        input.locale ?? "nl"
+      );
+      if (chain) producer = { ...producer, executionChain: chain };
+    }
     return {
       memory,
-      messages: [userMessage, v3CopilotMessage(v3Turn.v3Response, v3Turn.producerResponse)],
+      messages: [userMessage, v3CopilotMessage(v3Turn.v3Response, producer)],
     };
   }
 

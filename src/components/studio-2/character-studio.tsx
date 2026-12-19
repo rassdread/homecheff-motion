@@ -17,6 +17,8 @@ import {
   referenceNoteWithExtra,
   upsertCharacterLook,
 } from "@/lib/studio-2-character";
+import { StudioAccessNotice } from "@/components/studio-2/studio-access-notice";
+import { studioAccessProblem, studioLoginHref, type StudioAccessProblem } from "@/lib/studio-2-access";
 import { createStudioCharacterApi, fetchStudioCharacter, fetchStudioCharacters, updateStudioCharacterApi } from "@/lib/studio-characters-client";
 import type { StudioCharacterRole } from "@/lib/studio-character-roles";
 import type { StudioCharacterDetail, StudioCharacterListItem } from "@/types/studio-api";
@@ -67,6 +69,7 @@ export function CharacterOverview() {
     <main>
       <div className="s2-lib-head">
         <h1 className="s2-lib-title">{label(locale, "Personages", "Characters")}</h1>
+        <Link className="s2-quiet" href="/studio/app/beoordeling">{label(locale, "Vergelijk", "Compare")}</Link>
         <Link className="s2-primary" href="/studio/app/library/personages/new">{label(locale, "+ Nieuw personage", "+ New character")}</Link>
       </div>
       <label className="s2-field">
@@ -292,16 +295,25 @@ export function CharacterDetail({ id }: { id: string }) {
   const [spoken, setSpoken] = useState("");
   const [saved, setSaved] = useState("");
   const [message, setMessage] = useState("");
+  const [problem, setProblem] = useState<StudioAccessProblem | null>(null);
   const [lookName, setLookName] = useState("");
   const [lookHair, setLookHair] = useState("");
   const [lookAccessories, setLookAccessories] = useState("");
-  const [purpose, setPurpose] = useState<"face" | "outfit" | "hair" | "accessory">("outfit");
+  const [purpose, setPurpose] = useState<"face" | "body" | "outfit" | "hair" | "facial-hair" | "accessory" | "pose" | "location">("outfit");
   const [libraryPhotos, setLibraryPhotos] = useState<Photo[]>([]);
 
   useEffect(() => {
     let gone = false;
     void fetchStudioCharacter(id).then((res) => {
-      if (gone || !res.ok) return;
+      if (gone) return;
+      if (res.status === 401) {
+        window.location.assign(studioLoginHref(`${window.location.pathname}${window.location.search}`));
+        return;
+      }
+      if (!res.ok) {
+        setProblem(studioAccessProblem(res.status));
+        return;
+      }
       const row = res.data.character;
       setCharacter(row);
       setName(row.name);
@@ -311,6 +323,8 @@ export function CharacterDetail({ id }: { id: string }) {
       setWritten(pronunciation?.written ?? "");
       setSpoken(pronunciation?.spoken ?? "");
       setSaved(JSON.stringify({ name: row.name, clothing: row.defaultClothing, voice: row.voiceProfile, notes: row.voiceNotes }));
+    }).catch(() => {
+      if (!gone) setProblem("failed");
     });
     return () => {
       gone = true;
@@ -337,7 +351,10 @@ export function CharacterDetail({ id }: { id: string }) {
     };
   }, [id]);
 
-  if (!character) return <main><p>{label(locale, "Personage laden…", "Loading character…")}</p></main>;
+  if (!character) {
+    if (!problem) return <main><p>{label(locale, "Personage laden…", "Loading character…")}</p></main>;
+    return <StudioAccessNotice problem={problem} retryHref={`/studio/app/library/personages/${id}`} backHref="/studio/app/library/personages" />;
+  }
 
   const extra = readExtraReference(character.referenceNotes);
   const readiness = characterReadiness(character);
@@ -407,11 +424,19 @@ export function CharacterDetail({ id }: { id: string }) {
     if (!character) return;
     const stored = purpose === "face"
       ? { role: "face" as const, label: "Gezicht" }
-      : purpose === "outfit"
-        ? { role: "outfit" as const, label: "Kleding" }
-        : purpose === "hair"
-          ? { role: "style" as const, label: "Kapsel" }
-          : { role: "style" as const, label: "Accessoire" };
+      : purpose === "body"
+        ? { role: "body" as const, label: "Lichaamsbouw" }
+        : purpose === "outfit"
+          ? { role: "clothing" as const, label: "Kleding" }
+          : purpose === "hair"
+            ? { role: "hair" as const, label: "Kapsel" }
+            : purpose === "facial-hair"
+              ? { role: "facial-hair" as const, label: "Gezichtsbeharing" }
+              : purpose === "pose"
+                ? { role: "pose" as const, label: "Houding" }
+                : purpose === "location"
+                  ? { role: "location" as const, label: "Locatie" }
+                  : { role: "accessories" as const, label: "Accessoire" };
     const notes = attachCharacterReference(character.referenceNotes, {
       role: stored.role,
       imageUrl: photo.url,
@@ -449,7 +474,11 @@ export function CharacterDetail({ id }: { id: string }) {
       {looks.length === 0 ? <p>{label(locale, "Nog geen opgeslagen variant.", "No saved variant yet.")}</p> : null}
       <ul>
         {looks.map((look) => (
-          <li key={look.id}>{look.name}{look.isDefault ? " · standaard" : ""} · {look.clothing}</li>
+          <li key={look.id}>
+            {look.imageUrl ? <a href={look.imageUrl} target="_blank" rel="noreferrer"><img src={look.imageUrl} alt={look.name} style={{ width: "100%", maxHeight: 320, objectFit: "contain", background: "#d9d3c7" }} /></a> : null}
+            <span>{look.name}{look.isDefault ? " · standaard" : ""} · {look.clothing}</span>
+            {look.status === "candidate" ? <span> · kandidaat, nog niet goedgekeurd</span> : null}
+          </li>
         ))}
       </ul>
       <label className="s2-field">{label(locale, "Nieuwe variant", "New variant")}<input value={lookName} onChange={(event) => setLookName(event.target.value)} /></label>
@@ -462,9 +491,13 @@ export function CharacterDetail({ id }: { id: string }) {
       <div className="s2-actions">
         {([
           ["face", "Gezicht"],
+          ["body", "Lichaamsbouw"],
           ["outfit", "Kleding"],
           ["hair", "Kapsel"],
+          ["facial-hair", "Gezichtsbeharing"],
           ["accessory", "Accessoire"],
+          ["pose", "Houding"],
+          ["location", "Locatie"],
         ] as const).map(([value, text]) => (
           <button key={value} type="button" className={purpose === value ? "s2-primary" : "s2-quiet"} onClick={() => setPurpose(value)}>{text}</button>
         ))}

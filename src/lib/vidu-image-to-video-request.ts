@@ -1,17 +1,21 @@
 import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 
 /**
- * Body matching the existing image-to-video call.
- * One prepared plate is the only image. Audio stays off on this route.
+ * Documented Vidu Q3 Turbo image-to-video body.
+ * POST /ent/v2/img2video. One start image. No aspect_ratio field:
+ * the model keeps the start image ratio. Audio stays off, so off-peak stays off.
+ * Omitting resolution would fall back to the provider default of 720p.
  */
 
 export type ViduImageToVideoRequestBody = {
-  model: "viduq2-turbo";
+  model: "viduq3-turbo";
   images: [string];
   prompt: string;
   duration: number;
-  resolution: "720p";
+  resolution: "1080p";
   audio: false;
+  is_rec: false;
+  off_peak: false;
 };
 
 export function buildViduImageToVideoRequestBody(input: {
@@ -19,13 +23,18 @@ export function buildViduImageToVideoRequestBody(input: {
   prompt: string;
   duration: number;
 }): ViduImageToVideoRequestBody {
+  if (!Number.isInteger(input.duration) || input.duration < 1 || input.duration > 16) {
+    throw new Error("viduq3-turbo duration must be a whole number from 1 to 16.");
+  }
   return {
-    model: "viduq2-turbo",
+    model: "viduq3-turbo",
     images: [input.imageUrl],
     prompt: input.prompt.trim(),
     duration: input.duration,
-    resolution: "720p",
+    resolution: "1080p",
     audio: false,
+    is_rec: false,
+    off_peak: false,
   };
 }
 

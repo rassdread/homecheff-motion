@@ -339,6 +339,7 @@ function singleSceneStoryboardStub(scene: StudioSceneDetail): StudioStoryboardDe
     aiDirectorPrompt: "",
     aiDirectorStyleStrength: "balanced",
     voiceEnabled: false,
+    speechModelId: "",
     voiceLanguage: "en",
     voiceProfile: "",
     voiceStyle: "",

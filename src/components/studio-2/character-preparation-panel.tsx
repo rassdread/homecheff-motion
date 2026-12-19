@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { characterPreparation } from "@/lib/character-preparation";
+import { characterPreparation, customerPreparationLabel } from "@/lib/character-preparation";
 import { inferForwardRequirements, type IntendedUse } from "@/lib/forward-production-plan";
 import { activeCharacterReferences } from "@/lib/studio-2-character";
 import { useLocale } from "@/i18n/client";
@@ -64,10 +64,18 @@ export function CharacterPreparationPanel({ id }: { id: string }) {
     clothing: row.defaultClothing,
     references: activeCharacterReferences(row.referenceNotes),
   });
+  const speechRequested = use === "speaking_video" || use === "all";
+  const label = customerPreparationLabel({
+    hasPortrait: row.referenceImageUrl.trim().length > 0,
+    speechRequested,
+    approvedSpeechReference: false,
+    needsReview: preparation.parts.some((part) => part.state === "rejected"),
+  });
 
   return (
     <section aria-label={en ? "Prepare character" : "Personage voorbereiden"}>
       <h2>{en ? "Prepare character" : "Personage voorbereiden"}</h2>
+      <p>{en ? label.en : label.nl}</p>
       <ul>
         {preparation.parts.map((part) => (
           <li key={part.id}>{en ? part.en : part.nl}</li>

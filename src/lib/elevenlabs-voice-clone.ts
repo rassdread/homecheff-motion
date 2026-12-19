@@ -49,6 +49,7 @@ export async function cloneElevenLabsVoice(input: VoiceCloneInput): Promise<Voic
       JSON.stringify({ language: input.languageCode.trim().slice(0, 2) })
     );
   }
+  form.append("remove_background_noise", "false");
   const blob = new Blob([new Uint8Array(input.sampleBuffer)], { type: input.sampleContentType });
   form.append("files", blob, input.sampleFileName);
 

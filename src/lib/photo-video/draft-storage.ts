@@ -9,7 +9,7 @@
 
 import type { PhotoVideoComposition } from "@/lib/photo-video/composition";
 import { migrateComposition } from "@/lib/photo-video/composition";
-import type { PhotoVideoAudio } from "@/lib/photo-video/audio";
+import { ownMusicRightsFromDraft, type PhotoVideoAudio, type PhotoVideoOwnMusic } from "@/lib/photo-video/audio";
 import type { PhotoVideoTextOverlay } from "@/lib/photo-video/text-overlay";
 import type { PhotoVideoDurationMode, PhotoVideoMovementMode } from "@/lib/photo-video/constants";
 import type { PhotoVideoUserMotionKind } from "@/lib/photo-video/styles";
@@ -55,6 +55,7 @@ export type PhotoVideoDraftAudioMeta =
       volume: number;
       fileName?: string;
       peaks?: number[];
+      rights?: PhotoVideoOwnMusic["rights"];
     }
   | {
       kind: "catalog";
@@ -254,6 +255,7 @@ export function toDraftCompositionMeta(composition: PhotoVideoComposition): Phot
       volume: composition.audio.volume,
       fileName: composition.audio.fileName,
       peaks: composition.audio.peaks,
+      rights: composition.audio.rights,
     };
   }
   return {
@@ -440,6 +442,7 @@ export async function restorePhotoVideoDraft(
       volume: meta.composition.audio.volume,
       fileName: meta.composition.audio.fileName,
       peaks: meta.composition.audio.peaks,
+      rights: ownMusicRightsFromDraft(meta.composition.audio.rights),
       objectUrl,
     };
   } else if (meta.composition.audio.kind === "catalog") {

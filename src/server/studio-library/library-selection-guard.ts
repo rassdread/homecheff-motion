@@ -14,7 +14,12 @@ export async function customerOwnsLibraryReference(ownerId: string, ref: Library
 
   if (ref.kind === "character") {
     const row = await prisma.studioCharacter.findFirst({ where: { id, ownerId }, select: { id: true } });
-    return Boolean(row);
+    if (row) return true;
+    const owner = await prisma.user.findUnique({ where: { id: ownerId }, select: { email: true } });
+    const { HOMECHEFF_SERIES_CHARACTER_IDS, isHomeCheffOwnerEmail } = await import("@/lib/studio-homecheff-brand-voice");
+    if (!isHomeCheffOwnerEmail(owner?.email) || !(HOMECHEFF_SERIES_CHARACTER_IDS as readonly string[]).includes(id)) return false;
+    const series = await prisma.studioCharacter.findFirst({ where: { id }, select: { id: true } });
+    return Boolean(series);
   }
   if (ref.kind === "location") {
     const row = await prisma.studioLocation.findFirst({ where: { id, ownerId }, select: { id: true } });

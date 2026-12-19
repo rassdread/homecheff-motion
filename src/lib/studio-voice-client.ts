@@ -36,7 +36,7 @@ export async function fetchStoryboardVoiceBundle(storyboardId: string) {
 
 export async function generateStoryboardVoiceApi(
   storyboardId: string,
-  options?: { language?: string; mock?: boolean }
+  options?: { language?: string; mock?: boolean; modelId?: string; regenerate?: boolean }
 ) {
   return fetchSameOriginJson<{
     ok: boolean;

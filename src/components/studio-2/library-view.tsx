@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { StudioAccessNotice } from "@/components/studio-2/studio-access-notice";
 import { useLocale } from "@/i18n/client";
 import {
   LIBRARY_CATEGORIES,
@@ -368,9 +369,13 @@ export function LibraryExperience({ category }: { category?: LibraryCategoryId }
   const [open, setOpen] = useState<LibraryItem | null>(null);
   const [adding, setAdding] = useState(false);
   const [filter, setFilter] = useState("all");
+  const [loadFailed, setLoadFailed] = useState(false);
 
   function reload() {
-    void loadLibraryCatalog().then(setCatalog);
+    void loadLibraryCatalog().then((next) => {
+      setLoadFailed(false);
+      setCatalog(next);
+    }).catch(() => setLoadFailed(true));
   }
 
   useEffect(() => {
@@ -401,9 +406,12 @@ export function LibraryExperience({ category }: { category?: LibraryCategoryId }
     return scoped.filter((item) => item.subtitle === filter || item.kind === filter);
   }, [catalog, category, filter, query, results, searchFor]);
 
+  if (loadFailed) {
+    return <StudioAccessNotice problem="failed" retryHref="/studio/app/library" backHref="/studio/app" />;
+  }
   if (!catalog) return <p>{text(locale, "Bibliotheek laden…", "Loading library…")}</p>;
   if (catalog.unauthorized) {
-    return <p><Link href="/login?next=%2Fstudio%2Fapp%2Flibrary">{text(locale, "Log in", "Log in")}</Link></p>;
+    return <StudioAccessNotice problem="auth" retryHref="/studio/app/library" backHref="/studio/app" />;
   }
 
   const title = category ? LIBRARY_CATEGORIES.find((row) => row.id === category) : null;

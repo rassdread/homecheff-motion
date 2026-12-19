@@ -346,6 +346,7 @@ export function StudioDirectorPanelV2({
                   allCharacters={characters}
                   storyLanguage={storyboard.voiceLanguage ?? "en"}
                   storyVoiceProfile={storyboard.voiceProfile}
+                  speechModelId={storyboard.speechModelId}
                 />
               </StudioDirectorAccordionSection>
 

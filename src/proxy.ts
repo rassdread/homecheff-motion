@@ -160,7 +160,10 @@ export function proxy(request: NextRequest) {
       request.cookies.get(AUTH_COOKIE_NAMES.studio)?.value ||
         request.cookies.get(AUTH_COOKIE_NAMES.legacy)?.value,
     );
-    if (!sessionExists && studioPageNeedsSession(pathname, request.nextUrl.search)) {
+    const localResearch = process.env.HC_LOCAL_CREATIVE_FIXTURE === "1"
+      && process.env.VERCEL !== "1"
+      && (pathname === "/studio/app/research/face" || pathname === "/studio/app/research/voice" || pathname === "/studio/app/research/sergio" || pathname === "/studio/app/research/comedy" || pathname === "/studio/app/research/comedy/beoordeling");
+    if (!sessionExists && !localResearch && studioPageNeedsSession(pathname, request.nextUrl.search)) {
       const login = NextResponse.redirect(new URL(studioLoginHref(`${pathname}${request.nextUrl.search}`), request.url));
       return login;
     }

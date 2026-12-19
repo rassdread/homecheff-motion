@@ -5,6 +5,7 @@
 
 import { quoteCreativeCustomerProduction } from "@/server/studio/creative-customer-production";
 import { inferForwardRequirements, type ForwardRequirements } from "@/lib/forward-production-plan";
+import { buildCustomerProposal } from "@/lib/studio-2-customer-proposal";
 import { routeStudioGeneration, type StudioGenerationMethod } from "@/lib/studio-motion-route";
 
 const SCENE_PRESETS = new Set(["red_carpet_moment", "score_goal", "penalty_kick", "free_kick", "goal_celebration"]);
@@ -64,7 +65,38 @@ export function planCustomerProduction(input: {
   characterIds?: string[];
   environmentId?: string;
   productId?: string;
+  source?: "preset" | "request";
 }): CustomerProductionPlan {
+  if (input.source === "request") {
+    const proposal = buildCustomerProposal({
+      messages: [input.requestText ?? ""],
+      references: [
+        ...(input.characterIds ?? []).map((id) => ({ kind: "character" as const, id })),
+        ...(input.environmentId ? [{ kind: "location" as const, id: input.environmentId }] : []),
+        ...(input.productId ? [{ kind: "prop" as const, id: input.productId }] : []),
+      ],
+    });
+    return {
+      method: proposal.method,
+      operations: proposal.costs
+        .filter((line) => line.status === "priced" && line.hc != null)
+        .map((line) => ({ action: line.action, hc: line.hc ?? 0 })),
+      totalHc: proposal.totalHc,
+      approvalRequired: proposal.confirmable,
+      fingerprint: customerApprovalFingerprint({
+        presetId: input.presetId,
+        characterIds: input.characterIds ?? [],
+        environmentId: input.environmentId,
+        productId: input.productId,
+        clothing: input.clothing,
+      }),
+      trace: proposal.costs.map((line) => ({
+        role: line.action,
+        destination: line.action === "image_edit" ? "image_preparation" : line.status === "reuse" ? "reuse" : "instruction",
+      })),
+      forward: inferForwardRequirements(input.requestText ?? ""),
+    };
+  }
   const change = input.change ?? null;
   const edit = change === "volume" || change === "name" || change === "music";
   const characters = input.characterCount ?? 0;

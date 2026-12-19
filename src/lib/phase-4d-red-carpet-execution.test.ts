@@ -69,6 +69,10 @@ describe("phase 4d red carpet execution", () => {
     assert.notEqual(run.motionRequest?.images[0], "fixture://portrait-sergio");
     assert.match(run.motionRequest?.prompt ?? "", /Canonical action/);
     assert.equal(run.motionRequest?.audio, false);
+    assert.equal(run.motionRequest?.model, "viduq3-turbo");
+    assert.equal(run.motionRequest?.resolution, "1080p");
+    assert.equal(run.motionRequest?.is_rec, false);
+    assert.equal(run.motionRequest?.off_peak, false);
     assert.match(run.voiceRequest?.text ?? "", /Sergio/);
     assert.equal(run.voiceRequest?.language_code, "nl");
     assert.equal(run.financial.capturedHc, IMAGE + MOTION + VOICE);

@@ -1,5 +1,16 @@
 /** Supporting reference roles (primary lives on character.referenceImageUrl). */
-export type CharacterSupportingReferenceRole = "face" | "outfit" | "style" | "expression";
+export type CharacterSupportingReferenceRole =
+  | "face"
+  | "body"
+  | "hair"
+  | "facial-hair"
+  | "clothing"
+  | "outfit"
+  | "accessories"
+  | "pose"
+  | "location"
+  | "style"
+  | "expression";
 
 export type CharacterReferenceStatus = "active" | "archived";
 

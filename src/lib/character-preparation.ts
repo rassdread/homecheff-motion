@@ -39,6 +39,68 @@ export function viewpointCount(references: StoredReference[]): number {
   return VIEW_LABELS.filter((view) => labels.some((label) => view.pattern.test(label))).length;
 }
 
+export type StoredReferenceUse =
+  | "original_identity"
+  | "neutral_face"
+  | "listening"
+  | "speaking"
+  | "emotion"
+  | "viewpoint"
+  | "other";
+
+const EMOTION = /blij|verbaasd|serieus|lachend|verward|enthousiast|geïrriteerd|nadenkend|happy|surprised|serious|confused|thinking/i;
+
+export function storedReferenceUse(label: string): StoredReferenceUse {
+  if (/origineel|original|identiteit|identity/i.test(label)) return "original_identity";
+  if (/luister|listen/i.test(label)) return "listening";
+  if (/spreek|speak|praat/i.test(label)) return "speaking";
+  if (/neutraal|neutral/i.test(label)) return "neutral_face";
+  if (EMOTION.test(label)) return "emotion";
+  if (VIEW_LABELS.some((view) => view.pattern.test(label))) return "viewpoint";
+  return "other";
+}
+
+export function selectStoredReferences<T extends { label: string }>(input: {
+  references: T[];
+  uses: StoredReferenceUse[];
+  limit: number;
+}): { kept: T[]; omitted: number } {
+  const matched = input.references.filter((reference) => input.uses.includes(storedReferenceUse(reference.label)));
+  const limit = Math.max(0, input.limit);
+  return { kept: matched.slice(0, limit), omitted: Math.max(0, matched.length - limit) };
+}
+
+export type CustomerPreparationLabel = {
+  id: "not_prepared" | "motion" | "speech" | "extra" | "check" | "approved";
+  nl: string;
+  en: string;
+};
+
+/** Customer wording. A stored file is not approval, and a smile is not a proven block. */
+export function customerPreparationLabel(input: {
+  hasPortrait: boolean;
+  speechRequested: boolean;
+  approvedSpeechReference: boolean;
+  needsReview: boolean;
+}): CustomerPreparationLabel {
+  if (!input.hasPortrait) {
+    return { id: "not_prepared", nl: "Nog niet voorbereid", en: "Not prepared yet" };
+  }
+  if (input.needsReview) {
+    return { id: "check", nl: "Controleer je personage", en: "Check your character" };
+  }
+  if (input.speechRequested && input.approvedSpeechReference) {
+    return { id: "approved", nl: "Goedgekeurd voor deze toepassing", en: "Approved for this use" };
+  }
+  if (input.speechRequested) {
+    return { id: "extra", nl: "Aanvullende voorbereiding nodig", en: "Extra preparation needed" };
+  }
+  if (input.approvedSpeechReference) {
+    return { id: "speech", nl: "Geschikt voor spraak", en: "Suitable for speech" };
+  }
+  return { id: "motion", nl: "Geschikt voor beweging", en: "Suitable for motion" };
+}
+
 export function characterPreparation(input: {
   referenceImageUrl: string;
   voiceEnabled: boolean;

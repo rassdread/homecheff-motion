@@ -22,7 +22,7 @@ describe("studio-cost-estimates", () => {
       characterCount: 1000,
       modelId: "eleven_multilingual_v2",
     });
-    assert.equal(cost, 0.1);
+    assert.equal(cost, 0.08);
   });
 
   it("preview dedup hash is stable for same inputs", () => {

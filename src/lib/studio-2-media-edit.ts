@@ -245,7 +245,7 @@ export function editIntentFromPrompt(prompt: string): "text" | "subtitle" | "tri
   if (/tekst|titel/.test(value)) return "text";
   if (/korter|inkort|snij/.test(value)) return "trim";
   if (/logo/.test(value)) return "logo";
-  if (/muziek|voice|stem/.test(value)) return "music";
+  if (/muziek|music|soundtrack/.test(value)) return "music";
   return null;
 }
 

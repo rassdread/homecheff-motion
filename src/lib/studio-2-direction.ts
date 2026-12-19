@@ -526,3 +526,77 @@ export function directionDefaults(): Pick<StudioMediaEdit, "voiceLanguage" | "ov
 export function withDirectionDefaults(edit: StudioMediaEdit): StudioMediaEdit {
   return { ...emptyMediaEdit(), ...directionDefaults(), ...edit };
 }
+
+
+/**
+ * Natural direction for the customer chat.
+ * A pose, a spoken close and timed on-screen text stay ordinary settings.
+ * Nothing here names a provider or copies one production's script.
+ */
+
+export type DirectionKind = "acting" | "spoken-close" | "synced-close" | "overlapping-close";
+
+export type DirectionPlan = {
+  kind: DirectionKind;
+  scope: "episode" | "scene";
+  summary: string;
+  acting: string | null;
+  spoken: string | null;
+  holdSeconds: number | null;
+  needsNewPlate: boolean;
+  questions: string[];
+};
+
+function scopeOf(text: string): "episode" | "scene" {
+  if (/(hier|deze scène|deze scene|dit shot)/.test(text)) return "scene";
+  return "episode";
+}
+
+export function planDirection(message: string): DirectionPlan | null {
+  const text = message.toLocaleLowerCase("nl");
+  const pose = /(armen over elkaar|hoofd schud|nee schud|strakker staan|zelfverzekerder staan|lichaamstaal|armen gekruist)/.test(text);
+  const close = /(aan het einde|naar de camera|vertellen waar|kunnen bestellen|eindtekst|na afloop vertellen|zelfde afsluiting|dezelfde afsluiting)/.test(text);
+  const synced = /(terwijl ik|zodra ik|houd die pose|verschijnen terwijl|teksten alvast)/.test(text);
+  const overlap = (/(tussendoor|ondertussen|blijven staan|meteen verschijnen|sprekend in beeld)/.test(text) && /(eindtekst|teksten|afsluiting|samen)/.test(text))
+    || /(afsluiting iets korter|iets korter zodat|teksten mogen tegelijk|tegelijk verschijnen)/.test(text);
+  if (!pose && !close && !synced && !overlap) return null;
+  const scope = scopeOf(text);
+  const questions: string[] = [];
+  let spoken: string | null = null;
+  const quoted = message.match(/"([^"]{8,})"/);
+  if (quoted) spoken = quoted[1].trim();
+  if ((close || synced) && !spoken && !overlap) {
+    questions.push("Welke zin moet er aan het einde letterlijk gezegd worden?");
+  }
+  const acting = pose
+    ? "Deze aflevering: zelfverzekerde houding, ontspannen gekruiste armen, korte stilte en een kleine hoofdbeweging bij de weigering. Geen brede lach en geen dans."
+    : null;
+  const kind: DirectionKind = overlap ? "overlapping-close" : synced ? "synced-close" : close ? "spoken-close" : "acting";
+  const summary = [
+    scope === "scene" ? "Dit geldt voor deze scène." : "Dit geldt voor deze aflevering. De vaste uitstraling blijft de vaste uitstraling.",
+    acting,
+    overlap
+      ? "Na de punchline begint de eindtekst meteen, tijdens een korte stilte. Jij vertelt ondertussen. Je komt tussendoor even sprekend in beeld; daarvoor en daarna loopt je stem door. Het samenbeeld vervangt de aparte groepsbeweging en de aparte eindkaart. De teksten mogen tegelijk blijven staan. Een kortere zin maakt het filmpje korter. De stem wordt niet versneld. De duur is het laatste einde van de sporen, niet de som van de lagen. Er is geen zwart beeld en er is niets besteld."
+      : "",
+    !overlap && (close || synced) ? "Na de punchline volgt een korte stilte, daarna een blik naar de camera en een gesproken afsluiting." : "",
+    !overlap && synced ? "De teksten verschijnen tijdens het spreken. Bij het genoemde woord komt het samenbeeld, en die pose blijft even staan." : "",
+    pose ? "Voor gekruiste armen is een nieuwe bronplaat nodig als die pose nog niet bestaat. Die plaat is nog niet besteld." : "",
+  ].filter(Boolean).join(" ");
+  return {
+    kind,
+    scope,
+    summary,
+    acting,
+    spoken,
+    holdSeconds: overlap ? null : synced ? 2.5 : null,
+    needsNewPlate: pose,
+    questions,
+  };
+}
+
+export function episodeVoiceChange(message: string): { voiceNote: string; keepsDefault: true } | null {
+  const text = message.toLocaleLowerCase("nl");
+  if (!/(stem|voice)/.test(text)) return null;
+  if (!/(deze keer|eenmalig|alleen deze|deze aflevering)/.test(text)) return null;
+  return { voiceNote: "Alleen deze aflevering een andere stem. De standaardstem blijft voor de andere afleveringen.", keepsDefault: true };
+}

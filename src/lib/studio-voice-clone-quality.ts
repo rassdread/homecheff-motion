@@ -64,6 +64,12 @@ export function formatCloneDurationLabel(seconds: number): string {
   return `0:${String(secs).padStart(2, "0")}`;
 }
 
+export function describeRecordingLevel(peak: number): "quiet" | "usable" | "hot" {
+  if (peak >= 0.98) return "hot";
+  if (peak < 0.08) return "quiet";
+  return "usable";
+}
+
 export function qualityMeterBlocks(filled: number, total = 5): string {
   const clamped = Math.min(total, Math.max(0, filled));
   return `${"■".repeat(clamped)}${"□".repeat(total - clamped)}`;

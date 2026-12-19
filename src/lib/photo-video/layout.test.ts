@@ -44,11 +44,11 @@ describe("PX.4A.1 layout", () => {
     assert.ok(rect.dh <= 720 + 1e-6);
   });
 
-  it("keeps watermark in the bottom-right safe corner", () => {
+  it("keeps the studio credit at the top left", () => {
     const zones = safeZones({ width: 405, height: 720 });
-    assert.ok(zones.watermark.x > 405 / 2);
-    assert.ok(zones.watermark.y > 720 / 2);
+    assert.ok(zones.watermark.x < 405 / 2);
+    assert.ok(zones.watermark.y < 720 * 0.12);
     assert.ok(zones.watermark.width > zones.watermark.size);
-    assert.ok(zones.title.y < zones.watermark.y);
+    assert.ok(zones.title.y > zones.watermark.y);
   });
 });

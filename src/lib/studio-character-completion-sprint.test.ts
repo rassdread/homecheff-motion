@@ -6,6 +6,7 @@ import { buildCharacterReadinessView } from "@/lib/studio-character-readiness";
 import { emptyCharacterIdentityForm } from "@/lib/studio-character-identity-fields";
 import {
   analyzeCloneSampleDuration,
+  describeRecordingLevel,
   formatCloneDurationLabel,
   qualityMeterBlocks,
 } from "@/lib/studio-voice-clone-quality";
@@ -68,6 +69,9 @@ describe("studio-character-readiness", () => {
 
 describe("studio-voice-clone-quality", () => {
   it("rates short samples as basic", () => {
+    assert.equal(describeRecordingLevel(0.02), "quiet");
+    assert.equal(describeRecordingLevel(0.4), "usable");
+    assert.equal(describeRecordingLevel(0.99), "hot");
     const result = analyzeCloneSampleDuration(15);
     assert.equal(result.tier, "basic");
     assert.ok(result.filledBlocks <= 2);

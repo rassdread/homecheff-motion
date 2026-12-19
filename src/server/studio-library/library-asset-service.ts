@@ -302,6 +302,20 @@ export async function listLibraryAssetVersions(input: {
   return { asset, versions };
 }
 
+export async function renameLibraryAsset(input: {
+  assetId: string;
+  ownerId: string;
+  title: string;
+}): Promise<StudioLibraryAssetRow | null> {
+  const asset = await getLibraryAssetForOwner(input.assetId, input.ownerId);
+  const title = input.title.trim().slice(0, 120);
+  if (!asset || !title) return null;
+  return prisma.studioLibraryAsset.update({
+    where: { id: asset.id },
+    data: { title },
+  });
+}
+
 export async function setLibraryAssetFavorite(input: {
   assetId: string;
   ownerId: string;

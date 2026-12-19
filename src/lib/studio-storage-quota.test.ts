@@ -4,6 +4,7 @@ import { adminProviderCostMetadata } from "./admin-billing-exemption";
 import {
   bytesForStorageIntent,
   isOutsideStudioUserQuota,
+  isPlaybackRouteKey,
   classifyRemoteStorageProbe,
   combineStorageRecords,
   DECIMAL_GB_BYTES,
@@ -125,6 +126,23 @@ test("marketplace video and the shared music catalog are not Studio quota", () =
     { storageKey: "studio/user/scene.png", bytes: 1000 },
   ]);
   assert.equal(usage.permanentBytes, 1000);
+});
+
+test("a playback route is not an unresolved stored file", () => {
+  assert.equal(isPlaybackRouteKey("/api/studio/creative-production/media?projectId=1"), true);
+  const usage = combineStorageRecords([
+    { storageKey: "/api/studio/creative-production/media?projectId=1&version=1", bytes: null },
+    { storageKey: "studio/user/photo.jpg", bytes: 120000 },
+  ]);
+  assert.equal(usage.unresolvedCount, 0);
+  assert.equal(usage.permanentBytes, 120000);
+  const decision = evaluateStudioStorageQuota({
+    planId: "free",
+    usedBytes: usage.permanentBytes,
+    unresolvedCount: usage.unresolvedCount,
+    additionalBytes: 200000,
+  });
+  assert.equal(decision.allowed, true);
 });
 
 test("a permanent store must name a positive byte size", () => {

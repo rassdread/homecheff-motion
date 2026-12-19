@@ -28,7 +28,35 @@ export type PhotoVideoOwnMusic = {
   objectUrl?: string;
   fileName?: string;
   peaks?: number[];
+  /** User statement for a file obtained outside Studio. Never a verified license. */
+  rights?: OwnMusicRights;
 };
+
+/** Public product page. Not a catalog API and not a purchase call. */
+export { LICENSED_MUSIC_PAGE } from "@/lib/studio-licensed-music-page";
+
+export type OwnMusicRights = {
+  origin: "licensed_marketplace";
+  statement: "user_declared";
+  verified: false;
+};
+
+export function licensedMarketplaceUpload(
+  confirmed: boolean
+): { ok: true; rights: OwnMusicRights } | { ok: false; reason: "confirmation_required" } {
+  if (!confirmed) return { ok: false, reason: "confirmation_required" };
+  return {
+    ok: true,
+    rights: { origin: "licensed_marketplace", statement: "user_declared", verified: false },
+  };
+}
+
+export function ownMusicRightsFromDraft(value: unknown): OwnMusicRights | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const row = value as { origin?: unknown; statement?: unknown };
+  if (row.origin !== "licensed_marketplace" || row.statement !== "user_declared") return undefined;
+  return { origin: "licensed_marketplace", statement: "user_declared", verified: false };
+}
 
 /** Built-in Free Music selection — resolve bytes server-side via catalogTrackId only. */
 export type PhotoVideoCatalogMusic = {

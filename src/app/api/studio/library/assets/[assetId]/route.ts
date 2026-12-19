@@ -4,6 +4,7 @@ import {
   archiveLibraryAsset,
   getLibraryAssetForOwner,
   inspectLibraryAssetDependencies,
+  renameLibraryAsset,
   restoreLibraryAsset,
   setLibraryAssetFavorite,
 } from "@/server/studio-library/library-asset-service";
@@ -35,6 +36,17 @@ export async function PATCH(request: Request, context: Ctx) {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
     return NextResponse.json({ error: "Invalid JSON.", code: "validation" }, { status: 400 });
+  }
+
+  if (typeof body.title === "string") {
+    if (!body.title.trim()) {
+      return NextResponse.json({ error: "Title required.", code: "validation" }, { status: 400 });
+    }
+    const row = await renameLibraryAsset({ assetId, ownerId: user.id, title: body.title });
+    if (!row) {
+      return NextResponse.json({ error: "Not found.", code: "not_found" }, { status: 404 });
+    }
+    return NextResponse.json({ asset: serializeLibraryAsset(row) });
   }
 
   if (body.favorite === true || body.favorite === false) {

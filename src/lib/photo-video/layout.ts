@@ -1,5 +1,6 @@
 import type { PhotoVideoRatio } from "@/lib/photo-video/constants";
 import { PHOTO_VIDEO_PREVIEW_MAX_EDGE } from "@/lib/photo-video/constants";
+import { planStudioCredit } from "@/lib/studio-credit-badge";
 
 export type CanvasSize = { width: number; height: number };
 
@@ -88,21 +89,24 @@ export function safeZones(canvas: CanvasSize): SafeZones {
   const pad = Math.round(Math.min(canvas.width, canvas.height) * 0.06);
   const titleH = Math.round(canvas.height * 0.14);
   const extraH = Math.round(canvas.height * 0.1);
-  const mark = Math.round(Math.min(canvas.width, canvas.height) * 0.09);
-  const lockupW = Math.round(mark * 3.35);
+  const credit = planStudioCredit({
+    frameWidth: canvas.width,
+    frameHeight: canvas.height,
+    logoAppearsAt: Number.POSITIVE_INFINITY,
+  });
   return {
-    title: { x: pad, y: pad, width: canvas.width - pad * 2 - mark * 0.2, height: titleH },
+    title: { x: pad, y: credit.box.y + credit.box.height + pad, width: canvas.width - pad * 2, height: titleH },
     extra: {
       x: pad,
       y: pad + titleH + Math.round(pad * 0.25),
-      width: canvas.width - pad * 2 - lockupW,
+      width: canvas.width - pad * 2,
       height: extraH,
     },
     watermark: {
-      x: canvas.width - pad - lockupW,
-      y: canvas.height - pad - mark,
-      size: mark,
-      width: lockupW,
+      x: credit.box.x,
+      y: credit.box.y,
+      size: credit.box.height,
+      width: credit.box.width,
     },
   };
 }

@@ -194,10 +194,15 @@ export function drawWatermark(
   const textX = zone.x + inset + globe + zone.size * 0.12;
   const textY = zone.y + zone.size * 0.62;
   ctx.fillStyle = "rgba(255,255,255,0.92)";
-  ctx.font = `600 ${Math.max(9, zone.size * 0.28)}px ui-sans-serif, system-ui, sans-serif`;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("HomeCheff Studio", textX, textY, zone.width - globe - inset * 3);
+  const leadSize = Math.max(9, zone.size * 0.22);
+  const emphasisSize = Math.max(11, zone.size * 0.3);
+  ctx.font = `500 ${leadSize}px ui-sans-serif, system-ui, sans-serif`;
+  ctx.fillText("Gemaakt met", textX, textY);
+  const leadWidth = ctx.measureText("Gemaakt met ").width;
+  ctx.font = `700 ${emphasisSize}px ui-sans-serif, system-ui, sans-serif`;
+  ctx.fillText("HomeCheff Studio", textX + leadWidth, textY, Math.max(20, zone.width - globe - inset * 3 - leadWidth));
   ctx.restore();
 }
 

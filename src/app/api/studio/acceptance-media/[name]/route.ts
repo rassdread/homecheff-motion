@@ -4,7 +4,6 @@ import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
 import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 import { resolveAcceptanceMedia } from "@/lib/studio-acceptance-media";
-import { requireActiveUser } from "@/server/auth/permissions";
 
 export const runtime = "nodejs";
 
@@ -14,19 +13,18 @@ export async function GET(request: Request, context: Ctx) {
   if (!localCreativeFixtureEnabled()) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
-  const user = await requireActiveUser();
-  if (user instanceof NextResponse) return user;
   const { name } = await context.params;
   const media = resolveAcceptanceMedia(process.env.HC_ACCEPTANCE_MEDIA_DIR ?? "", name);
   if (!media) return NextResponse.json({ error: "Not found." }, { status: 404 });
   const info = await stat(media.file).catch(() => null);
   if (!info?.isFile()) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
+  const download = new URL(request.url).searchParams.get("download") === "1";
   const headers = new Headers({
     "Content-Type": media.mime,
     "Cache-Control": "private, no-store",
     "Accept-Ranges": "bytes",
-    "Content-Disposition": `inline; filename="${name}"`,
+    "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${name}"`,
   });
   const match = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("range") ?? "");
   if (match) {

@@ -43,7 +43,9 @@ import { comedyUnpaidFailureShouldClear } from "@/lib/studio-comedy-step-guard";
 import { getReplicatePrediction } from "@/server/admin/replicate-client";
 import { startReplicateSonicLipsync } from "@/server/lipsync/providers/replicate-sonic";
 import { uploadStoryboardVoiceAudio } from "@/server/studio/studio-voice-blob";
+import { COST_ACTION, COST_UNIT, UNIT_COST_USD } from "@/server/provider-cost/cost-event-types";
 import { previewStudioCreditAuthorization } from "@/server/studio-account/studio-credit-authorization";
+import type { ProviderCostSpec } from "@/server/studio-account/studio-action-cost-mapping";
 import { withStudioCreditGate } from "@/server/studio-account/with-studio-credit-gate";
 import { ViduVideoProvider } from "@/server/video-providers/vidu";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
@@ -248,6 +250,8 @@ async function chargeStep<T>(input: {
   expectedHc: number;
   execute: () => Promise<T>;
   isFailure: (result: T) => boolean;
+  relatedJobId?: string;
+  buildCostEvent?: (result: T) => ProviderCostSpec | null | Promise<ProviderCostSpec | null>;
 }): Promise<{ ok: true; result: T; hc: number } | { ok: false; code: string }> {
   const preview = await previewStudioCreditAuthorization({
     user: input.user,
@@ -268,8 +272,10 @@ async function chargeStep<T>(input: {
     projectId: input.projectId,
     confirmed: true,
     overrideCredits: input.expectedHc,
+    relatedJobId: input.relatedJobId,
     execute: input.execute,
     isFailure: input.isFailure,
+    buildCostEvent: input.buildCostEvent,
   });
   if ("blocked" in gated) return { ok: false, code: "CREDIT_BLOCKED" };
   if ((gated.estimatedCredits ?? input.expectedHc) !== input.expectedHc) {
@@ -997,13 +1003,61 @@ async function performStep(input: {
         },
       };
     }
+    const measuredCredits = polled.providerCreditsUsed;
+    const firstProviderCharge = unitsCharged === 0;
     const gated = await chargeStep({
       user: input.user,
       projectId: input.projectId,
       actionType: "motion_render",
       expectedHc: MOTION_UNIT_HC,
+      relatedJobId: providerJobId,
       isFailure: () => false,
       execute: async () => ({ videoUrl }),
+      buildCostEvent: () => {
+        if (!firstProviderCharge) {
+          return {
+            provider: "vidu",
+            costActionType: COST_ACTION.VIDU_RENDER,
+            unitType: COST_UNIT.CREDITS,
+            unitsUsed: 0,
+            unitCostUsd: 0,
+            userId: input.user.id,
+            projectId: input.projectId,
+            relatedJobId: providerJobId,
+            isEstimated: false,
+            estimateReason: "no_additional_provider_request",
+            metadataJson: {
+              studioActionType: "motion_render",
+              costLayer: "catalog_repeat",
+              providerJobId,
+              note: "Second catalog unit of the same Vidu job. No second provider request.",
+            },
+          } satisfies ProviderCostSpec;
+        }
+        if (measuredCredits != null && measuredCredits > 0) {
+          return {
+            provider: "vidu",
+            costActionType: COST_ACTION.VIDU_RENDER,
+            unitType: COST_UNIT.CREDITS,
+            unitsUsed: measuredCredits,
+            unitCostUsd: UNIT_COST_USD.vidu_credit,
+            userId: input.user.id,
+            projectId: input.projectId,
+            relatedJobId: providerJobId,
+            isEstimated: true,
+            estimateReason: "calculated_from_measured_vidu_credits",
+            metadataJson: {
+              studioActionType: "motion_render",
+              costLayer: "calculated",
+              measuredCredits,
+              calculatedUsd: Math.round(measuredCredits * UNIT_COST_USD.vidu_credit * 10000) / 10000,
+              invoicedUsd: null,
+              invoicedReason: "Vidu returned credits, not a USD invoice",
+            },
+          } satisfies ProviderCostSpec;
+        }
+        return null;
+      },
     });
     if (!gated.ok) {
       input.state.steps[input.step.id] = {

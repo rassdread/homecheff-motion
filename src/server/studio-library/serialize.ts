@@ -4,6 +4,26 @@ import type { StudioCreativeProjectRow } from "@/server/studio-library/creative-
 import type { StudioLibraryAssetRow } from "@/server/studio-library/library-asset-service";
 import { toSearchableLibraryAsset } from "@/server/studio-library/library-asset-service";
 
+function customerTechnical(metadata: StudioLibraryAssetRow["metadataJson"]) {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
+  const media = (metadata as { media?: unknown }).media;
+  if (!media || typeof media !== "object" || Array.isArray(media)) return null;
+  const row = media as Record<string, unknown>;
+  return {
+    bytes: typeof row.bytes === "number" ? row.bytes : null,
+    playback: typeof row.playback === "string" ? row.playback : null,
+    videoCodec: typeof row.videoCodec === "string" ? row.videoCodec : null,
+    audioCodec: typeof row.audioCodec === "string" ? row.audioCodec : null,
+    hasAudio: row.hasAudio === true,
+    subtitleStreams: typeof row.subtitleStreams === "number" ? row.subtitleStreams : 0,
+    shots: Array.isArray(row.shots) ? row.shots.slice(0, 24) : [],
+    shotSource: typeof row.shotSource === "string" ? row.shotSource : null,
+    coverage: typeof row.coverage === "string" ? row.coverage : null,
+    technicalStatus: typeof row.technicalStatus === "string" ? row.technicalStatus : null,
+    semanticStatus: typeof row.semanticStatus === "string" ? row.semanticStatus : null,
+  };
+}
+
 export function serializeCreativeProject(row: StudioCreativeProjectRow) {
   return {
     id: row.id,
@@ -59,6 +79,7 @@ export function serializeLibraryAsset(row: StudioLibraryAssetRow) {
     language: row.language || null,
     aspectRatio: row.aspectRatio || null,
     usageCount: row.usageCount,
+    technical: customerTechnical(row.metadataJson),
     archivedAt: row.archivedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

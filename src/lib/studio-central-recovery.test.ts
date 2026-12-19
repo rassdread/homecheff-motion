@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildCastContinuityJoins } from "@/lib/exact-frame-continuity";
-import { observationsFromPersonDetections } from "@/lib/studio-character-position-from-detection";
+import {
+  assessCrowdFrame,
+  observationsFromPersonDetections,
+} from "@/lib/studio-character-position-from-detection";
 import { decideLipsyncServiceRequest } from "@/lib/studio-orchestrator-execution";
 import { quoteCentralProduction, quoteMotionClip } from "@/lib/studio-video-hc-pricing";
 
@@ -109,5 +112,20 @@ describe("central recovery", () => {
     });
     assert.equal(open.totalHc, 480);
     assert.equal(open.totalProviderUsd, 1.65);
+  });
+
+  it("keeps a sub-threshold fourth person as a suspicion, not an identity", () => {
+    const frame = assessCrowdFrame({
+      expectedCharacterCount: 3,
+      detections: [person(0.844, 0.97), person(0.268, 0.95), person(0.549, 0.94), person(0.743, 0.495)],
+    });
+    assert.equal(frame.confirmedPersonCount, 3);
+    assert.equal(frame.suspectedPersonCount, 1);
+    assert.equal(frame.status, "suspected_unidentified_person");
+    const assigned = observationsFromPersonDetections({
+      characterIds: [CHEFF, SERGIO, RASTA],
+      detections: [person(0.844, 0.97), person(0.268, 0.95), person(0.549, 0.94), person(0.743, 0.495)],
+    });
+    assert.equal(assigned.members.every((member) => member.source == null), true);
   });
 });

@@ -3,6 +3,9 @@ import { requireActiveUser } from "@/server/auth/permissions";
 import { billProviderAction } from "@/server/studio-account/bill-provider-action";
 import { parseSubtitleEntriesJson } from "@/lib/studio-subtitle-track";
 import { resolveStudioGenerationIdempotencyKey } from "@/lib/studio-generation-idempotency";
+import { quoteLockedSpeechCharge } from "@/lib/elevenlabs-audio-pricing";
+import { resolveVoiceModelRoute } from "@/lib/studio-voice-model-route";
+import { analyzeVoiceDirector } from "@/lib/studio-voice-director";
 import { generateStoryboardVoice } from "@/server/studio/generate-storyboard-voice";
 import { getStudioStoryboardById } from "@/server/studio/studio-storyboard-service";
 import {
@@ -67,17 +70,23 @@ export async function POST(request: Request, context: RouteContext) {
   let language: string | undefined;
   let forceMock = false;
   let confirmed = false;
+  let regenerate = false;
+  let requestedModelId: string | null = null;
   let clientMutationId: string | null = null;
   try {
     const body = (await request.json().catch(() => ({}))) as {
       language?: string;
       mock?: boolean;
       confirmed?: boolean;
+      regenerate?: boolean;
+      modelId?: string;
       clientMutationId?: string;
     };
     language = body.language?.trim().toLowerCase().slice(0, 2);
     forceMock = body.mock === true || process.env.NODE_ENV === "test";
     confirmed = body.confirmed === true;
+    regenerate = body.regenerate === true;
+    requestedModelId = typeof body.modelId === "string" ? body.modelId : null;
     clientMutationId =
       typeof body.clientMutationId === "string" && body.clientMutationId.trim() ?
         body.clientMutationId.trim().slice(0, 128)
@@ -91,6 +100,56 @@ export async function POST(request: Request, context: RouteContext) {
     language && isStudioVoiceExecutionLanguage(language) ? language
     : isStudioVoiceExecutionLanguage(storyboardLang) ? storyboardLang
     : "en";
+
+  const plannedForRoute = analyzeVoiceDirector(storyboard);
+  const resolvedModel = resolveVoiceModelRoute({
+    requestedModelId,
+    storedModelId: storyboard.speechModelId || null,
+    textLength: plannedForRoute.script.fullNarration.length,
+    language: frozenLanguage,
+    production: "expressive_dialogue",
+  });
+  if (!resolvedModel.ok) {
+    return NextResponse.json(
+      { error: "This speech model is not supported.", code: resolvedModel.reason },
+      { status: 400 }
+    );
+  }
+
+  if (!regenerate) {
+    const existing = await prisma.studioStoryboardVoice.findUnique({
+      where: { storyboardId_language: { storyboardId: id, language: frozenLanguage } },
+    });
+    if (existing?.status === "completed" && existing.audioUrl) {
+      return NextResponse.json({
+        ok: true,
+        reused: true,
+        voiceId: existing.id,
+        audioUrl: existing.audioUrl,
+        durationSeconds: existing.durationSeconds,
+        provider: existing.provider,
+        modelId: existing.providerModelId,
+      });
+    }
+  }
+
+  if (process.env.NODE_ENV !== "test") {
+    const quote = quoteLockedSpeechCharge({
+      characterCount: plannedForRoute.script.fullNarration.length,
+      modelId: resolvedModel.modelId,
+      variants: 1,
+    });
+    if (quote.chargeHc == null) {
+      return NextResponse.json(
+        {
+          error: "The locked voice price does not cover this request. No new HC price is active.",
+          code: "PRICE_DECISION_REQUIRED",
+          quote,
+        },
+        { status: 422 }
+      );
+    }
+  }
 
   const idempotencyKey = resolveStudioGenerationIdempotencyKey({
     headerKey: request.headers.get("idempotency-key"),
@@ -152,6 +211,7 @@ export async function POST(request: Request, context: RouteContext) {
             ownerId: storyboard.ownerId,
             language: frozenLanguage,
             forceProvider: forceMock ? "mock" : undefined,
+            modelId: resolvedModel.modelId,
           }),
         isFailure: (result) => "error" in result,
       });

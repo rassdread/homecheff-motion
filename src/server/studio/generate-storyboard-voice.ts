@@ -43,6 +43,7 @@ export async function generateStoryboardVoice(params: {
   ownerId: string;
   language?: string;
   forceProvider?: "mock" | "elevenlabs";
+  modelId?: string | null;
 }): Promise<{ ok: true; data: GenerateStoryboardVoiceResult } | { error: ServiceError }> {
   const sb = params.storyboard;
   if (!sb.voiceEnabled) {
@@ -71,6 +72,7 @@ export async function generateStoryboardVoice(params: {
       language,
       report,
       forceProvider: params.forceProvider,
+      modelId: params.modelId,
       script:
         savedScript && scriptUsesSpeakerTags(savedScript)
           ? savedScript
@@ -98,6 +100,7 @@ export async function generateStoryboardVoice(params: {
     voiceLanguage: language,
     narrationMode: report.narrationMode,
     preset,
+    modelId: params.modelId,
   });
 
   const voiceRow = await prisma.studioStoryboardVoice.upsert({
@@ -220,6 +223,7 @@ async function generateMultiCharacterStoryboardVoice(params: {
   report: ReturnType<typeof analyzeVoiceDirector>;
   script: string;
   forceProvider?: "mock" | "elevenlabs";
+  modelId?: string | null;
 }): Promise<{ ok: true; data: GenerateStoryboardVoiceResult } | { error: ServiceError }> {
   const { storyboard: sb, language, report } = params;
   const characters = collectStoryboardCharacters(sb);
@@ -266,6 +270,7 @@ async function generateMultiCharacterStoryboardVoice(params: {
         voiceLanguage: language,
         narrationMode: "narrator",
         preset,
+        modelId: params.modelId,
       });
       const synthesis = await provider.synthesize({
         request,

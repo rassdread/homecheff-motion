@@ -48,6 +48,10 @@ export default function ProjectPage() {
           return;
         }
         const body = (await response.json()) as Detail;
+        if (body.presetId?.startsWith("music-concept")) {
+          window.location.replace(`/studio/app/proposal?musicConcept=${encodeURIComponent(projectId)}`);
+          return;
+        }
         setDetail(body);
         const playable = [...(body.earlierVersions ?? []), ...(body.versions ?? [])].find((row) => row.url);
         if (playable?.url) setActive(playable.url);
@@ -188,6 +192,7 @@ export default function ProjectPage() {
               src={active}
               controls
               playsInline
+              preload="metadata"
               onLoadedMetadata={(event) => {
                 const node = event.currentTarget;
                 if (node.videoWidth > 0 && node.videoHeight > 0) {

@@ -200,10 +200,13 @@ export function buildProducerResponse(input: {
     ? estimateProducerPlanCost(productionPlan, studio, context.locale)
     : undefined;
 
+  const goalPreset = /(doelpuntvideo|doelpuntviering|goal celebration)/i.test(input.message)
+    ? "goal_celebration"
+    : interpretation.likelyPresetId;
   const executionChain =
-    studio && interpretation.likelyPresetId
+    studio && goalPreset
       ? buildExecutionChainForPreset(
-          interpretation.likelyPresetId as import("@/types/motion-action-presets").MotionActionPresetId,
+          goalPreset as import("@/types/motion-action-presets").MotionActionPresetId,
           {
             projects: [],
             storyboards: [],

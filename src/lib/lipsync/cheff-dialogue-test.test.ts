@@ -8,7 +8,7 @@ test("the prepared CHEFF request stays under the budget and is not submitted", (
   assert.equal(body.submitted, false);
   assert.equal(body.model, "sync-3");
   assert.equal(requestSelectsOnlyCheff(body), true);
-  assert.equal(cost, 0.3091);
+  assert.equal(cost, 0.3198);
   assert.equal(cost < CHEFF_DIALOGUE_TEST.maximumUsd, true);
   assert.equal(JSON.stringify(body).includes("http"), false);
 });

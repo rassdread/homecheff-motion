@@ -16,6 +16,7 @@ import type { CharacterSnapshot } from "@/types/studio-character-snapshot";
 import type { StudioCharacterDetail, StudioCharacterListItem } from "@/types/studio-api";
 import type { SessionUser } from "@/server/auth/session";
 import { canAccessAdmin } from "@/server/auth/permissions";
+import { HOMECHEFF_SERIES_CHARACTER_IDS, isHomeCheffOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
 import {
   studioCharacterViewerCanModify,
   studioCharacterViewerCanView,
@@ -180,10 +181,14 @@ async function resolveUniqueSlug(ownerId: string, name: string): Promise<string>
 }
 
 export async function listStudioCharacters(
-  viewer: Pick<SessionUser, "id" | "role">
+  viewer: Pick<SessionUser, "id" | "role"> & { email?: string }
 ): Promise<StudioCharacterListItem[]> {
   const rows = await prisma.studioCharacter.findMany({
-    where: canAccessAdmin(viewer) ? undefined : { ownerId: viewer.id },
+    where: canAccessAdmin(viewer)
+      ? undefined
+      : isHomeCheffOwnerEmail(viewer.email)
+        ? { OR: [{ ownerId: viewer.id }, { id: { in: [...HOMECHEFF_SERIES_CHARACTER_IDS] } }] }
+        : { ownerId: viewer.id },
     orderBy: { createdAt: "desc" },
     include: {
       ...CHARACTER_INCLUDE,

@@ -8,6 +8,8 @@ import {
   audioWindowFor,
   audioWindowPixels,
   classifyAudioFile,
+  licensedMarketplaceUpload,
+  LICENSED_MUSIC_PAGE,
   startSecondsFromClientX,
   type PhotoVideoOwnMusic,
 } from "@/lib/photo-video/audio";
@@ -26,6 +28,7 @@ export function PhotoVideoMusicPanel({
   onStart,
   onVolume,
   onPlayingChange,
+  licensed,
 }: {
   composition: PhotoVideoComposition;
   clockRef: MutableRefObject<number>;
@@ -35,6 +38,10 @@ export function PhotoVideoMusicPanel({
   onStart: (startSeconds: number) => void;
   onVolume: (volume: number) => void;
   onPlayingChange: (playing: boolean) => void;
+  licensed?: {
+    confirmed: boolean;
+    onConfirmed: (confirmed: boolean) => void;
+  };
 }) {
   const t = useActiveTranslator();
   const fileId = useId();
@@ -127,6 +134,10 @@ export function PhotoVideoMusicPanel({
     const file = list?.[0];
     if (!file) return;
     setError(null);
+    if (licensed && !licensedMarketplaceUpload(licensed.confirmed).ok) {
+      setError(t("px4a.audio.licensedPending"));
+      return;
+    }
     const classified = classifyAudioFile(file);
     if (classified !== "ok") {
       setError(t(classified === "size" ? "px4a.audio.error.size" : "px4a.audio.error.type"));
@@ -136,6 +147,7 @@ export function PhotoVideoMusicPanel({
       const decoded = await decodeOwnMusicFile(file);
       const objectUrl = createPhotoVideoObjectUrl(file);
       const previous = audio.kind === "ownMusic" ? audio.objectUrl : undefined;
+      const licensedRights = licensed ? licensedMarketplaceUpload(true) : null;
       onOwnMusic(
         {
           kind: "ownMusic",
@@ -146,6 +158,7 @@ export function PhotoVideoMusicPanel({
           objectUrl,
           fileName: file.name,
           peaks: decoded.peaks,
+          rights: licensedRights?.ok ? licensedRights.rights : undefined,
         },
         previous,
         file
@@ -205,10 +218,42 @@ export function PhotoVideoMusicPanel({
     <div className="space-y-3" data-testid="px4a-music-panel">
       {audio.kind !== "catalog" ? (
         <>
-          <p className="text-sm text-zinc-600">{t("px4a.audio.legal")}</p>
+          {licensed ? (
+            <div className="space-y-2" data-testid="px4a-licensed-music">
+              <p className="text-sm text-zinc-600">{t("px4a.audio.licensedLead")}</p>
+              <a
+                href={LICENSED_MUSIC_PAGE}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="px4a-licensed-music-link"
+                className="inline-flex min-h-11 items-center text-sm font-medium text-[#006D52] underline"
+              >
+                {t("px4a.audio.licensedOpen")}
+              </a>
+              <label className="flex min-h-11 items-start gap-2 text-sm text-zinc-800">
+                <input
+                  type="checkbox"
+                  className="mt-1 h-4 w-4"
+                  data-testid="px4a-licensed-music-confirm"
+                  checked={licensed.confirmed}
+                  onChange={(event) => licensed.onConfirmed(event.target.checked)}
+                />
+                <span>{t("px4a.audio.licensedConfirm")}</span>
+              </label>
+              {audio.kind === "ownMusic" && audio.rights?.origin === "licensed_marketplace" ? (
+                <p className="text-sm text-zinc-600" data-testid="px4a-licensed-music-statement">
+                  {t("px4a.audio.licensedDeclared")}
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <p className="text-sm text-zinc-600">{t("px4a.audio.legal")}</p>
+          )}
           <label
             htmlFor={fileId}
-            className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-zinc-200 px-4 text-sm font-medium"
+            className={`inline-flex min-h-11 items-center rounded-full border border-zinc-200 px-4 text-sm font-medium ${
+              licensed && !licensed.confirmed ? "cursor-not-allowed opacity-50" : "cursor-pointer"
+            }`}
           >
             {t("px4a.audio.choose")}
           </label>
@@ -218,6 +263,7 @@ export function PhotoVideoMusicPanel({
             type="file"
             accept="audio/mpeg,audio/mp3,audio/mp4,audio/aac,audio/wav,audio/x-wav,audio/ogg,audio/webm,audio/x-m4a,.mp3,.m4a,.aac,.wav,.ogg,.webm"
             className="sr-only"
+            disabled={Boolean(licensed && !licensed.confirmed)}
             onChange={(event) => {
               void onFile(event.target.files);
               event.target.value = "";

@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const buildTime = new Date().toISOString();
 
 const nextConfig: NextConfig = {
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   experimental: {
     proxyClientMaxBodySize: "52mb",
   },

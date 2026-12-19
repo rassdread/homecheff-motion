@@ -115,7 +115,7 @@ export const STUDIO_VOICE_EXPERIENCE_PACKS: Record<
   HOMECHEFF_VOICE: {
     packId: "HOMECHEFF_VOICE",
     label: "HomeCheff Voice",
-    status: "PARTIAL",
+    status: "LIVE",
     matrixExperienceId: "VOICE_TTS",
     generationCapability: "VOICE_TTS",
     suggestedStyle: "homecheff",

@@ -116,9 +116,24 @@ export type StoredLook = {
   hair: string;
   accessories: string;
   isDefault: boolean;
+  imageUrl?: string;
+  status?: "candidate" | "approved";
+  costUsd?: number;
+  sourceCharacterId?: string;
 };
 
-export type StoredReferenceRole = "face" | "outfit" | "style" | "expression";
+export type StoredReferenceRole =
+  | "face"
+  | "body"
+  | "hair"
+  | "facial-hair"
+  | "clothing"
+  | "outfit"
+  | "accessories"
+  | "pose"
+  | "location"
+  | "style"
+  | "expression";
 
 export type StoredReference = {
   id: string;

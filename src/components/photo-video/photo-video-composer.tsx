@@ -277,6 +277,8 @@ export function PhotoVideoComposer({
   const previewDockRef = useRef<HTMLDivElement>(null);
   const previewSentinelRef = useRef<HTMLDivElement>(null);
   const [pickingMusic, setPickingMusic] = useState(false);
+  const [licensedOpen, setLicensedOpen] = useState(false);
+  const [licensedConfirmed, setLicensedConfirmed] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [catalogAvailable, setCatalogAvailable] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -344,7 +346,12 @@ export function PhotoVideoComposer({
       setComposition(restored.composition);
       setSelectedPhotoId(restored.composition.photos[0]?.id ?? null);
       setSelectedOverlayId(restored.composition.overlays[0]?.id ?? null);
-      setPickingMusic(restored.composition.audio.kind === "ownMusic");
+      const restoredLicensed =
+        restored.composition.audio.kind === "ownMusic" &&
+        restored.composition.audio.rights?.origin === "licensed_marketplace";
+      setPickingMusic(restored.composition.audio.kind === "ownMusic" && !restoredLicensed);
+      setLicensedOpen(restoredLicensed);
+      setLicensedConfirmed(restoredLicensed);
       setCatalogOpen(false);
       setResumeOffer(false);
       trackPhotoVideoFunnelEvent("photo_video_draft_restored");
@@ -441,7 +448,7 @@ export function PhotoVideoComposer({
   );
   const showOwnMusic = pickingMusic || composition.audio.kind === "ownMusic";
   const showCatalogControls = composition.audio.kind === "catalog";
-  const showMusicPanel = showOwnMusic || showCatalogControls;
+  const showMusicPanel = showOwnMusic || showCatalogControls || licensedOpen;
   const authenticated = auth.resolved && Boolean(auth.user);
 
   const selectPhoto = useCallback(
@@ -1480,14 +1487,16 @@ export function PhotoVideoComposer({
           <button
             type="button"
             data-testid="px4a-audio-none"
-            aria-pressed={composition.audio.kind === "none" && !pickingMusic && !catalogOpen}
+            aria-pressed={composition.audio.kind === "none" && !pickingMusic && !catalogOpen && !licensedOpen}
             className={`min-h-11 rounded-full border px-4 text-sm font-medium ${
-              composition.audio.kind === "none" && !pickingMusic && !catalogOpen
+              composition.audio.kind === "none" && !pickingMusic && !catalogOpen && !licensedOpen
                 ? "border-[#006D52] bg-[#006D52] text-white"
                 : "border-zinc-200 bg-white text-zinc-800"
             }`}
             onClick={() => {
               setPickingMusic(false);
+              setLicensedOpen(false);
+              setLicensedConfirmed(false);
               setCatalogOpen(false);
               audioBlobRef.current = null;
               setComposition((current) => {
@@ -1507,6 +1516,8 @@ export function PhotoVideoComposer({
             }`}
             onClick={() => {
               setCatalogOpen(false);
+              setLicensedOpen(false);
+              setLicensedConfirmed(false);
               setPickingMusic(true);
               setComposition((current) => {
                 if (current.audio.kind === "catalog") {
@@ -1531,6 +1542,8 @@ export function PhotoVideoComposer({
               }`}
               onClick={() => {
                 setPickingMusic(false);
+                setLicensedOpen(false);
+                setLicensedConfirmed(false);
                 setCatalogOpen(true);
                 setComposition((current) => {
                   if (current.audio.kind === "ownMusic") {
@@ -1545,6 +1558,33 @@ export function PhotoVideoComposer({
               {t("px4a.audio.catalog")}
             </button>
           ) : null}
+          <button
+            type="button"
+            data-testid="px4a-audio-licensed"
+            aria-pressed={licensedOpen}
+            className={`min-h-11 rounded-full border px-4 text-sm font-medium ${
+              licensedOpen ? "border-[#006D52] bg-[#006D52] text-white" : "border-zinc-200 bg-white text-zinc-800"
+            }`}
+            onClick={() => {
+              setPickingMusic(false);
+              setCatalogOpen(false);
+              setLicensedOpen(true);
+              setComposition((current) => {
+                if (current.audio.kind === "catalog") {
+                  trackFreeMusicEvent("free_music_track_removed", { trackId: current.audio.trackId });
+                  return setAudio(current, { kind: "none" }, draftContext);
+                }
+                if (current.audio.kind === "ownMusic" && current.audio.rights?.origin !== "licensed_marketplace") {
+                  revokePhotoVideoObjectUrl(current.audio.objectUrl);
+                  audioBlobRef.current = null;
+                  return setAudio(current, { kind: "none" }, draftContext);
+                }
+                return current;
+              });
+            }}
+          >
+            {t("px4a.audio.licensed")}
+          </button>
         </div>
         {catalogOpen && catalogAvailable ? (
           <PhotoVideoFreeMusicBrowser
@@ -1591,6 +1631,11 @@ export function PhotoVideoComposer({
             }
             onVolume={(volume) => setComposition((current) => setMusicVolume(current, volume))}
             onPlayingChange={setPlaying}
+            licensed={
+              licensedOpen
+                ? { confirmed: licensedConfirmed, onConfirmed: setLicensedConfirmed }
+                : undefined
+            }
           />
         ) : null}
       </fieldset>

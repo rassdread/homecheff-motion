@@ -1,0 +1,89 @@
+import { NextResponse } from "next/server";
+import { buildCustomerProposal, type ProposalReference } from "@/lib/studio-2-customer-proposal";
+import { parseCustomerMemory } from "@/lib/studio-2-customer-memory";
+import { planCustomerRun } from "@/lib/studio-2-customer-production";
+import { matchOwnedEpisodeLibrary } from "@/server/studio/customer-library-match";
+import { publicConceptBrief } from "@/lib/studio-film-concept";
+import { requireUser } from "@/server/auth/permissions";
+import { customerOwnsLibraryReference } from "@/server/studio-library/library-selection-guard";
+import { clipSeconds, parseSelectedMusic } from "@/lib/studio-selected-music";
+import { planMusicStoryboard } from "@/lib/studio-music-storyboard";
+
+export const dynamic = "force-dynamic";
+
+const KINDS = new Set(["character", "image", "video", "audio", "location", "brand", "prop", "world", "preset"]);
+
+type RawRef = { kind?: unknown; id?: unknown; name?: unknown };
+
+function asReference(ref: RawRef): ProposalReference | null {
+  const kind = typeof ref.kind === "string" ? ref.kind : "";
+  const id = typeof ref.id === "string" ? ref.id.trim() : "";
+  if (!KINDS.has(kind) || !id) return null;
+  return { kind: kind as ProposalReference["kind"], id, name: typeof ref.name === "string" ? ref.name : undefined };
+}
+
+export async function POST(request: Request) {
+  const body = await request.json().catch(() => null);
+  const messages = Array.isArray(body?.messages) ? body.messages.filter((item: unknown): item is string => typeof item === "string" && item.trim().length > 0) : [];
+  const locale = body?.locale === "en" ? "en" : "nl";
+  const raw = Array.isArray(body?.references) ? (body.references as RawRef[]) : [];
+  const parsed = raw.map(asReference).filter((item): item is ProposalReference => item != null);
+  const accepted: ProposalReference[] = [];
+  let rejected: ProposalReference[] = [];
+  let loginRequired = false;
+  const user = await requireUser();
+  const ownerId = user instanceof NextResponse ? null : user.id;
+  if (parsed.length > 0) {
+    if (!ownerId) {
+      loginRequired = true;
+      rejected = parsed;
+    } else {
+      for (const item of parsed) {
+        const owned = await customerOwnsLibraryReference(ownerId, item);
+        if (owned) accepted.push(item);
+        else rejected.push(item);
+      }
+    }
+  }
+  const brief = publicConceptBrief(typeof body?.conceptId === "string" ? body.conceptId : "");
+  const library = ownerId ? await matchOwnedEpisodeLibrary(ownerId, messages.join("\n")) : [];
+  const merged = [...accepted];
+  for (const item of library) {
+    if (!merged.some((row) => row.kind === item.kind && row.id === item.id)) merged.push(item);
+  }
+  const thread = brief ? [brief, ...messages] : messages;
+  const cast = Array.isArray(body?.cast)
+    ? body.cast.filter((item: { name?: unknown; kind?: unknown }) => item && typeof item.name === "string" && (item.kind === "woman" || item.kind === "man" || item.kind === "mascot"))
+    : undefined;
+  const music = parseSelectedMusic(body?.music ? JSON.stringify(body.music) : null);
+  const proposal = buildCustomerProposal({
+    messages: thread,
+    references: merged,
+    locale,
+    memory: parseCustomerMemory(body?.memory ? JSON.stringify(body.memory) : null),
+    cast,
+    musicSeconds: music ? clipSeconds(music) : null,
+  });
+  const musicStoryboard = music
+    ? planMusicStoryboard({
+        music,
+        request: thread.join("\n") || proposal.requestText,
+        characters: merged.filter((item) => item.kind === "character").map((item) => item.name || item.id),
+        products: merged.filter((item) => item.kind === "prop" || item.kind === "image").map((item) => item.name || item.id),
+        locale,
+        platforms: Array.isArray(body?.platforms) ? body.platforms.filter((item: unknown): item is string => typeof item === "string") : ["tiktok"],
+      })
+    : null;
+  const runPlan = planCustomerRun({ proposal, messages: thread });
+  return NextResponse.json({
+    ok: true,
+    proposal,
+    musicStoryboard,
+    runPlan,
+    rejected,
+    loginRequired,
+    providerCalls: 0,
+    hcReserved: 0,
+    hcConsumed: 0,
+  });
+}

@@ -18,6 +18,8 @@ import { mapStudioPropToListItem, toPropSnapshot } from "@/server/studio/studio-
 import type { StoryboardSnapshot } from "@/types/studio-storyboard-snapshot";
 import { normalizeAiDirectorStyleStrength } from "@/lib/studio-ai-director-interpreter";
 import { parseStoryboardAudioAssetLinks } from "@/lib/studio-storyboard-audio-asset-links";
+import { speechModelIdFromMetadata } from "@/lib/studio-voice-model-route";
+import { KNOWN_TTS_MODELS } from "@/lib/elevenlabs-voice";
 import { normalizeStoredVoiceProfile, resolvePlanningVoiceProfile } from "@/lib/studio-voice-profile-ref";
 import {
   normalizeStudioNarrationMode,
@@ -221,6 +223,7 @@ export function mapStudioStoryboardToListItem(
     voiceProfile: resolvePlanningVoiceProfile(row.voiceProfile),
     narrationMode: normalizeStudioNarrationMode(row.narrationMode),
     voiceNarrationScript: row.voiceNarrationScript ?? "",
+    speechModelId: speechModelIdFromMetadata(row.audioMetadataJson),
     musicEnabled: row.musicEnabled ?? false,
     musicStyle: row.musicStyle ?? "",
     musicIntensity: row.musicIntensity ?? "balanced",
@@ -267,6 +270,7 @@ export function mapStudioStoryboardToDetail(
     voiceProfile: resolvePlanningVoiceProfile(row.voiceProfile),
     narrationMode: normalizeStudioNarrationMode(row.narrationMode),
     voiceNarrationScript: row.voiceNarrationScript ?? "",
+    speechModelId: speechModelIdFromMetadata(row.audioMetadataJson),
     musicEnabled: row.musicEnabled ?? false,
     musicStyle: row.musicStyle ?? "",
     musicIntensity: row.musicIntensity ?? "balanced",
@@ -492,10 +496,29 @@ export async function updateStudioStoryboard(
     return { error: serviceError(validated.code, validated.message, 400) };
   }
 
+  const speechModelId = typeof raw.speechModelId === "string" ? raw.speechModelId.trim() : undefined;
+  if (speechModelId && !(KNOWN_TTS_MODELS as readonly string[]).includes(speechModelId)) {
+    return { error: serviceError("unsupported_tts_model", "This speech model is not supported.", 400) };
+  }
+
   await prisma.studioStoryboard.update({
     where: { id },
     data: validated.value,
   });
+
+  if (speechModelId !== undefined) {
+    const current = access.storyboard.audioMetadataJson;
+    const base =
+      current && typeof current === "object" && !Array.isArray(current)
+        ? (current as Record<string, unknown>)
+        : {};
+    await prisma.studioStoryboard.update({
+      where: { id },
+      data: {
+        audioMetadataJson: { ...base, speechModelId } as Prisma.InputJsonValue,
+      },
+    });
+  }
 
   const detail = await getStudioStoryboardById(id, viewer);
   if (!detail) {

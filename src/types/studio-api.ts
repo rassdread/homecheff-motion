@@ -242,6 +242,8 @@ export type StudioStoryboardListItem = {
   voiceProfile: string;
   narrationMode: string;
   voiceNarrationScript: string;
+  /** Empty means the historical v2 default. Set only from the voice settings. */
+  speechModelId: string;
   musicEnabled: boolean;
   musicStyle: string;
   musicIntensity: string;

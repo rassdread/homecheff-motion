@@ -23,6 +23,7 @@ export function studioBackTarget(pathname: string, search = ""): StudioBackLink 
   const path = pathname.split("?")[0] || "/";
   const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
   if (path === "/studio/app" || path === "/login" || path === "/signup") return null;
+  if (path.startsWith("/studio/app/proposal")) return { href: "/studio/app", nl: "Studio", en: "Studio" };
   if (path === "/studio/app/projects" || path === "/studio/app/library" || path === "/studio/app/account") return null;
   if (path.startsWith("/studio/app/projects/")) return { href: "/studio/app/projects", nl: "Projecten", en: "Projects" };
   if (path.includes("/library/media/")) return { href: "/studio/app/library/media", nl: "Mijn media", en: "My media" };

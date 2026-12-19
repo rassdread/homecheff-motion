@@ -81,7 +81,16 @@ export function describeCharacterGenerationReferences(references: CharacterGener
     .map((ref, index) => {
       const image = `Image ${index + 1} (${ref.name})`;
       if (ref.binding === "identity") {
-        return `${image} is the approved identity. Keep this character's face, skin, body proportions, clothing, shoes and accessories from this image.`;
+        return `${image} is the approved identity. Keep this character's face, skin, age, body build and anatomical proportions, clothing, shoes and accessories from this image. Do not slim, widen, stretch or age the person between scenes.`;
+      }
+      if (ref.role === "body") {
+        return `${image} locks the body build and the anatomical proportions. Do not slim, widen, stretch or age the person. Do not copy its background.`;
+      }
+      if (ref.role === "clothing" || ref.role === "outfit") {
+        return `${image} locks the approved clothing only. Do not copy its face, body or background.`;
+      }
+      if (ref.role === "location") {
+        return `${image} is the location only. Do not copy its people, clothes or gestures.`;
       }
       return `${image} is only the “${ref.label}” ${ref.role} trait. Apply that trait and do not copy clothing, accessories or the background from it.`;
     })

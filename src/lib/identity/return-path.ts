@@ -2,6 +2,8 @@
  * SP.2B — safe Studio returnTo validation (no open redirects).
  */
 
+import { filmConcept } from "@/lib/studio-film-concept";
+
 export const DEFAULT_STUDIO_RETURN_TO = "/";
 
 const ALLOWED_PREFIXES = [
@@ -102,6 +104,16 @@ export function validateStudioReturnTo(raw: string | null | undefined): string {
       if (/^[a-z0-9_]+$/.test(preset)) {
         return `/studio/creative?preset=${preset}`;
       }
+    } catch {
+      /* fall through */
+    }
+  }
+
+  if (pathname === "/studio/app" && search.startsWith("?")) {
+    try {
+      const params = new URLSearchParams(search.slice(1));
+      const concept = params.get("concept")?.trim() ?? "";
+      if (filmConcept(concept)) return `/studio/app?concept=${concept}`;
     } catch {
       /* fall through */
     }

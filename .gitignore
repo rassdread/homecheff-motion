@@ -19,10 +19,12 @@
 
 # next.js
 /.next/
+/.next-4f7/
 /out/
 
 # locally merged animation exports (generated at runtime)
 /public/generated/
+/.local-media/
 
 # reference merge worker local outputs
 /worker/ffmpeg-merge-worker/outputs/

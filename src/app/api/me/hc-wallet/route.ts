@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { mapGrowthCustomerActivity } from "@/lib/hc-customer-activity";
 import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
+import { assertLocalTestDatabase } from "@/server/studio/customer-local-revision";
 import { fetchHcCustomerActivityFromGrowth } from "@/lib/studio-homecheff-hc-fetch";
 import { prisma } from "@/lib/prisma";
 import { requireActiveUser } from "@/server/auth/permissions";
@@ -23,6 +24,29 @@ export async function GET() {
   }
 
   if (!isHcCentralAdapterReady()) {
+    if (localCreativeFixtureEnabled()) {
+      try {
+        assertLocalTestDatabase();
+        const wallet = await prisma.studioWallet.findUnique({
+          where: { userId: user.id },
+          select: { balance: true, reservedBalance: true },
+        });
+        if (wallet) {
+          return NextResponse.json({
+            ok: true,
+            availableHc: wallet.balance,
+            reservedHc: wallet.reservedBalance,
+            centralAvailable: false,
+            ledgerOwner: "local-studio-wallet",
+            transactionsAvailable: false,
+            transactions: null,
+            transactionsCode: "LOCAL_WALLET_CENTRAL_UNAVAILABLE",
+          });
+        }
+      } catch {
+        // The central ledger stays unavailable outside the local test database.
+      }
+    }
     return NextResponse.json(
       { ok: false, code: "HC_CENTRAL_ADAPTER_NOT_READY" },
       { status: 503 },
@@ -36,6 +60,7 @@ export async function GET() {
       ok: true,
       availableHc: wallet.availableHc,
       reservedHc: wallet.reservedHc,
+      centralAvailable: true,
       ledgerOwner: "homecheff-leads/HcWallet",
       transactionsAvailable: history.transactionsAvailable,
       transactions: history.transactions,

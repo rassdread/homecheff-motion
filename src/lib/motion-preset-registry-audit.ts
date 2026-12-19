@@ -15,7 +15,7 @@ import { resolveMotionPresetStoryboard } from "@/lib/motion-preset-storyboards";
 import { resolveMotionPresetVisualRequirements } from "@/lib/motion-preset-visual-requirements";
 import type { MotionActionPresetId } from "@/types/motion-action-presets";
 
-export const MOTION_PRESET_CANONICAL_COUNT = 65;
+export const MOTION_PRESET_CANONICAL_COUNT = 67;
 
 export type MotionPresetRegistryAuditEntry = {
   presetId: MotionActionPresetId;

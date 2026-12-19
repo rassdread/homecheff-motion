@@ -1,0 +1,132 @@
+/**
+ * 4F.11 picture edit. Writes only under film/4f11 so the earlier films stay intact.
+ * A is voices plus a light garden bed. B adds the approved CC0 bossa, ducked under speech.
+ */
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+const ROOT = "/Users/sergioarrias/HomeCheffProjects/comedy-acceptance-private/phase4f9";
+const MEDIA = "/Users/sergioarrias/HomeCheffProjects/comedy-acceptance-private";
+const OUT = path.join(ROOT, "film/4f11");
+const PARTS = path.join(OUT, "parts");
+
+type Cut = {
+  id: string;
+  file: string;
+  ss: number;
+  t?: number;
+  still?: boolean;
+  audio?: boolean;
+  audioFile?: string;
+  lead?: number;
+  caption?: string;
+};
+
+const cuts: Cut[] = [
+  { id: "pitch", file: "lipsync/rasta-dance-4f11.mp4", ss: 0, audio: true, caption: "Kijk brother, alles zelf gekweekt! Helemaal biologisch. Kan dit ook op HomeCheff?" },
+  { id: "entrance", file: "motion/cheff-entrance-4f11.mp4", ss: 0.35, t: 1.2 },
+  { id: "surprise", file: "lipsync/cheff-surprise-4f11.mp4", ss: 0, audio: true, caption: "Mon dieu! Rasta, niet dát soort planten!" },
+  { id: "grown", file: "lipsync/rasta-grown.mp4", ss: 0, audio: true, caption: "Maar brother, het heet toch GROWN?" },
+  { id: "bed", file: "vegetable-bed.png", ss: 0, t: 1.15, still: true },
+  { id: "punch", file: "lipsync/cheff-punchline-4f11.mp4", ss: 0, audio: true, caption: "GROWN, mon ami. Niet blowen!" },
+  { id: "hold", file: "motion/cheff-speak-4f11-close.mp4", ss: 0.3, t: 0.35 },
+  { id: "produce", file: "lipsync/cheff-produce-4f11.mp4", ss: 0, audio: true, caption: "Die tomaten, paprika's en pepers mogen er wél op!" },
+  { id: "tomatoes", file: "motion/rasta-basket-4f11.mp4", ss: 0.4, t: 2.25, audio: true, audioFile: "audio/rasta-tomatoes.mp3", caption: "Oké brother… tomaatjes dan!" },
+  { id: "broer", file: "lipsync/rasta-broer.mp4", ss: 0, audio: true, caption: "Broer… kan jij niks doen?" },
+  { id: "back", file: "motion/sergio-back.mp4", ss: 0.2, t: 1.15 },
+  { id: "sergio", file: "lipsync/sergio-line-v2.mp4", ss: 0.5, audio: true, lead: 0.5, caption: "Ik maak die regels niet, man." },
+  { id: "wink", file: "motion/sergio-wink.mp4", ss: 0.15, t: 1.5 },
+  { id: "group", file: "motion/group-dance-4f11.mp4", ss: 0.2, t: 3.6 },
+];
+
+function run(args: string[]) {
+  try {
+    execFileSync("ffmpeg", args, { stdio: ["ignore", "ignore", "pipe"] });
+  } catch (error) {
+    const stderr = error && typeof error === "object" && "stderr" in error ? String((error as { stderr: Buffer }).stderr) : "";
+    throw new Error(stderr.split("\n").slice(-18).join("\n"));
+  }
+}
+
+function duration(file: string): number {
+  return Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], { encoding: "utf8" }).trim());
+}
+
+function frame(cut: Cut, out: string) {
+  const source = path.join(ROOT, cut.file);
+  if (cut.still) {
+    run(["-y", "-loop", "1", "-i", source, "-t", (cut.t ?? 1).toFixed(3), "-an", "-vf", "fps=24,scale=1080:1620:flags=lanczos,format=yuv420p", "-c:v", "libx264", "-crf", "18", "-preset", "veryfast", "-pix_fmt", "yuv420p", out]);
+    return;
+  }
+  const args = ["-y", "-ss", cut.ss.toFixed(3), "-i", source];
+  if (cut.t) args.push("-t", cut.t.toFixed(3));
+  args.push("-an", "-vf", "fps=24,scale=1080:1620:flags=lanczos,format=yuv420p", "-c:v", "libx264", "-crf", "18", "-preset", "veryfast", "-pix_fmt", "yuv420p", out);
+  run(args);
+}
+
+function mix(video: string, rows: Array<Cut & { start: number }>, cursor: number, music: boolean, out: string) {
+  const dialogues = rows.filter((row) => row.audio);
+  const garden = path.join(MEDIA, "sfx-garden.mp3");
+  const musicFile = path.join(ROOT, "film/bossa-nova-cc0.mp3");
+  const args = ["-y", "-i", video];
+  dialogues.forEach((row) => args.push("-i", path.join(ROOT, row.audioFile ?? row.file)));
+  args.push("-i", garden);
+  if (music) args.push("-i", musicFile);
+  const dialogueFilters = dialogues.map((row, index) => {
+    const delay = Math.max(0, Math.round((row.start - (row.lead ?? 0)) * 1000));
+    return `[${index + 1}:a]aresample=48000,adelay=${delay}|${delay},volume=1[d${index}]`;
+  });
+  const gardenIndex = dialogues.length + 1;
+  const musicIndex = gardenIndex + 1;
+  const punch = rows.find((row) => row.id === "punch");
+  const group = rows.find((row) => row.id === "group");
+  const dipStart = punch ? punch.start.toFixed(3) : "0";
+  const dipEnd = punch ? (punch.start + 2.4).toFixed(3) : "0";
+  const lift = group ? group.start.toFixed(3) : cursor.toFixed(3);
+  const bed = music ? "0.16" : "0.9";
+  const filter = [
+    ...dialogueFilters,
+    `${dialogues.map((_, index) => `[d${index}]`).join("")}amix=inputs=${dialogues.length}:normalize=0:duration=longest,apad=whole_dur=${cursor.toFixed(3)},asplit=${music ? 3 : 2}[dx][dxside]${music ? "[dxmus]" : ""}`,
+    `[${gardenIndex}:a]aresample=48000,aloop=loop=-1:size=2000000000,atrim=0:${cursor.toFixed(3)},volume='if(between(t\\,${dipStart}\\,${dipEnd})\\,0.15\\,if(gt(t\\,${lift})\\,1.3\\,${bed}))'[amb]`,
+    music
+      ? `[${musicIndex}:a]aresample=48000,atrim=0:${cursor.toFixed(3)},volume='if(between(t\\,${dipStart}\\,${dipEnd})\\,0.05\\,if(lt(t\\,6)\\,0.9\\,if(gt(t\\,${lift})\\,0.95\\,0.38)))'[mus]`
+      : "",
+    "[amb][dxside]sidechaincompress=threshold=0.08:ratio=3:attack=20:release=280[ambd]",
+    music ? "[mus][dxmus]sidechaincompress=threshold=0.08:ratio=3:attack=12:release=220[musd]" : "",
+    music
+      ? "[dx][ambd][musd]amix=inputs=3:normalize=0:duration=first,alimiter=limit=0.95,aresample=48000[a]"
+      : "[dx][ambd]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95,aresample=48000[a]",
+  ].filter(Boolean).join(";");
+  run([...args, "-filter_complex", filter, "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out]);
+}
+
+function main() {
+  mkdirSync(PARTS, { recursive: true });
+  const rows: Array<Cut & { start: number; length: number; part: string }> = [];
+  let cursor = 0;
+  for (const cut of cuts) {
+    const part = path.join(PARTS, `${cut.id}.mp4`);
+    frame(cut, part);
+    const length = duration(part);
+    rows.push({ ...cut, start: cursor, length, part });
+    cursor += length;
+  }
+  const list = path.join(PARTS, "picture.txt");
+  writeFileSync(list, rows.map((row) => `file '${row.part}'`).join("\n"));
+  const picture = path.join(PARTS, "picture.mp4");
+  run(["-y", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", "-movflags", "+faststart", picture]);
+  const voices = path.join(OUT, "animatie-stemmen.mp4");
+  const mixed = path.join(OUT, "animatie-muziek.mp4");
+  mix(picture, rows, cursor, false, voices);
+  mix(picture, rows, cursor, true, mixed);
+  writeFileSync(path.join(OUT, "timeline.json"), JSON.stringify(rows.map((row) => ({
+    id: row.id,
+    start: Number(row.start.toFixed(3)),
+    length: Number(row.length.toFixed(3)),
+    caption: row.caption ?? null,
+  })), null, 2));
+  console.log(JSON.stringify({ voices: duration(voices), mixed: duration(mixed), picture: Number(cursor.toFixed(3)) }));
+}
+
+main();

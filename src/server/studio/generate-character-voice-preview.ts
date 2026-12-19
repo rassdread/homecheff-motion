@@ -22,6 +22,7 @@ export type CharacterVoicePreviewOverrides = {
   voiceProfile?: string;
   characterName?: string;
   previewType?: string;
+  modelId?: string | null;
 };
 
 export async function generateCharacterVoicePreview(params: {
@@ -65,6 +66,7 @@ export async function generateCharacterVoicePreview(params: {
     previewType: params.previewType
       ? normalizeVoicePreviewType(params.previewType)
       : undefined,
+    modelId: params.modelId,
   });
 
   if ("error" in synthesis) {
@@ -87,6 +89,7 @@ export async function generateCharacterVoicePreviewDraft(params: {
   voiceLanguage: string;
   sampleLine?: string;
   previewType?: string;
+  modelId?: string | null;
 }): Promise<
   | {
       ok: true;
@@ -122,6 +125,7 @@ export async function generateCharacterVoicePreviewDraft(params: {
     previewType: params.previewType
       ? normalizeVoicePreviewType(params.previewType)
       : undefined,
+    modelId: params.modelId,
   });
 
   if ("error" in synthesis) {

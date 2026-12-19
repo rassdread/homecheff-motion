@@ -32,7 +32,14 @@ function statusBadgeClass(status: CharacterHealthView["status"]): string {
 function supportingRoleKey(role: CharacterSupportingReferenceRole): TranslationKey {
   const map: Record<CharacterSupportingReferenceRole, TranslationKey> = {
     face: "studio.characterReferences.role.face",
+    body: "studio.characterReferences.role.body",
+    hair: "studio.characterReferences.role.hair",
+    "facial-hair": "studio.characterReferences.role.facialHair",
+    clothing: "studio.characterReferences.role.clothing",
     outfit: "studio.characters.imagePrefill.role.outfit",
+    accessories: "studio.characterReferences.role.accessories",
+    pose: "studio.characterReferences.role.pose",
+    location: "studio.characterReferences.role.location",
     style: "studio.characterReferences.role.style",
     expression: "studio.characterReferences.role.expression",
   };

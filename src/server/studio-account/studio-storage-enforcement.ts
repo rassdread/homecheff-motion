@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
@@ -14,6 +15,20 @@ import { readUserUploadLibraryManifest } from "@/server/studio/studio-user-uploa
 
 const RESERVATION_TTL_MS = 15 * 60 * 1000;
 const MEASURE_LIMIT = 8;
+
+function withLocalFileBytes(records: StorageByteRecord[]): StorageByteRecord[] {
+  return records.map((record) => {
+    if (record.bytes != null && record.bytes > 0) return record;
+    const key = record.storageKey.trim();
+    if (!key.startsWith("/")) return record;
+    try {
+      const size = statSync(key).size;
+      return size > 0 ? { ...record, bytes: size } : record;
+    } catch {
+      return record;
+    }
+  });
+}
 
 function keyFromUrl(url: string): string {
   try {
@@ -218,7 +233,7 @@ export async function loadUserStorageUsage(userId: string): Promise<{
     }),
     prisma.studioAccount.findUnique({ where: { userId }, select: { studioPlan: true } }),
   ]);
-  const combined = combineStorageRecords(records);
+  const combined = combineStorageRecords(withLocalFileBytes(records));
   return {
     permanentBytes: combined.permanentBytes,
     reservedBytes: held._sum.bytes == null ? 0 : Number(held._sum.bytes),
@@ -279,7 +294,7 @@ export async function reserveUserStorage(
       }),
       tx.studioAccount.findUnique({ where: { userId }, select: { studioPlan: true } }),
     ]);
-    const combined = combineStorageRecords(records);
+    const combined = combineStorageRecords(withLocalFileBytes(records));
     const decision = evaluateStudioStorageQuota({
       planId: account?.studioPlan ?? "free",
       usedBytes: combined.permanentBytes,

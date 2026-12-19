@@ -1,0 +1,14 @@
+.next/
+.next-*/
+node_modules/
+.local-media/
+public/generated/
+tmp/
+playwright-report/
+test-results/
+coverage/
+dist/
+out/
+.vercel/
+worker/ffmpeg-merge-worker/node_modules/
+worker/ffmpeg-merge-worker/dist/

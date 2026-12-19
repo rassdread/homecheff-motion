@@ -41,6 +41,7 @@ export type CharacterVoicePreviewSynthesisInput = {
   storageAssetId: string;
   storageStoryboardId: string;
   previewType?: VoicePreviewType;
+  modelId?: string | null;
 };
 
 export type CharacterVoicePreviewSynthesisResult =
@@ -132,10 +133,12 @@ export async function synthesizeCharacterVoicePreview(
     voiceLanguage: language,
     narrationMode: "narrator",
     preset,
+    modelId: input.modelId,
   });
 
   const provider = selectVoiceProvider();
   const modelId = request.model_id;
+  const settingsFingerprint = JSON.stringify(request.voice_settings);
   const providerVoiceId = resolveProviderVoiceId(voiceProfile, provider.id);
   const previewType =
     input.previewType ??
@@ -157,6 +160,7 @@ export async function synthesizeCharacterVoicePreview(
       previewText: script,
       language,
       modelId,
+      settingsFingerprint,
     });
     if (cached) {
       const estimatedCostSavedUsd = estimateElevenLabsTtsCostUsd({
@@ -210,6 +214,7 @@ export async function synthesizeCharacterVoicePreview(
         previewText: script,
         language,
         modelId: synthesis.providerModelId,
+        settingsFingerprint,
         provider: synthesis.provider,
         previewType,
         audioBuffer: synthesis.audioBuffer,

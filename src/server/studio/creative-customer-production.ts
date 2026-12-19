@@ -6,6 +6,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 import { prisma } from "@/lib/prisma";
 import { planCreativeProduction } from "@/lib/motion-creative-production-plan";
 import { canonicalPresetInstructionBlock } from "@/lib/motion-preset-engine-orchestrator";
@@ -194,7 +195,10 @@ async function settle(centralUserId: string, reservationId: string, capture: boo
 }
 
 function workDir(projectId: string): string {
-  const dir = join(tmpdir(), "hc-creative", projectId);
+  const root = localCreativeFixtureEnabled()
+    ? join(process.cwd(), ".local-media", "creative")
+    : join(tmpdir(), "hc-creative");
+  const dir = join(root, projectId);
   mkdirSync(dir, { recursive: true });
   return dir;
 }

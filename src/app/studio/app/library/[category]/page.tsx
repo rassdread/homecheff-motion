@@ -24,7 +24,7 @@ export default function LibraryCategoryPage() {
       <>
         {tiktokAllowed ? (
           <p style={{ padding: "12px 16px" }}>
-            <Link href="/studio/app/tiktok/music">TikTok-muziekbibliotheek</Link>
+            <Link href="/studio/app/tiktok/music">Trending op TikTok</Link>
           </p>
         ) : null}
         <LibraryExperience category={category} />

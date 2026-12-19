@@ -18,6 +18,7 @@ export type ElevenLabsVoiceSettings = {
   similarity_boost: number;
   style?: number;
   use_speaker_boost?: boolean;
+  speed?: number;
 };
 
 export const DEFAULT_TTS_MODEL = "eleven_multilingual_v2";

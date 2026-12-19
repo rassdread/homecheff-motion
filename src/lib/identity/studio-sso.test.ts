@@ -79,6 +79,11 @@ describe("SP.2B returnTo", () => {
       validateStudioReturnTo("/studio/creative?preset=score_goal"),
       "/studio/creative?preset=score_goal",
     );
+    assert.equal(
+      validateStudioReturnTo("/studio/app?concept=multi-character-promo"),
+      "/studio/app?concept=multi-character-promo",
+    );
+    assert.equal(validateStudioReturnTo("/studio/app?concept=../private"), "/studio/app");
     assert.equal(studioLoginDestination("/account"), "/studio/app/account");
     assert.equal(studioLoginDestination("/studio/app/account"), "/studio/app/account");
     assert.equal(

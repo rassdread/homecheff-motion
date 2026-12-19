@@ -31,6 +31,12 @@ export function isTemporaryStorageKey(storageKey: string): boolean {
   return storageKey.startsWith("px4a-export/");
 }
 
+/** A playback address is not a stored file. The file is counted under its own key. */
+export function isPlaybackRouteKey(storageKey: string): boolean {
+  const key = storageKey.trim();
+  return key.startsWith("/api/") || key.startsWith("api/");
+}
+
 /** Shared catalogs and Marketplace media are not a Studio user's quota. */
 export function isOutsideStudioUserQuota(storageKey: string): boolean {
   const key = storageKey.trim();
@@ -121,6 +127,7 @@ export function combineStorageRecords(records: StorageByteRecord[]): {
     if (
       record.temporary ||
       isTemporaryStorageKey(record.storageKey) ||
+      isPlaybackRouteKey(record.storageKey) ||
       isOutsideStudioUserQuota(record.storageKey)
     ) {
       continue;

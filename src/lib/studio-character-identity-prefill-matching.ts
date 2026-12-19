@@ -188,7 +188,9 @@ export function matchOutfitPreset(haystack: string): string {
       return id;
     }
   }
-  return matchFromList(CHARACTER_IDENTITY_OUTFIT_PRESETS, haystack);
+  const preset = matchFromList(CHARACTER_IDENTITY_OUTFIT_PRESETS, haystack);
+  if (preset === "chef" && !/\bchef\b/i.test(haystack)) return "";
+  return preset;
 }
 
 export function matchAccessoryPreset(haystack: string): string {

@@ -8,6 +8,9 @@ import {
 } from "@/lib/studio-character-generation-refs";
 import { buildViduImageToVideoRequestBody, type ViduImageToVideoRequestBody } from "@/lib/vidu-image-to-video-request";
 import { defaultLook, type StoredLook } from "@/lib/studio-2-character";
+import { savedActingForCharacter } from "@/lib/studio-2-acting-profile";
+import { GROUP_END_DANCE } from "@/lib/studio-2-comedy-direction";
+import { outfitPrompt, type GarmentOutfit } from "@/lib/studio-2-outfit-lock";
 import { inferForwardRequirements, lipsyncAwareMotionLines } from "@/lib/forward-production-plan";
 
 export type CharacterMotionSource = CharacterGenerationSource & {
@@ -23,6 +26,8 @@ export function characterMotionInstruction(input: {
   characters: CharacterMotionSource[];
   productionClothing?: string | null;
   requestText?: string | null;
+  acting?: string | null;
+  outfit?: GarmentOutfit | null;
 }): string {
   const references = characterGenerationReferences({ characters: input.characters });
   const looks = input.characters.map((character) => {
@@ -36,6 +41,10 @@ export function characterMotionInstruction(input: {
     describeCharacterGenerationReferences(references),
     ...looks,
     override,
+    input.outfit ? outfitPrompt(input.outfit) : "",
+    input.characters.map((character) => savedActingForCharacter(character)).filter(Boolean).join("\n\n"),
+    provenGroupEnding(input.characters, input.requestText ?? ""),
+    input.acting?.trim() ?? "",
     "Vidu img2video receives the prepared plate only. A clothing, hair or accessory photograph is not a second person and is not attached as another image.",
     lipsyncAwareMotionLines(inferForwardRequirements(input.requestText ?? "")),
   ]
@@ -49,6 +58,8 @@ export function buildCharacterImg2VideoRequest(input: {
   characters: CharacterMotionSource[];
   productionClothing?: string | null;
   requestText?: string | null;
+  acting?: string | null;
+  outfit?: GarmentOutfit | null;
   duration?: number;
 }): ViduImageToVideoRequestBody {
   const prompt = [
@@ -62,6 +73,13 @@ export function buildCharacterImg2VideoRequest(input: {
     prompt,
     duration: input.duration ?? 5,
   });
+}
+
+function provenGroupEnding(characters: CharacterMotionSource[], requestText: string): string {
+  const names = new Set(characters.map((character) => character.name?.trim().toLocaleLowerCase("nl") ?? ""));
+  if (!names.has("sergio") || !names.has("rasta")) return "";
+  if (!/\b(dans\w*|dance\w*)\b/i.test(requestText)) return "";
+  return GROUP_END_DANCE;
 }
 
 function lookLine(character: CharacterMotionSource, look: StoredLook | null): string {

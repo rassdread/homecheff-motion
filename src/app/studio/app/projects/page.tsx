@@ -97,7 +97,7 @@ export default function ProjectsPage() {
                 <div role="img" aria-label={project.title || "Project"} style={{ height: "100%", background: `center / cover no-repeat url(${card.previewUrl})` }} />
               ) : null}
               {card.previewKind === "video" && card.previewUrl ? (
-                <video src={`${card.previewUrl}#t=0.2`} muted playsInline preload="metadata" />
+                <div className="s2-muted" style={{ display: "grid", height: "100%", placeItems: "center" }}>Video</div>
               ) : null}
             </div>
             <div className="s2-cap">
@@ -115,7 +115,7 @@ export default function ProjectsPage() {
           <Link key={project.id} className="s2-card" href={`/videos/${project.id}`}>
             <div className="s2-vis">
               {project.previewKind === "video" && project.previewUrl ? (
-                <video src={`${project.previewUrl}#t=0.2`} muted playsInline preload="metadata" />
+                <div className="s2-muted" style={{ display: "grid", height: "100%", placeItems: "center" }}>Video</div>
               ) : null}
               {project.previewKind === "image" && project.previewUrl ? (
                 <div role="img" aria-label={project.title} style={{ height: "100%", background: `center / cover no-repeat url(${JSON.stringify(project.previewUrl)})` }} />

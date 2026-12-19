@@ -52,13 +52,17 @@ export function buildVoicePreviewDedupHash(params: {
   previewText: string;
   language: string;
   modelId: string;
+  settingsFingerprint?: string;
 }): string {
-  const normalized = [
+  const parts = [
     params.voiceId.trim().toLowerCase(),
     params.previewText.trim(),
     params.language.trim().toLowerCase().slice(0, 2),
     params.modelId.trim().toLowerCase(),
-  ].join("|");
+  ];
+  const settings = params.settingsFingerprint?.trim();
+  if (settings) parts.push(settings);
+  const normalized = parts.join("|");
   return createHash("sha256").update(normalized).digest("hex").slice(0, 32);
 }
 
