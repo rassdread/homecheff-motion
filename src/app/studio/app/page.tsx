@@ -15,6 +15,7 @@ import {
 } from "@/lib/studio-2-library";
 import { customerProjectCard, customerProjectStatus } from "@/lib/studio-2-customer-status";
 import { editIntentFromPrompt } from "@/lib/studio-2-media-edit";
+import { useTikTokInternalAccess } from "@/components/studio-2/use-tiktok-internal-access";
 
 type Project = {
   id: string;
@@ -97,6 +98,7 @@ export default function StudioHomePage() {
   const [picking, setPicking] = useState<(typeof ROLES)[number] | null>(null);
   const [roleNote, setRoleNote] = useState("");
   const [notice, setNotice] = useState("");
+  const tiktokAllowed = useTikTokInternalAccess();
   const pending = useSyncExternalStore(
     (onStoreChange) => {
       window.addEventListener("hc-studio-pending-item", onStoreChange);
@@ -192,6 +194,8 @@ export default function StudioHomePage() {
         <Link className="s2-tile" href="/studio/app/library/media">{en ? "Photos" : "Foto’s"}</Link>
         <Link className="s2-tile" href="/studio/app/projects">Video</Link>
         <Link className="s2-tile" href="/studio/app/presets?group=business">{en ? "Ad" : "Reclame"}</Link>
+        {tiktokAllowed ? <Link className="s2-tile" href="/studio/app/tiktok">{en ? "TikTok sandbox" : "TikTok-sandbox"}</Link> : null}
+        {tiktokAllowed ? <Link className="s2-tile" href="/studio/app/tiktok/music">{en ? "TikTok music" : "TikTok-muziek"}</Link> : null}
       </div>
       <h2>{en ? "Continue" : "Verdergaan"}</h2>
       {projects == null ? <p>{en ? "Loading projects…" : "Projecten laden…"}</p> : null}
