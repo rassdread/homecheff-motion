@@ -40,7 +40,7 @@ export function planLiveShots(input: { messages: string[]; title?: string | null
   if (isEpisode3Request(input.messages, input.title)) {
     const board = episode3Storyboard();
     const bindings = episode3Bindings();
-    const chatSfx = parseEventSoundInstruction(input.messages.join("\n"));
+    const chatSfx = parseEventSoundInstruction(input.messages.join("\n"), episode3SfxCues());
     const shots = board.scenes.map((scene) => {
       const speech = scene.dialogue?.includes(":") ? scene.dialogue.slice(scene.dialogue.indexOf(":") + 1).trim() : scene.dialogue;
       const speaker = scene.dialogue?.includes(":") ? scene.dialogue.slice(0, scene.dialogue.indexOf(":")).trim() : null;
@@ -92,7 +92,7 @@ export function planLiveShots(input: { messages: string[]; title?: string | null
     return { title: EPISODE_3_TITLE, catalogPriced: false, shots, sfxCues: chatSfx?.cues ?? episode3SfxCues() };
   }
   const text = input.messages.join(" ").trim() || "Korte verticale video";
-  const chatSfx = parseEventSoundInstruction(text);
+  const chatSfx = parseEventSoundInstruction(text, []);
   return {
     title: text.slice(0, 80),
     catalogPriced: false,

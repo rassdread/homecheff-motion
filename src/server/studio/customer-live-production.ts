@@ -269,7 +269,7 @@ export async function applyLiveSoundEdit(input: { userId: string; projectId: str
   if (!project) return { ok: false as const, code: "PROJECT_NOT_FOUND" };
   const state = readState(project.studioHandoffJson);
   if (!state) return { ok: false as const, code: "LIVE_STATE_MISSING" };
-  const edit = parseEventSoundInstruction(input.instruction, state.sfxCues);
+  const edit = parseEventSoundInstruction(input.instruction, state.sfxCues ?? []);
   if (!edit) return { ok: false as const, code: "NO_SOUND_EDIT" };
   state.sfxCues = edit.cues;
   state.audioLayers = { ...(state.audioLayers ?? defaultAudioLayers(edit.cues)), cues: edit.cues, musicReturnAfterCueId: edit.musicReturn ? (edit.cues.find((cue) => cue.family === "reggae_drumfill")?.id ?? null) : state.audioLayers?.musicReturnAfterCueId ?? null };

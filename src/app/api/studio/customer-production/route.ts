@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { assertLocalTestDatabase } from "@/server/studio/customer-local-revision";
 import { advanceLiveProduction, applyLiveSoundEdit, readLiveProduction } from "@/server/studio/customer-live-production";
-import { parseEventSoundInstruction } from "@/lib/studio-event-sfx";
+import { isEventSoundInstruction } from "@/lib/studio-event-sfx";
 import { reviseCustomerSimulation, runCustomerSimulation } from "@/server/studio/customer-production-run";
 import { isHomeCheffOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
 import { prisma } from "@/lib/prisma";
@@ -68,7 +68,7 @@ export async function POST(request: Request) {
     live?: unknown;
     title?: unknown;
   } | null;
-  if (typeof body?.instruction === "string" && typeof body.projectId === "string" && parseEventSoundInstruction(body.instruction)) {
+  if (typeof body?.instruction === "string" && typeof body.projectId === "string" && isEventSoundInstruction(body.instruction)) {
     const edited = await applyLiveSoundEdit({ userId: user.id, projectId: body.projectId, instruction: body.instruction });
     return NextResponse.json({ ...edited, providerCalls: 0, hcReserved: 0, hcConsumed: 0 }, { status: edited.ok ? 200 : 409 });
   }

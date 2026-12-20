@@ -85,7 +85,18 @@ export function episode3EventCues(): EventSfxCue[] {
   ];
 }
 
-export function parseEventSoundInstruction(message: string, existing: EventSfxCue[] = episode3EventCues()): EventSoundEdit | null {
+export function isEventSoundInstruction(message: string): boolean {
+  const text = message.toLocaleLowerCase("nl");
+  return (
+    (/(belletje|kerstbel|ding)/.test(text) && /(ontdekt|ontdekking|boom|plant|ziet)/.test(text))
+    || (/(tweede ontdekking|lagere klank|dong|lagere)/.test(text) && /(ontdekking|klank|bel|dong)/.test(text))
+    || /(drumfill|drum fill|rimshot|badum)/.test(text)
+    || (/(schuldige|betrapt)/.test(text) && /(hoor|geluid|drum)/.test(text))
+    || (/muziek/.test(text) && /(terugkomen|daarna weer)/.test(text))
+  );
+}
+
+export function parseEventSoundInstruction(message: string, existing: EventSfxCue[] = []): EventSoundEdit | null {
   const text = message.toLocaleLowerCase("nl");
   const cues = existing.map((cue) => ({ ...cue }));
   let changed = false;
@@ -110,6 +121,9 @@ export function parseEventSoundInstruction(message: string, existing: EventSfxCu
       second.label = "Lagere kerstbel";
       second.durationSeconds = Math.max(second.durationSeconds, 1.3);
       changed = true;
+    } else {
+      cues.push({ ...BELL_LOW, id: "chat-dong", shotId: "reveal-2", offsetSeconds: 0 });
+      changed = true;
     }
   }
   if (/(drumfill|drum fill|rimshot|badum)/.test(text) || (/(schuldige|betrapt)/.test(text) && /(hoor|geluid|drum)/.test(text))) {
@@ -122,7 +136,7 @@ export function parseEventSoundInstruction(message: string, existing: EventSfxCu
       changed = true;
     }
   }
-  if (/muziek/.test(text) && /(terugkomen|weer terug|daarna weer)/.test(text)) {
+  if (/muziek/.test(text) && /(terugkomen|daarna weer)/.test(text)) {
     musicReturn = true;
     changed = true;
   }

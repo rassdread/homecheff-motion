@@ -8,6 +8,7 @@ import { STUDIO_FILM_CONCEPT_KEY } from "@/lib/studio-film-concept";
 import { STUDIO_HOME_PICKS_KEY, type LibraryPick } from "@/lib/studio-2-library";
 import type { CustomerProposal, ProposalCost, ProposalReference } from "@/lib/studio-2-customer-proposal";
 import { applyTurnToDraft, interpretationRoute, planCustomerTurn } from "@/lib/studio-2-customer-ai";
+import { isEventSoundInstruction } from "@/lib/studio-event-sfx";
 import { emptyNoteHistory, noteRedo, noteRemember, noteUndo, readContinuityRequest, threadAfterRedo, threadAfterUndo, threadMatchingNote, type NoteHistory } from "@/lib/studio-2-continuity";
 import { speechProjectById, workingAudioContext } from "@/lib/studio-2-speech-project";
 import { performanceRevision, wireMeaningQuote } from "@/lib/studio-2-performance";
@@ -724,6 +725,21 @@ export default function CustomerProposalPage() {
         ? [{ name: "DESIGNER", kind: "woman" }, { name: "Rasta", kind: "man" }, { name: "CHEFF", kind: "mascot" }, { name: "Sergio", kind: "man" }]
         : [],
     });
+    if (selection?.id && isEventSoundInstruction(next)) {
+      void fetch("/api/studio/customer-production", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ projectId: selection.id, instruction: next }),
+      }).then(async (response) => {
+        const body = (await response.json().catch(() => null)) as { ok?: boolean; summary?: string } | null;
+        rememberNote(body?.ok
+          ? (body.summary || (en ? "Only the sound layers changed. Picture and motion stay." : "Alleen de geluidslagen zijn veranderd. Beeld en beweging blijven staan."))
+          : (en ? "The sound change did not finish. The picture stays as it is." : "De geluidswijziging is niet afgerond. Het beeld blijft staan."), next);
+      }).catch(() => {
+        rememberNote(en ? "The sound change did not finish. The picture stays as it is." : "De geluidswijziging is niet afgerond. Het beeld blijft staan.", next);
+      });
+      return;
+    }
     const productPatch = local.patches.find((patch) => patch.setting === "productLayout");
     if (productPatch) {
       const nextLayout = JSON.parse(String(productPatch.value)) as ProductLayout;

@@ -53,7 +53,7 @@ function amount(text: string): string {
 export function interpretAudioEdit(message: string, context?: AudioEditContext): AudioEdit | null {
   const text = message.toLocaleLowerCase("nl").replace(/[?.!]/g, "");
   const lines = context?.lines ?? [];
-  const eventSound = parseEventSoundInstruction(message);
+  const eventSound = parseEventSoundInstruction(message, []);
   if (eventSound) {
     return { local: true, summary: eventSound.summary, setting: "sfxCue", value: eventSound.cues.map((cue) => cue.label).join(", "), costUsd: 0, target: "geluidseffect" };
   }

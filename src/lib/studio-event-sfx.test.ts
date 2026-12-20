@@ -1,19 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bindingPrompt, eatingIsExclusive, speakerMustBeVisible } from "./studio-character-action-binding";
-import { cueStartSeconds, episode3EventCues, parseEventSoundInstruction, soundEditRequiresPictureRegen } from "./studio-event-sfx";
+import { cueStartSeconds, episode3EventCues, isEventSoundInstruction, parseEventSoundInstruction, soundEditRequiresPictureRegen } from "./studio-event-sfx";
 import { pictureRegenForAudioLayerChange, tiktokPreviewMayBakeIntoMp4 } from "./studio-audio-layers";
 import { planLiveShots } from "./studio-live-shot-plan";
 
 test("chat can bind a reveal bell, a lower second discovery and a drumfill without picture regen", () => {
-  const first = parseEventSoundInstruction("Laat een belletje horen zodra zij de boom ontdekt.");
-  const second = parseEventSoundInstruction("Geef die tweede ontdekking een lagere klank.");
-  const third = parseEventSoundInstruction("Laat een korte drumfill horen wanneer de schuldige in beeld komt.");
-  const music = parseEventSoundInstruction("Laat de muziek daarna weer terugkomen.");
+  const first = parseEventSoundInstruction("Laat een belletje horen zodra zij de boom ontdekt.", episode3EventCues());
+  const second = parseEventSoundInstruction("Geef die tweede ontdekking een lagere klank.", episode3EventCues());
+  const third = parseEventSoundInstruction("Laat een korte drumfill horen wanneer de schuldige in beeld komt.", episode3EventCues());
+  const music = parseEventSoundInstruction("Laat de muziek daarna weer terugkomen.", episode3EventCues());
+  const generic = parseEventSoundInstruction("Laat een belletje horen zodra zij de boom ontdekt.");
   assert.equal(first?.pictureRegen, false);
   assert.equal(second?.cues.find((cue) => cue.id === "ep3-dong")?.pitch, "low");
   assert.equal(third?.cues.some((cue) => cue.family === "reggae_drumfill"), true);
   assert.equal(music?.musicReturn, true);
+  assert.equal(generic?.cues.some((cue) => cue.id === "chat-ding"), true);
+  assert.equal(generic?.cues.some((cue) => cue.id.startsWith("ep3-")), false);
+  assert.equal(isEventSoundInstruction("Geef die tweede ontdekking een lagere klank."), true);
   assert.equal(soundEditRequiresPictureRegen(first), false);
   assert.equal(pictureRegenForAudioLayerChange(), false);
   assert.equal(tiktokPreviewMayBakeIntoMp4("tiktok_cml"), false);
