@@ -103,7 +103,7 @@ test("episode 3 concept stays generic in the engine and keeps the approved openi
   const board = episode3Storyboard(music);
   const spoken = board.scenes.map((scene) => `${scene.dialogue ?? ""} ${scene.subtitle ?? ""}`).join(" ");
   assert.equal(board.title, "O DENNENBOOM");
-  assert.equal(board.seconds, 22);
+  assert.equal(board.seconds, 26);
   assert.equal(episode3Variants().length, 1);
   assert.match(spoken, /Rasta… is dat nou een ehhh/);
   assert.match(spoken, /Zijn dat nou ehhh/);
@@ -114,7 +114,7 @@ test("episode 3 concept stays generic in the engine and keeps the approved openi
   assert.match(spoken, /Ontdek wat er bij jou in de buurt te vinden is op HomeCheff/);
   assert.doesNotMatch(spoken, /wietplant/i);
   assert.doesNotMatch(spoken, /CHEFF: Er hingen/);
-  assert.equal(board.scenes.at(-1)?.end, 22);
+  assert.equal(board.scenes.at(-1)?.end, 26);
 });
 
 test("own upload keeps editable licensed preview rights", () => {

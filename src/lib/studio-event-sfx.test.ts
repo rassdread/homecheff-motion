@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { bindingPrompt, eatingIsExclusive, speakerMustBeVisible } from "./studio-character-action-binding";
+import { cueStartSeconds, episode3EventCues, parseEventSoundInstruction, soundEditRequiresPictureRegen } from "./studio-event-sfx";
+import { pictureRegenForAudioLayerChange, tiktokPreviewMayBakeIntoMp4 } from "./studio-audio-layers";
+import { planLiveShots } from "./studio-live-shot-plan";
+
+test("chat can bind a reveal bell, a lower second discovery and a drumfill without picture regen", () => {
+  const first = parseEventSoundInstruction("Laat een belletje horen zodra zij de boom ontdekt.");
+  const second = parseEventSoundInstruction("Geef die tweede ontdekking een lagere klank.");
+  const third = parseEventSoundInstruction("Laat een korte drumfill horen wanneer de schuldige in beeld komt.");
+  const music = parseEventSoundInstruction("Laat de muziek daarna weer terugkomen.");
+  assert.equal(first?.pictureRegen, false);
+  assert.equal(second?.cues.find((cue) => cue.id === "ep3-dong")?.pitch, "low");
+  assert.equal(third?.cues.some((cue) => cue.family === "reggae_drumfill"), true);
+  assert.equal(music?.musicReturn, true);
+  assert.equal(soundEditRequiresPictureRegen(first), false);
+  assert.equal(pictureRegenForAudioLayerChange(), false);
+  assert.equal(tiktokPreviewMayBakeIntoMp4("tiktok_cml"), false);
+});
+
+test("episode 3 shots bind the guilty eater, the new bag and the three comedy cues", () => {
+  const plan = planLiveShots({ messages: ["O DENNENBOOM"], title: "O DENNENBOOM" });
+  const cheff = plan.shots.find((shot) => shot.id === "ep3-cheff");
+  const sergio = plan.shots.find((shot) => shot.id === "ep3-sergio");
+  assert.equal(plan.shots[4]?.speaker, "Rasta");
+  assert.equal(cheff?.binding?.eating.includes("CHEFF"), true);
+  assert.equal(eatingIsExclusive(cheff!.binding!, "CHEFF"), true);
+  assert.equal(speakerMustBeVisible(cheff!.binding!), true);
+  assert.equal(sergio?.binding?.eating.length, 0);
+  assert.match(sergio?.binding?.holds.Sergio ?? "", /bag|zak/);
+  assert.equal(plan.sfxCues?.length, 4);
+  assert.equal(episode3EventCues()[0]?.pitch, "high");
+  assert.equal(episode3EventCues()[1]?.pitch, "low");
+  const start = cueStartSeconds({ shotStart: 9, shotSeconds: 2.4, speechSeconds: 1.5, cue: episode3EventCues()[2]! });
+  assert.equal(start >= 10.5, true);
+  assert.match(bindingPrompt(cheff!.binding!), /CHEFF/);
+  assert.match(plan.shots[0]?.prompt ?? "", /palmate|finger-like|serrated/i);
+});

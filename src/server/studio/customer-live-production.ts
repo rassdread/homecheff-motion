@@ -262,6 +262,22 @@ export async function readLiveProduction(userId: string, projectId: string) {
   return readState(project.studioHandoffJson);
 }
 
+export async function applyLiveSoundEdit(input: { userId: string; projectId: string; instruction: string }) {
+  const { parseEventSoundInstruction } = await import("@/lib/studio-event-sfx");
+  const { defaultAudioLayers } = await import("@/lib/studio-audio-layers");
+  const project = await prisma.animationProject.findFirst({ where: { id: input.projectId, ownerId: input.userId } });
+  if (!project) return { ok: false as const, code: "PROJECT_NOT_FOUND" };
+  const state = readState(project.studioHandoffJson);
+  if (!state) return { ok: false as const, code: "LIVE_STATE_MISSING" };
+  const edit = parseEventSoundInstruction(input.instruction, state.sfxCues);
+  if (!edit) return { ok: false as const, code: "NO_SOUND_EDIT" };
+  state.sfxCues = edit.cues;
+  state.audioLayers = { ...(state.audioLayers ?? defaultAudioLayers(edit.cues)), cues: edit.cues, musicReturnAfterCueId: edit.musicReturn ? (edit.cues.find((cue) => cue.family === "reggae_drumfill")?.id ?? null) : state.audioLayers?.musicReturnAfterCueId ?? null };
+  await saveState(project.id, state);
+  const done = await finishLiveMontage({ userId: input.userId, projectId: input.projectId, force: true });
+  return { ok: true as const, pictureRegen: false, live: done, summary: edit.summary };
+}
+
 export async function advanceLiveProduction(input: {
   userId: string;
   email: string | null;
@@ -271,9 +287,10 @@ export async function advanceLiveProduction(input: {
   confirmed: boolean;
   projectId?: string | null;
   title?: string | null;
+  stopBeforeMotion?: boolean;
 }) {
   const plan = planLiveShots({ messages: input.messages, title: input.title });
-  const expected = hashQuote(JSON.stringify({ messages: input.messages, title: plan.title, shots: plan.shots.map((shot) => shot.id) }));
+  const expected = hashQuote(JSON.stringify({ messages: input.messages, title: plan.title, shots: plan.shots.map((shot) => ({ id: shot.id, prompt: shot.prompt, speech: shot.speech, speaker: shot.speaker })) }));
   if (input.quoteHash && input.quoteHash !== expected && input.quoteHash !== "live") {
     // The proposal quote stays authoritative when present. A live start still needs confirmation.
   }
@@ -290,8 +307,20 @@ export async function advanceLiveProduction(input: {
   if (state?.status === "completed" && project && state.quoteHash !== expected) {
     const previous = state;
     const reusedShots: LiveShotState[] = plan.shots.map((shot) => {
-      const prior = previous.shots.find((item) => item.id === shot.id && item.speech === shot.speech && item.speaker === shot.speaker);
-      return prior ? { ...shot, plateUrl: prior.plateUrl, speechUrl: prior.speechUrl, speechSeconds: prior.speechSeconds, motionTaskId: prior.motionTaskId, motionUrl: prior.motionUrl, lipsyncTaskId: prior.lipsyncTaskId, lipsyncUrl: prior.lipsyncUrl } : shot;
+      const prior = previous.shots.find((item) => item.id === shot.id);
+      if (!prior) return shot;
+      const sameSpeech = prior.speech === shot.speech && prior.speaker === shot.speaker;
+      const samePicture = prior.prompt === shot.prompt;
+      return {
+        ...shot,
+        speechUrl: sameSpeech ? prior.speechUrl : undefined,
+        speechSeconds: sameSpeech ? prior.speechSeconds : undefined,
+        plateUrl: samePicture ? prior.plateUrl : undefined,
+        motionTaskId: samePicture ? prior.motionTaskId : undefined,
+        motionUrl: samePicture ? prior.motionUrl : undefined,
+        lipsyncTaskId: samePicture && sameSpeech ? prior.lipsyncTaskId : undefined,
+        lipsyncUrl: samePicture && sameSpeech ? prior.lipsyncUrl : undefined,
+      };
     });
     state = {
       status: "generating",
@@ -303,6 +332,10 @@ export async function advanceLiveProduction(input: {
       hcReserved: 0,
       hcConsumed: 0,
       shots: reusedShots,
+      sfxCues: plan.sfxCues ?? previous.sfxCues,
+      audioLayers: previous.audioLayers,
+      music: previous.music,
+      standaloneMusicUrl: previous.standaloneMusicUrl,
       cursor: 0,
       providers: reusedShots.flatMap((shot) => shot.motionUrl || shot.speechUrl || shot.plateUrl
         ? [{ provider: "reuse", model: "existing-shot", purpose: "reuse-approved-shot", shotId: shot.id, estimatedUsd: 0, actualUsd: 0, result: "ok", reused: true }]
@@ -337,6 +370,7 @@ export async function advanceLiveProduction(input: {
       hcReserved: 0,
       hcConsumed: 0,
       shots: plan.shots,
+      sfxCues: plan.sfxCues,
       cursor: 0,
       providers: [],
       startedAt: new Date().toISOString(),
@@ -353,6 +387,7 @@ export async function advanceLiveProduction(input: {
       hcReserved: 0,
       hcConsumed: 0,
       shots: plan.shots,
+      sfxCues: plan.sfxCues,
       cursor: 0,
       providers: [],
       startedAt: new Date().toISOString(),
@@ -433,6 +468,11 @@ export async function advanceLiveProduction(input: {
       state.providers.push({ provider: "elevenlabs", model: voiceFor(shot.speaker).modelId, purpose: "dialogue", shotId: shot.id, estimatedUsd: null, actualUsd: null, result: "ok", reused: false });
       await saveState(project.id, state);
       return progress(project.id, state, 1);
+    }
+    if (input.stopBeforeMotion && shot.plateUrl && (!shot.speech || shot.speechUrl) && !(shot.motionTaskId && !shot.motionUrl) && !(shot.lipsyncTaskId && !shot.lipsyncUrl)) {
+      state.cursor += 1;
+      await saveState(project.id, state);
+      return progress(project.id, state, 0);
     }
     if (!shot.motionTaskId && !shot.motionUrl) {
       await assertViduBudget(shot.seconds * VIDU_Q3_TURBO_1080_CREDITS_PER_SECOND);
@@ -550,5 +590,5 @@ function progress(projectId: string, state: LiveState, providerCalls: number) {
 
 export function liveQuoteHash(messages: string[], title?: string | null): string {
   const plan = planLiveShots({ messages, title });
-  return hashQuote(JSON.stringify({ messages, title: plan.title, shots: plan.shots.map((shot) => shot.id) }));
+  return hashQuote(JSON.stringify({ messages, title: plan.title, shots: plan.shots.map((shot) => ({ id: shot.id, prompt: shot.prompt, speech: shot.speech, speaker: shot.speaker })) }));
 }

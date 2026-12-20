@@ -13,6 +13,11 @@ import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { prisma } from "@/lib/prisma";
 import { uploadPublicBlob } from "@/lib/vercel-blob-config";
 import { planLiveShots, type LiveShot } from "@/lib/studio-live-shot-plan";
+import { cueStartSeconds, type EventSfxCue } from "@/lib/studio-event-sfx";
+import { defaultAudioLayers, type AudioLayerState } from "@/lib/studio-audio-layers";
+import { generateElevenLabsMusic, generateElevenLabsSfx } from "@/lib/elevenlabs-music-sfx";
+import { musicRightsFor } from "@/lib/studio-music-rights";
+import type { SelectedMusic } from "@/lib/studio-selected-music";
 
 export type LiveShotState = LiveShot & {
   plateUrl?: string;
@@ -55,6 +60,13 @@ export type LiveProductionState = {
   subtitledUrl?: string;
   dialogueStemUrl?: string;
   commercialStemUrl?: string;
+  sfxStemUrl?: string;
+  standaloneUrl?: string;
+  tiktokUrl?: string;
+  sfxCues?: EventSfxCue[];
+  audioLayers?: AudioLayerState;
+  music?: SelectedMusic | null;
+  standaloneMusicUrl?: string;
   srt?: string;
   error?: string;
   startedAt: string;
@@ -200,8 +212,12 @@ async function montage(state: LiveProductionState, dir: string): Promise<{
   subtitled: string;
   dialogueStem: string;
   commercialStem: string;
+  sfxStem: string;
+  standalone: string;
   srt: string;
   durationSeconds: number;
+  sfxCues: EventSfxCue[];
+  standaloneMusicUrl?: string;
 }> {
   const bins = await resolveFfmpegBinaries();
   if (!bins.ffmpegExists) throw new Error("FFMPEG_MISSING");
@@ -277,7 +293,7 @@ async function montage(state: LiveProductionState, dir: string): Promise<{
   await writeFile(list, clips.map((file) => `file '${file}'`).join("\n"));
   const concat = path.join(dir, "concat.mp4");
   await run(bins.ffmpegPath, ["-y", "-f", "concat", "-safe", "0", "-i", list, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "2", concat]);
-  const master = path.join(dir, "master.mp4");
+  const spoken = path.join(dir, "spoken.mp4");
   if (emmaSpeech) {
     const delayMs = Math.round(commercialStart * 1000);
     await run(bins.ffmpegPath, [
@@ -286,21 +302,106 @@ async function montage(state: LiveProductionState, dir: string): Promise<{
       "-map", "0:v", "-map", "[a]",
       "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2",
       "-t", String(cursor),
-      master,
+      spoken,
     ]);
   } else {
-    await run(bins.ffmpegPath, ["-y", "-i", concat, "-c", "copy", master]);
+    await run(bins.ffmpegPath, ["-y", "-i", concat, "-c", "copy", spoken]);
+  }
+  const plannedCues = state.sfxCues?.length ? state.sfxCues : planLiveShots({ messages: state.messages, title: state.title }).sfxCues ?? [];
+  const layers = state.audioLayers ?? defaultAudioLayers(plannedCues);
+  const resolvedCues: EventSfxCue[] = [];
+  for (const cue of plannedCues) {
+    if (cue.url) {
+      resolvedCues.push(cue);
+      continue;
+    }
+    const generated = await generateElevenLabsSfx({ prompt: sfxPrompt(cue), durationSeconds: cue.durationSeconds });
+    const cuePath = path.join(dir, `${cue.id}.mp3`);
+    await writeFile(cuePath, generated.audioBuffer);
+    resolvedCues.push({ ...cue, url: cuePath });
+  }
+  const shotStarts = new Map<string, { start: number; seconds: number; speechSeconds: number | null }>();
+  let walk = 0;
+  for (const shot of shots) {
+    shotStarts.set(shot.id, { start: walk, seconds: shot.seconds, speechSeconds: shot.speechSeconds ?? null });
+    walk += shot.seconds;
+  }
+  const sfxStem = path.join(dir, "sfx-stem.m4a");
+  const master = path.join(dir, "master.mp4");
+  if (resolvedCues.length) {
+    const inputs = ["-y", "-i", spoken];
+    const filters: string[] = [];
+    resolvedCues.forEach((cue, index) => {
+      inputs.push("-i", cue.url!);
+      const timing = shotStarts.get(cue.shotId);
+      const start = timing ? cueStartSeconds({ shotStart: timing.start, shotSeconds: timing.seconds, speechSeconds: timing.speechSeconds, cue }) : cue.offsetSeconds;
+      const delayMs = Math.round(start * 1000);
+      filters.push(`[${index + 1}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${(cue.volume * layers.sfxVolume).toFixed(3)},adelay=${delayMs}|${delayMs}[s${index}]`);
+    });
+    const mixInputs = resolvedCues.map((_, index) => `[s${index}]`).join("");
+    filters.push(`[0:a]volume=${layers.dialogueVolume.toFixed(3)}[dlg]`);
+    filters.push(`[dlg]${mixInputs}amix=inputs=${resolvedCues.length + 1}:duration=first:dropout_transition=0:normalize=0[a]`);
+    await run(bins.ffmpegPath, [
+      ...inputs,
+      "-filter_complex", filters.join(";"),
+      "-map", "0:v", "-map", "[a]",
+      "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2",
+      "-t", String(cursor),
+      master,
+    ]);
+    const sfxOnly = ["-y"];
+    const sfxFilters: string[] = [];
+    resolvedCues.forEach((cue, index) => {
+      sfxOnly.push("-i", cue.url!);
+      const timing = shotStarts.get(cue.shotId);
+      const start = timing ? cueStartSeconds({ shotStart: timing.start, shotSeconds: timing.seconds, speechSeconds: timing.speechSeconds, cue }) : cue.offsetSeconds;
+      sfxFilters.push(`[${index}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${cue.volume.toFixed(3)},adelay=${Math.round(start * 1000)}|${Math.round(start * 1000)},apad,atrim=duration=${cursor}[s${index}]`);
+    });
+    sfxFilters.push(`${resolvedCues.map((_, index) => `[s${index}]`).join("")}amix=inputs=${resolvedCues.length}:duration=longest:dropout_transition=0:normalize=0[sfx]`);
+    await run(bins.ffmpegPath, [...sfxOnly, "-filter_complex", sfxFilters.join(";"), "-map", "[sfx]", "-c:a", "aac", "-t", String(cursor), sfxStem]);
+  } else {
+    await run(bins.ffmpegPath, ["-y", "-i", spoken, "-c", "copy", master]);
+    await run(bins.ffmpegPath, ["-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", String(cursor), "-c:a", "aac", sfxStem]);
+  }
+  const standalone = path.join(dir, "standalone.mp4");
+  let standaloneMusicUrl = state.standaloneMusicUrl;
+  const musicSource = state.music?.source ?? "tiktok_cml";
+  if (!musicRightsFor(musicSource).bakeIntoDownloadableMp4) {
+    if (!standaloneMusicUrl) {
+      const music = await generateElevenLabsMusic({
+        prompt: "Instrumental reggae Christmas groove, warm offbeat guitar, light drums, festive and relaxed, no vocals, no cartoon stingers",
+        durationSeconds: Math.max(22, Math.ceil(cursor)),
+        instrumental: true,
+      });
+      const musicPath = path.join(dir, "standalone-music.mp3");
+      await writeFile(musicPath, music.audioBuffer);
+      standaloneMusicUrl = musicPath;
+    }
+    const musicInput = standaloneMusicUrl.startsWith("http") ? path.join(dir, "standalone-music-dl.mp3") : standaloneMusicUrl;
+    if (standaloneMusicUrl.startsWith("http")) await writeFile(musicInput, await download(standaloneMusicUrl));
+    await run(bins.ffmpegPath, [
+      "-y", "-i", master, "-i", musicInput,
+      "-filter_complex", `[1:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${layers.standaloneMusicVolume.toFixed(3)},apad[m];[0:a][m]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]`,
+      "-map", "0:v", "-map", "[a]",
+      "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2",
+      "-t", String(cursor),
+      standalone,
+    ]);
+  } else if (state.music?.previewUrl && musicRightsFor(musicSource).bakeIntoDownloadableMp4) {
+    await run(bins.ffmpegPath, ["-y", "-i", master, "-c", "copy", standalone]);
+  } else {
+    await run(bins.ffmpegPath, ["-y", "-i", master, "-c", "copy", standalone]);
   }
   const branded = path.join(dir, "branded.mp4");
-  await run(bins.ffmpegPath, ["-y", "-i", master, "-vf", "drawtext=text='Gemaakt met HomeCheff Studio':x=36:y=48:fontsize=28:fontcolor=white:box=1:boxcolor=black@0.35", "-c:a", "copy", branded]);
+  await run(bins.ffmpegPath, ["-y", "-i", standalone, "-vf", "drawtext=text='Gemaakt met HomeCheff Studio':x=36:y=48:fontsize=28:fontcolor=white:box=1:boxcolor=black@0.35", "-c:a", "copy", branded]);
   const poster = path.join(dir, "cover.jpg");
   await run(bins.ffmpegPath, ["-y", "-ss", "1", "-i", master, "-frames:v", "1", "-q:v", "3", poster]);
   const audio = path.join(dir, "audio-master.m4a");
-  await run(bins.ffmpegPath, ["-y", "-i", master, "-vn", "-c:a", "aac", audio]);
+  await run(bins.ffmpegPath, ["-y", "-i", standalone, "-vn", "-c:a", "aac", audio]);
   const srtPath = path.join(dir, "dialogue.srt");
   await writeFile(srtPath, srt.join("\n"));
   const subtitled = path.join(dir, "subtitled.mp4");
-  await run(bins.ffmpegPath, ["-y", "-i", master, "-vf", `subtitles=${srtPath}:force_style='Fontsize=18,Alignment=2,MarginV=80'`, "-c:a", "copy", subtitled]);
+  await run(bins.ffmpegPath, ["-y", "-i", standalone, "-vf", `subtitles=${srtPath}:force_style='Fontsize=18,Alignment=2,MarginV=80'`, "-c:a", "copy", subtitled]);
   const dialogueList = path.join(dir, "dialogue-concat.txt");
   await writeFile(dialogueList, dialogueClips.map((file) => `file '${file}'`).join("\n"));
   const dialogueStem = path.join(dir, "dialogue-stem.m4a");
@@ -311,7 +412,15 @@ async function montage(state: LiveProductionState, dir: string): Promise<{
   } else {
     await run(bins.ffmpegPath, ["-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "1", "-c:a", "aac", commercialStem]);
   }
-  return { master, branded, poster, audio, subtitled, dialogueStem, commercialStem, srt: srt.join("\n"), durationSeconds: cursor };
+  return { master, branded, poster, audio, subtitled, dialogueStem, commercialStem, sfxStem, standalone, srt: srt.join("\n"), durationSeconds: cursor, sfxCues: resolvedCues, standaloneMusicUrl };
+}
+
+function sfxPrompt(cue: EventSfxCue): string {
+  if (cue.family === "christmas_bell" && cue.pitch === "high") return "One bright high Christmas bell ding, clean musical, short natural decay, no melody, no voice";
+  if (cue.family === "christmas_bell") return "One clearly lower longer warm Christmas bell dong, low pitch around 500 Hz, same family as a high Christmas bell, warm decay, no bright high ding, no voice";
+  if (cue.family === "reggae_drumfill") return "Short subtle reggae drum fill, two muted percussion hits then a light rimshot, no laugh track, no explosion, no voice";
+  if (cue.family === "chew") return "Subtle natural chewing of fried dough, quiet close mouth sounds, no speech";
+  return cue.label;
 }
 
 export async function finishLiveMontage(input: { userId: string; projectId: string; force?: boolean }): Promise<LiveProductionState> {
@@ -322,6 +431,10 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
   if (!project) throw new Error("PROJECT_NOT_FOUND");
   const state = readLiveProductionState(project.studioHandoffJson);
   if (!state) throw new Error("LIVE_STATE_MISSING");
+  const handoffMusic = project.studioHandoffJson && typeof project.studioHandoffJson === "object"
+    ? (project.studioHandoffJson as { music?: SelectedMusic }).music ?? null
+    : null;
+  if (handoffMusic && !state.music) state.music = handoffMusic;
   if (!input.force && state.status === "completed" && state.masterUrl) return state;
   const dir = await mkdtemp(path.join(tmpdir(), "hc-live-"));
   const files = await montage(state, dir);
@@ -347,6 +460,21 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
   const subtitled = await upload("subtitled.mp4", await readFile(files.subtitled), "video/mp4");
   const dialogueStem = await upload("dialogue-stem.m4a", await readFile(files.dialogueStem), "audio/mp4");
   const commercialStem = await upload("commercial-stem.m4a", await readFile(files.commercialStem), "audio/mp4");
+  const sfxStem = await upload("sfx-stem.m4a", await readFile(files.sfxStem), "audio/mp4");
+  const standalone = await upload("standalone.mp4", await readFile(files.standalone), "video/mp4");
+  const uploadedCues: EventSfxCue[] = [];
+  for (const cue of files.sfxCues) {
+    if (cue.url && !cue.url.startsWith("http")) {
+      const uploaded = await upload(`${cue.id}.mp3`, await readFile(cue.url), "audio/mpeg");
+      uploadedCues.push({ ...cue, url: uploaded.url });
+    } else {
+      uploadedCues.push(cue);
+    }
+  }
+  let standaloneMusicUrl = files.standaloneMusicUrl;
+  if (standaloneMusicUrl && !standaloneMusicUrl.startsWith("http")) {
+    standaloneMusicUrl = (await upload("standalone-music.mp3", await readFile(standaloneMusicUrl), "audio/mpeg")).url;
+  }
   const next: LiveProductionState = {
     ...state,
     status: "completed",
@@ -366,6 +494,11 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     subtitledUrl: subtitled.url,
     dialogueStemUrl: dialogueStem.url,
     commercialStemUrl: commercialStem.url,
+    sfxStemUrl: sfxStem.url,
+    standaloneUrl: standalone.url,
+    tiktokUrl: master.url,
+    sfxCues: uploadedCues,
+    standaloneMusicUrl,
     srt: files.srt,
     durationSeconds: files.durationSeconds,
   };
@@ -394,9 +527,9 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
         promptSnapshot: { live: true, quoteHash: state.quoteHash },
         storyboardSnapshot: { title: state.title, shots: state.shots.map((shot) => shot.id) },
         settingsSnapshot: {
-          liveMasterUrl: master.url,
+          liveMasterUrl: standalone.url,
           brandedUrl: branded.url,
-          importedMasterUrl: master.url,
+          importedMasterUrl: standalone.url,
           tiktokExportUrl: master.url,
           durationSeconds: files.durationSeconds,
           width: 1080,
@@ -406,6 +539,8 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
           subtitledUrl: subtitled.url,
           dialogueStemUrl: dialogueStem.url,
           commercialStemUrl: commercialStem.url,
+          sfxStemUrl: sfxStem.url,
+          standaloneUrl: standalone.url,
           posterUrl: poster.url,
         },
         versionNote: versionNumber === 1 ? "Live klantproductie" : "Nieuwe live klantproductie",
@@ -417,9 +552,9 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
       where: { id: existing.id },
       data: {
         settingsSnapshot: {
-          liveMasterUrl: master.url,
+          liveMasterUrl: standalone.url,
           brandedUrl: branded.url,
-          importedMasterUrl: master.url,
+          importedMasterUrl: standalone.url,
           tiktokExportUrl: master.url,
           durationSeconds: files.durationSeconds,
           width: 1080,
@@ -429,6 +564,8 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
           subtitledUrl: subtitled.url,
           dialogueStemUrl: dialogueStem.url,
           commercialStemUrl: commercialStem.url,
+          sfxStemUrl: sfxStem.url,
+          standaloneUrl: standalone.url,
           posterUrl: poster.url,
         },
         completedAt: new Date(),
@@ -436,9 +573,9 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     });
   }
   await saveLiveProductionState(project.id, next, {
-    importedMasterUrl: master.url,
+    importedMasterUrl: standalone.url,
     importedPosterUrl: poster.url,
-    liveMasterUrl: master.url,
+    liveMasterUrl: standalone.url,
   });
   return next;
 }

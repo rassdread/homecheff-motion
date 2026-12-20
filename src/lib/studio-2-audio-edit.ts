@@ -3,6 +3,8 @@
  * The script is supplied by the caller. This file has no episode of its own.
  */
 
+import { parseEventSoundInstruction } from "@/lib/studio-event-sfx";
+
 export type EditableLine = {
   id: string;
   speaker: string;
@@ -51,6 +53,10 @@ function amount(text: string): string {
 export function interpretAudioEdit(message: string, context?: AudioEditContext): AudioEdit | null {
   const text = message.toLocaleLowerCase("nl").replace(/[?.!]/g, "");
   const lines = context?.lines ?? [];
+  const eventSound = parseEventSoundInstruction(message);
+  if (eventSound) {
+    return { local: true, summary: eventSound.summary, setting: "sfxCue", value: eventSound.cues.map((cue) => cue.label).join(", "), costUsd: 0, target: "geluidseffect" };
+  }
   if (/gesproken tekst hetzelfde|laat de tekst hetzelfde/.test(text)) {
     return { local: true, summary: "De gesproken tekst blijft staan. Er is niets besteld.", setting: "spoken", value: "ongewijzigd", costUsd: 0, target: "tekst" };
   }

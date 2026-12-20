@@ -5,6 +5,8 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/i18n/client";
 import { customerProjectStatus } from "@/lib/studio-2-customer-status";
+import { StudioSyncedPreview } from "@/components/studio-2/studio-synced-preview";
+import type { SelectedMusic } from "@/lib/studio-selected-music";
 
 type Version = { id: string; number: number; status: string; url: string | null; note: string | null; isDefault: boolean };
 type FamilyProject = { projectId: string; title: string | null; status: string; versions: Version[] };
@@ -29,7 +31,11 @@ type Detail = {
     commercial?: string | null;
     subtitled?: string | null;
     clean?: string | null;
+    sfx?: string | null;
+    standalone?: string | null;
+    tiktok?: string | null;
   } | null;
+  music?: SelectedMusic | null;
 };
 
 export default function ProjectPage() {
@@ -66,8 +72,11 @@ export default function ProjectPage() {
           return;
         }
         setDetail(body);
-        const playable = [...(body.earlierVersions ?? []), ...(body.versions ?? [])].find((row) => row.url);
-        if (playable?.url) setActive(playable.url);
+        const playable = [...(body.versions ?? [])].reverse().find((row) => row.isDefault && row.url)
+          ?? [...(body.versions ?? [])].reverse().find((row) => row.url)
+          ?? [...(body.earlierVersions ?? [])].reverse().find((row) => row.url);
+        if (body.assets?.tiktok && playable?.isDefault) setActive(body.assets.tiktok);
+        else if (playable?.url) setActive(playable.url);
       })
       .catch(() => {
         if (!cancelled) setMessage(en ? "The project could not be loaded." : "Het project kon niet geladen worden.");
@@ -207,30 +216,22 @@ export default function ProjectPage() {
       {detail?.sceneDecision === "rejected" ? <p>{say("Deze scène is niet gebruikt. Beweging is niet gestart.", "This scene was not used. Motion did not start.")}</p> : null}
       {active ? (
         <>
-          <div className="s2-player">
-            <video
-              src={active}
-              controls
-              playsInline
-              preload="metadata"
-              onLoadedMetadata={(event) => {
-                const node = event.currentTarget;
-                if (node.videoWidth > 0 && node.videoHeight > 0) {
-                  node.parentElement?.style.setProperty("--s2-ar", String(node.videoWidth / node.videoHeight));
-                }
-              }}
-            />
-          </div>
+          <StudioSyncedPreview videoSrc={active} music={detail.music ?? null} locale={en ? "en" : "nl"} />
           <div className="s2-actions">
             <button type="button" className="s2-primary" onClick={() => void openInEditor(active)}>{locale === "en" ? "Edit video" : "Video bewerken"}</button>
-            <a className="s2-quiet" href={`${active}${active.includes("?") ? "&" : "?"}download=1`}>{locale === "en" ? "Download" : "Downloaden"}</a>
+            <a className="s2-quiet" href={`${detail.assets?.standalone || active}${((detail.assets?.standalone || active).includes("?") ? "&" : "?")}download=1`}>{locale === "en" ? "Download" : "Downloaden"}</a>
+            {detail.assets?.tiktok ? <a className="s2-quiet" href={`${detail.assets.tiktok}&download=1`}>{say("Download TikTok-versie", "Download TikTok version")}</a> : null}
             {detail.assets?.clean ? <a className="s2-quiet" href={`${detail.assets.clean}&download=1`}>{say("Download zonder Studio-balk", "Download without Studio bar")}</a> : null}
             {detail.assets?.subtitled ? <a className="s2-quiet" href={`${detail.assets.subtitled}&download=1`}>{say("Download ondertiteld", "Download subtitled")}</a> : null}
             {detail.assets?.srt ? <a className="s2-quiet" href={`${detail.assets.srt}&download=1`}>{say("Download SRT", "Download SRT")}</a> : null}
             {detail.assets?.audio ? <a className="s2-quiet" href={`${detail.assets.audio}&download=1`}>{say("Download audiomaster", "Download audio master")}</a> : null}
             {detail.assets?.dialogue ? <a className="s2-quiet" href={`${detail.assets.dialogue}&download=1`}>{say("Download dialoog", "Download dialogue")}</a> : null}
+            {detail.assets?.sfx ? <a className="s2-quiet" href={`${detail.assets.sfx}&download=1`}>{say("Download geluidseffecten", "Download sound effects")}</a> : null}
             {detail.assets?.commercial ? <a className="s2-quiet" href={`${detail.assets.commercial}&download=1`}>{say("Download commercial", "Download commercial")}</a> : null}
           </div>
+          {versions.length > 1 ? (
+            <p className="s2-muted">{say("Vergelijk versies via de knoppen hieronder. De nieuwste standaardversie opent eerst.", "Compare versions with the buttons below. The latest default version opens first.")}</p>
+          ) : null}
         </>
       ) : null}
       <h2>{say("Versies", "Versions")}</h2>

@@ -126,6 +126,7 @@ export async function GET(request: Request) {
       height: latestSnapshot?.height ?? null,
       versionNumber: latestCompleted?.renderVersionNumber ?? null,
       assets: libraryAssetLinks(project.id, latestCompleted?.renderVersionNumber ?? 1, project.studioHandoffJson, latestCompleted?.settingsSnapshot),
+      music: (project.studioHandoffJson as { music?: unknown } | null)?.music ?? null,
     });
   }
   const projects = await prisma.animationProject.findMany({
@@ -695,6 +696,9 @@ const LIBRARY_ASSETS = {
   dialogue: { type: "audio/mp4", file: "dialoog.m4a" },
   commercial: { type: "audio/mp4", file: "commercial.m4a" },
   subtitled: { type: "video/mp4", file: "ondertiteld.mp4" },
+  sfx: { type: "audio/mp4", file: "geluidseffecten.m4a" },
+  standalone: { type: "video/mp4", file: "standalone.mp4" },
+  tiktok: { type: "video/mp4", file: "tiktok.mp4" },
 } as const;
 
 function httpsUrl(value: unknown): string | null {
@@ -712,6 +716,9 @@ function libraryAssetLinks(projectId: string, version: number, handoff: unknown,
     dialogue: httpsUrl(source.dialogueStemUrl) ? `${base}&asset=dialogue` : null,
     commercial: httpsUrl(source.commercialStemUrl) ? `${base}&asset=commercial` : null,
     subtitled: httpsUrl(source.subtitledUrl) ? `${base}&asset=subtitled` : null,
+    sfx: httpsUrl(source.sfxStemUrl) ? `${base}&asset=sfx` : null,
+    standalone: httpsUrl(source.standaloneUrl) ? `${base}&asset=standalone` : null,
+    tiktok: httpsUrl(source.tiktokExportUrl) ? `${base}&asset=tiktok` : null,
     clean: `${base}&clean=1`,
   };
 }
@@ -735,7 +742,10 @@ export async function assetMediaResponse(request: Request, projectId: string, ve
     : asset === "audio" ? httpsUrl(source.audioMasterUrl)
       : asset === "dialogue" ? httpsUrl(source.dialogueStemUrl)
         : asset === "commercial" ? httpsUrl(source.commercialStemUrl)
-          : httpsUrl(source.subtitledUrl);
+          : asset === "sfx" ? httpsUrl(source.sfxStemUrl)
+            : asset === "standalone" ? httpsUrl(source.standaloneUrl)
+              : asset === "tiktok" ? httpsUrl(source.tiktokExportUrl)
+                : httpsUrl(source.subtitledUrl);
   if (!remote) return NextResponse.json({ ok: false, code: "MEDIA_FILE_MISSING" }, { status: 404 });
   const upstream = await fetch(remote, {
     headers: request.headers.get("range") ? { range: request.headers.get("range") as string } : undefined,

@@ -26,6 +26,9 @@ test("episode 3 live shots keep the approved lines and never speak the forbidden
   assert.equal(plan.shots[6]?.speaker, "Sergio");
   assert.equal(plan.shots[6]?.speech, "Ik weet met wie ik te maken heb…");
   assert.equal(plan.shots.some((shot) => shot.speaker === "CHEFF" && shot.speech), false);
+  assert.equal(plan.shots[5]?.binding?.eating.includes("CHEFF"), true);
+  assert.equal(plan.shots[6]?.binding?.eating.length, 0);
+  assert.match(plan.shots[0]?.prompt ?? "", /palmate/);
   assert.equal(plan.shots.some((shot) => spokenTextForbidden(`${shot.speech ?? ""} ${shot.subtitle ?? ""}`)), false);
   assert.equal(plan.shots.find((shot) => shot.speaker === "Emma")?.lipsync, false);
   assert.equal(plan.catalogPriced, false);
