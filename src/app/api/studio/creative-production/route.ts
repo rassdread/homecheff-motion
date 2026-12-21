@@ -79,12 +79,14 @@ export async function GET(request: Request) {
           include: { renderVersions: { orderBy: { renderVersionNumber: "asc" } } },
         })
       : null;
-    const mapVersion = (row: { id: string; renderVersionNumber: number; status: string; isDefault: boolean; finalVideoUrl: string | null; versionNote: string | null }) => ({
+    const mapVersion = (row: { id: string; renderVersionNumber: number; status: string; isDefault: boolean; finalVideoUrl: string | null; versionNote: string | null }, ownerProjectId = project.id) => ({
       id: row.id,
       number: row.renderVersionNumber,
       status: row.status,
       isDefault: row.isDefault,
-      url: row.finalVideoUrl,
+      url: row.finalVideoUrl
+        ? `/api/studio/creative-production/media?projectId=${encodeURIComponent(ownerProjectId)}&version=${row.renderVersionNumber}`
+        : null,
       note: row.versionNote,
     });
     const rootId = project.sourceProjectId ?? project.id;
@@ -107,13 +109,13 @@ export async function GET(request: Request) {
       status: project.status,
       title: project.title,
       sourceProjectId: project.sourceProjectId,
-      versions: project.renderVersions.map(mapVersion),
-      earlierVersions: source?.renderVersions.map(mapVersion) ?? [],
+      versions: project.renderVersions.map((row) => mapVersion(row, project.id)),
+      earlierVersions: source?.renderVersions.map((row) => mapVersion(row, source.id)) ?? [],
       family: familyRows.map((row) => ({
         projectId: row.id,
         title: row.title,
         status: row.status,
-        versions: row.renderVersions.map(mapVersion),
+        versions: row.renderVersions.map((version) => mapVersion(version, row.id)),
       })),
       presetId: project.userPrompt?.startsWith("creative-preset:") ? project.userPrompt.slice("creative-preset:".length) : null,
       sceneDecision: (project.studioHandoffJson as { creativeProduction?: { sceneDecision?: string; approvalFingerprint?: string } } | null)?.creativeProduction?.sceneDecision ?? null,
@@ -647,9 +649,8 @@ export async function mediaResponse(request: Request, projectId: string, version
     : fullRemote || brandedRemote || cleanRemote
       || (typeof row?.finalVideoUrl === "string" && row.finalVideoUrl.startsWith("https://") ? row.finalVideoUrl : null);
   if ((!row || row.status !== "completed" || !filePath) && remoteUrl && row?.status === "completed") {
-    const upstream = await fetch(remoteUrl, {
-      headers: request.headers.get("range") ? { range: request.headers.get("range") as string } : undefined,
-    });
+    const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
+    const upstream = await fetchStudioBlob(remoteUrl, request.headers.get("range"));
     if (!upstream.ok && upstream.status !== 206) {
       return NextResponse.json({ ok: false, code: "MEDIA_FILE_MISSING" }, { status: 404 });
     }
@@ -761,9 +762,8 @@ export async function assetMediaResponse(request: Request, projectId: string, ve
                   : asset === "branded" ? httpsUrl(source.brandedUrl)
                     : httpsUrl(source.subtitledUrl);
   if (!remote) return NextResponse.json({ ok: false, code: "MEDIA_FILE_MISSING" }, { status: 404 });
-  const upstream = await fetch(remote, {
-    headers: request.headers.get("range") ? { range: request.headers.get("range") as string } : undefined,
-  });
+  const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
+  const upstream = await fetchStudioBlob(remote, request.headers.get("range"));
   if (!upstream.ok && upstream.status !== 206) return NextResponse.json({ ok: false, code: "MEDIA_FILE_MISSING" }, { status: 404 });
   const headers = new Headers({
     "Content-Type": chosen.type,

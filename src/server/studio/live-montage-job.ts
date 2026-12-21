@@ -151,7 +151,7 @@ function run(command: string, args: string[]): Promise<string> {
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
       reject(new Error("FFMPEG_TIMEOUT"));
-    }, 180_000);
+    }, 300_000);
     child.stdout.on("data", (chunk: Buffer) => {
       stdout = `${stdout}${chunk.toString("utf8")}`.slice(-4000);
     });
@@ -200,10 +200,18 @@ function unusedExportPrefix(versionNumber: number, existingUrls: string[]): stri
   return `lv${versionNumber}-${Date.now()}-`;
 }
 
-export function adaptLiveShotDurations(shots: LiveShotState[]): LiveShotState[] {
+export function snapShotSecondsToFrames(seconds: number, fps = 24): number {
+  const frames = Math.max(1, Math.round(seconds * fps));
+  return frames / fps;
+}
+
+export function adaptLiveShotDurations(shots: LiveShotState[], options?: { preserveExactSeconds?: boolean }): LiveShotState[] {
   const next = shots.map((shot) => {
     const spoken = shot.speechSeconds && shot.speechSeconds > 0 ? Math.ceil(shot.speechSeconds) : 0;
     const emmaOverlay = shot.speaker === "Emma";
+    if (options?.preserveExactSeconds) {
+      return { ...shot, seconds: Math.min(16, Math.max(1 / 24, snapShotSecondsToFrames(shot.seconds))) };
+    }
     return { ...shot, seconds: Math.min(16, Math.max(1, Math.round(shot.seconds), emmaOverlay ? 0 : spoken)) };
   });
   const emma = next.find((shot) => shot.speaker === "Emma" && shot.speechSeconds);
@@ -254,9 +262,41 @@ async function renderTimedClip(input: {
     "-r", "24",
     "-c:v", "libx264",
     "-pix_fmt", "yuv420p",
+    "-c:a", "pcm_s16le",
+    "-ar", "44100",
+    "-ac", "2",
+    input.outputPath,
+  );
+  await run(input.ffmpegPath, args);
+}
+
+async function concatTimedClips(input: {
+  ffmpegPath: string;
+  clips: string[];
+  durations: number[];
+  outputPath: string;
+}): Promise<void> {
+  if (!input.clips.length || input.clips.length !== input.durations.length) throw new Error("CONCAT_CLIP_MISMATCH");
+  const args = ["-y"];
+  for (const clip of input.clips) args.push("-i", clip);
+  const filters = input.clips.map((_, index) => {
+    const duration = input.durations[index]!.toFixed(6);
+    return `[${index}:v]trim=duration=${duration},setpts=PTS-STARTPTS,fps=24,setsar=1[v${index}];[${index}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=${duration},asetpts=PTS-STARTPTS[a${index}]`;
+  });
+  const joined = input.clips.map((_, index) => `[v${index}][a${index}]`).join("");
+  filters.push(`${joined}concat=n=${input.clips.length}:v=1:a=1[v][a]`);
+  args.push(
+    "-filter_complex", filters.join(";"),
+    "-map", "[v]",
+    "-map", "[a]",
+    "-c:v", "libx264",
+    "-pix_fmt", "yuv420p",
     "-c:a", "aac",
     "-ar", "44100",
     "-ac", "2",
+    "-muxdelay", "0",
+    "-muxpreload", "0",
+    "-avoid_negative_ts", "make_zero",
     input.outputPath,
   );
   await run(input.ffmpegPath, args);
@@ -278,7 +318,7 @@ async function stillToClip(ffmpegPath: string, imagePath: string, outputPath: st
   ]);
 }
 
-async function montage(state: LiveProductionState, dir: string, previewKind: "storyboard" | "final" = "final"): Promise<{
+export async function assembleLiveMontage(state: LiveProductionState, dir: string, previewKind: "storyboard" | "final" = "final", options?: { preserveExactSeconds?: boolean }): Promise<{
   master: string;
   branded: string;
   poster: string;
@@ -309,9 +349,10 @@ async function montage(state: LiveProductionState, dir: string, previewKind: "st
   const planned = planLiveShots({ messages: state.messages, title: state.title });
   const sameBoard = planned.shots.length === state.shots.length && planned.shots.every((shot, index) => shot.id === state.shots[index]?.id);
   const plannedSeconds = new Map(planned.shots.map((shot) => [shot.id, shot.seconds]));
-  const restored = state.shots.map((shot) => ({ ...shot, seconds: sameBoard ? (plannedSeconds.get(shot.id) ?? shot.seconds) : shot.seconds }));
-  const shots = adaptLiveShotDurations(restored);
+  const restored = state.shots.map((shot) => ({ ...shot, seconds: options?.preserveExactSeconds ? shot.seconds : sameBoard ? (plannedSeconds.get(shot.id) ?? shot.seconds) : shot.seconds }));
+  const shots = adaptLiveShotDurations(restored, { preserveExactSeconds: options?.preserveExactSeconds });
   const clips: string[] = [];
+  const clipDurations: number[] = [];
   const dialogueClips: string[] = [];
   let cursor = 0;
   let commercialStart = 0;
@@ -353,7 +394,7 @@ async function montage(state: LiveProductionState, dir: string, previewKind: "st
         commercialStart = cursor;
       }
     }
-    const trimmed = path.join(dir, `${shot.id}-trim.mp4`);
+    const trimmed = path.join(dir, `${shot.id}-trim.mov`);
     await renderTimedClip({
       ffmpegPath: bins.ffmpegPath,
       ffprobePath: bins.ffprobePath,
@@ -364,8 +405,9 @@ async function montage(state: LiveProductionState, dir: string, previewKind: "st
       outputPath: trimmed,
     });
     clips.push(trimmed);
-    const dialogueOnly = path.join(dir, `${shot.id}-dialogue.m4a`);
-    await run(bins.ffmpegPath, ["-y", "-i", trimmed, "-vn", "-c:a", "aac", dialogueOnly]);
+    clipDurations.push(duration);
+    const dialogueOnly = path.join(dir, `${shot.id}-dialogue.wav`);
+    await run(bins.ffmpegPath, ["-y", "-i", trimmed, "-vn", "-af", `atrim=duration=${duration.toFixed(6)},asetpts=PTS-STARTPTS`, "-c:a", "pcm_s16le", dialogueOnly]);
     dialogueClips.push(dialogueOnly);
     cursor += duration;
   }
@@ -374,10 +416,8 @@ async function montage(state: LiveProductionState, dir: string, previewKind: "st
   if (/\b(wietplant|cannabis)\b/i.test(srtText)) {
     throw new Error("FORBIDDEN_SUBTITLE_WORD");
   }
-  const list = path.join(dir, "concat.txt");
-  await writeFile(list, clips.map((file) => `file '${file}'`).join("\n"));
   const concat = path.join(dir, "concat.mp4");
-  await run(bins.ffmpegPath, ["-y", "-f", "concat", "-safe", "0", "-i", list, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "2", concat]);
+  await concatTimedClips({ ffmpegPath: bins.ffmpegPath, clips, durations: clipDurations, outputPath: concat });
   const spoken = path.join(dir, "spoken.mp4");
   if (emmaTakes.length) {
     const inputs = ["-y", "-i", concat];
@@ -710,10 +750,17 @@ async function montage(state: LiveProductionState, dir: string, previewKind: "st
   await run(bins.ffmpegPath, ["-y", "-i", standalone, "-vf", `ass=${assPath}`, "-c:a", "copy", subtitled]);
   const full = path.join(dir, "full.mp4");
   await run(bins.ffmpegPath, ["-y", "-i", branded, "-vf", `ass=${assPath}`, "-c:a", "copy", full]);
-  const dialogueList = path.join(dir, "dialogue-concat.txt");
-  await writeFile(dialogueList, dialogueClips.map((file) => `file '${file}'`).join("\n"));
   const dialogueStem = path.join(dir, "dialogue-stem.m4a");
-  await run(bins.ffmpegPath, ["-y", "-f", "concat", "-safe", "0", "-i", dialogueList, "-c:a", "aac", dialogueStem]);
+  if (dialogueClips.length) {
+    const dialogueArgs = ["-y"];
+    for (const clip of dialogueClips) dialogueArgs.push("-i", clip);
+    const dialogueFilters = dialogueClips.map((_, index) => `[${index}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=${clipDurations[index]!.toFixed(6)},asetpts=PTS-STARTPTS[d${index}]`);
+    dialogueFilters.push(`${dialogueClips.map((_, index) => `[d${index}]`).join("")}concat=n=${dialogueClips.length}:v=0:a=1[a]`);
+    dialogueArgs.push("-filter_complex", dialogueFilters.join(";"), "-map", "[a]", "-c:a", "aac", "-ar", "44100", "-ac", "2", dialogueStem);
+    await run(bins.ffmpegPath, dialogueArgs);
+  } else {
+    await run(bins.ffmpegPath, ["-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "1", "-c:a", "aac", dialogueStem]);
+  }
   const commercialStem = path.join(dir, "commercial-stem.m4a");
   if (emmaTakes.length) {
     const emmaList = path.join(dir, "emma-concat.txt");
@@ -751,7 +798,7 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
   let durableSaved = false;
   try {
   const previewKind = input.previewKind ?? (state.previewKind === "storyboard" ? "storyboard" : "final");
-  const files = await montage(state, dir, previewKind);
+  const files = await assembleLiveMontage(state, dir, previewKind);
   const latestVersionNumber = Math.max(0, ...project.renderVersions.map((row) => row.renderVersionNumber));
   const latestSameQuote = [...project.renderVersions].reverse().find((row) => {
     const snapshot = row.promptSnapshot as { quoteHash?: string } | null;

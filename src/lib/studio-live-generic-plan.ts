@@ -6,6 +6,7 @@
 import { spokenTextForbidden } from "@/lib/studio-live-production-gate";
 import type { LiveShot } from "@/lib/studio-live-shot-plan";
 import { clothingPrompt, parseCustomerClothingInstruction, selectOutfit } from "@/lib/studio-live-clothing";
+import { applyLiveConversationDirection } from "@/lib/studio-live-conversation-director";
 
 export type GenericPlanCharacter = { id: string; name: string };
 
@@ -73,7 +74,10 @@ export function planGenericLiveShots(input: {
       ].join(" "),
     } satisfies LiveShot;
   });
-  return { title: (input.title || text).slice(0, 80), shots };
+  return {
+    title: (input.title || text).slice(0, 80),
+    shots: applyLiveConversationDirection(shots, known.map((character) => character.name)),
+  };
 }
 
 export function silentCharacterMustNotLipsync(shot: { speaker: string | null; lipsync: boolean; characters: string[] }): boolean {

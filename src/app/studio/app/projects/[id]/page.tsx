@@ -241,8 +241,11 @@ export default function ProjectPage() {
             <button type="button" className={previewMode === "master" ? "s2-primary" : "s2-quiet"} onClick={() => { setPreviewMode("master"); if (detail.assets?.tiktok) setActive(detail.assets.tiktok); }}>{say("Schone master", "Clean master")}</button>
           </div>
           <div className="s2-actions">
-            <button type="button" className="s2-primary" onClick={() => void openInEditor(active)}>{locale === "en" ? "Edit video" : "Video bewerken"}</button>
-            <a className="s2-quiet" href={`${detail.assets?.full || detail.assets?.standalone || active}${((detail.assets?.full || detail.assets?.standalone || active).includes("?") ? "&" : "?")}download=1`}>{locale === "en" ? "Download full video" : "Download volledige video"}</a>
+            <button type="button" className="s2-primary" onClick={() => { const node = document.querySelector("video"); if (node instanceof HTMLVideoElement) void node.play(); }}>{say("Afspelen", "Play")}</button>
+            <button type="button" className="s2-primary" onClick={() => void openInEditor(active)}>{say("Opnieuw bewerken", "Edit again")}</button>
+            <a className="s2-quiet" download href={`${detail.assets?.full || detail.assets?.standalone || active}${((detail.assets?.full || detail.assets?.standalone || active).includes("?") ? "&" : "?")}download=1`}>{say("Downloaden", "Download")}</a>
+            <button type="button" className="s2-quiet" onClick={() => { void navigator.clipboard.writeText(window.location.href); setMessage(say("Projectlink gekopieerd. Delen blijft een bewuste keuze.", "Project link copied. Sharing stays a conscious choice.")); }}>{say("Delen", "Share")}</button>
+            <a className="s2-quiet" href="#versies">{say("Versies bekijken", "View versions")}</a>
             {detail.assets?.tiktok ? <a className="s2-quiet" href={`${detail.assets.tiktok}&download=1`}>{say("Download TikTok-versie", "Download TikTok version")}</a> : null}
             {detail.assets?.standalone ? <a className="s2-quiet" href={`${detail.assets.standalone}&download=1`}>{say("Download zonder Studio-balk", "Download without Studio bar")}</a> : null}
             {detail.assets?.branded ? <a className="s2-quiet" href={`${detail.assets.branded}&download=1`}>{say("Download zonder ondertiteling", "Download without subtitles")}</a> : null}
@@ -259,7 +262,7 @@ export default function ProjectPage() {
           ) : null}
         </>
       ) : null}
-      <h2>{say("Versies", "Versions")}</h2>
+      <h2 id="versies">{say("Versies", "Versions")}</h2>
       <div className="s2-actions">
         {versions.map((version) => (
           <button key={version.id} type="button" className="s2-quiet" onClick={() => version.url && setActive(version.url)}>

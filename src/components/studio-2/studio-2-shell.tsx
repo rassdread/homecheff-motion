@@ -15,7 +15,7 @@ import "./studio-2.css";
 
 const NAV = [
   { href: "/studio/app", label: { nl: "Studio", en: "Studio" } },
-  { href: "/studio/app/projects", label: { nl: "Projecten", en: "Projects" } },
+  { href: "/studio/app/projects", label: { nl: "Mijn producties", en: "My productions" } },
   { href: "/studio/app/library", label: { nl: "Bibliotheek", en: "Library" } },
   { href: "/studio/app/account", label: { nl: "Account", en: "Account" } },
 ] as const;

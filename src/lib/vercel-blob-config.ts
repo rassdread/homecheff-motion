@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Buffer } from "node:buffer";
-import { head, put } from "@vercel/blob";
+import { get, head, put } from "@vercel/blob";
 
 export const EXPORT_BLOB_UPLOAD_CODES = [
   "EXPORT_UPLOAD_AUTH_FAILED",
@@ -155,6 +155,31 @@ export async function uploadPublicBlob(params: {
       cause: error,
     });
   }
+}
+
+export function isPrivateBlobUrl(url: string): boolean {
+  try {
+    return new URL(url).host.includes(".private.blob.vercel-storage.com");
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchStudioBlob(url: string, range?: string | null): Promise<Response> {
+  if (!isPrivateBlobUrl(url)) {
+    return fetch(url, { headers: range ? { range } : undefined });
+  }
+  const token = getBlobReadWriteToken();
+  if (!token) return new Response(null, { status: 401 });
+  const got = await get(url, {
+    access: "private",
+    token,
+    headers: range ? { range } : undefined,
+  });
+  if (!got || got.statusCode === 304 || !got.stream) return new Response(null, { status: got?.statusCode ?? 404 });
+  const headers = new Headers();
+  got.headers.forEach((value, key) => headers.set(key, value));
+  return new Response(got.stream, { status: 200, headers });
 }
 
 export async function resolvePublicBlobUrlByPathname(pathname: string): Promise<string | null> {

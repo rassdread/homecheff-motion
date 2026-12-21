@@ -83,7 +83,7 @@ export default function ProjectsPage() {
 
   return (
     <main>
-      <h1>{locale === "en" ? "Projects" : "Projecten"}</h1>
+      <h1>{locale === "en" ? "My productions" : "Mijn producties"}</h1>
       {signedOut ? <p>{locale === "en" ? "Sign in to see your videos." : "Log in om je video te zien."} <Link href="/login?next=%2Fstudio%2Fapp%2Fprojects">{locale === "en" ? "Sign in" : "Inloggen"}</Link></p> : null}
       {projects == null || historical == null ? <p>{locale === "en" ? "Loading…" : "Laden…"}</p> : null}
       {projects && historical && projects.filter((project) => !project.sourceProjectId).length === 0 && historical.filter((project) => !projects.some((known) => known.id === project.id)).length === 0 && !signedOut ? <p>{locale === "en" ? "You have no projects yet." : "Je hebt nog geen projecten."}</p> : null}

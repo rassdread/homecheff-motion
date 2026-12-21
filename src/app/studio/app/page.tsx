@@ -607,6 +607,18 @@ export default function StudioHomePage() {
     <main className={selection?.videoUrl ? "s2-home s2-split" : "s2-home"}>
       <div className="s2-desk" id="studio-chat">
       <h1>{selection ? (en ? "What do you want to change?" : "Wat wil je aanpassen?") : (en ? "What do you want to make?" : "Wat wil je maken?")}</h1>
+      <p className="s2-muted">
+        <strong>{en ? "Basic assistant" : "Basisassistent"}</strong>
+        {" · "}
+        {en ? "I help you step by step to prepare your video." : "Ik help je stap voor stap om je video voor te bereiden."}
+      </p>
+      <p className="s2-muted">
+        {en
+          ? "The AI Studio assistant is available with an eligible subscription. A chat message never starts a paid video, image, or animation."
+          : "De AI-Studioassistent is beschikbaar bij een daarvoor gerechtigd abonnement. Een chatbericht start nooit een betaalde video, afbeelding of animatie."}
+        {" "}
+        <Link href="/studio/app/account/subscription">{en ? "View subscription" : "Abonnement bekijken"}</Link>
+      </p>
       {!selection ? (
         <section>
           <div className="s2-preset-strip" aria-label={en ? "Presets" : "Presets"}>

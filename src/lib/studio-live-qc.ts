@@ -3,6 +3,9 @@
  * Human review stays required when a check cannot judge the picture.
  */
 
+import { conversationCoverageQc } from "@/lib/studio-live-conversation-director";
+import { evaluateLipsyncTiming } from "@/lib/studio-live-lipsync-timing";
+
 export type QcVerdict = "pass" | "fail" | "uncertain" | "needs_human" | "not_run";
 
 export type QcFinding = {
@@ -30,10 +33,23 @@ export function preProductionQc(input: {
   catalogPriced: boolean;
   ownerProduction: boolean;
 }): QcFinding[] {
+  const coverage = conversationCoverageQc(input.shots.map((shot) => ({
+    id: shot.id,
+    speaker: shot.speaker,
+    speech: shot.speech,
+    characters: shot.characters,
+    offScreen: false,
+  })));
   return [
     { id: "storyboard", stage: "pre_production", verdict: input.shots.length > 0 ? "pass" : "fail", note: "Een goedgekeurd storyboard is verplicht." },
     { id: "references", stage: "pre_production", verdict: input.missingReferences.length ? "fail" : "pass", note: input.missingReferences.join(", ") || "Verplichte referenties zijn aanwezig." },
     { id: "price", stage: "pre_production", verdict: input.ownerProduction || input.catalogPriced ? "pass" : "fail", note: "Een klantproductie start niet zonder catalogusprijs." },
+    ...coverage.map((finding) => ({
+      id: finding.id,
+      stage: "pre_production" as const,
+      verdict: finding.verdict === "pass" ? "needs_human" as const : finding.verdict,
+      note: finding.note,
+    })),
   ];
 }
 
@@ -79,7 +95,7 @@ export function postAnimationQc(shot: LiveQcShot): QcFinding[] {
   ];
 }
 
-export function postLipsyncQc(shot: LiveQcShot, options?: { requireUrl?: boolean }): QcFinding[] {
+export function postLipsyncQc(shot: LiveQcShot, options?: { requireUrl?: boolean; audioOffsetMs?: number | null; mouthMeasured?: boolean; mouthOffsetMs?: number | null; plannedStartSeconds?: number; measuredSpeechStartSeconds?: number | null; mouthOnsetSeconds?: number | null; speechOnsetSeconds?: number | null }): QcFinding[] {
   if (!shot.speech && shot.lipsync) {
     return [{ id: `${shot.id}-silent-lipsync`, stage: "post_lipsync", verdict: "fail", note: "Een zwijgend personage krijgt geen lipsync." }];
   }
@@ -89,7 +105,33 @@ export function postLipsyncQc(shot: LiveQcShot, options?: { requireUrl?: boolean
   if ((options?.requireUrl ?? true) && shot.lipsync && !shot.lipsyncUrl) {
     return [{ id: `${shot.id}-lipsync-missing`, stage: "post_lipsync", verdict: "fail", note: "Lipsync ontbreekt voor de zichtbare spreker." }];
   }
-  return [{ id: `${shot.id}-lipsync`, stage: "post_lipsync", verdict: shot.lipsync ? "needs_human" : "pass", note: "Mondtiming blijft een kijkcontrole." }];
+  if (!shot.lipsync) {
+    return [{ id: `${shot.id}-lipsync`, stage: "post_lipsync", verdict: "pass", note: "Dit shot vraagt geen lipsync." }];
+  }
+  if (options?.audioOffsetMs != null && Math.abs(options.audioOffsetMs) > (2 / 24) * 1000 + 0.5) {
+    return [{ id: `${shot.id}-lipsync`, stage: "post_lipsync", verdict: "fail", note: `Audio-offset ${options.audioOffsetMs.toFixed(1)} ms is groter dan twee frames.` }];
+  }
+  const timing = evaluateLipsyncTiming({
+    shotId: shot.id,
+    speaker: shot.speaker,
+    plannedStartSeconds: options?.plannedStartSeconds ?? 0,
+    measuredSpeechStartSeconds: options?.measuredSpeechStartSeconds ?? (options?.audioOffsetMs != null ? (options.audioOffsetMs / 1000) : null),
+    mouthOnsetSeconds: options?.mouthOnsetSeconds ?? null,
+    speechOnsetSeconds: options?.speechOnsetSeconds ?? null,
+  });
+  if (timing.some((finding) => finding.verdict === "fail") || (options?.mouthOffsetMs != null && Math.abs(options.mouthOffsetMs) > (2 / 24) * 1000 + 0.5)) {
+    return timing.some((finding) => finding.verdict === "fail")
+      ? timing
+      : [{ id: `${shot.id}-mouth-offset`, stage: "post_lipsync", verdict: "fail", note: `Mond-offset ${options!.mouthOffsetMs!.toFixed(1)} ms is groter dan twee frames.` }];
+  }
+  return [{
+    id: `${shot.id}-lipsync`,
+    stage: "post_lipsync",
+    verdict: "needs_human",
+    note: options?.mouthMeasured || options?.mouthOnsetSeconds != null
+      ? "Audio-offset valt binnen twee frames. Mondtiming blijft een aanvullende kijkcontrole."
+      : "Aanwezigheid van een lipsync-bestand of mondbeweging is geen goedkeuring. Mondtiming blijft UNVERIFIED tot een meting.",
+  }, ...timing.filter((finding) => finding.id.endsWith("-mouth-offset"))];
 }
 
 export function finalExportQc(input: {

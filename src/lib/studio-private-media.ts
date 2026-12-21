@@ -41,3 +41,11 @@ export const PRIVATE_MEDIA_MIGRATION_PLAN = [
   "Bestaande productiemedia blijven bereikbaar voor de eigenaar tijdens de overgang.",
   "Een destructieve migratie start pas na afzonderlijke toestemming.",
 ] as const;
+
+export function studioPrivateBlobStoreRequired(message: string): boolean {
+  return /cannot use private access on a public store/i.test(message);
+}
+
+export function customerMediaUrl(projectId: string, version: number): string {
+  return `/api/studio/creative-production/media?projectId=${encodeURIComponent(projectId)}&version=${version}`;
+}

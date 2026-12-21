@@ -66,9 +66,9 @@ export function homePromptStorageKey(sessionId?: string | null): string {
 export const STUDIO_HOME_PICKS_KEY = "hc-studio-home-picks";
 
 export const LIBRARY_CATEGORIES: { id: LibraryCategoryId; nl: string; en: string }[] = [
-  { id: "personages", nl: "Personages", en: "Characters" },
+  { id: "personages", nl: "Mijn personages", en: "My characters" },
   { id: "media", nl: "Mijn media", en: "My media" },
-  { id: "audio", nl: "Muziek en geluid", en: "Music and sound" },
+  { id: "audio", nl: "Mijn stemmen en muziek", en: "My voices and music" },
   { id: "plaatsen", nl: "Locaties en objecten", en: "Places and objects" },
   { id: "merk", nl: "Mijn merk", en: "My brand" },
   { id: "presets", nl: "Ervaringen", en: "Experiences" },
