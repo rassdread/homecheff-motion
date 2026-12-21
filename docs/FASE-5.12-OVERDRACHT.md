@@ -78,10 +78,12 @@ LIVE_REVIEW_URL: https://studio.homecheff.eu/studio/app/projects/cmxwnd2ns00092j
 
 Deze app-routes vragen login. Zonder Steve-wachtwoord is openen van projecten, bibliotheek, upload en download UNVERIFIED.
 
-Eerste go-livecommit: `0a5742a14b2022ac552507477fdf82b8c27aae06`  
-Tweede commit: `2d655214712f2b50c33f73647fcfc998c252b230`, Vercel `dpl_Abne81sGEhU6xLUi5Y3sKzoNy3u8`  
-Huidige live SHA volgt de laatste `main`-commit na de headercorrectie.  
-Rollback: `dpl_EhX7UoNDLapNsaS5TSgA7nyUQsve`, commit `41252629`, of de vorige Ready-deploy `dpl_DrWXyjrMhHCXo14yyNi8Y3MJdVVk`  
+COMMIT_SHA: `b746ec4cc6324ed0e3d43f1ae146e30ed2421841`  
+PUSH_STATUS: OK, `main`  
+DEPLOYMENT_ID: `dpl_CtbVmBdho1k3PG34pF4LiDfBMwJ3`  
+DEPLOYMENT_STATUS: Ready, alias `https://studio.homecheff.eu`  
+Eerdere go-livecommits: `0a5742a14b2022ac552507477fdf82b8c27aae06`, `2d655214712f2b50c33f73647fcfc998c252b230`  
+Rollback: `dpl_EhX7UoNDLapNsaS5TSgA7nyUQsve` / `41252629`, of `dpl_DrWXyjrMhHCXo14yyNi8Y3MJdVVk` / `0a5742a1`  
 Worker: `https://homecheff-motion.onrender.com`, handmatige deploy `dep-dck90756e07s73f865n0`, SHA `0a5742a14b2022ac552507477fdf82b8c27aae06`. Latere commits wijzigen de worker niet.  
 Worker `/health/video`: ok, ASS beschikbaar. `/health/vision?probe=1`: RT-DETR READY.  
 `POST /jobs/live-production/process` zonder geheim: 401.
@@ -92,7 +94,7 @@ Onbeschermde chat-POST zonder login: 401. Project-, notificatie- en private-medi
 
 Publieke blob-URL’s van privéproducties blijven zonder login bereikbaar. Privacy is geen PASS.
 
-Publieke homepage en login zijn op 360, 390 en 430 gecontroleerd. Op de homepage vielen `Inloggen`, `Aan de slag` en het menu buiten het scherm, en de merknaam overlapte `Ontdek HomeCheff`. De mobiele kop toont daarna het logo, een compacte Ontdek-knop, taal, `Inloggen` en het menu. Ingelogde Studio-schermen zijn niet in de browser gecontroleerd.
+Publieke homepage is live gecontroleerd op 360x640, 375x667, 390x844, 393x852, 430x932, tablet 768 en desktop 1280. Geen afgesneden kopknoppen en geen horizontale overflow. Loginpagina is bruikbaar. Ingelogde Studio-schermen, chat met toetsenbord, upload, muziekspeler, review en download zijn zonder Steve-login UNVERIFIED.
 
 Kwaliteit vóór de eerste commit: prisma PASS, lint 0 errors / 587 warnings, typecheck PASS, tests 5764/5764, productiebuild PASS met heap 3072.
 
