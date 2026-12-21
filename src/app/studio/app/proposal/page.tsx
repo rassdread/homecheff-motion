@@ -8,6 +8,9 @@ import { STUDIO_FILM_CONCEPT_KEY } from "@/lib/studio-film-concept";
 import { STUDIO_HOME_PICKS_KEY, type LibraryPick } from "@/lib/studio-2-library";
 import type { CustomerProposal, ProposalCost, ProposalReference } from "@/lib/studio-2-customer-proposal";
 import { applyTurnToDraft, interpretationRoute, planCustomerTurn } from "@/lib/studio-2-customer-ai";
+import { planChatDirectorTurn, type ChatDirectorTurn } from "@/lib/studio-chat-director";
+import { chatDraftStorageKey, currentChatDraftScope, christmasLogicAllowed, draftFromConversation, ensureProductionSessionId, filledTemplateHref } from "@/lib/studio-chat-production-draft";
+import { episode3ChristmasVisitChoices } from "@/lib/studio-live-clothing";
 import { isEventSoundInstruction } from "@/lib/studio-event-sfx";
 import { emptyNoteHistory, noteRedo, noteRemember, noteUndo, readContinuityRequest, threadAfterRedo, threadAfterUndo, threadMatchingNote, type NoteHistory } from "@/lib/studio-2-continuity";
 import { speechProjectById, workingAudioContext } from "@/lib/studio-2-speech-project";
@@ -140,6 +143,38 @@ const EMPTY_MESSAGES: string[] = [];
 let picksRaw = "";
 let picksCache: LibraryPick[] = EMPTY_PICKS;
 
+let directorRaw = "";
+let directorCache: ChatDirectorTurn | null = null;
+
+function subscribeDirector(onStoreChange: () => void) {
+  window.addEventListener("hc-chat-director", onStoreChange);
+  window.addEventListener("hc-studio-customer-thread", onStoreChange);
+  window.addEventListener("hc-studio-home-prompt", onStoreChange);
+  return () => {
+    window.removeEventListener("hc-chat-director", onStoreChange);
+    window.removeEventListener("hc-studio-customer-thread", onStoreChange);
+    window.removeEventListener("hc-studio-home-prompt", onStoreChange);
+  };
+}
+
+function readDirector(): ChatDirectorTurn | null {
+  const stored = window.sessionStorage.getItem("hc-chat-director") ?? "";
+  const first = readThread()[0] ?? "";
+  const raw = `${stored}\n${first}`;
+  if (raw === directorRaw) return directorCache;
+  directorRaw = raw;
+  if (stored) {
+    try {
+      directorCache = JSON.parse(stored) as ChatDirectorTurn;
+      return directorCache;
+    } catch {
+      directorCache = null;
+    }
+  }
+  directorCache = first ? planChatDirectorTurn({ message: first }) : null;
+  return directorCache;
+}
+
 function readPicks(): LibraryPick[] {
   const raw = window.sessionStorage.getItem(STUDIO_HOME_PICKS_KEY) ?? "";
   if (raw === picksRaw) return picksCache;
@@ -200,7 +235,7 @@ export default function CustomerProposalPage() {
     setDraftKeySeen(selectionKey);
     setEditDraft(selection
       ? parseDraft(window.sessionStorage.getItem(draftKey(selection.id, selection.versionId)), selection.id, selection.versionId, selection.versionNumber)
-      : parseDraft(window.sessionStorage.getItem(draftKey(null, null)), null, null, null));
+      : parseDraft(window.sessionStorage.getItem(draftKey(null, null, ensureProductionSessionId())), null, null, null));
   }
   const [rendering, setRendering] = useState(false);
   const [renderNote, setRenderNote] = useState("");
@@ -226,6 +261,7 @@ export default function CustomerProposalPage() {
   );
   const current = currentProposalMessages(messages);
   const currentKey = current.join("\n");
+  const director = useSyncExternalStore(subscribeDirector, readDirector, () => null);
   const [followUp, setFollowUp] = useState("");
   const [productLayout, setProductLayout] = useState<ProductLayout>(() => emptyLayout(LAMP_PRODUCTS));
   const [productNote, setProductNote] = useState("");
@@ -263,31 +299,58 @@ export default function CustomerProposalPage() {
   const [activeLine, setActiveLine] = useState("hello");
   const [musicVolume, setMusicVolume] = useState(0.28);
   useEffect(() => {
-    void fetch("/api/studio/customer-speech-order?projectId=local-episode-onder-de-lampen", { cache: "no-store" })
-      .then(async (response) => {
-        if (!response.ok) return;
-        const body = await response.json() as { records?: Array<{ lineId: string; speakerName: string; text: string; durationSeconds: number | null }>; mixes?: string[]; revision?: Array<{ lineId: string; speakerName: string; text: string; durationSeconds: number | null; status: string }>; performance?: Array<{ lineId: string; speakerName: string; text: string; durationSeconds: number | null; status: string }>; wire?: Array<{ lineId: string; speakerName: string; text: string; durationSeconds: number | null; status: string }> };
-        if (body.records?.length) setSpeechReady({ records: body.records, mixes: body.mixes ?? [], revision: body.revision ?? [], performance: body.performance ?? [], wire: body.wire ?? [] });
-      })
-      .catch(() => undefined);
-    void fetch("/api/studio/customer-image-order", { cache: "no-store" })
-      .then(async (response) => {
-        if (!response.ok) return;
-        const body = await response.json() as { plates?: Array<{ name: string; change: string; referenceUrl: string; resultUrl?: string | null }>; expectedUsd?: number; maximumUsd?: number; ordered?: boolean; providerCostUsd?: number | null };
-        if (!body.plates || body.expectedUsd == null || body.maximumUsd == null) return;
-        setLookOrder({ plates: body.plates, expectedUsd: body.expectedUsd, maximumUsd: body.maximumUsd, ordered: body.ordered === true, providerCostUsd: typeof body.providerCostUsd === "number" ? body.providerCostUsd : null });
-      })
-      .catch(() => undefined);
+    const seriesSelection = readProposalSelection()?.id === "local-episode-onder-de-lampen";
+    if (seriesSelection) {
+      void fetch("/api/studio/customer-speech-order?projectId=local-episode-onder-de-lampen", { cache: "no-store" })
+        .then(async (response) => {
+          if (!response.ok) return;
+          const body = await response.json() as { records?: Array<{ lineId: string; speakerName: string; text: string; durationSeconds: number | null }>; mixes?: string[]; revision?: Array<{ lineId: string; speakerName: string; text: string; durationSeconds: number | null; status: string }>; performance?: Array<{ lineId: string; speakerName: string; text: string; durationSeconds: number | null; status: string }>; wire?: Array<{ lineId: string; speakerName: string; text: string; durationSeconds: number | null; status: string }> };
+          if (body.records?.length) setSpeechReady({ records: body.records, mixes: body.mixes ?? [], revision: body.revision ?? [], performance: body.performance ?? [], wire: body.wire ?? [] });
+        })
+        .catch(() => undefined);
+      void fetch("/api/studio/customer-image-order", { cache: "no-store" })
+        .then(async (response) => {
+          if (!response.ok) return;
+          const body = await response.json() as { plates?: Array<{ name: string; change: string; referenceUrl: string; resultUrl?: string | null }>; expectedUsd?: number; maximumUsd?: number; ordered?: boolean; providerCostUsd?: number | null };
+          if (!body.plates || body.expectedUsd == null || body.maximumUsd == null) return;
+          setLookOrder({ plates: body.plates, expectedUsd: body.expectedUsd, maximumUsd: body.maximumUsd, ordered: body.ordered === true, providerCostUsd: typeof body.providerCostUsd === "number" ? body.providerCostUsd : null });
+        })
+        .catch(() => undefined);
+    }
+    try {
+      const stored = JSON.parse(window.localStorage.getItem(chatDraftStorageKey(currentChatDraftScope())) ?? "null") as { summary?: string; missing?: string[]; scenes?: Array<{ title: string; action: string }>; conversation?: string[]; projectId?: string | null } | null;
+      if (stored?.summary) {
+        queueMicrotask(() => setProductNote([stored.summary, stored.missing?.length ? `Nog nodig: ${stored.missing.slice(0, 3).join(" ")}` : "", stored.scenes?.length ? stored.scenes.map((scene) => `${scene.title}: ${scene.action}`).join(" ") : ""].filter(Boolean).join(" ")));
+      }
+      if (stored?.conversation?.length && readThread().length === 0) writeThread(stored.conversation);
+      if (!stored?.projectId) return;
+      const query = `?projectId=${encodeURIComponent(stored.projectId)}`;
+      void fetch(`/api/studio/customer-chat-draft${query}`)
+        .then((response) => response.json())
+        .then((body: { draft?: { summary?: string; missing?: string[]; conversation?: string[]; projectId?: string | null } }) => {
+          if (!body.draft) return;
+          window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(body.draft.projectId)), JSON.stringify(body.draft));
+          if (body.draft.conversation?.length && readThread().length === 0) writeThread(body.draft.conversation);
+          if (body.draft.summary) {
+            setProductNote([body.draft.summary, body.draft.missing?.length ? `Nog nodig: ${body.draft.missing.slice(0, 3).join(" ")}` : ""].filter(Boolean).join(" "));
+          }
+        })
+        .catch(() => undefined);
+    } catch {
+      // The proposal stays usable without a stored chat draft.
+    }
     const saved = window.sessionStorage.getItem("hc-continuity-note");
-    if (saved) {
+    if (saved && readProposalSelection()?.id === "local-episode-onder-de-lampen") {
       const selectionNow = readProposalSelection();
       const cast = selectionNow?.id === "local-episode-onder-de-lampen"
         ? [{ name: "DESIGNER", kind: "woman" as const }, { name: "Rasta", kind: "man" as const }, { name: "CHEFF", kind: "mascot" as const }, { name: "Sergio", kind: "man" as const }]
         : [];
       const aligned = threadMatchingNote(readThread(), saved, (message, earlier) => readContinuityRequest(message, cast, earlier)?.summary ?? "");
       if (aligned.length !== readThread().length) writeThread(aligned);
-      setProductNote(saved);
-      setNoteHistory(noteRemember(emptyNoteHistory(), saved, aligned.at(-1) ?? ""));
+      queueMicrotask(() => {
+        setProductNote(saved);
+        setNoteHistory(noteRemember(emptyNoteHistory(), saved, aligned.at(-1) ?? ""));
+      });
     }
   }, []);
 
@@ -500,7 +563,7 @@ export default function CustomerProposalPage() {
   }
 
   function saveDraft(next: CustomerDraft) {
-    const key = selection ? draftKey(selection.id, selection.versionId) : draftKey(null, null);
+    const key = selection ? draftKey(selection.id, selection.versionId) : draftKey(null, null, ensureProductionSessionId());
     window.sessionStorage.setItem(key, JSON.stringify(next));
     setEditDraft(next);
   }
@@ -590,7 +653,12 @@ export default function CustomerProposalPage() {
         await new Promise((resolve) => setTimeout(resolve, 3000));
         const poll = await fetch(`/api/studio/customer-production?projectId=${encodeURIComponent(projectId)}`, { cache: "no-store" });
         const next = (await poll.json()) as { ok?: boolean; status?: string; videoUrl?: string | null; code?: string };
-        if (next.videoUrl) {
+        if (next.status === "awaiting_first_approval" || next.status === "awaiting_final_approval") {
+          setSimulationNote(en ? "Your review is ready." : "Je beoordeling staat klaar.");
+          router.push(`/studio/app/projects/${projectId}/review`);
+          return;
+        }
+        if (next.videoUrl && next.status === "completed") {
           setSimulationNote(en ? "The production is ready." : "De productie is klaar.");
           router.push(`/studio/app?edit=${projectId}`);
           return;
@@ -710,6 +778,62 @@ export default function CustomerProposalPage() {
     const earlier = messages;
     writeThread([...messages, next]);
     setFollowUp("");
+    const directed = planChatDirectorTurn({ message: next });
+    window.sessionStorage.setItem("hc-chat-director", JSON.stringify(directed));
+    window.dispatchEvent(new Event("hc-chat-director"));
+    const previousDraft = (() => {
+      try {
+        return JSON.parse(window.localStorage.getItem(chatDraftStorageKey(currentChatDraftScope())) ?? "null") as ReturnType<typeof draftFromConversation> | null;
+      } catch {
+        return null;
+      }
+    })();
+    const production = draftFromConversation([next], previousDraft);
+    window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(production.projectId)), JSON.stringify(production));
+    window.sessionStorage.setItem(chatDraftStorageKey(currentChatDraftScope(production.projectId)), JSON.stringify(production));
+    const storedDraft = (() => {
+      try {
+        return JSON.parse(window.localStorage.getItem(chatDraftStorageKey(currentChatDraftScope())) ?? "null") as { projectId?: string | null } | null;
+      } catch {
+        return null;
+      }
+    })();
+    const persistChat = fetch("/api/studio/customer-chat-draft", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: storedDraft?.projectId ?? undefined,
+        messages: [...messages, next],
+        title: production.summary || "Studio-chatconcept",
+        live: true,
+      }),
+    }).then((response) => response.json()).then((body: { projectId?: string; draft?: typeof production; followUpQuestion?: string | null }) => {
+      if (body.draft) {
+        const stored = { ...body.draft, projectId: body.projectId ?? body.draft.projectId };
+        window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(stored.projectId)), JSON.stringify(stored));
+        if (stored.summary) rememberNote([stored.summary, body.followUpQuestion].filter(Boolean).join(" "), next);
+        return stored;
+      }
+      return production;
+    }).catch(() => production);
+    if (directed.intent === "accept_prepare") {
+      rememberNote(directed.summaryNl, next);
+      void persistChat.then((ready) => router.push(filledTemplateHref(ready)));
+      return;
+    }
+    void persistChat;
+    if (directed.intent === "other" || /einde grappiger|medewerker de laatste zin/i.test(next)) {
+      rememberNote(`${production.summary} Laatste scène: ${production.scenes.at(-1)?.speaker ?? "niemand"} zegt “${production.scenes.at(-1)?.line ?? ""}”. Er start geen betaalde productie.`, next);
+      return;
+    }
+    if (selection?.id !== "local-episode-onder-de-lampen" && (directed.changesMusicOnly || directed.intent === "clothing" || directed.intent === "flashback" || directed.intent === "logo_end_only" || directed.intent === "reuse_characters" || directed.intent === "confirm_costs")) {
+      const clothingContext = `${messages.join(" ")} ${next}`;
+      const clothing = directed.intent === "clothing" && christmasLogicAllowed(clothingContext)
+        ? ` ${episode3ChristmasVisitChoices(clothingContext).map((choice) => `${choice.characterName}: ${choice.garments}`).join(" · ")}`
+        : "";
+      rememberNote(`${directed.summaryNl}${directed.followUpQuestion ? ` ${directed.followUpQuestion}` : ""}${clothing} Er start geen nieuwe beeld-, stem- of muziekproductie buiten het genoemde onderdeel.`, next);
+      return;
+    }
     const memory = parseCustomerMemory(window.sessionStorage.getItem(STUDIO_CUSTOMER_MEMORY_KEY));
     const heardProject = selection ? speechProjectById(selection.id) : null;
     const local = planCustomerTurn({
@@ -797,6 +921,27 @@ export default function CustomerProposalPage() {
   return (
     <main className="s2-home">
       <h1>{savedConcept?.storyboard.title || selection?.title || (en ? "Proposal" : "Voorstel")}</h1>
+      {director ? (
+        <section className="s2-note">
+          <p>{director.summaryNl}</p>
+          {director.followUpQuestion ? <p>{director.followUpQuestion}</p> : null}
+          {director.choices.length > 0 ? (
+            <div className="s2-actions">
+              {director.choices.map((choice) => (
+                <button key={choice} type="button" className="s2-quiet" onClick={() => setFollowUp(choice)}>{choice}</button>
+              ))}
+            </div>
+          ) : null}
+          {director.intent === "clothing" && christmasLogicAllowed(`${messages.join(" ")} ${followUp}`) ? (
+            <ul>
+              {episode3ChristmasVisitChoices(`${messages.join(" ")} ${followUp}`).map((choice) => (
+                <li key={choice.characterName}>{choice.characterName}: {choice.garments}</li>
+              ))}
+            </ul>
+          ) : null}
+          <p className="s2-muted">{en ? "Accepting a proposal, preparing a project, confirming costs and starting paid production stay separate." : "Voorstel accepteren, project voorbereiden, kosten bevestigen en betaalde productie starten blijven aparte stappen."}</p>
+        </section>
+      ) : null}
       {selectedMusic ? (
         <StudioMusicCard
           music={selectedMusic}
@@ -873,6 +1018,7 @@ export default function CustomerProposalPage() {
           ? "Dit voorstel gaat alleen over Onder de lampen."
           : (en ? "This proposal follows the open project." : "Dit voorstel volgt het geopende project.")}</p>}
       {messages.length === 0 && !selection ? <p>{en ? "Describe what you want on the Studio page." : "Beschrijf op de Studio-pagina wat je wilt maken."}</p> : null}
+      {productNote && selection?.id !== "local-episode-onder-de-lampen" ? <p>{productNote}</p> : null}
       {error ? <p className="s2-note">{error}</p> : null}
       {proposal && !savedConcept ? (
         <>

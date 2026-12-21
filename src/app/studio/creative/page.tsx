@@ -7,6 +7,7 @@ import { LibraryPicker } from "@/components/studio-2/library-view";
 import { getMotionActionPreset, isMotionActionPresetId } from "@/lib/motion-action-presets";
 import { resolvePresetInputConfigurationById, type PresetInputSlot } from "@/lib/motion-preset-input-config";
 import { fetchStudioCharacter } from "@/lib/studio-characters-client";
+import { quoteMotion1080p } from "@/lib/studio-2-customer-prices";
 import { isPersistedLibraryId, itemFitsRole, selectionReference, type LibraryItem, type LibraryPick } from "@/lib/studio-2-library";
 
 type Quote = {
@@ -56,7 +57,7 @@ const LABELS: Record<string, string> = {
 
 const COPY: Record<string, { nl: { title: string; text: string }; en: { title: string; text: string } }> = {
   red_carpet_moment: {
-    nl: { title: "Rode loper", text: "Loop als een ster over de rode loper, terwijl fotografen foto's maken en fans je toejuichen." },
+    nl: { title: "Rode loper moment", text: "Loop als een ster over de rode loper, terwijl fotografen foto's maken en fans je toejuichen." },
     en: { title: "Red carpet", text: "Walk the red carpet while photographers take pictures and fans cheer." },
   },
   score_goal: {
@@ -120,6 +121,7 @@ function CreativeScreen() {
   const portraitPreview = picks.find((pick) => pick.role === "PRIMARY_CHARACTER")?.item.previewUrl ?? preview;
   const inputKey = JSON.stringify({ requested, name, image: Boolean(imageBase64), references, reuseSounds, generateSounds, includeMusic, reuseSceneId });
   const quoteMatches = quote != null && quoteKey === inputKey;
+  const localQuote = quoteMotion1080p(8);
 
   async function readFile(file: File) {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -362,13 +364,13 @@ function CreativeScreen() {
                 ) : null}
                 {pick?.item.previewUrl && pick.item.kind !== "audio" ? <div className="s2-preview" role="img" aria-label={pick.item.name} style={{ height: 160, background: `center / cover no-repeat url(${pick.item.previewUrl})` }} /> : null}
                 {canBrowse ? <button type="button" className="s2-quiet" onClick={() => setPickerSlot(slot)}>{say("Uit mijn bibliotheek", "From my library")}</button> : null}
-                {slot.id === "primary" && !pick ? (
+                {!pick && slot.sources.some((source) => source === "file" || source === "gallery" || source === "camera") ? (
                   <label className="s2-drop">
-                    <input type="file" accept="image/*" capture="user" onChange={(event) => { const file = event.target.files?.[0]; if (file) void readFile(file); }} />
+                    <input type="file" accept={slot.accept === "audio" ? "audio/*" : "image/*"} capture={slot.sources.includes("camera") ? "user" : undefined} onChange={(event) => { const file = event.target.files?.[0]; if (file) void readFile(file); }} />
                     <span>{preview ? say("Andere foto kiezen", "Choose another photo") : say("Maak een foto of kies uit foto's", "Take a photo or choose one")}</span>
                   </label>
                 ) : null}
-                {slot.id === "primary" && preview && !pick ? <div className="s2-preview" role="img" aria-label="Gekozen foto" style={{ height: 220, background: `center / cover no-repeat url(${preview})` }} /> : null}
+                {preview && !pick && (slot.id === "primary" || slot.required) ? <div className="s2-preview" role="img" aria-label="Gekozen foto" style={{ height: 220, background: `center / cover no-repeat url(${preview})` }} /> : null}
               </section>
             );
           })}
@@ -390,6 +392,12 @@ function CreativeScreen() {
                   ) : null}
                   {pick?.item.previewUrl && pick.item.kind !== "audio" ? <div className="s2-preview" role="img" aria-label={pick.item.name} style={{ height: 160, background: `center / cover no-repeat url(${pick.item.previewUrl})` }} /> : null}
                   {canBrowse ? <button type="button" className="s2-quiet" onClick={() => setPickerSlot(slot)}>{say("Uit mijn bibliotheek", "From my library")}</button> : null}
+                  {!pick && slot.sources.some((source) => source === "file" || source === "gallery" || source === "camera" || source === "audio") ? (
+                    <label className="s2-drop">
+                      <input type="file" accept={slot.accept === "audio" ? "audio/*" : "image/*"} onChange={(event) => { const file = event.target.files?.[0]; if (file) void readFile(file); }} />
+                      <span>{say("Bestand kiezen", "Choose a file")}</span>
+                    </label>
+                  ) : null}
                   <p className="s2-muted">{roleNote(slot.role, en)}</p>
                 </section>
               );
@@ -416,6 +424,7 @@ function CreativeScreen() {
           <span><input type="checkbox" checked={includeMusic} onChange={(event) => { setIncludeMusic(event.target.checked); setQuote(null); }} /> Muziek</span>
         </label>
       </details>
+      <p className="s2-price">{say("Geschatte kosten", "Estimated cost")}: ${localQuote.providerUsd.toFixed(2)} · {localQuote.technicalHc} HC</p>
       <div className="s2-actions">
         <button type="button" className="s2-quiet" onClick={() => void review()}>{say("Bekijk prijs", "See price")}</button>
         <button type="button" className="s2-primary" disabled={!quoteMatches || busy || !canStart || (quote?.approvalRequired ? Boolean(prepared) : !sceneApproved)} onClick={() => void (quote?.approvalRequired ? prepareScene() : confirm())}>

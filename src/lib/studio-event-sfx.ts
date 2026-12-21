@@ -18,7 +18,7 @@ export type EventSfxCue = {
   kind: EventSfxKind;
   shotId: string;
   label: string;
-  family: "christmas_bell" | "reggae_drumfill" | "chew" | "custom";
+  family: "christmas_bell" | "reggae_drumfill" | "chew" | "whoosh" | "custom";
   pitch: "high" | "mid" | "low";
   afterSpeech: boolean;
   offsetSeconds: number;
@@ -42,7 +42,7 @@ const BELL_HIGH: Omit<EventSfxCue, "id" | "shotId" | "offsetSeconds"> = {
   pitch: "high",
   afterSpeech: true,
   durationSeconds: 1.1,
-  volume: 0.42,
+  volume: 0.78,
 };
 
 const BELL_LOW: Omit<EventSfxCue, "id" | "shotId" | "offsetSeconds"> = {
@@ -52,7 +52,7 @@ const BELL_LOW: Omit<EventSfxCue, "id" | "shotId" | "offsetSeconds"> = {
   pitch: "low",
   afterSpeech: true,
   durationSeconds: 1.4,
-  volume: 0.4,
+  volume: 0.74,
 };
 
 const DRUMFILL: Omit<EventSfxCue, "id" | "shotId" | "offsetSeconds"> = {
@@ -62,7 +62,7 @@ const DRUMFILL: Omit<EventSfxCue, "id" | "shotId" | "offsetSeconds"> = {
   pitch: "mid",
   afterSpeech: true,
   durationSeconds: 0.85,
-  volume: 0.38,
+  volume: 0.72,
 };
 
 export function episode3EventCues(): EventSfxCue[] {
@@ -80,7 +80,43 @@ export function episode3EventCues(): EventSfxCue[] {
       afterSpeech: false,
       offsetSeconds: 0.15,
       durationSeconds: 1.6,
-      volume: 0.22,
+      volume: 2.4,
+    },
+    {
+      id: "ep3-bag",
+      kind: "movement",
+      shotId: "ep3-sergio",
+      label: "Zacht zakgeritsel",
+      family: "custom",
+      pitch: "mid",
+      afterSpeech: false,
+      offsetSeconds: 0.1,
+      durationSeconds: 0.8,
+      volume: 3.2,
+    },
+    {
+      id: "ep3-whoosh-out",
+      kind: "scene_change",
+      shotId: "ep3-bag-closeup",
+      label: "Futuristische overgang naar de kraam",
+      family: "whoosh",
+      pitch: "high",
+      afterSpeech: false,
+      offsetSeconds: 0.15,
+      durationSeconds: 0.55,
+      volume: 0.46,
+    },
+    {
+      id: "ep3-whoosh-back",
+      kind: "scene_change",
+      shotId: "ep3-final-pose",
+      label: "Lagere terugkeer naar de woonkamer",
+      family: "whoosh",
+      pitch: "low",
+      afterSpeech: false,
+      offsetSeconds: 0,
+      durationSeconds: 0.59,
+      volume: 0.42,
     },
   ];
 }
@@ -93,6 +129,8 @@ export function isEventSoundInstruction(message: string): boolean {
     || /(drumfill|drum fill|rimshot|badum)/.test(text)
     || (/(schuldige|betrapt)/.test(text) && /(hoor|geluid|drum)/.test(text))
     || (/muziek/.test(text) && /(terugkomen|daarna weer)/.test(text))
+    || (/(bel|dong|geluid|drum|whoosh|overgang)/.test(text) && /(harder|zachter|lager|later|halve seconde)/.test(text))
+    || /(whoosh|futuristisch geluid|overgangsgeluid|zelfde overgang)/.test(text)
   );
 }
 
@@ -139,6 +177,59 @@ export function parseEventSoundInstruction(message: string, existing: EventSfxCu
   if (/muziek/.test(text) && /(terugkomen|daarna weer)/.test(text)) {
     musicReturn = true;
     changed = true;
+  }
+  if (/(eerste bel|die eerste bel)/.test(text) && /harder/.test(text)) {
+    const first = cues.find((cue) => cue.family === "christmas_bell" && cue.pitch === "high") ?? cues[0];
+    if (first) {
+      first.volume = Math.min(1, first.volume + 0.16);
+      changed = true;
+    }
+  }
+  if (/(tweede bel|die tweede bel)/.test(text) && /lager/.test(text)) {
+    const second = cues.filter((cue) => cue.family === "christmas_bell")[1] ?? cues.find((cue) => cue.pitch === "low");
+    if (second) {
+      second.pitch = "low";
+      changed = true;
+    }
+  }
+  if (/halve seconde later/.test(text)) {
+    const target = cues.find((cue) => cue.family === "reggae_drumfill") ?? cues[cues.length - 1];
+    if (target) {
+      target.offsetSeconds += 0.5;
+      changed = true;
+    }
+  }
+  if (/(whoosh|futuristisch geluid|overgangsgeluid|zelfde overgang)/.test(text)) {
+    const outgoing = cues.find((cue) => cue.family === "whoosh" && cue.pitch === "high");
+    if (outgoing) {
+      if (/zachter/.test(text)) outgoing.volume = Math.max(0.12, outgoing.volume - 0.12);
+      if (/harder/.test(text)) outgoing.volume = Math.min(1, outgoing.volume + 0.12);
+      changed = true;
+    } else {
+      cues.push({
+        id: "chat-whoosh-out",
+        kind: "scene_change",
+        shotId: "location-change",
+        label: "Futuristische locatieovergang",
+        family: "whoosh",
+        pitch: "high",
+        afterSpeech: false,
+        offsetSeconds: 0,
+        durationSeconds: 0.55,
+        volume: /zachter/.test(text) ? 0.28 : 0.46,
+      });
+      changed = true;
+    }
+  }
+  if (/na het woord twintig/.test(text) && /(geluid|grappig|drum)/.test(text)) {
+    const drum = cues.find((cue) => cue.family === "reggae_drumfill");
+    if (drum) {
+      drum.afterSpeech = true;
+      changed = true;
+    } else {
+      cues.push({ ...DRUMFILL, id: "chat-drumfill", shotId: "reveal-guilty", offsetSeconds: 0 });
+      changed = true;
+    }
   }
   if (!changed) return null;
   return {

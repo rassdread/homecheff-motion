@@ -25,6 +25,8 @@ export async function POST(request: Request) {
     name?: string;
     clientMutationId?: string;
     confirmed?: boolean;
+    projectId?: string;
+    forceNewVariant?: boolean;
   } = {};
   try {
     body = (await request.json()) as typeof body;
@@ -60,7 +62,7 @@ export async function POST(request: Request) {
     request,
     clientMutationId,
     fallbackPrefix: `music_generate:${user.id}`,
-    operationFingerprint: `${user.id}:${prompt.slice(0, 200)}:${durationSeconds}:${genre ?? ""}:${mood ?? ""}:${instrumental ? 1 : 0}`,
+    operationFingerprint: `${user.id}:${typeof body.projectId === "string" ? body.projectId : ""}:${prompt.slice(0, 200)}:${durationSeconds}:${genre ?? ""}:${mood ?? ""}:${instrumental ? 1 : 0}:${body.forceNewVariant === true ? (clientMutationId ?? "variant") : "same"}`,
   });
 
   return runAudioGenerationJobRoute({

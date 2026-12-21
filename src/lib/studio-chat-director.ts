@@ -1,0 +1,192 @@
+/**
+ * Studio chat as the central creative control.
+ * Accepting a proposal, preparing a project, confirming costs and starting paid production stay separate.
+ * "Zet klaar" is never permission for paid generation.
+ */
+
+import { parseCustomerClothingInstruction } from "@/lib/studio-live-clothing";
+import { parseFlashbackInstruction } from "@/lib/studio-live-flashback";
+import { classifyMusicAdjustment, classifyMusicIntent } from "@/lib/studio-music-intent";
+
+export type ChatDirectorIntent =
+  | "new_idea"
+  | "clothing"
+  | "flashback"
+  | "music_volume"
+  | "music_choice"
+  | "music_adjust"
+  | "text"
+  | "logo_end_only"
+  | "reuse_characters"
+  | "accept_prepare"
+  | "confirm_costs"
+  | "start_paid"
+  | "other";
+
+export type ChatDirectorTurn = {
+  intent: ChatDirectorIntent;
+  summaryNl: string;
+  followUpQuestion: string | null;
+  choices: string[];
+  changesPicture: boolean;
+  changesVoice: boolean;
+  changesMusicOnly: boolean;
+  paidGenerationAllowed: false | true;
+  prepareTemplate: boolean;
+};
+
+function folded(message: string): string {
+  return message.toLocaleLowerCase("nl");
+}
+
+export function classifyChatDirectorIntent(message: string): ChatDirectorIntent {
+  const text = folded(message);
+  if (/akkoord,? zet klaar|zet klaar/.test(text)) return "accept_prepare";
+  if (/bevestig.*(kosten|prijs)|kosten bevestig/.test(text)) return "confirm_costs";
+  if (/start.*(productie|animatie)|maak de video nu|start de video/.test(text)) return "start_paid";
+  if (/maximaal\s+\d+\s+seconden|maak de video maximaal/.test(text)) return "other";
+  if (/andere (outfit|kleding)|geen werkkleding|geen logo|zelfde kleding|kerstbezoek/.test(text)) return "clothing";
+  if (parseFlashbackInstruction(message)) return "flashback";
+  if (/muziek zachter|muziek harder|zachter praten|zachter tijdens het praten|zachter tijdens spraak/.test(text)) return "music_volume";
+  if (classifyMusicAdjustment(message) !== "none" && classifyMusicAdjustment(message) !== "replace") return "music_adjust";
+  if (classifyMusicIntent(message) || /kerstreggae|caribische reggae|drie voorbeelden|andere muziekstijl|laat me drie/.test(text)) return "music_choice";
+  if (/logo alleen op het einde|logo alleen aan het eind/.test(text)) return "logo_end_only";
+  if (/zelfde personages als vorige keer/.test(text)) return "reuse_characters";
+  if (/grappiger|eigen winkel/.test(text)) return "other";
+  if (text.trim().length > 12) return "new_idea";
+  return "other";
+}
+
+export function planChatDirectorTurn(input: {
+  message: string;
+  knownBusiness?: string | null;
+  knownSelfAppearance?: boolean;
+}): ChatDirectorTurn {
+  const intent = classifyChatDirectorIntent(input.message);
+  const clothing = parseCustomerClothingInstruction(input.message);
+  if (intent === "new_idea") {
+    const business = input.knownBusiness || (/kraam|winkel|bedrijf/.test(folded(input.message)) ? "je bedrijf" : null);
+    const self = input.knownSelfAppearance || /zelf voorkom|ik zelf/.test(folded(input.message));
+    return {
+      intent,
+      summaryNl: business
+        ? `Je wilt een video voor ${business}${self ? ", waarin jij zelf de hoofdrol speelt" : ""}.`
+        : "Je wilt een nieuwe video. Ik vat het plan kort samen.",
+      followUpQuestion: /muziek|reggae|kerst/.test(folded(input.message))
+        ? "Wil je dat de muziek rustig, extra tropisch of juist grappig en energiek klinkt?"
+        : "Wil je een realistische video of een animatie?",
+      choices: /muziek|reggae|kerst/.test(folded(input.message))
+        ? ["Rustige kerstreggae", "Tropische Caribbean Christmas", "Grappige kerstreggae", "Andere muziekstijl", "Eigen muziek toevoegen", "Bestaande muziek gebruiken", "Nieuwe muziek laten maken", "Zonder muziek"]
+        : ["Realistisch", "Animatie"],
+      changesPicture: false,
+      changesVoice: false,
+      changesMusicOnly: false,
+      paidGenerationAllowed: false,
+      prepareTemplate: false,
+    };
+  }
+  if (intent === "clothing") {
+    return {
+      intent,
+      summaryNl: clothing.visitLeisure
+        ? "Ik pas alleen de kleding aan bij de gelegenheid. Andere onderdelen blijven staan."
+        : "Ik pas alleen de kleding aan. Beeld, stem en muziek blijven verder gelijk tot jij meer vraagt.",
+      followUpQuestion: "Wil je de nieuwe kleding eerst bekijken?",
+      choices: ["Kleding bekijken", "Zo laten"],
+      changesPicture: true,
+      changesVoice: false,
+      changesMusicOnly: false,
+      paidGenerationAllowed: false,
+      prepareTemplate: false,
+    };
+  }
+  if (intent === "flashback") {
+    return {
+      intent,
+      summaryNl: "Ik voeg een terugblik toe. Kleding en de belangrijke voorwerpen blijven gelijk.",
+      followUpQuestion: null,
+      choices: [],
+      changesPicture: true,
+      changesVoice: false,
+      changesMusicOnly: false,
+      paidGenerationAllowed: false,
+      prepareTemplate: false,
+    };
+  }
+  if (intent === "music_volume" || intent === "music_adjust") {
+    return {
+      intent,
+      summaryNl: "Ik pas alleen het geluid aan. Volume, ducking, fade en timing blijven lokaal. Er start geen nieuwe muziekgeneratie.",
+      followUpQuestion: null,
+      choices: [],
+      changesPicture: false,
+      changesVoice: false,
+      changesMusicOnly: true,
+      paidGenerationAllowed: false,
+      prepareTemplate: false,
+    };
+  }
+  if (intent === "music_choice") {
+    return {
+      intent,
+      summaryNl: "Ik stel een vrolijke kerstreggae voor met warme bas, Caribische gitaar en herkenbare kerstbelletjes.",
+      followUpQuestion: "Wil je dat de muziek rustig, extra tropisch of juist grappig en energiek klinkt?",
+      choices: [
+        "Rustige kerstreggae",
+        "Tropische Caribbean Christmas",
+        "Grappige kerstreggae",
+        "Andere muziekstijl",
+        "Eigen muziek toevoegen",
+        "Bestaande muziek gebruiken",
+        "Nieuwe muziek laten maken",
+        "Zonder muziek",
+      ],
+      changesPicture: false,
+      changesVoice: false,
+      changesMusicOnly: true,
+      paidGenerationAllowed: false,
+      prepareTemplate: false,
+    };
+  }
+  if (intent === "accept_prepare") {
+    return {
+      intent,
+      summaryNl: "Ik zet het goedgekeurde voorstel klaar in de template. Ontbrekende uploads blijven zichtbaar.",
+      followUpQuestion: "Zijn alle verplichte foto’s en gegevens aanwezig?",
+      choices: ["Uploads controleren", "Later verdergaan"],
+      changesPicture: false,
+      changesVoice: false,
+      changesMusicOnly: false,
+      paidGenerationAllowed: false,
+      prepareTemplate: true,
+    };
+  }
+  if (intent === "confirm_costs") {
+    return {
+      intent,
+      summaryNl: "Kosten bevestigen is nog geen start van betaalde productie.",
+      followUpQuestion: "Wil je daarna de betaalde productie starten?",
+      choices: ["Nog niet starten", "Productie starten"],
+      changesPicture: false,
+      changesVoice: false,
+      changesMusicOnly: false,
+      paidGenerationAllowed: false,
+      prepareTemplate: false,
+    };
+  }
+  return {
+    intent,
+    summaryNl: "Ik pas alleen het genoemde onderdeel aan.",
+    followUpQuestion: null,
+    choices: [],
+    changesPicture: intent === "other" && /winkel|foto/.test(folded(input.message)),
+    changesVoice: /rustiger praten/.test(folded(input.message)),
+    changesMusicOnly: false,
+    paidGenerationAllowed: false,
+    prepareTemplate: false,
+  };
+}
+
+export function zetKlaarIsNotPaidPermission(message: string): boolean {
+  return classifyChatDirectorIntent(message) === "accept_prepare";
+}

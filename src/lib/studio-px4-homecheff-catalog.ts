@@ -18,7 +18,7 @@ export async function fetchHomecheffOwnerCatalog(input: {
   centralUserId: string;
   query?: string;
   adminPromo?: boolean;
-}): Promise<{ ok: true; items: MarketplaceItem[] } | { ok: false; reason: "unauthenticated" | "unresolved" }> {
+}): Promise<{ ok: true; items: MarketplaceItem[]; seller?: { hasSellerProfile: boolean; companyName: string | null; subscriptionActive: boolean; subscriptionName: string | null } } | { ok: false; reason: "unauthenticated" | "unresolved" }> {
   if (!input.centralUserId.trim()) return { ok: false, reason: "unauthenticated" };
   const secret = studioContextSecrets()[0];
   if (!secret) return { ok: false, reason: "unresolved" };
@@ -56,8 +56,8 @@ export async function fetchHomecheffOwnerCatalog(input: {
       signal: controller.signal,
     });
     if (!res.ok) return { ok: false, reason: "unresolved" };
-    const json = (await res.json()) as { items?: MarketplaceItem[] };
-    return { ok: true, items: Array.isArray(json.items) ? json.items : [] };
+    const json = (await res.json()) as { items?: MarketplaceItem[]; seller?: { hasSellerProfile: boolean; companyName: string | null; subscriptionActive: boolean; subscriptionName: string | null } };
+    return { ok: true, items: Array.isArray(json.items) ? json.items : [], seller: json.seller };
   } catch {
     return { ok: false, reason: "unresolved" };
   } finally {

@@ -19,6 +19,8 @@ import {
 } from "@/lib/studio-2-customer-ai";
 import { memorySummary, resolveCustomerReference, type CustomerMemory } from "@/lib/studio-2-customer-memory";
 import { runOpenAiGated } from "@/server/openai/openai-request-gate";
+import { creativeSystemPrompt, parseCreativeModelProposal } from "@/lib/studio-chat-creative";
+import type { CreativeModelProposal } from "@/lib/studio-chat-production-draft";
 
 const CEILING_USD = 1;
 const LEDGER = join(tmpdir(), "homecheff-studio-llm-spend.json");
@@ -190,4 +192,81 @@ export async function interpretCustomerWithModel(input: {
   turn.source = "llm";
   turn.model = model.id;
   return { turn, live: true, usage, stopped: null };
+}
+
+export async function interpretCreativeProduction(input: {
+  message: string;
+  earlier?: string[];
+}): Promise<{ proposal: CreativeModelProposal | null; live: boolean; usage: InterpretationUsage | null; stopped: LiveInterpretation["stopped"] }> {
+  if (!customerLlmLiveAllowed()) {
+    return { proposal: null, live: false, usage: null, stopped: "not-permitted" };
+  }
+  const model = selectInterpretationModel("creative");
+  const maxOutput = 1800;
+  const worst = quoteInterpretationUsd(model.id, 4000, maxOutput, 0);
+  const ledger = readLedger();
+  if (ledger.spent + worst > CEILING_USD) {
+    return { proposal: null, live: false, usage: null, stopped: "ceiling" };
+  }
+  ledger.spent = Math.round((ledger.spent + worst) * 1_000_000) / 1_000_000;
+  writeLedger(ledger);
+  const started = Date.now();
+  let response: Response;
+  try {
+    response = await runOpenAiGated(() => fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: model.id,
+        reasoning_effort: "low",
+        max_completion_tokens: maxOutput,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: creativeSystemPrompt() },
+          {
+            role: "user",
+            content: [
+              input.earlier?.length ? `Eerder:\n${input.earlier.slice(-8).join("\n")}` : "",
+              input.message,
+            ].filter(Boolean).join("\n"),
+          },
+        ],
+      }),
+    }));
+  } catch {
+    const current = readLedger();
+    current.spent = Math.round((current.spent - worst) * 1_000_000) / 1_000_000;
+    writeLedger(current);
+    return { proposal: null, live: false, usage: null, stopped: "http" };
+  }
+  const body = await response.json().catch(() => null) as {
+    choices?: Array<{ message?: { content?: string } }>;
+    usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; completion_tokens_details?: { reasoning_tokens?: number } };
+  } | null;
+  const usage: InterpretationUsage = {
+    model: model.id,
+    inputTokens: body?.usage?.prompt_tokens ?? 0,
+    outputTokens: body?.usage?.completion_tokens ?? 0,
+    cachedTokens: body?.usage?.prompt_tokens_details?.cached_tokens ?? 0,
+    reasoningTokens: body?.usage?.completion_tokens_details?.reasoning_tokens ?? 0,
+    usd: 0,
+    ms: Date.now() - started,
+  };
+  usage.usd = quoteInterpretationUsd(usage.model, usage.inputTokens, usage.outputTokens, usage.cachedTokens);
+  const current = readLedger();
+  current.spent = Math.round((current.spent - worst + usage.usd) * 1_000_000) / 1_000_000;
+  current.calls.push(usage);
+  writeLedger(current);
+  if (!response.ok || !body?.choices?.[0]?.message?.content) {
+    return { proposal: null, live: false, usage, stopped: "http" };
+  }
+  try {
+    const proposal = parseCreativeModelProposal(JSON.parse(body.choices[0].message.content));
+    return { proposal, live: Boolean(proposal), usage, stopped: proposal ? null : "parse" };
+  } catch {
+    return { proposal: null, live: false, usage, stopped: "parse" };
+  }
 }

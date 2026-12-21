@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/i18n/client";
 import { customerProjectStatus } from "@/lib/studio-2-customer-status";
+import { customerProgressText } from "@/lib/studio-live-customer-progress";
 import { StudioSyncedPreview } from "@/components/studio-2/studio-synced-preview";
 import type { SelectedMusic } from "@/lib/studio-selected-music";
 
@@ -34,8 +35,11 @@ type Detail = {
     sfx?: string | null;
     standalone?: string | null;
     tiktok?: string | null;
+    full?: string | null;
+    branded?: string | null;
   } | null;
   music?: SelectedMusic | null;
+  srtText?: string | null;
 };
 
 export default function ProjectPage() {
@@ -51,6 +55,7 @@ export default function ProjectPage() {
   const [quoteHc, setQuoteHc] = useState<number | null>(null);
   const [quotedChange, setQuotedChange] = useState<"name" | "music" | "volume" | null>(null);
   const [message, setMessage] = useState("");
+  const [previewMode, setPreviewMode] = useState<"full" | "tiktok" | "clean" | "nosubs" | "master">("full");
 
   useEffect(() => {
     let cancelled = false;
@@ -75,8 +80,9 @@ export default function ProjectPage() {
         const playable = [...(body.versions ?? [])].reverse().find((row) => row.isDefault && row.url)
           ?? [...(body.versions ?? [])].reverse().find((row) => row.url)
           ?? [...(body.earlierVersions ?? [])].reverse().find((row) => row.url);
-        if (body.assets?.tiktok && playable?.isDefault) setActive(body.assets.tiktok);
+        if (body.assets?.full) setActive(body.assets.full);
         else if (playable?.url) setActive(playable.url);
+        else if (body.assets?.standalone) setActive(body.assets.standalone);
       })
       .catch(() => {
         if (!cancelled) setMessage(en ? "The project could not be loaded." : "Het project kon niet geladen worden.");
@@ -194,13 +200,16 @@ export default function ProjectPage() {
   return (
     <main>
       <h1>{detail.title || "Project"}</h1>
-      <p className="s2-muted">{customerProjectStatus({ status: detail.status, sceneDecision: detail.sceneDecision, locale })}</p>
+      <p className="s2-muted">{detail.status === "generating" || detail.status === "processing" || detail.status === "rendering" || detail.status === "needs_review" ? customerProgressText(detail.status === "needs_review" ? "needs_review" : detail.status === "rendering" ? "finishing" : detail.status === "processing" ? "bringing_to_life" : "making_images", en ? "en" : "nl") : customerProjectStatus({ status: detail.status, sceneDecision: detail.sceneDecision, locale })}</p>
       {detail.durationSeconds || detail.versionNumber ? (
         <p className="s2-muted">
           {detail.durationSeconds ? `${detail.durationSeconds}s` : ""}
           {detail.width && detail.height ? ` · ${detail.width}×${detail.height}` : ""}
           {detail.versionNumber ? ` · ${say("Versie", "Version")} ${detail.versionNumber}` : ""}
         </p>
+      ) : null}
+      {(detail.status === "awaiting_first_approval" || detail.status === "awaiting_final_approval") ? (
+        <p><Link href={`/studio/app/projects/${projectId}/review`}>{say("Open de beoordeling", "Open the review")}</Link></p>
       ) : null}
       {detail?.sceneDecision === "pending" && detail.sceneUrl ? (
         <section>
@@ -216,12 +225,28 @@ export default function ProjectPage() {
       {detail?.sceneDecision === "rejected" ? <p>{say("Deze scène is niet gebruikt. Beweging is niet gestart.", "This scene was not used. Motion did not start.")}</p> : null}
       {active ? (
         <>
-          <StudioSyncedPreview videoSrc={active} music={detail.music ?? null} locale={en ? "en" : "nl"} />
+          <StudioSyncedPreview
+            videoSrc={active}
+            music={detail.music ?? null}
+            locale={en ? "en" : "nl"}
+            srtText={detail.srtText}
+            burnedInSubtitles={previewMode === "full"}
+            standalonePreview={previewMode !== "tiktok"}
+          />
+          <div className="s2-actions">
+            <button type="button" className={previewMode === "full" ? "s2-primary" : "s2-quiet"} onClick={() => { setPreviewMode("full"); if (detail.assets?.full) setActive(detail.assets.full); }}>{say("Volledige video", "Full video")}</button>
+            <button type="button" className={previewMode === "tiktok" ? "s2-primary" : "s2-quiet"} onClick={() => { setPreviewMode("tiktok"); if (detail.assets?.tiktok) setActive(detail.assets.tiktok); }}>{say("TikTok-voorbeeld", "TikTok preview")}</button>
+            <button type="button" className={previewMode === "clean" ? "s2-primary" : "s2-quiet"} onClick={() => { setPreviewMode("clean"); if (detail.assets?.standalone) setActive(detail.assets.standalone); }}>{say("Zonder Studio-balk", "Without Studio bar")}</button>
+            <button type="button" className={previewMode === "nosubs" ? "s2-primary" : "s2-quiet"} onClick={() => { setPreviewMode("nosubs"); if (detail.assets?.branded) setActive(detail.assets.branded); }}>{say("Zonder ondertiteling", "Without subtitles")}</button>
+            <button type="button" className={previewMode === "master" ? "s2-primary" : "s2-quiet"} onClick={() => { setPreviewMode("master"); if (detail.assets?.tiktok) setActive(detail.assets.tiktok); }}>{say("Schone master", "Clean master")}</button>
+          </div>
           <div className="s2-actions">
             <button type="button" className="s2-primary" onClick={() => void openInEditor(active)}>{locale === "en" ? "Edit video" : "Video bewerken"}</button>
-            <a className="s2-quiet" href={`${detail.assets?.standalone || active}${((detail.assets?.standalone || active).includes("?") ? "&" : "?")}download=1`}>{locale === "en" ? "Download" : "Downloaden"}</a>
+            <a className="s2-quiet" href={`${detail.assets?.full || detail.assets?.standalone || active}${((detail.assets?.full || detail.assets?.standalone || active).includes("?") ? "&" : "?")}download=1`}>{locale === "en" ? "Download full video" : "Download volledige video"}</a>
             {detail.assets?.tiktok ? <a className="s2-quiet" href={`${detail.assets.tiktok}&download=1`}>{say("Download TikTok-versie", "Download TikTok version")}</a> : null}
-            {detail.assets?.clean ? <a className="s2-quiet" href={`${detail.assets.clean}&download=1`}>{say("Download zonder Studio-balk", "Download without Studio bar")}</a> : null}
+            {detail.assets?.standalone ? <a className="s2-quiet" href={`${detail.assets.standalone}&download=1`}>{say("Download zonder Studio-balk", "Download without Studio bar")}</a> : null}
+            {detail.assets?.branded ? <a className="s2-quiet" href={`${detail.assets.branded}&download=1`}>{say("Download zonder ondertiteling", "Download without subtitles")}</a> : null}
+            {detail.assets?.clean ? <a className="s2-quiet" href={`${detail.assets.clean}&download=1`}>{say("Download schone master", "Download clean master")}</a> : null}
             {detail.assets?.subtitled ? <a className="s2-quiet" href={`${detail.assets.subtitled}&download=1`}>{say("Download ondertiteld", "Download subtitled")}</a> : null}
             {detail.assets?.srt ? <a className="s2-quiet" href={`${detail.assets.srt}&download=1`}>{say("Download SRT", "Download SRT")}</a> : null}
             {detail.assets?.audio ? <a className="s2-quiet" href={`${detail.assets.audio}&download=1`}>{say("Download audiomaster", "Download audio master")}</a> : null}

@@ -54,6 +54,10 @@ async function startWorker(): Promise<void> {
   app.listen(port, "0.0.0.0", () => {
     console.info("[video-worker]", { phase: "listening", port });
   });
+  const { startLiveProductionPoller } = await import("../src/server/studio/live-production-queue");
+  startLiveProductionPoller();
+  const { recoverAbandonedTempDirs } = await import("../src/lib/studio-job-temp-storage");
+  void recoverAbandonedTempDirs({ activeJobDirs: [] }).catch(() => undefined);
 }
 
 const port = Number.parseInt(String(process.env.PORT || "8090"), 10) || 8090;
@@ -420,6 +424,12 @@ app.post("/jobs/comedy-montage/proof-compact", requireWorkerAuth, async (req, re
   }
 });
 
+app.post("/jobs/live-production/process", requireWorkerAuth, async (_req, res) => {
+  const { processLiveProductionQueue } = await import("../src/server/studio/live-production-queue");
+  const result = await processLiveProductionQueue(2);
+  res.status(200).json({ ok: true, ...result });
+});
+
 app.post("/jobs/live-montage/process", requireWorkerAuth, async (req, res) => {
   const userId = String(req.body?.userId ?? "").trim();
   const projectId = String(req.body?.projectId ?? "").trim();
@@ -434,7 +444,8 @@ app.post("/jobs/live-montage/process", requireWorkerAuth, async (req, res) => {
   }
   RUNNING.add(jobKey);
   try {
-    const live = await finishLiveMontage({ userId, projectId });
+    const previewKind = req.body?.previewKind === "storyboard" ? "storyboard" : "final";
+    const live = await finishLiveMontage({ userId, projectId, previewKind });
     res.status(200).json({ ok: true, live, status: live.status });
   } catch (error) {
     const code = error instanceof Error ? error.message : "LIVE_MONTAGE_FAILED";

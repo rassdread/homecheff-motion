@@ -127,6 +127,9 @@ export async function GET(request: Request) {
       versionNumber: latestCompleted?.renderVersionNumber ?? null,
       assets: libraryAssetLinks(project.id, latestCompleted?.renderVersionNumber ?? 1, project.studioHandoffJson, latestCompleted?.settingsSnapshot),
       music: (project.studioHandoffJson as { music?: unknown } | null)?.music ?? null,
+      srtText: typeof (latestCompleted?.settingsSnapshot as { srtUrl?: string } | null)?.srtUrl === "string"
+        ? ((project.studioHandoffJson as { liveProduction?: { srt?: string } } | null)?.liveProduction?.srt ?? null)
+        : ((project.studioHandoffJson as { liveProduction?: { srt?: string } } | null)?.liveProduction?.srt ?? null),
     });
   }
   const projects = await prisma.animationProject.findMany({
@@ -614,21 +617,26 @@ export async function mediaResponse(request: Request, projectId: string, version
     return NextResponse.json({ ok: false, code: "POSTER_MISSING" }, { status: 404 });
   }
   const snapshot = row?.settingsSnapshot && typeof row.settingsSnapshot === "object" && !Array.isArray(row.settingsSnapshot)
-    ? row.settingsSnapshot as { liveMasterUrl?: string; importedMasterUrl?: string; brandedUrl?: string }
+    ? row.settingsSnapshot as { liveMasterUrl?: string; importedMasterUrl?: string; brandedUrl?: string; fullUrl?: string; standaloneUrl?: string; tiktokExportUrl?: string }
     : null;
   const choice = row ? readStoredBrandingChoice(row.settingsSnapshot, projectId, row.id) : null;
   if (clean && choice && !customerMayDownloadClean(choice)) {
     return NextResponse.json({ ok: false, code: "CLEAN_DOWNLOAD_REQUIRES_UPGRADE" }, { status: 403 });
   }
-  const cleanRemote = typeof snapshot?.liveMasterUrl === "string" && snapshot.liveMasterUrl.startsWith("https://")
-    ? snapshot.liveMasterUrl
-    : typeof snapshot?.importedMasterUrl === "string" && snapshot.importedMasterUrl.startsWith("https://")
-      ? snapshot.importedMasterUrl
-      : typeof (project?.studioHandoffJson as { liveMasterUrl?: string; importedMasterUrl?: string } | null)?.liveMasterUrl === "string"
-        ? (project?.studioHandoffJson as { liveMasterUrl?: string }).liveMasterUrl
+  const cleanRemote = typeof snapshot?.standaloneUrl === "string" && snapshot.standaloneUrl.startsWith("https://")
+    ? snapshot.standaloneUrl
+    : typeof snapshot?.tiktokExportUrl === "string" && snapshot.tiktokExportUrl.startsWith("https://")
+      ? snapshot.tiktokExportUrl
+      : typeof snapshot?.importedMasterUrl === "string" && snapshot.importedMasterUrl.startsWith("https://")
+        ? snapshot.importedMasterUrl
         : typeof (project?.studioHandoffJson as { importedMasterUrl?: string } | null)?.importedMasterUrl === "string"
           ? (project?.studioHandoffJson as { importedMasterUrl?: string }).importedMasterUrl
           : null;
+  const fullRemote = typeof snapshot?.fullUrl === "string" && snapshot.fullUrl.startsWith("https://")
+    ? snapshot.fullUrl
+    : typeof snapshot?.liveMasterUrl === "string" && snapshot.liveMasterUrl.startsWith("https://")
+      ? snapshot.liveMasterUrl
+      : null;
   const brandedRemote = typeof snapshot?.brandedUrl === "string" && snapshot.brandedUrl.startsWith("https://")
     ? snapshot.brandedUrl
     : typeof (project?.studioHandoffJson as { liveProduction?: { brandedUrl?: string } } | null)?.liveProduction?.brandedUrl === "string"
@@ -636,7 +644,7 @@ export async function mediaResponse(request: Request, projectId: string, version
       : null;
   const remoteUrl = clean
     ? cleanRemote
-    : brandedRemote || cleanRemote
+    : fullRemote || brandedRemote || cleanRemote
       || (typeof row?.finalVideoUrl === "string" && row.finalVideoUrl.startsWith("https://") ? row.finalVideoUrl : null);
   if ((!row || row.status !== "completed" || !filePath) && remoteUrl && row?.status === "completed") {
     const upstream = await fetch(remoteUrl, {
@@ -699,6 +707,8 @@ const LIBRARY_ASSETS = {
   sfx: { type: "audio/mp4", file: "geluidseffecten.m4a" },
   standalone: { type: "video/mp4", file: "standalone.mp4" },
   tiktok: { type: "video/mp4", file: "tiktok.mp4" },
+  full: { type: "video/mp4", file: "volledig.mp4" },
+  branded: { type: "video/mp4", file: "met-studiobalk.mp4" },
 } as const;
 
 function httpsUrl(value: unknown): string | null {
@@ -719,6 +729,8 @@ function libraryAssetLinks(projectId: string, version: number, handoff: unknown,
     sfx: httpsUrl(source.sfxStemUrl) ? `${base}&asset=sfx` : null,
     standalone: httpsUrl(source.standaloneUrl) ? `${base}&asset=standalone` : null,
     tiktok: httpsUrl(source.tiktokExportUrl) ? `${base}&asset=tiktok` : null,
+    full: httpsUrl(source.fullUrl) ? `${base}&asset=full` : null,
+    branded: httpsUrl(source.brandedUrl) ? `${base}&asset=branded` : null,
     clean: `${base}&clean=1`,
   };
 }
@@ -745,7 +757,9 @@ export async function assetMediaResponse(request: Request, projectId: string, ve
           : asset === "sfx" ? httpsUrl(source.sfxStemUrl)
             : asset === "standalone" ? httpsUrl(source.standaloneUrl)
               : asset === "tiktok" ? httpsUrl(source.tiktokExportUrl)
-                : httpsUrl(source.subtitledUrl);
+                : asset === "full" ? httpsUrl(source.fullUrl)
+                  : asset === "branded" ? httpsUrl(source.brandedUrl)
+                    : httpsUrl(source.subtitledUrl);
   if (!remote) return NextResponse.json({ ok: false, code: "MEDIA_FILE_MISSING" }, { status: 404 });
   const upstream = await fetch(remote, {
     headers: request.headers.get("range") ? { range: request.headers.get("range") as string } : undefined,

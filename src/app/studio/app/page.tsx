@@ -9,6 +9,7 @@ import {
   itemFitsRole,
   STUDIO_HOME_PICKS_KEY,
   STUDIO_HOME_PROMPT_KEY,
+  homePromptStorageKey,
   type LibraryItem,
   type LibraryPick,
   type StudioAssetRole,
@@ -28,6 +29,9 @@ import { useTikTokInternalAccess } from "@/components/studio-2/use-tiktok-intern
 import { StudioMusicCard } from "@/components/studio-2/studio-music-card";
 import { musicCardPrompt, readRememberedMusic, rememberMusicConceptId, rememberSelectedMusic, selectedMusicFromLibrary, selectedMusicFromTikTok, type SelectedMusic } from "@/lib/studio-selected-music";
 import { marketplacePromptHint, mayUseMarketplaceItem, type MarketplaceItem } from "@/lib/studio-homecheff-marketplace";
+import { studioPresetCards } from "@/lib/studio-preset-catalog";
+import { planChatDirectorTurn } from "@/lib/studio-chat-director";
+import { bindStudioOwnerId, chatDraftStorageKey, currentChatDraftScope, draftFromConversation, ensureProductionSessionId, filledTemplateHref } from "@/lib/studio-chat-production-draft";
 
 type Project = {
   id: string;
@@ -124,7 +128,7 @@ const ROLES: { id: string; role: StudioAssetRole; nl: string; en: string }[] = [
 ];
 
 function readPrompt() {
-  return window.sessionStorage.getItem(STUDIO_HOME_PROMPT_KEY) ?? "";
+  return window.sessionStorage.getItem(homePromptStorageKey(ensureProductionSessionId())) ?? "";
 }
 
 function readConceptId(): string | null {
@@ -216,6 +220,7 @@ export default function StudioHomePage() {
   const [picking, setPicking] = useState<(typeof ROLES)[number] | null>(null);
   const [roleNote, setRoleNote] = useState("");
   const [notice, setNotice] = useState("");
+  const [directorChoices, setDirectorChoices] = useState<string[]>([]);
   const tiktokAllowed = useTikTokInternalAccess();
   const [tiktokChatTracks, setTiktokChatTracks] = useState<Array<{
     commercialMusicId: string;
@@ -262,6 +267,43 @@ export default function StudioHomePage() {
   useEffect(() => {
     draftRef.current = draft;
   }, [draft]);
+  useEffect(() => {
+    void fetch("/api/me/account", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((body: { id?: string; user?: { id?: string } }) => {
+        bindStudioOwnerId(body.id ?? body.user?.id ?? null);
+      })
+      .catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const resumeProjectId = params.get("projectId") ?? "";
+    window.sessionStorage.removeItem(STUDIO_HOME_PROMPT_KEY);
+    window.sessionStorage.removeItem("hc-chat-production-draft");
+    window.localStorage.removeItem("hc-chat-production-draft");
+    window.sessionStorage.removeItem("hc-studio-draft:new:latest");
+    window.sessionStorage.removeItem("hc-studio-draft-history:new:latest");
+    window.sessionStorage.removeItem("hc-studio-customer-thread:new");
+    const raw = window.localStorage.getItem(chatDraftStorageKey(currentChatDraftScope(resumeProjectId || null)));
+    let storedProjectId = resumeProjectId;
+    try {
+      const stored = raw ? JSON.parse(raw) as { projectId?: string | null; conversation?: string[]; summary?: string } : null;
+      storedProjectId = stored?.projectId ?? resumeProjectId;
+      if (stored?.summary) queueMicrotask(() => setNotice(stored.summary ?? ""));
+    } catch {
+      storedProjectId = resumeProjectId;
+    }
+    if (!storedProjectId) return;
+    const query = `?projectId=${encodeURIComponent(storedProjectId)}`;
+    void fetch(`/api/studio/customer-chat-draft${query}`)
+      .then((response) => response.json())
+      .then((body: { draft?: { summary?: string; conversation?: string[]; projectId?: string | null } }) => {
+        if (!body.draft) return;
+        window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(body.draft.projectId)), JSON.stringify(body.draft));
+        if (body.draft.summary) setNotice(body.draft.summary);
+      })
+      .catch(() => undefined);
+  }, []);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const person = params.get("personage");
@@ -313,7 +355,7 @@ export default function StudioHomePage() {
     setDraftKeySeen(selectionKey);
     setDraft(selection
       ? parseDraft(window.sessionStorage.getItem(draftKey(selection.id, selection.versionId)), selection.id, selection.versionId, selection.versionNumber)
-      : parseDraft(window.sessionStorage.getItem(draftKey(null, null)), null, null, null));
+      : parseDraft(window.sessionStorage.getItem(draftKey(null, null, ensureProductionSessionId())), null, null, null));
   }
   const [pausedAt, setPausedAt] = useState<number | null>(null);
   const [shown, setShown] = useState(6);
@@ -408,7 +450,7 @@ export default function StudioHomePage() {
   }, [projects]);
 
   function historyKey(projectId: string | null, versionId: string | null) {
-    return `hc-studio-draft-history:${projectId ?? "new"}:${versionId ?? "latest"}`;
+    return `hc-studio-draft-history:${projectId ?? `session:${ensureProductionSessionId()}`}:${versionId ?? "latest"}`;
   }
 
   function rememberDraft(next: CustomerDraft, options?: { history?: boolean }) {
@@ -538,7 +580,7 @@ export default function StudioHomePage() {
   }
 
   function setPrompt(value: string) {
-    window.sessionStorage.setItem(STUDIO_HOME_PROMPT_KEY, value);
+    window.sessionStorage.setItem(homePromptStorageKey(ensureProductionSessionId()), value);
     window.dispatchEvent(new Event("hc-studio-home-prompt"));
   }
 
@@ -565,6 +607,23 @@ export default function StudioHomePage() {
     <main className={selection?.videoUrl ? "s2-home s2-split" : "s2-home"}>
       <div className="s2-desk" id="studio-chat">
       <h1>{selection ? (en ? "What do you want to change?" : "Wat wil je aanpassen?") : (en ? "What do you want to make?" : "Wat wil je maken?")}</h1>
+      {!selection ? (
+        <section>
+          <div className="s2-preset-strip" aria-label={en ? "Presets" : "Presets"}>
+            {studioPresetCards().slice(0, 8).map((preset) => (
+              <Link key={preset.id} className="s2-preset-card" href={preset.href}>
+                {preset.previewUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={preset.previewUrl} alt="" width={148} height={72} style={{ width: "100%", height: 72, objectFit: "cover", borderRadius: 10, marginBottom: 6 }} />
+                ) : null}
+                <strong>{preset.title}</strong>
+                <div className="s2-muted">{preset.description}</div>
+              </Link>
+            ))}
+          </div>
+          <p><Link href="/studio/app/presets?group=all">{en ? "See all presets" : "Bekijk alle presets"}</Link></p>
+        </section>
+      ) : null}
       {selectedMusic && !selection ? <p>{musicCardPrompt(selectedMusic, en ? "en" : "nl")}</p> : null}
       {selectedMusic ? (
         <StudioMusicCard
@@ -736,7 +795,8 @@ export default function StudioHomePage() {
           const chosen = turn.patches.find((patch) => patch.setting === "scenarioVersion" && typeof patch.value === "string" && patch.value.length === 1);
           if (chosen) nextMemory = { ...nextMemory, selectedId: chosen.value as CustomerMemory["selectedId"] };
           window.sessionStorage.setItem(STUDIO_CUSTOMER_MEMORY_KEY, JSON.stringify(nextMemory));
-          if (turn.questions.length > 0 && (turn.patches.length === 0 || turn.questions.some((question) => /bevestig|onthoud|zal ik|dit personage/i.test(question)))) {
+          const directorIntent = planChatDirectorTurn({ message: chatText }).intent;
+          if (directorIntent !== "new_idea" && turn.questions.length > 0 && (turn.patches.length === 0 || turn.questions.some((question) => /bevestig|onthoud|zal ik|dit personage/i.test(question)))) {
             rememberDraft(patched);
             setNotice(turn.questions[0] ?? turn.summary);
             return;
@@ -744,6 +804,60 @@ export default function StudioHomePage() {
           if (/productieconcept blijft/.test(turn.summary)) {
             setNotice(turn.summary);
             return;
+          }
+          const director = planChatDirectorTurn({ message: chatText });
+          window.sessionStorage.setItem("hc-chat-director", JSON.stringify(director));
+          setDirectorChoices(director.choices);
+          const storedDraft = (() => {
+            try {
+              return JSON.parse(window.localStorage.getItem(chatDraftStorageKey(currentChatDraftScope())) ?? "null") as ReturnType<typeof draftFromConversation> | null;
+            } catch {
+              return null;
+            }
+          })();
+          const production = storedDraft
+            ? draftFromConversation([chatText], storedDraft)
+            : draftFromConversation([...earlier, chatText]);
+          window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(storedDraft?.projectId ?? production.projectId)), JSON.stringify({ ...production, projectId: storedDraft?.projectId ?? production.projectId }));
+          window.sessionStorage.setItem(chatDraftStorageKey(currentChatDraftScope(storedDraft?.projectId ?? production.projectId)), JSON.stringify({ ...production, projectId: storedDraft?.projectId ?? production.projectId }));
+          const persistChat = fetch("/api/studio/customer-chat-draft", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              projectId: storedDraft?.projectId ?? undefined,
+              messages: [...earlier, chatText],
+              title: production.summary || "Studio-chatconcept",
+              live: true,
+            }),
+          }).then((response) => response.json()).then((body: { projectId?: string; draft?: typeof production; followUpQuestion?: string | null }) => {
+            if (body.draft) {
+              const stored = { ...body.draft, projectId: body.projectId ?? body.draft.projectId };
+              window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(stored.projectId)), JSON.stringify(stored));
+              if (stored.summary) setNotice([stored.summary, body.followUpQuestion].filter(Boolean).join(" "));
+              return stored;
+            }
+            return production;
+          }).catch(() => production);
+          if (director.intent === "accept_prepare") {
+            rememberDraft(patched);
+            setNotice(director.summaryNl);
+            void persistChat.then((ready) => {
+              window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(ready.projectId)), JSON.stringify(ready));
+              router.push(filledTemplateHref(ready));
+            });
+            return;
+          }
+          void persistChat;
+          if (!selection && director.intent === "new_idea") {
+            rememberDraft(patched);
+            const missing = production.missing.slice(0, 3).join(" ");
+            setNotice([production.summary, missing ? `Nog nodig: ${missing}` : director.followUpQuestion].filter(Boolean).join(" "));
+            void persistChat.then(() => router.push("/studio/app/proposal"));
+            return;
+          }
+          if (director.changesMusicOnly || director.intent === "clothing" || director.intent === "flashback" || director.intent === "new_idea") {
+            rememberDraft(patched);
+            setNotice([production.summary || director.summaryNl, director.followUpQuestion].filter(Boolean).join(" "));
           }
           const message = composeCustomerMessage({
             title: selection?.title ?? null,
@@ -775,7 +889,7 @@ export default function StudioHomePage() {
           const musicLine = selectedMusic
             ? `${en ? "Selected music" : "Gekozen muziek"}: ${selectedMusic.title} — ${selectedMusic.artist}${selectedMusic.clipDurationSeconds ? ` (${selectedMusic.clipDurationSeconds}s)` : ""}. ${message}`
             : message;
-          window.sessionStorage.setItem(STUDIO_HOME_PROMPT_KEY, musicLine);
+          window.sessionStorage.setItem(homePromptStorageKey(ensureProductionSessionId()), musicLine);
           if (selectedMusic) {
             try {
               const saved = await fetch("/api/studio/music-concept", {
@@ -860,6 +974,17 @@ export default function StudioHomePage() {
         </div>
       </form>
       {notice ? <p>{notice}</p> : null}
+      {directorChoices.length > 0 ? (
+        <div className="s2-actions" aria-label={en ? "Choices" : "Keuzes"}>
+          {directorChoices.map((choice) => (
+            <button key={choice} type="button" className="s2-quiet" onClick={() => {
+              if (selection) rememberDraft({ ...draft, prompt: choice });
+              else setPrompt(choice);
+            }}>{choice}</button>
+          ))}
+        </div>
+      ) : null}
+      <p><Link href="/studio/app/library/muziek">{en ? "Music library" : "Muziekbibliotheek"}</Link></p>
       {tiktokAllowed && tiktokChatTracks.length > 0 ? (
         <div className="s2-stack">
           {tiktokChatTracks.map((track) => {

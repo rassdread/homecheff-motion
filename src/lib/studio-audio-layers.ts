@@ -17,15 +17,43 @@ export type AudioLayerState = {
   musicReturnAfterCueId: string | null;
 };
 
+export const RECOMMENDED_PREVIEW_BALANCE = {
+  dialogueVolume: 1,
+  sfxVolume: 1,
+  musicPreviewVolume: 0.07,
+  standaloneMusicVolume: 0.18,
+  duckedPreviewVolume: 0.032,
+  punchlinePreviewVolume: 0.02,
+  speechDuckDb: 16,
+} as const;
+
 export function defaultAudioLayers(cues: EventSfxCue[] = []): AudioLayerState {
   return {
-    dialogueVolume: 1,
-    sfxVolume: 0.85,
-    musicPreviewVolume: 0.28,
-    standaloneMusicVolume: 0.14,
+    dialogueVolume: RECOMMENDED_PREVIEW_BALANCE.dialogueVolume,
+    sfxVolume: RECOMMENDED_PREVIEW_BALANCE.sfxVolume,
+    musicPreviewVolume: RECOMMENDED_PREVIEW_BALANCE.musicPreviewVolume,
+    standaloneMusicVolume: RECOMMENDED_PREVIEW_BALANCE.standaloneMusicVolume,
     cues,
     musicReturnAfterCueId: cues.find((cue) => cue.family === "reggae_drumfill")?.id ?? null,
   };
+}
+
+export function previewMusicVolumeAt(input: {
+  time: number;
+  speechWindows: Array<{ start: number; end: number; punchline?: boolean }>;
+  baseVolume?: number;
+  musicEnabled?: boolean;
+}): number {
+  if (input.musicEnabled === false) return 0;
+  const base = input.baseVolume ?? RECOMMENDED_PREVIEW_BALANCE.musicPreviewVolume;
+  const hit = input.speechWindows.find((window) => input.time >= window.start - 0.04 && input.time <= window.end + 0.08);
+  if (!hit) return base;
+  if (hit.punchline) return Math.min(base, RECOMMENDED_PREVIEW_BALANCE.punchlinePreviewVolume);
+  return Math.min(base, RECOMMENDED_PREVIEW_BALANCE.duckedPreviewVolume);
+}
+
+export function previewVolumeAppliesOnlyInStudio(source: MusicSourceKind): boolean {
+  return source === "tiktok_cml";
 }
 
 export function pictureRegenForAudioLayerChange(): false {

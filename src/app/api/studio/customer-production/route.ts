@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { assertLocalTestDatabase } from "@/server/studio/customer-local-revision";
-import { advanceLiveProduction, applyLiveSoundEdit, readLiveProduction } from "@/server/studio/customer-live-production";
+import { advanceLiveProduction, applyLiveSoundEdit, applyLiveStyleEdit, readLiveProduction } from "@/server/studio/customer-live-production";
+import { enqueueLiveProduction } from "@/server/studio/live-production-queue";
+import { liveQuoteHash } from "@/server/studio/customer-live-production";
 import { isEventSoundInstruction } from "@/lib/studio-event-sfx";
+import { isStyleInstruction } from "@/lib/studio-live-style-edit";
 import { reviseCustomerSimulation, runCustomerSimulation } from "@/server/studio/customer-production-run";
 import { isHomeCheffOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
 import { prisma } from "@/lib/prisma";
@@ -30,24 +33,12 @@ export async function GET(request: Request) {
   if (!projectId) return NextResponse.json({ ok: false, code: "PROJECT_REQUIRED" }, { status: 400 });
   const live = await readLiveProduction(user.id, projectId);
   if (!live) return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
-  if (live.status === "generating") {
-    const advanced = await advanceLiveProduction({
-      userId: user.id,
-      email: user.email,
-      role: user.role,
-      messages: live.messages?.length ? live.messages : [live.title],
-      quoteHash: live.quoteHash,
-      confirmed: true,
-      projectId,
-      title: live.title,
-    });
-    return NextResponse.json(advanced, { status: advanced.ok ? 200 : advanced.status });
-  }
+  const ready = live.status === "completed" || live.status === "needs_review" || live.status === "awaiting_first_approval" || live.status === "awaiting_final_approval";
   return NextResponse.json({
-    ok: live.status === "completed",
+    ok: ready || live.status === "generating" || live.status === "animating",
     projectId,
-    status: live.status,
-    videoUrl: live.status === "completed" ? `/api/studio/creative-production/media?projectId=${projectId}&version=${await latestLiveVersion(user.id, projectId)}` : null,
+    status: live.status === "completed" && live.qcNeedsReview ? "needs_review" : live.status,
+    videoUrl: ready ? `/api/studio/creative-production/media?projectId=${projectId}&version=${await latestLiveVersion(user.id, projectId)}` : null,
     live,
     providerCalls: 0,
     hcReserved: 0,
@@ -72,9 +63,13 @@ export async function POST(request: Request) {
     const edited = await applyLiveSoundEdit({ userId: user.id, projectId: body.projectId, instruction: body.instruction });
     return NextResponse.json({ ...edited, providerCalls: 0, hcReserved: 0, hcConsumed: 0 }, { status: edited.ok ? 200 : 409 });
   }
+  if (typeof body?.instruction === "string" && typeof body.projectId === "string" && isStyleInstruction(body.instruction)) {
+    const edited = await applyLiveStyleEdit({ userId: user.id, projectId: body.projectId, instruction: body.instruction });
+    return NextResponse.json({ ...edited, providerCalls: 0, hcReserved: 0, hcConsumed: 0 }, { status: edited.ok ? 200 : 409 });
+  }
   if (body?.live === true) {
     const messages = Array.isArray(body.messages) ? body.messages.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : [];
-    const result = await advanceLiveProduction({
+    const started = await advanceLiveProduction({
       userId: user.id,
       email: user.email,
       role: user.role,
@@ -83,8 +78,21 @@ export async function POST(request: Request) {
       confirmed: body.confirmed === true,
       projectId: typeof body.projectId === "string" ? body.projectId : null,
       title: typeof body.title === "string" ? body.title : null,
+      stopBeforeMotion: true,
     });
-    return NextResponse.json(result, { status: result.ok ? 200 : result.status });
+    if (started.ok && started.projectId && (started.status === "generating" || started.status === "animating")) {
+      await enqueueLiveProduction({
+        ownerId: user.id,
+        email: user.email,
+        role: user.role,
+        projectId: started.projectId,
+        quoteHash: (started.live && "quoteHash" in started.live && typeof started.live.quoteHash === "string" ? started.live.quoteHash : liveQuoteHash(messages, typeof body.title === "string" ? body.title : null)),
+        phase: started.status === "animating" ? "animation" : "preproduction",
+        messages,
+        title: typeof body.title === "string" ? body.title : null,
+      });
+    }
+    return NextResponse.json({ ...started, queued: true, browserPollingRequired: false }, { status: started.ok ? 200 : started.status });
   }
   try {
     assertLocalTestDatabase();

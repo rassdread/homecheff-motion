@@ -9,6 +9,10 @@ export function buildProviderAudioCacheKey(input: {
   genre?: string;
   mood?: string;
   sfxCategory?: string;
+  durationSeconds?: number;
+  instrumental?: boolean;
+  ownerId?: string;
+  projectId?: string;
 }): string {
   const raw = [
     input.kind,
@@ -17,6 +21,10 @@ export function buildProviderAudioCacheKey(input: {
     input.genre ?? "",
     input.mood ?? "",
     input.sfxCategory ?? "",
+    input.durationSeconds != null ? String(input.durationSeconds) : "",
+    input.instrumental == null ? "" : input.instrumental ? "instrumental" : "vocal",
+    input.ownerId ?? "",
+    input.projectId ?? "",
   ].join("|");
   return createHash("sha256").update(raw).digest("hex").slice(0, 24);
 }
@@ -67,23 +75,21 @@ export function findLibraryCacheMatch(
     prompt: string;
     mood?: string;
     category?: string;
+    durationSeconds?: number;
+    instrumental?: boolean;
   }
 ): { hit: true; asset: UserAudioLibraryAsset } | { hit: false } {
   const needle = input.prompt.trim().toLowerCase();
-  const byName = assets.find(
-    (a) => a.kind === input.kind && a.name.trim().toLowerCase() === needle
-  );
+  const byName = assets.find((asset) => {
+    if (asset.kind !== input.kind || asset.name.trim().toLowerCase() !== needle) return false;
+    if (input.durationSeconds != null && Math.abs(asset.durationSeconds - input.durationSeconds) > 1.5) return false;
+    return true;
+  });
   if (byName) {
     return { hit: true, asset: byName };
   }
-  if (input.kind === "music" && input.mood) {
-    const byMood = assets.find((a) => a.kind === "music" && a.mood === input.mood);
-    if (byMood) {
-      return { hit: true, asset: byMood };
-    }
-  }
   if (input.kind === "sfx" && input.category) {
-    const byCat = assets.find((a) => a.kind === "sfx" && a.category === input.category);
+    const byCat = assets.find((asset) => asset.kind === "sfx" && asset.category === input.category && asset.name.trim().toLowerCase() === needle);
     if (byCat) {
       return { hit: true, asset: byCat };
     }

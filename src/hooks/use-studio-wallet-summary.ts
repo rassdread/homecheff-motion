@@ -72,8 +72,10 @@ export function useStudioWalletSummary(enabled = true): StudioWalletSummary {
       queueMicrotask(() => setResolved(true));
       return;
     }
-    setResolved(false);
-    void refresh();
+    queueMicrotask(() => {
+      setResolved(false);
+      void refresh();
+    });
   }, [enabled, refresh]);
 
   const forceRefresh = useCallback(async () => {

@@ -1,0 +1,18 @@
+{
+  "projectId": "cmxuxj6n50001dhoi31whf53v",
+  "keptPreviewVersion": 8,
+  "conceptVersion": 9,
+  "rendered": false,
+  "status": "concept_only",
+  "paidGenerationStarted": false,
+  "referencesPresent": [
+    "praxis-location-overview",
+    "stall-20261029_164545",
+    "stall-20261029_164550",
+    "stall-20261029_164554",
+    "stall-20261029_164606",
+    "demy-face"
+  ],
+  "streetView": "local spatial layout only, not video pixels, not sent to providers",
+  "note": "Version 8 plates remain the last rendered pictures. Desired winter outfits and Demy flashback plates are not rendered."
+}

@@ -101,8 +101,8 @@ export function musicRightsFor(source: MusicSourceKind): MusicRights {
         bpmFromProvider: false,
       },
       bakeIntoDownloadableMp4: true,
-      notesNl: "AI-muziek volgt de bestaande Studio-muziekgeneratie en catalogusprijs.",
-      notesEn: "AI music follows the existing Studio music generation and catalog price.",
+      notesNl: "AI-muziek volgt de bestaande Studio-muziekgeneratie. Het huidige ElevenLabs-abonnement en de exacte klantrechten blijven UNVERIFIED tot het plan is uitgelezen.",
+      notesEn: "AI music follows the existing Studio music generation. The current ElevenLabs plan and exact customer rights stay UNVERIFIED until the plan is read.",
     };
   }
   return {

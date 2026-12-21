@@ -57,6 +57,12 @@ export type LibraryPick = {
 };
 
 export const STUDIO_HOME_PROMPT_KEY = "hc-studio-home-prompt";
+
+export function homePromptStorageKey(sessionId?: string | null): string {
+  const session = sessionId?.trim()
+    || (typeof window === "undefined" ? "server" : window.sessionStorage.getItem("hc-studio-production-session") || "pending");
+  return `${STUDIO_HOME_PROMPT_KEY}:session:${session}`;
+}
 export const STUDIO_HOME_PICKS_KEY = "hc-studio-home-picks";
 
 export const LIBRARY_CATEGORIES: { id: LibraryCategoryId; nl: string; en: string }[] = [

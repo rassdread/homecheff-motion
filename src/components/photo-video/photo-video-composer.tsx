@@ -362,7 +362,7 @@ export function PhotoVideoComposer({
       });
       return true;
     },
-    [draftContext, setCatalogOpen, setComposition, setResumeOffer, setSelectedOverlayId, setSelectedPhotoId, setPickingMusic]
+    [draftContext, setCatalogOpen, setComposition, setLicensedConfirmed, setLicensedOpen, setPickingMusic, setResumeOffer, setSelectedOverlayId, setSelectedPhotoId]
   );
 
   useEffect(() => {

@@ -23,6 +23,29 @@ export function studioPageNeedsSession(pathname: string, search = ""): boolean {
   return true;
 }
 
+function hostName(value: string | null | undefined): string {
+  return (value ?? "").split(",")[0]?.trim().split(":")[0]?.toLowerCase() ?? "";
+}
+
+/** Local signed review pages may open without a Studio session. Production hosts stay closed. */
+export function localOwnerReviewPageAllowed(input: {
+  pathname: string;
+  search?: string;
+  host: string | null;
+  forwardedHost?: string | null;
+  vercel?: string | null;
+  render?: string | null;
+}): boolean {
+  if (input.vercel === "1" || input.render === "true") return false;
+  const host = hostName(input.host);
+  if (host !== "localhost" && host !== "127.0.0.1") return false;
+  const forwarded = hostName(input.forwardedHost);
+  if (forwarded && forwarded !== "localhost" && forwarded !== "127.0.0.1") return false;
+  if (!/^\/studio\/app\/projects\/[^/]+\/review$/.test(input.pathname.split("?")[0] || "")) return false;
+  const search = input.search?.startsWith("?") ? input.search.slice(1) : (input.search ?? "");
+  return Boolean(new URLSearchParams(search).get("token"));
+}
+
 /**
  * Signed-in customers open Studio 2.0.
  * Public pages and existing Studio deep links stay where they are.

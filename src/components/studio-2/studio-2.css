@@ -169,8 +169,17 @@
     display: flex; align-items: center; justify-content: center; flex: none;
     width: 32px; height: 32px; text-decoration: none;
   }
-  .s2-view { padding: 8px 16px calc(var(--nav-h) + 16px); }
-  .s2-home { padding-bottom: calc(var(--nav-h) + 16px); }
+  .s2-view { padding: 8px 16px calc(var(--nav-h) + 72px); }
+  .s2-home { padding-bottom: calc(var(--nav-h) + 88px); }
+  .s2-home .s2-actions { position: sticky; bottom: calc(var(--nav-h) + 8px); z-index: 6; background: var(--bg); padding: 8px 0; }
+  .s2-home .s2-primary { width: 100%; }
+  .s2-preset-card { min-width: 0; }
+  .s2-grid { grid-template-columns: 1fr 1fr; }
+  .s2-review { padding-bottom: calc(var(--nav-h) + 32px); }
+  .s2-review video { margin-bottom: 12px; }
+  .s2-preset-strip { display: flex; gap: 10px; overflow-x: auto; padding: 4px 0 12px; }
+  .s2-preset-card { flex: 0 0 148px; min-height: 168px; border: 1px solid var(--line); border-radius: 16px; padding: 10px; background: var(--surface); text-decoration: none; color: inherit; }
+  .s2-preset-card[aria-current="true"] { outline: 2px solid var(--green); }
   .s2-tiles { grid-template-columns: 1fr 1fr; }
   .s2-tabbar {
     display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;

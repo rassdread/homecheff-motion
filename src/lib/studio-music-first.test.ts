@@ -103,18 +103,20 @@ test("episode 3 concept stays generic in the engine and keeps the approved openi
   const board = episode3Storyboard(music);
   const spoken = board.scenes.map((scene) => `${scene.dialogue ?? ""} ${scene.subtitle ?? ""}`).join(" ");
   assert.equal(board.title, "O DENNENBOOM");
-  assert.equal(board.seconds, 26);
+  assert.equal(board.seconds, 35);
   assert.equal(episode3Variants().length, 1);
   assert.match(spoken, /Rasta… is dat nou een ehhh/);
   assert.match(spoken, /Zijn dat nou ehhh/);
-  assert.match(spoken, /Gisteren wel/);
+  assert.match(spoken, /M’n kerstballen, man/);
   assert.match(spoken, /Maar er hangen er maar vijf/);
-  assert.match(spoken, /Er hingen er twintig/);
-  assert.match(spoken, /Ik weet met wie ik te maken heb/);
+  assert.match(spoken, /Gisteren hingen er nog twintig/);
+  assert.match(spoken, /Ik kén me mensen/);
+  assert.match(spoken, /Ik ken m’n mensen/);
   assert.match(spoken, /Ontdek wat er bij jou in de buurt te vinden is op HomeCheff/);
   assert.doesNotMatch(spoken, /wietplant/i);
   assert.doesNotMatch(spoken, /CHEFF: Er hingen/);
-  assert.equal(board.scenes.at(-1)?.end, 26);
+  assert.equal(board.scenes.at(-1)?.end, 34.2);
+  assert.equal(board.scenes.at(-1)?.id, "ep3-final-pose");
 });
 
 test("own upload keeps editable licensed preview rights", () => {

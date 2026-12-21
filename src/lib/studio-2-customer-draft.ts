@@ -67,8 +67,9 @@ export function emptyDraft(projectId: string | null = null, versionId: string | 
   };
 }
 
-export function draftKey(projectId: string | null, versionId: string | null): string {
-  return `hc-studio-draft:${projectId ?? "new"}:${versionId ?? "latest"}`;
+export function draftKey(projectId: string | null, versionId: string | null, sessionId?: string | null): string {
+  if (!projectId) return `hc-studio-draft:session:${sessionId ?? "pending"}:${versionId ?? "latest"}`;
+  return `hc-studio-draft:${projectId}:${versionId ?? "latest"}`;
 }
 
 export function parseDraft(raw: string | null, projectId: string | null, versionId: string | null, versionNumber: number | null): CustomerDraft {

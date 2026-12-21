@@ -36,6 +36,9 @@ export async function generateStudioMusicAsset(input: {
     provider: "elevenlabs_music",
     genre: input.genre,
     mood: input.mood,
+    durationSeconds: input.durationSeconds,
+    instrumental: input.instrumental ?? true,
+    ownerId: input.ownerId,
   });
 
   const library = await listUserAudioLibraryAssets(input.ownerId);
@@ -43,6 +46,8 @@ export async function generateStudioMusicAsset(input: {
     kind: "music",
     prompt,
     mood: input.mood,
+    durationSeconds: input.durationSeconds,
+    instrumental: input.instrumental ?? true,
   });
   if (cached.hit) {
     return {

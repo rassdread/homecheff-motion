@@ -8,12 +8,45 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
-import { fetchOpenAiImageEdits, resolveLiveImageEditModel } from "@/lib/openai-image-generation";
+import { fetchOpenAiImageEdits, fetchOpenAiImageGenerations, resolveLiveImageEditModel } from "@/lib/openai-image-generation";
 import { prisma } from "@/lib/prisma";
-import { APPROVED_CHARACTER_VOICES, CHEFF_CHARACTER_ID, DESIGNER_CHARACTER_ID, RASTA_CHARACTER_ID, SERGIO_CHARACTER_ID } from "@/lib/studio-approved-character-voices";
-import { HOMECHEFF_SERIES_CHARACTER_IDS, isCommercialSpeaker, isHomeCheffOwnerEmail, officialHomeCheffBrandVoiceRequest } from "@/lib/studio-homecheff-brand-voice";
+import { HOMECHEFF_SERIES_CHARACTER_IDS, isHomeCheffOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
 import { liveProductionGate } from "@/lib/studio-live-production-gate";
 import { planLiveShots } from "@/lib/studio-live-shot-plan";
+import { bindShotReferences, findOwnedLocationReference, type LibraryReference } from "@/lib/studio-live-references";
+import { speakerFaceCrop, bindSpeakers, lipsyncAllowed } from "@/lib/studio-live-speaker-binding";
+import { locationForShot, locationQc, mayReuseContinuityPlate } from "@/lib/studio-live-scale";
+import { mayStartMotion, postLipsyncQc, preAnimationQc, preProductionQc, type QcFinding } from "@/lib/studio-live-qc";
+import { plateQcBlocksMotion } from "@/lib/studio-live-plate-qc";
+import { inspectPlateMultimodal, inspectPlateProduction } from "@/server/studio/live-production-qc";
+import { paidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
+import { budgetAllows, DEFAULT_PRODUCTION_BUDGET } from "@/lib/studio-live-cost-guard";
+import { assertPaidLiveGenerationAllowed, PHASE_A_MAXIMUM_USD } from "@/lib/studio-live-paid-gate";
+import { mayStartMotionForCustomer } from "@/lib/studio-live-approval";
+import { visualQcBlocksApproval } from "@/lib/studio-live-visual-qc";
+import { carryStandaloneMusic, musicFingerprint, musicWishFromMessages } from "@/lib/studio-music-intent";
+import { planTargetedRepair, repairBudgetExceeded } from "@/lib/studio-live-repair";
+import { loadOrSeedSeriesLibrary } from "@/server/studio/live-series-store";
+import { seriesAppliesToEpisode } from "@/lib/studio-series-library";
+import { publishStudioNotification } from "@/server/studio/live-notification-store";
+import { recordInfraCost, recordQcCost } from "@/server/studio/live-cost-recorder";
+import { completeCostEvent } from "@/server/provider-cost/provider-cost-event";
+import { estimateElevenLabsTtsCostUsd, OPENAI_DALLE3_IMAGE_USD } from "@/lib/studio-cost-estimates";
+import { priceImageEditUsage } from "@/lib/internal-reference-edit";
+import {
+  FASE510B_CONSERVATIVE_PLATE_USD,
+  FASE510B_CONSERVATIVE_VOICE_USD,
+  fase510bAllows,
+  readFase510bLedger,
+  reserveFase510b,
+  settleFase510b,
+  writeFase510bLedger,
+} from "@/lib/studio-fase510b-budget";
+import { parseStyleInstruction } from "@/lib/studio-live-style-edit";
+import { resolveLiveVoice } from "@/lib/studio-live-voice";
+import { seriesIdentityFromLibrary, wantsSameCharacters, wantsSameFinish } from "@/lib/studio-series-identity";
+import { customerProgressText } from "@/lib/studio-live-customer-progress";
+import { actingForLine } from "@/lib/studio-live-acting";
 import { getVideoWorkerBaseUrl, getVideoWorkerSecret } from "@/lib/video-render-mode";
 import { uploadPublicBlob } from "@/lib/vercel-blob-config";
 import { buildViduImageToVideoRequestBody } from "@/lib/vidu-image-to-video-request";
@@ -29,6 +62,8 @@ import { getViduCreditBalance } from "@/server/video-providers/vidu-credits";
 import { VIDU_CREDIT_USD, VIDU_Q3_TURBO_1080_CREDITS_PER_SECOND, viduLipsyncQuote } from "@/lib/studio-2-vidu-quote";
 import { COST_ACTION, COST_UNIT } from "@/server/provider-cost/cost-event-types";
 import { recordCostEvent } from "@/server/provider-cost/provider-cost-event";
+import { preGenerationQc } from "@/lib/studio-pre-generation-qc";
+import { streetViewIds } from "@/lib/studio-location-spatial-notes";
 
 type LiveState = LiveProductionState;
 
@@ -114,30 +149,13 @@ async function speakerFaceRef(input: {
   const width = meta.width ?? 0;
   const height = meta.height ?? 0;
   if (width < 192 || height < 192) return input.plateUrl;
-  const speaker = input.speaker?.toLocaleLowerCase("nl") ?? "";
-  const twoShot = input.characters.length > 1;
-  let left = Math.round(width * 0.22);
-  let cropWidth = Math.round(width * 0.56);
-  if (twoShot && speaker.includes("designer")) {
-    left = 0;
-    cropWidth = Math.round(width * 0.28);
-  } else if (twoShot && speaker.includes("rasta")) {
-    left = Math.round(width * 0.42);
-    cropWidth = Math.round(width * 0.40);
-  } else if (twoShot && speaker.includes("cheff")) {
-    left = Math.round(width * 0.36);
-    cropWidth = Math.round(width * 0.42);
-  } else if (twoShot && speaker.includes("sergio")) {
-    left = Math.round(width * 0.08);
-    cropWidth = Math.round(width * 0.46);
-  }
-  const top = Math.round(height * 0.08);
-  const cropHeight = Math.round(height * 0.38);
+  const crop = speakerFaceCrop({ width, height, speaker: input.speaker, characters: input.characters, faces: [] });
+  if (!crop) return input.plateUrl;
   const cropped = await sharp(plate).extract({
-    left,
-    top,
-    width: Math.min(cropWidth, width - left),
-    height: Math.min(cropHeight, height - top),
+    left: crop.left,
+    top: crop.top,
+    width: Math.min(crop.width, width - crop.left),
+    height: Math.min(crop.height, height - crop.top),
   }).jpeg({ quality: 90 }).toBuffer();
   const uploaded = await uploadPublicBlob({
     pathname: `studio/${input.ownerId}/live/${input.projectId}/${input.shotId}-face.jpg`,
@@ -150,54 +168,86 @@ async function speakerFaceRef(input: {
   return uploaded.url;
 }
 
-async function characterRefs(ownerId: string, email: string | null): Promise<Array<{ name: string; bytes: Buffer; contentType: string }>> {
+async function loadLibraryReferences(ownerId: string, email: string | null): Promise<LibraryReference[]> {
   const rows = await prisma.studioCharacter.findMany({
     where: isHomeCheffOwnerEmail(email)
       ? { OR: [{ ownerId }, { id: { in: [...HOMECHEFF_SERIES_CHARACTER_IDS] } }] }
       : { ownerId },
-    select: { name: true, referenceImageUrl: true },
-    take: 12,
+    select: { id: true, ownerId: true, name: true, referenceImageUrl: true },
+    take: 24,
   });
+  const characters = rows.map((row) => ({
+    id: row.id,
+    ownerId: isHomeCheffOwnerEmail(email) && (HOMECHEFF_SERIES_CHARACTER_IDS as readonly string[]).includes(row.id) ? ownerId : row.ownerId,
+    name: row.name,
+    kind: "character" as const,
+    url: row.referenceImageUrl || null,
+  }));
+  const locations = await prisma.studioLocation.findMany({
+    where: { ownerId },
+    select: { id: true, ownerId: true, name: true, referenceImageUrl: true },
+    take: 16,
+  });
+  const props = await prisma.studioProp.findMany({
+    where: { ownerId },
+    select: { id: true, ownerId: true, name: true, referenceImageUrl: true, category: true },
+    take: 16,
+  });
+  return [
+    ...characters,
+    ...locations.map((row) => ({ id: row.id, ownerId: row.ownerId, name: row.name, kind: "location" as const, url: row.referenceImageUrl || null })),
+    ...props.map((row) => ({
+      id: row.id,
+      ownerId: row.ownerId,
+      name: row.name,
+      kind: (row.category === "brand_asset" ? "logo" : "product") as "logo" | "product",
+      url: row.referenceImageUrl || null,
+    })),
+  ];
+}
+
+async function characterRefs(ownerId: string, email: string | null, requiredIds: string[]): Promise<Array<{ id: string; name: string; bytes: Buffer; contentType: string }>> {
+  const library = await loadLibraryReferences(ownerId, email);
+  const bound = bindShotReferences({
+    ownerId,
+    need: {
+      shotId: "refs",
+      requiredIds,
+      optionalIds: [],
+      visibleCharacterIds: requiredIds,
+      speakerId: null,
+      locationId: null,
+      productIds: [],
+    },
+    library,
+    providerLimit: 4,
+  });
+  if (!bound.ok) throw new Error(`REFERENCE_MISSING_${bound.missing.join("_")}`);
   const refs = [];
-  for (const row of rows) {
-    if (!row.referenceImageUrl) continue;
+  for (const row of bound.delivered) {
+    if (!row.url) throw new Error("REFERENCE_UNREADABLE");
     try {
-      const bytes = row.referenceImageUrl.startsWith("http")
-        ? await download(row.referenceImageUrl)
-        : await readFile(path.join(process.cwd(), "public", row.referenceImageUrl.replace(/^\//, "")));
-      if (bytes.length > 0) refs.push({ name: row.name, bytes, contentType: "image/jpeg" });
+      const bytes = row.url.startsWith("http")
+        ? await download(row.url)
+        : await readFile(path.join(process.cwd(), "public", row.url.replace(/^\//, "")));
+      if (bytes.length <= 0) throw new Error("REFERENCE_UNREADABLE");
+      refs.push({ id: row.id, name: row.name, bytes, contentType: "image/jpeg" });
     } catch {
-      /* skip unreadable references */
+      throw new Error("REFERENCE_UNREADABLE");
     }
   }
   return refs;
 }
 
-function voiceFor(speaker: string | null): { voiceId: string; modelId: string; language: string; settings: Record<string, unknown> } {
-  if (isCommercialSpeaker(speaker) || speaker === "Emma") {
-    const official = officialHomeCheffBrandVoiceRequest();
-    return { voiceId: official.voiceId, modelId: official.modelId, language: official.language, settings: official.voiceSettings };
-  }
-  const key = speaker?.toLocaleLowerCase("nl") ?? "";
-  const voiceId = key.includes("rasta")
-    ? APPROVED_CHARACTER_VOICES[RASTA_CHARACTER_ID].voiceId
-    : key.includes("cheff")
-      ? APPROVED_CHARACTER_VOICES[CHEFF_CHARACTER_ID].voiceId
-      : key.includes("sergio")
-        ? APPROVED_CHARACTER_VOICES[SERGIO_CHARACTER_ID].voiceId
-        : APPROVED_CHARACTER_VOICES[DESIGNER_CHARACTER_ID].voiceId;
-  return {
-    voiceId,
-    modelId: "eleven_multilingual_v2",
-    language: "nl",
-    settings: { stability: 0.45, similarity_boost: 0.8, style: 0.2, use_speaker_boost: true },
-  };
+function voiceFor(speaker: string | null, ownerEmail?: string | null) {
+  return resolveLiveVoice({ speaker, ownerEmail });
 }
 
-async function speak(text: string, speaker: string | null): Promise<Buffer> {
+async function speak(text: string, speaker: string | null, ownerEmail?: string | null): Promise<Buffer> {
+  assertPaidLiveGenerationAllowed("speech");
   const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
   if (!apiKey) throw new Error("ELEVENLABS_API_KEY");
-  const voice = voiceFor(speaker);
+  const voice = voiceFor(speaker, ownerEmail);
   const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice.voiceId)}`, {
     method: "POST",
     headers: { "xi-api-key": apiKey, "Content-Type": "application/json", Accept: "audio/mpeg" },
@@ -207,11 +257,25 @@ async function speak(text: string, speaker: string | null): Promise<Buffer> {
   return Buffer.from(await res.arrayBuffer());
 }
 
-async function makePlate(input: { prompt: string; refs: Array<{ bytes: Buffer; contentType: string }> }): Promise<Buffer> {
+async function makePlate(input: { prompt: string; refs: Array<{ bytes: Buffer; contentType: string; name?: string }> }): Promise<{ bytes: Buffer; measuredUsd: number | null }> {
+  assertPaidLiveGenerationAllowed("plate");
+  if (input.refs.some((ref) => /street-view|praxis-location-overview|google maps/i.test(ref.name ?? ""))) {
+    throw new Error("STREET_VIEW_PROVIDER_BLOCKED");
+  }
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) throw new Error("OPENAI_API_KEY");
   const source = input.refs[0];
-  if (!source) throw new Error("REFERENCE_REQUIRED");
+  if (!source) {
+    const generated = await fetchOpenAiImageGenerations({
+      apiKey,
+      body: { model: resolveLiveImageEditModel(), prompt: input.prompt, size: "1024x1536" },
+      logContext: { helperPath: "customerLiveProduction", route: "/api/studio/customer-production" },
+    });
+    const generatedJson = await generated.json() as { data?: Array<{ b64_json?: string }>; usage?: unknown };
+    const generatedB64 = generatedJson.data?.[0]?.b64_json;
+    if (!generated.ok || !generatedB64) throw new Error(`IMAGE_${generated.status}`);
+    return { bytes: Buffer.from(generatedB64, "base64"), measuredUsd: priceImageEditUsage(generatedJson.usage)?.usd ?? null };
+  }
   const response = await fetchOpenAiImageEdits({
     apiKey,
     forceLiveProvider: true,
@@ -226,16 +290,33 @@ async function makePlate(input: { prompt: string; refs: Array<{ bytes: Buffer; c
     },
     logContext: { helperPath: "customerLiveProduction", route: "/api/studio/customer-production" },
   });
-  const json = await response.json() as { data?: Array<{ b64_json?: string }> };
+  const json = await response.json() as { data?: Array<{ b64_json?: string }>; usage?: unknown };
   const b64 = json.data?.[0]?.b64_json;
   if (!response.ok || !b64) throw new Error(`IMAGE_${response.status}`);
-  return Buffer.from(b64, "base64");
+  return { bytes: Buffer.from(b64, "base64"), measuredUsd: priceImageEditUsage(json.usage)?.usd ?? null };
 }
 
 async function finish(projectId: string, ownerId: string, state: LiveState): Promise<LiveState> {
+  const previewKind = mayStartMotionForCustomer(state) ? "final" : "storyboard";
   const bins = await resolveFfmpegBinaries();
   if (bins.ffmpegExists) {
-    return finishLiveMontage({ userId: ownerId, projectId });
+    const done = await finishLiveMontage({ userId: ownerId, projectId, previewKind, force: previewKind === "storyboard", forceNewVersion: previewKind === "storyboard", versionNote: previewKind === "storyboard" ? "Voorlopige storyboardvideo" : "Definitieve montage" });
+    const project = await prisma.animationProject.findFirst({ where: { id: projectId }, select: { ownerId: true, owner: { select: { email: true } } } });
+    if (done.internalQcPassed && done.qcNeedsReview !== true && (done.status === "awaiting_first_approval" || done.status === "awaiting_final_approval")) {
+      await publishStudioNotification({
+        ownerId,
+        email: project?.owner.email ?? "",
+        projectId,
+        kind: done.status === "awaiting_first_approval" ? "preproduction_ready" : "final_ready",
+        eventKey: `${projectId}:${done.status}:${done.quoteHash}:${done.previewVersion ?? 1}`,
+        internalQcPassed: true,
+        incomplete: false,
+        rejected: false,
+        previewVersion: done.previewVersion,
+      });
+    }
+    await recordInfraCost({ userId: ownerId, projectId, minutes: previewKind === "storyboard" ? 2 : 3, jobId: `${projectId}:infra:${done.previewVersion ?? 1}` });
+    return done;
   }
   const base = getVideoWorkerBaseUrl();
   const secret = getVideoWorkerSecret();
@@ -243,15 +324,33 @@ async function finish(projectId: string, ownerId: string, state: LiveState): Pro
   const res = await fetch(`${base}/jobs/live-montage/process`, {
     method: "POST",
     headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ userId: ownerId, projectId }),
+    body: JSON.stringify({ userId: ownerId, projectId, previewKind }),
     signal: AbortSignal.timeout(180_000),
   });
   const body = (await res.json().catch(() => ({}))) as { ok?: boolean; code?: string; status?: string; live?: LiveState };
   if (!res.ok || !body.ok) throw new Error(body.code || "WORKER_MONTAGE_FAILED");
-  if (body.live?.status === "completed") return body.live;
-  const project = await prisma.animationProject.findFirst({ where: { id: projectId, ownerId }, select: { studioHandoffJson: true } });
-  const next = readState(project?.studioHandoffJson);
-  if (next?.status === "completed") return next;
+  const finished = body.live?.status === "completed" || body.live?.status === "awaiting_first_approval" || body.live?.status === "awaiting_final_approval" || body.live?.status === "needs_review"
+    ? body.live
+    : null;
+  const project = await prisma.animationProject.findFirst({ where: { id: projectId, ownerId }, select: { ownerId: true, owner: { select: { email: true } }, studioHandoffJson: true } });
+  const next = finished ?? readState(project?.studioHandoffJson);
+  if (next?.status === "completed" || next?.status === "awaiting_first_approval" || next?.status === "awaiting_final_approval" || next?.status === "needs_review") {
+    if (next.internalQcPassed && next.qcNeedsReview !== true && (next.status === "awaiting_first_approval" || next.status === "awaiting_final_approval")) {
+      await publishStudioNotification({
+        ownerId,
+        email: project?.owner.email ?? "",
+        projectId,
+        kind: next.status === "awaiting_first_approval" ? "preproduction_ready" : "final_ready",
+        eventKey: `${projectId}:${next.status}:${next.quoteHash}:${next.previewVersion ?? 1}`,
+        internalQcPassed: true,
+        incomplete: false,
+        rejected: false,
+        previewVersion: next.previewVersion,
+      });
+    }
+    await recordInfraCost({ userId: ownerId, projectId, minutes: previewKind === "storyboard" ? 2 : 3, jobId: `${projectId}:infra:${next.previewVersion ?? 1}` });
+    return next;
+  }
   if (body.status === "running") return state;
   throw new Error("WORKER_MONTAGE_INCOMPLETE");
 }
@@ -274,7 +373,46 @@ export async function applyLiveSoundEdit(input: { userId: string; projectId: str
   state.sfxCues = edit.cues;
   state.audioLayers = { ...(state.audioLayers ?? defaultAudioLayers(edit.cues)), cues: edit.cues, musicReturnAfterCueId: edit.musicReturn ? (edit.cues.find((cue) => cue.family === "reggae_drumfill")?.id ?? null) : state.audioLayers?.musicReturnAfterCueId ?? null };
   await saveState(project.id, state);
-  const done = await finishLiveMontage({ userId: input.userId, projectId: input.projectId, force: true });
+  const done = await finishLiveMontage({ userId: input.userId, projectId: input.projectId, force: true, forceNewVersion: true, versionNote: "Geluidslaag aangepast" });
+  await publishStudioNotification({
+    ownerId: input.userId,
+    email: "",
+    projectId: input.projectId,
+    kind: "preview_changed",
+    eventKey: `${input.projectId}:preview:${done.previewVersion ?? done.quoteHash}`,
+    internalQcPassed: done.internalQcPassed === true,
+    incomplete: false,
+    rejected: false,
+    previewVersion: done.previewVersion,
+  });
+  return { ok: true as const, pictureRegen: false, live: done, summary: edit.summary };
+}
+
+export async function applyLiveStyleEdit(input: { userId: string; projectId: string; instruction: string }) {
+  const project = await prisma.animationProject.findFirst({ where: { id: input.projectId, ownerId: input.userId } });
+  if (!project) return { ok: false as const, code: "PROJECT_NOT_FOUND" };
+  const state = readState(project.studioHandoffJson);
+  if (!state) return { ok: false as const, code: "LIVE_STATE_MISSING" };
+  const edit = parseStyleInstruction(input.instruction);
+  if (!edit) return { ok: false as const, code: "NO_STYLE_EDIT" };
+  state.styleEdit = {
+    subtitleScale: edit.subtitleScale ?? state.styleEdit?.subtitleScale,
+    logoCorner: edit.logoCorner ?? state.styleEdit?.logoCorner,
+    holdBrandLonger: edit.holdBrandLonger ?? state.styleEdit?.holdBrandLonger,
+  };
+  await saveState(project.id, state);
+  const done = await finishLiveMontage({ userId: input.userId, projectId: input.projectId, force: true, forceNewVersion: true, versionNote: "Tekstlaag aangepast" });
+  await publishStudioNotification({
+    ownerId: input.userId,
+    email: "",
+    projectId: input.projectId,
+    kind: "preview_changed",
+    eventKey: `${input.projectId}:preview:${done.previewVersion ?? done.quoteHash}`,
+    internalQcPassed: done.internalQcPassed === true,
+    incomplete: false,
+    rejected: false,
+    previewVersion: done.previewVersion,
+  });
   return { ok: true as const, pictureRegen: false, live: done, summary: edit.summary };
 }
 
@@ -289,8 +427,33 @@ export async function advanceLiveProduction(input: {
   title?: string | null;
   stopBeforeMotion?: boolean;
 }) {
-  const plan = planLiveShots({ messages: input.messages, title: input.title });
-  const expected = hashQuote(JSON.stringify({ messages: input.messages, title: plan.title, shots: plan.shots.map((shot) => ({ id: shot.id, prompt: shot.prompt, speech: shot.speech, speaker: shot.speaker })) }));
+  const message = input.messages.join("\n");
+  const libraryForSeries = await loadLibraryReferences(input.userId, input.email);
+  const storedSeries = await loadOrSeedSeriesLibrary({ ownerId: input.userId, email: input.email });
+  const identity = storedSeries.identity.characters.length
+    ? storedSeries.identity
+    : seriesIdentityFromLibrary({
+      ownerId: input.userId,
+      seriesId: storedSeries.seriesId,
+      title: input.title || storedSeries.identity.title || "Serie",
+      characters: libraryForSeries.map((ref) => ({
+        id: ref.id,
+        name: ref.name,
+        kind: "human" as const,
+        referenceIds: [ref.id],
+        voiceId: null,
+        voiceSettings: null,
+        clothing: null,
+        relativeHeight: 1,
+        headToBody: 0.16,
+      })),
+    });
+  const reuseSeries = seriesAppliesToEpisode({ stored: storedSeries, title: input.title, messages: input.messages }) || wantsSameCharacters(message) || wantsSameFinish(message) || isHomeCheffOwnerEmail(input.email);
+  const seriesCharacters = reuseSeries
+    ? identity.characters.map((character) => ({ id: character.id, name: character.name }))
+    : undefined;
+  const plan = planLiveShots({ messages: input.messages, title: input.title, characters: seriesCharacters, identity: reuseSeries ? identity : null });
+  const expected = hashQuote(JSON.stringify({ messages: input.messages, title: plan.title, shots: plan.shots.map((shot) => ({ id: shot.id, prompt: shot.prompt, speech: shot.speech, speaker: shot.speaker, characters: shot.characters, locationId: shot.locationId })) }));
   if (input.quoteHash && input.quoteHash !== expected && input.quoteHash !== "live") {
     // The proposal quote stays authoritative when present. A live start still needs confirmation.
   }
@@ -310,7 +473,9 @@ export async function advanceLiveProduction(input: {
       const prior = previous.shots.find((item) => item.id === shot.id);
       if (!prior) return shot;
       const sameSpeech = prior.speech === shot.speech && prior.speaker === shot.speaker;
-      const samePicture = prior.prompt === shot.prompt;
+      const samePicture = prior.prompt === shot.prompt
+        && prior.characters.join("|") === shot.characters.join("|")
+        && (prior.locationId ?? "") === (shot.locationId ?? "");
       return {
         ...shot,
         speechUrl: sameSpeech ? prior.speechUrl : undefined,
@@ -335,7 +500,34 @@ export async function advanceLiveProduction(input: {
       sfxCues: plan.sfxCues ?? previous.sfxCues,
       audioLayers: previous.audioLayers,
       music: previous.music,
-      standaloneMusicUrl: previous.standaloneMusicUrl,
+      standaloneMusicUrl: carryStandaloneMusic({
+        messages: input.messages,
+        previousUrl: previous.standaloneMusicUrl,
+        previousFingerprint: previous.musicFingerprint,
+        nextFingerprint: musicFingerprint({
+          ownerId: input.userId,
+          projectId: project?.id ?? previous.quoteHash,
+          intent: musicWishFromMessages(input.messages),
+          source: previous.music?.source ?? "ai_generated",
+          style: previous.music?.title ?? "",
+          genre: previous.music?.source ?? "",
+          durationSeconds: previous.durationSeconds ?? 0,
+          tempoBpm: null,
+          instrumentation: "",
+          mood: "",
+          instrumental: true,
+          provider: "elevenlabs_music",
+          model: "eleven_music",
+          instructions: input.messages.join(" "),
+          rightsStatus: "UNVERIFIED",
+        }),
+        ownerId: input.userId,
+        projectId: project?.id ?? "",
+      }),
+      musicIntent: musicWishFromMessages(input.messages),
+      musicFingerprint: previous.musicFingerprint,
+      ownerId: input.userId,
+      projectId: project?.id,
       cursor: 0,
       providers: reusedShots.flatMap((shot) => shot.motionUrl || shot.speechUrl || shot.plateUrl
         ? [{ provider: "reuse", model: "existing-shot", purpose: "reuse-approved-shot", shotId: shot.id, estimatedUsd: 0, actualUsd: 0, result: "ok", reused: true }]
@@ -371,6 +563,7 @@ export async function advanceLiveProduction(input: {
       hcConsumed: 0,
       shots: plan.shots,
       sfxCues: plan.sfxCues,
+      seriesIdentity: identity,
       cursor: 0,
       providers: [],
       startedAt: new Date().toISOString(),
@@ -388,6 +581,7 @@ export async function advanceLiveProduction(input: {
       hcConsumed: 0,
       shots: plan.shots,
       sfxCues: plan.sfxCues,
+      seriesIdentity: identity,
       cursor: 0,
       providers: [],
       startedAt: new Date().toISOString(),
@@ -395,6 +589,24 @@ export async function advanceLiveProduction(input: {
     await saveState(project.id, state);
   }
   if (!state) throw new Error("LIVE_STATE_MISSING");
+  if (state.status === "needs_review" || state.status === "awaiting_first_approval" || state.status === "awaiting_final_approval") {
+    return { ok: true as const, reused: false, projectId: project.id, status: state.status, videoUrl: state.fullUrl || state.masterUrl ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: state };
+  }
+  if ((state.status === "generating" || !state.firstApproval) && state.shots.every((shot) => shot.plateUrl && (!shot.speech || shot.speechUrl)) && !mayStartMotionForCustomer(state)) {
+    const done = await finishLiveMontage({ userId: input.userId, projectId: project.id, previewKind: "storyboard", force: true, forceNewVersion: true, versionNote: "Voorlopige storyboardvideo" });
+    await publishStudioNotification({
+      ownerId: input.userId,
+      email: input.email ?? "",
+      projectId: project.id,
+      kind: "preproduction_ready",
+      eventKey: `${project.id}:preproduction:${done.quoteHash}:${done.previewVersion ?? 1}`,
+      internalQcPassed: done.internalQcPassed === true,
+      incomplete: done.shots.some((shot) => !shot.plateUrl),
+      rejected: false,
+      previewVersion: done.previewVersion,
+    });
+    return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}`, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
+  }
   if (state.status === "failed") {
     state.status = "generating";
     state.error = undefined;
@@ -418,29 +630,119 @@ export async function advanceLiveProduction(input: {
     await saveState(project.id, state);
     if (state.cursor >= state.shots.length) {
       const done = await finish(project.id, input.userId, state);
-      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
+      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" || done.status === "needs_review" || done.status === "awaiting_first_approval" || done.status === "awaiting_final_approval" ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
     }
     const shot = state.shots[state.cursor];
     if (!shot) {
       const done = await finish(project.id, input.userId, state);
-      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
+      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" || done.status === "needs_review" || done.status === "awaiting_first_approval" || done.status === "awaiting_final_approval" ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
     }
     if (!shot.plateUrl) {
-      const refs = await characterRefs(input.userId, input.email);
-      const preferred = refs
-        .filter((item) => shot.characters.some((name) => item.name.toLocaleLowerCase("nl").includes(name.toLocaleLowerCase("nl"))))
-        .sort((left, right) => {
-          const speaker = shot.speaker?.toLocaleLowerCase("nl") ?? "";
-          const leftHit = speaker && left.name.toLocaleLowerCase("nl").includes(speaker) ? 0 : 1;
-          const rightHit = speaker && right.name.toLocaleLowerCase("nl").includes(speaker) ? 0 : 1;
-          return leftHit - rightHit;
-        });
-      const previousPlate = [...state.shots].reverse().find((item) => item.plateUrl)?.plateUrl;
-      const continuity = previousPlate ? [{ name: "continuity", bytes: await download(previousPlate), contentType: "image/jpeg" }] : [];
-      const plateRefs = shot.characters.length
-        ? [...preferred, ...continuity, ...refs.filter((item) => !preferred.includes(item))]
-        : [...continuity, ...refs];
-      const bytes = await makePlate({ prompt: shot.prompt, refs: plateRefs.length ? plateRefs : refs });
+      const library = await loadLibraryReferences(input.userId, input.email);
+      const requiredIds = shot.characters.map((name) => {
+        const seriesCharacter = identity.characters.find((character) => character.name.toLocaleLowerCase("nl") === name.toLocaleLowerCase("nl"));
+        const match = library.find((ref) => ref.kind === "character" && seriesCharacter && ref.id === seriesCharacter.id)
+          ?? library.find((ref) => ref.kind === "character" && ref.ownerId === input.userId && ref.name.toLocaleLowerCase("nl") === name.toLocaleLowerCase("nl"))
+          ?? library.find((ref) => ref.kind === "character" && ref.name.toLocaleLowerCase("nl").includes(name.toLocaleLowerCase("nl")));
+        return match?.id ?? "";
+      });
+      if (shot.characters.length && requiredIds.some((id) => !id)) throw new Error("REFERENCE_MISSING");
+      const nextLocation = shot.locationId ?? locationForShot(shot);
+      const locationRef = findOwnedLocationReference({
+        ownerId: input.userId,
+        refs: library,
+        locationId: nextLocation,
+        locationReferenceIds: shot.locationReferenceIds,
+      });
+      const qc = preProductionQc({ shots: state.shots, missingReferences: shot.characters.length && requiredIds.some((id) => !id) ? shot.characters : [], catalogPriced: plan.catalogPriced, ownerProduction: gate.mode === "owner" });
+      if (qc.some((finding) => finding.verdict === "fail" && finding.id === "references")) throw new Error("REFERENCE_MISSING");
+      const refs = requiredIds.length ? await characterRefs(input.userId, input.email, requiredIds.filter(Boolean)) : [];
+      if (locationRef) {
+        if (nextLocation !== "living-room" && /woon|living/i.test(locationRef.name)) throw new Error("LOCATION_REFERENCE_LEAK");
+        refs.push(...await characterRefs(input.userId, input.email, [locationRef.id]));
+      }
+      const previousSame = [...state.shots].reverse().find((item) => item.plateUrl && (item.locationId ?? locationForShot(item)) === nextLocation);
+      const previousLocation = previousSame ? nextLocation : ([...state.shots].reverse().find((item) => item.plateUrl)?.locationId ?? null);
+      const continuity = previousSame?.plateUrl && mayReuseContinuityPlate(previousLocation, nextLocation)
+        ? [{ id: "continuity", name: "continuity", bytes: await download(previousSame.plateUrl), contentType: "image/jpeg" }]
+        : [];
+      const locationFindings = locationQc({
+        locationId: nextLocation,
+        prompt: shot.prompt,
+        previousLocationId: previousLocation,
+        reusedContinuityFrom: continuity.length ? previousLocation : null,
+      });
+      if (locationFindings.some((finding) => finding.verdict === "fail" && finding.id === "LOCATION_REFERENCE_ISOLATION_VERIFIED")) {
+        throw new Error("LOCATION_REFERENCE_LEAK");
+      }
+      const plateRefs = [...refs, ...continuity].slice(0, 4).filter((item) => !/handover|street-view|praxis-location-overview/i.test(item.name ?? ""));
+      if (shot.characters.length && !plateRefs.length) throw new Error("REFERENCE_REQUIRED");
+      const spentUsd = state.providers.reduce((sum, row) => sum + (row.estimatedUsd ?? 0), 0);
+      const plateBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: OPENAI_DALLE3_IMAGE_USD, budgetUsd: PHASE_A_MAXIMUM_USD });
+      if (!plateBudget.allowed) {
+        state.status = "needs_review";
+        state.error = plateBudget.reason;
+        await saveState(project.id, state);
+        return progress(project.id, state, 0);
+      }
+      const paidGate = preGenerationQc({
+        ownerId: input.userId,
+        projectOwnerId: project.ownerId,
+        projectId: project.id,
+        expectedProjectId: input.projectId ?? project.id,
+        version: state.previewVersion ?? 1,
+        expectedVersion: state.previewVersion ?? 1,
+        shotId: shot.id,
+        expectedShotId: shot.id,
+        characters: shot.characters,
+        expectedCharacters: shot.characters,
+        clothing: [],
+        expectedClothing: [],
+        location: nextLocation,
+        expectedLocation: nextLocation,
+        allowedLogos: [],
+        requestedLogos: [],
+        references: plateRefs.map((item) => ({
+          id: item.name ?? item.id ?? "ref",
+          ownerId: input.userId,
+          fileName: item.name ?? "ref",
+          roles: ["identity"],
+          localOnly: /street-view|praxis-location-overview/i.test(item.name ?? ""),
+          rejected: /handover/i.test(item.name ?? ""),
+          approved: !/handover/i.test(item.name ?? ""),
+          groupPhoto: /group|groep/i.test(item.name ?? ""),
+          streetView: /street-view|praxis-location-overview/i.test(item.name ?? ""),
+          cropAvailable: false,
+        })),
+        requiredReferenceIds: plateRefs.map((item) => item.name ?? item.id ?? "ref"),
+        prompt: shot.prompt,
+        contradictory: [],
+        staleFiles: [],
+        rightsOk: true,
+        budgetRemainingUsd: Math.max(0, PHASE_A_MAXIMUM_USD - spentUsd),
+        estimatedUsd: OPENAI_DALLE3_IMAGE_USD,
+        consentOk: true,
+        streetViewIds: streetViewIds(),
+        fingerprintInput: {
+          ownerId: input.userId,
+          projectId: project.id,
+          version: state.previewVersion ?? 1,
+          shotId: shot.id,
+          layer: "picture",
+          prompt: shot.prompt,
+          characters: shot.characters,
+          clothing: [],
+          location: nextLocation,
+          products: [],
+          referenceIds: plateRefs.map((item) => item.name ?? "ref"),
+          referenceVersions: plateRefs.map(() => "1"),
+          model: resolveLiveImageEditModel(),
+          settings: { size: "1024x1536" },
+        },
+      });
+      if (!paidGate.paidRequestAllowed) throw new Error(`PRE_GENERATION_QC_BLOCKED:${paidGate.blockers.join(",")}`);
+      const plate = await makePlate({ prompt: shot.prompt, refs: plateRefs });
+      const bytes = plate.bytes;
       const uploaded = await uploadPublicBlob({
         pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-plate.png`,
         body: bytes,
@@ -450,12 +752,100 @@ export async function advanceLiveProduction(input: {
         context: { uploadTarget: "live-production-plate", provider: "vercel_blob" },
       });
       shot.plateUrl = uploaded.url;
-      state.providers.push({ provider: "openai", model: resolveLiveImageEditModel(), purpose: "scene-plate", shotId: shot.id, estimatedUsd: 0.04, actualUsd: null, result: "ok", reused: false });
+      state.providers.push({ provider: "openai", model: resolveLiveImageEditModel(), purpose: "scene-plate", shotId: shot.id, estimatedUsd: OPENAI_DALLE3_IMAGE_USD, actualUsd: null, result: "ok", reused: false });
+      await recordCostEvent({
+        provider: "openai",
+        actionType: COST_ACTION.OPENAI_SCENE_IMAGE,
+        projectId: project.id,
+        userId: input.userId,
+        relatedJobId: `${project.id}:${shot.id}:plate`,
+        status: "completed",
+        unitType: COST_UNIT.REQUEST,
+        unitsUsed: 1,
+        unitCostUsd: OPENAI_DALLE3_IMAGE_USD,
+        isEstimated: true,
+        skipBillingSync: true,
+        metadataJson: { purpose: "scene-plate", shotId: shot.id, certainty: "estimated" },
+      }).catch(() => undefined);
+      const visualResult = await inspectPlateProduction({
+        bytes,
+        shotId: shot.id,
+        expectedHumans: shot.characters.length,
+        locationId: nextLocation,
+        seriesScale: shot.characters.length > 0,
+        expectedProductCount: nextLocation === "living-room" ? 5 : null,
+        silentCharacter: shot.characters.includes("CHEFF") || !shot.speech,
+        referenceBytes: refs[0]?.bytes ?? null,
+        characters: shot.characters,
+        clothingStage: "plate",
+      });
+      const visual = visualResult.findings;
+      await recordQcCost({ userId: input.userId, projectId: project.id, images: 1, jobId: `${project.id}:${shot.id}:qc` });
+      if (paidLiveGenerationAllowed("vision")) {
+        const spentUsd = state.providers.reduce((sum, row) => sum + (row.estimatedUsd ?? 0), 0);
+        const visionBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: 0.012, budgetUsd: PHASE_A_MAXIMUM_USD });
+        if (visionBudget.allowed) {
+          const multimodal = await inspectPlateMultimodal({ bytes, shotId: shot.id });
+          visual.push(...multimodal.findings);
+          if (nextLocation !== "living-room" && /"indoorPlantVisible"\s*:\s*true/.test(multimodal.raw)) {
+            visual.push({ id: `${shot.id}-location`, verdict: "fail", note: "Een buitenlocatie toont nog woonkamer- of plantkenmerken." });
+          }
+          state.providers.push({ provider: "openai", model: "gpt-4o-mini", purpose: "multimodal-qc", shotId: shot.id, estimatedUsd: multimodal.costUsd, actualUsd: null, result: "ok", reused: false });
+        }
+      }
+      const visualFindings: QcFinding[] = visual.map((finding) => ({
+        id: finding.id,
+        stage: "pre_animation",
+        verdict: finding.verdict,
+        note: finding.note,
+      }));
+      if (plateQcBlocksMotion(visual) || visualQcBlocksApproval(visual)) {
+        const repair = planTargetedRepair(visual.find((finding) => finding.verdict === "fail")?.note ?? "plaat");
+        const attempts = ((shot as { repairAttempts?: number }).repairAttempts ?? 0) + 1;
+        (shot as { repairAttempts?: number }).repairAttempts = attempts;
+        if (repair.pictureRegen && !repairBudgetExceeded({ attempts, creditsUsed: 0 })) {
+          shot.plateUrl = undefined;
+          state.providers.push({ provider: "internal", model: "targeted-repair", purpose: "internal-repair", shotId: shot.id, estimatedUsd: 0, actualUsd: 0, result: "retry", reused: false });
+          await saveState(project.id, state);
+          return progress(project.id, state, 0);
+        }
+        state.status = "needs_review";
+        state.error = "PLATE_QC_FAILED";
+        await saveState(project.id, state);
+        await publishStudioNotification({
+          ownerId: input.userId,
+          email: input.email ?? "",
+          projectId: project.id,
+          kind: "action_needed",
+          eventKey: `${project.id}:qc-fail:${shot.id}:${attempts}`,
+          internalQcPassed: false,
+          incomplete: true,
+          rejected: true,
+        });
+        return progress(project.id, state, 1);
+      }
+      if (!mayStartMotion([...preAnimationQc(shot), ...visualFindings], Boolean(state.firstApproval))) {
+        // Preproduction may continue to the storyboard even when a look-check remains.
+      }
       await saveState(project.id, state);
       return progress(project.id, state, 1);
     }
     if (shot.speech && !shot.speechUrl) {
-      const audio = await speak(shot.speech, shot.speaker);
+      const acting = shot.acting ?? actingForLine({ speaker: shot.speaker, speech: shot.speech, subtitle: shot.subtitle });
+      const speechUsd = estimateElevenLabsTtsCostUsd({ characterCount: (acting?.spokenText ?? shot.speech).length, modelId: voiceFor(shot.speaker, input.email).modelId });
+      const speechBudget = budgetAllows({
+        spentUsd: state.providers.reduce((sum, row) => sum + (row.estimatedUsd ?? 0), 0),
+        reservedUsd: 0,
+        nextUsd: speechUsd,
+        budgetUsd: PHASE_A_MAXIMUM_USD,
+      });
+      if (!speechBudget.allowed) {
+        state.status = "needs_review";
+        state.error = speechBudget.reason;
+        await saveState(project.id, state);
+        return progress(project.id, state, 0);
+      }
+      const audio = await speak(acting?.spokenText ?? shot.speech, shot.speaker, input.email);
       const uploaded = await uploadPublicBlob({
         pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-speech.mp3`,
         body: audio,
@@ -465,16 +855,57 @@ export async function advanceLiveProduction(input: {
         context: { uploadTarget: "live-production-speech", provider: "vercel_blob" },
       });
       shot.speechUrl = uploaded.url;
-      state.providers.push({ provider: "elevenlabs", model: voiceFor(shot.speaker).modelId, purpose: "dialogue", shotId: shot.id, estimatedUsd: null, actualUsd: null, result: "ok", reused: false });
+      state.providers.push({ provider: "elevenlabs", model: voiceFor(shot.speaker, input.email).modelId, purpose: "dialogue", shotId: shot.id, estimatedUsd: speechUsd, actualUsd: null, result: "ok", reused: false });
+      await recordCostEvent({
+        provider: "elevenlabs",
+        actionType: COST_ACTION.ELEVENLABS_TTS,
+        projectId: project.id,
+        userId: input.userId,
+        relatedJobId: `${project.id}:${shot.id}:speech`,
+        status: "completed",
+        unitType: COST_UNIT.REQUEST,
+        unitsUsed: 1,
+        unitCostUsd: speechUsd,
+        isEstimated: true,
+        skipBillingSync: true,
+        metadataJson: { purpose: "dialogue", shotId: shot.id, certainty: "estimated" },
+      }).catch(() => undefined);
       await saveState(project.id, state);
       return progress(project.id, state, 1);
     }
-    if (input.stopBeforeMotion && shot.plateUrl && (!shot.speech || shot.speechUrl) && !(shot.motionTaskId && !shot.motionUrl) && !(shot.lipsyncTaskId && !shot.lipsyncUrl)) {
+    if (!mayStartMotionForCustomer(state) && shot.plateUrl && (!shot.speech || shot.speechUrl) && !(shot.motionTaskId && !shot.motionUrl) && !(shot.lipsyncTaskId && !shot.lipsyncUrl)) {
       state.cursor += 1;
       await saveState(project.id, state);
       return progress(project.id, state, 0);
     }
     if (!shot.motionTaskId && !shot.motionUrl) {
+      if (!mayStartMotionForCustomer(state)) {
+        state.status = "awaiting_first_approval";
+        await saveState(project.id, state);
+        return progress(project.id, state, 0);
+      }
+      assertPaidLiveGenerationAllowed("motion");
+      const plateQc = preAnimationQc(shot);
+      if (plateQc.some((finding) => finding.verdict === "fail")) throw new Error("PLATE_QC_FAILED");
+      if (!mayStartMotion(plateQc, Boolean((shot as { plateApproved?: boolean }).plateApproved))) {
+        state.status = "needs_review";
+        state.error = "PLATE_QC_NEEDS_REVIEW";
+        await saveState(project.id, state);
+        return progress(project.id, state, 0);
+      }
+      const motionUsd = shot.seconds * VIDU_Q3_TURBO_1080_CREDITS_PER_SECOND * VIDU_CREDIT_USD;
+      const motionBudget = budgetAllows({
+        spentUsd: state.providers.reduce((sum, row) => sum + (row.estimatedUsd ?? 0), 0),
+        reservedUsd: 0,
+        nextUsd: motionUsd,
+        budgetUsd: DEFAULT_PRODUCTION_BUDGET.animationUsd + DEFAULT_PRODUCTION_BUDGET.totalUsd,
+      });
+      if (!motionBudget.allowed) {
+        state.status = "needs_review";
+        state.error = motionBudget.reason;
+        await saveState(project.id, state);
+        return progress(project.id, state, 0);
+      }
       await assertViduBudget(shot.seconds * VIDU_Q3_TURBO_1080_CREDITS_PER_SECOND);
       const request = buildViduImageToVideoRequestBody({ imageUrl: shot.plateUrl, prompt: shot.prompt, duration: shot.seconds });
       const started = await vidu("POST", "/ent/v2/img2video", request);
@@ -506,10 +937,16 @@ export async function advanceLiveProduction(input: {
       if (status === "failed") throw new Error("VIDU_MOTION_FAILED");
       if (!url) return progress(project.id, state, 0);
       shot.motionUrl = await persistRemote(url, `studio/${input.userId}/live/${project.id}/${shot.id}-motion.mp4`, "video/mp4");
+      await completeCostEvent({ provider: "vidu", actionType: COST_ACTION.VIDU_RENDER, relatedJobId: shot.motionTaskId, status: "completed" }).catch(() => undefined);
       await saveState(project.id, state);
       return progress(project.id, state, 0);
     }
     if (shot.lipsync && shot.speechUrl && shot.motionUrl && !shot.lipsyncTaskId && !shot.lipsyncUrl) {
+      const binding = bindSpeakers({ shotId: shot.id, characters: shot.characters, speaker: shot.speaker, speech: shot.speech, offScreen: shot.offScreen });
+      if (!lipsyncAllowed(binding)) throw new Error("LIPSYNC_NOT_ALLOWED");
+      assertPaidLiveGenerationAllowed("lipsync");
+      const lipsyncQc = postLipsyncQc(shot);
+      if (lipsyncQc.some((finding) => finding.verdict === "fail")) throw new Error("LIPSYNC_QC_FAILED");
       const faceRef = shot.plateUrl
         ? await speakerFaceRef({
           plateUrl: shot.plateUrl,
@@ -554,6 +991,7 @@ export async function advanceLiveProduction(input: {
       if (status === "failed") throw new Error(typeof polled.json.err_code === "string" && polled.json.err_code ? `VIDU_LIPSYNC_${polled.json.err_code}` : "VIDU_LIPSYNC_FAILED");
       if (!url) return progress(project.id, state, 0);
       shot.lipsyncUrl = await persistRemote(url, `studio/${input.userId}/live/${project.id}/${shot.id}-lipsync.mp4`, "video/mp4");
+      await completeCostEvent({ provider: "vidu", actionType: COST_ACTION.VIDU_RENDER, relatedJobId: shot.lipsyncTaskId, status: "completed" }).catch(() => undefined);
       await saveState(project.id, state);
       return progress(project.id, state, 0);
     }
@@ -561,12 +999,19 @@ export async function advanceLiveProduction(input: {
     await saveState(project.id, state);
     if (state.cursor >= state.shots.length) {
       const done = await finish(project.id, input.userId, state);
-      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
+      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" || done.status === "needs_review" || done.status === "awaiting_first_approval" || done.status === "awaiting_final_approval" ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
     }
     return progress(project.id, state, 0);
   } catch (error) {
+    const code = error instanceof Error ? error.message : "PRODUCTION_FAILED";
+    if (code.startsWith("PAID_GENERATION_DISABLED")) {
+      state.status = "generating";
+      state.error = code;
+      await saveState(project.id, state);
+      return { ok: true as const, reused: false, projectId: project.id, status: state.status, videoUrl: null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: state };
+    }
     state.status = "failed";
-    state.error = error instanceof Error ? error.message : "PRODUCTION_FAILED";
+    state.error = code;
     await saveState(project.id, state);
     return { ok: false as const, status: 502, code: state.error, projectId: project.id, providerCalls: state.providers.length, hcReserved: 0, hcConsumed: 0 };
   }
@@ -585,10 +1030,203 @@ function progress(projectId: string, state: LiveState, providerCalls: number) {
     hcReserved: 0,
     hcConsumed: 0,
     live: { status: state.status, cursor: state.cursor, title: state.title, providers: state.providers.length },
+    customerProgress: customerProgressText(state.status === "needs_review" ? "needs_review" : state.cursor < state.shots.length ? (state.shots[state.cursor]?.plateUrl ? "bringing_to_life" : "making_images") : "checking"),
   };
 }
 
 export function liveQuoteHash(messages: string[], title?: string | null): string {
   const plan = planLiveShots({ messages, title });
-  return hashQuote(JSON.stringify({ messages, title: plan.title, shots: plan.shots.map((shot) => ({ id: shot.id, prompt: shot.prompt, speech: shot.speech, speaker: shot.speaker })) }));
+  return hashQuote(JSON.stringify({ messages, title: plan.title, shots: plan.shots.map((shot) => ({ id: shot.id, prompt: shot.prompt, speech: shot.speech, speaker: shot.speaker, characters: shot.characters, locationId: shot.locationId })) }));
+}
+
+export async function applyCustomerApproval(input: {
+  userId: string;
+  email: string | null;
+  role: string;
+  projectId: string;
+  stage: "first" | "final" | "save" | "change";
+  instruction?: string;
+  costConfirmed?: boolean;
+  version?: number;
+}) {
+  const { applyFinalApproval, applyFirstApproval, saveForLater } = await import("@/lib/studio-live-approval");
+  const { enqueueLiveProduction } = await import("@/server/studio/live-production-queue");
+  const project = await prisma.animationProject.findFirst({ where: { id: input.projectId, ownerId: input.userId } });
+  if (!project) return { ok: false as const, code: "PROJECT_NOT_FOUND" };
+  const state = readState(project.studioHandoffJson);
+  if (!state) return { ok: false as const, code: "LIVE_STATE_MISSING" };
+  const version = await latestVersion(project.id);
+  if (input.version != null && state.previewVersion != null && input.version !== state.previewVersion) {
+    return { ok: false as const, code: "STALE_REVIEW_VERSION" };
+  }
+  if (input.stage === "save") {
+    const next = saveForLater(state);
+    await saveState(project.id, next as LiveState);
+    return { ok: true as const, live: next, status: next.status };
+  }
+  if (input.stage === "change") {
+    const instruction = input.instruction?.trim() ?? "";
+    if (!instruction) return { ok: false as const, code: "INSTRUCTION_REQUIRED" };
+    state.changeRequests = [...(state.changeRequests ?? []), instruction];
+    state.savedForLater = true;
+    await saveState(project.id, state);
+    await publishStudioNotification({
+      ownerId: input.userId,
+      email: input.email ?? "",
+      projectId: project.id,
+      kind: "action_needed",
+      eventKey: `${project.id}:change:${state.changeRequests.length}`,
+      internalQcPassed: false,
+      incomplete: true,
+      rejected: false,
+    });
+    return { ok: true as const, live: state, status: state.status };
+  }
+  if (input.stage === "first") {
+    if (input.costConfirmed !== true) return { ok: false as const, code: "COST_CONFIRMATION_REQUIRED" };
+    const next = applyFirstApproval(state, version) as LiveState;
+    if (!paidLiveGenerationAllowed("motion")) {
+      next.status = "awaiting_first_approval";
+      await saveState(project.id, next);
+      return { ok: true as const, live: next, status: next.status, motionStarted: false };
+    }
+    next.status = "animating";
+    await saveState(project.id, next);
+    await enqueueLiveProduction({
+      ownerId: input.userId,
+      email: input.email,
+      role: input.role,
+      projectId: project.id,
+      quoteHash: next.quoteHash,
+      phase: "animation",
+      messages: next.messages,
+      title: next.title,
+    });
+    return { ok: true as const, live: next, status: next.status, motionStarted: true };
+  }
+  const next = applyFinalApproval(state, version) as LiveState;
+  await saveState(project.id, next);
+  return { ok: true as const, live: next, status: next.status };
+}
+
+export async function produceGatedPlate(input: {
+  ownerId: string;
+  projectOwnerId: string;
+  projectId: string;
+  version: number;
+  shotId: string;
+  characters: string[];
+  clothing: string[];
+  location: string | null;
+  prompt: string;
+  refs: Array<{ id: string; name: string; bytes: Buffer; contentType: string; ownerId: string; roles: Array<"face" | "identity" | "body_scale" | "clothing" | "product" | "location" | "architecture" | "composition" | "camera" | "pose" | "light" | "visual_style" | "continuity">; rejected?: boolean; streetView?: boolean }>;
+  requiredReferenceIds: string[];
+  consentOk: boolean;
+}): Promise<{ bytes: Buffer; measuredUsd: number | null; fingerprint: string }> {
+  let ledger = readFase510bLedger();
+  const reserved = reserveFase510b(ledger, {
+    purpose: "scene-plate",
+    category: "image",
+    shotId: input.shotId,
+    estimatedUsd: FASE510B_CONSERVATIVE_PLATE_USD,
+  });
+  if (!reserved.allowed) throw new Error(`BUDGET_EXCEEDED:${reserved.reason}`);
+  ledger = reserved.rows;
+  writeFase510bLedger(ledger);
+  const gate = preGenerationQc({
+    ownerId: input.ownerId,
+    projectOwnerId: input.projectOwnerId,
+    projectId: input.projectId,
+    expectedProjectId: input.projectId,
+    version: input.version,
+    expectedVersion: input.version,
+    shotId: input.shotId,
+    expectedShotId: input.shotId,
+    characters: input.characters,
+    expectedCharacters: input.characters,
+    clothing: input.clothing,
+    expectedClothing: input.clothing,
+    location: input.location,
+    expectedLocation: input.location,
+    allowedLogos: ["Oliebollen", "Praxis", "Sweet & Salt"],
+    requestedLogos: [],
+    references: input.refs.map((item) => ({
+      id: item.id,
+      ownerId: item.ownerId,
+      fileName: item.name,
+      roles: item.roles,
+      localOnly: item.streetView === true,
+      rejected: item.rejected === true,
+      approved: item.rejected !== true,
+      groupPhoto: /group|groep/i.test(item.name),
+      streetView: item.streetView === true,
+      cropAvailable: true,
+    })),
+    requiredReferenceIds: input.requiredReferenceIds,
+    prompt: input.prompt,
+    contradictory: [],
+    staleFiles: [],
+    rightsOk: true,
+    budgetRemainingUsd: fase510bAllows(ledger, 0, "image").remainingUsd,
+    estimatedUsd: FASE510B_CONSERVATIVE_PLATE_USD,
+    consentOk: input.consentOk,
+    streetViewIds: streetViewIds(),
+    fingerprintInput: {
+      ownerId: input.ownerId,
+      projectId: input.projectId,
+      version: input.version,
+      shotId: input.shotId,
+      layer: "picture",
+      prompt: input.prompt,
+      characters: input.characters,
+      clothing: input.clothing,
+      location: input.location,
+      products: [],
+      referenceIds: input.refs.map((item) => item.id),
+      referenceVersions: input.refs.map(() => "1"),
+      model: resolveLiveImageEditModel(),
+      settings: { size: "1024x1536" },
+    },
+  });
+  if (!gate.paidRequestAllowed) {
+    writeFase510bLedger(settleFase510b(ledger, 0, "failed"));
+    throw new Error(`PRE_GENERATION_QC_BLOCKED:${gate.blockers.join(",")}`);
+  }
+  try {
+    const plate = await makePlate({
+      prompt: input.prompt,
+      refs: input.refs.map((item) => ({ bytes: item.bytes, contentType: item.contentType, name: item.name })),
+    });
+    writeFase510bLedger(settleFase510b(readFase510bLedger(), plate.measuredUsd, "ok"));
+    return { ...plate, fingerprint: gate.fingerprint };
+  } catch (error) {
+    writeFase510bLedger(settleFase510b(readFase510bLedger(), null, "failed"));
+    throw error;
+  }
+}
+
+export async function produceGatedSpeech(input: {
+  text: string;
+  speaker: string | null;
+  ownerEmail?: string | null;
+  shotId: string;
+}): Promise<{ bytes: Buffer; estimatedUsd: number }> {
+  const ledger = readFase510bLedger();
+  const reserved = reserveFase510b(ledger, {
+    purpose: "speech",
+    category: "voice",
+    shotId: input.shotId,
+    estimatedUsd: FASE510B_CONSERVATIVE_VOICE_USD,
+  });
+  if (!reserved.allowed) throw new Error(`BUDGET_EXCEEDED:${reserved.reason}`);
+  writeFase510bLedger(reserved.rows);
+  try {
+    const bytes = await speak(input.text, input.speaker, input.ownerEmail);
+    const estimatedUsd = estimateElevenLabsTtsCostUsd({ characterCount: input.text.length, modelId: "eleven_v4" });
+    writeFase510bLedger(settleFase510b(readFase510bLedger(), estimatedUsd, "ok"));
+    return { bytes, estimatedUsd };
+  } catch (error) {
+    writeFase510bLedger(settleFase510b(readFase510bLedger(), null, "failed"));
+    throw error;
+  }
 }

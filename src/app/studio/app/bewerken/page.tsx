@@ -13,20 +13,24 @@ export default function EditScenePage() {
   const [note, setNote] = useState("Testconcept. Er is niets besteld.");
   const [ready, setReady] = useState(false);
   const sessionRef = useRef(session);
-  sessionRef.current = session;
+  useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
   useEffect(() => {
     const saved = window.localStorage.getItem(KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved) as Session;
-      setSession(parsed);
-      if (parsed.scene) setNote("Opgeslagen opstelling geladen.");
-    } else {
-      const fresh: Session = { scene: null, past: [], future: [] };
-      const first = handleLine(fresh, OPENING, CAST);
-      setSession(fresh);
-      setNote(first.summary);
-    }
-    setReady(true);
+    queueMicrotask(() => {
+      if (saved) {
+        const parsed = JSON.parse(saved) as Session;
+        setSession(parsed);
+        if (parsed.scene) setNote("Opgeslagen opstelling geladen.");
+      } else {
+        const fresh: Session = { scene: null, past: [], future: [] };
+        const first = handleLine(fresh, OPENING, CAST);
+        setSession(fresh);
+        setNote(first.summary);
+      }
+      setReady(true);
+    });
   }, []);
   useEffect(() => {
     if (ready) window.localStorage.setItem(KEY, JSON.stringify(session));

@@ -239,7 +239,7 @@ export function StudioAiHomeComposer() {
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("projectId")?.trim();
     if (!id) return;
-    setGenerativeProjectId(id);
+    queueMicrotask(() => setGenerativeProjectId(id));
     rememberComedyProject(id);
   }, []);
 
@@ -343,13 +343,13 @@ export function StudioAiHomeComposer() {
     });
     setPlan(null);
     setMissingHint(null);
-  }, []);
+  }, [setAttachments, setMissingHint, setPlan]);
 
   const removeAttachment = useCallback((kind: StudioIntentPlanAttachment["kind"], id: string) => {
     filesRef.current.delete(id);
     setAttachments((prev) => prev.filter((a) => !(a.kind === kind && a.id === id)));
     setPlan(null);
-  }, []);
+  }, [setAttachments, setPlan]);
 
   const onPickInspiration = (id: StudioAiHomeInspirationId) => {
     const row = STUDIO_AI_HOME_INSPIRATION.find((e) => e.id === id);

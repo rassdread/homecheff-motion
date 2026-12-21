@@ -8,7 +8,7 @@ export function useInspectedMediaDuration(src: string | null | undefined): numbe
 
   useEffect(() => {
     if (!src) {
-      setSeconds(null);
+      queueMicrotask(() => setSeconds(null));
       return;
     }
     let cancelled = false;

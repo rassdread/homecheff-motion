@@ -43,9 +43,11 @@ export function StudioCustomerProject(props: Props) {
   const src = playingClean && props.cleanSrc ? props.cleanSrc : props.videoSrc;
 
   useEffect(() => {
-    setPlayingClean(Boolean(props.startClean));
-    setDuration(null);
-    setPlaybackError(false);
+    queueMicrotask(() => {
+      setPlayingClean(Boolean(props.startClean));
+      setDuration(null);
+      setPlaybackError(false);
+    });
   }, [props.videoSrc, props.selectedKey, props.startClean]);
 
   async function share() {

@@ -33,7 +33,9 @@ test("episode 3 shots bind the guilty eater, the new bag and the three comedy cu
   assert.equal(speakerMustBeVisible(cheff!.binding!), true);
   assert.equal(sergio?.binding?.eating.length, 0);
   assert.match(sergio?.binding?.holds.Sergio ?? "", /bag|zak/);
-  assert.equal(plan.sfxCues?.length, 4);
+  assert.equal(plan.sfxCues?.length, 7);
+  assert.equal(plan.sfxCues?.some((cue) => cue.family === "whoosh"), true);
+  assert.equal(plan.sfxCues?.some((cue) => cue.id === "ep3-bag"), true);
   assert.equal(episode3EventCues()[0]?.pitch, "high");
   assert.equal(episode3EventCues()[1]?.pitch, "low");
   const start = cueStartSeconds({ shotStart: 9, shotSeconds: 2.4, speechSeconds: 1.5, cue: episode3EventCues()[2]! });

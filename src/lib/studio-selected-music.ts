@@ -1,7 +1,24 @@
 import { musicRightsFor, type MusicSourceKind } from "@/lib/studio-music-rights";
+import { currentChatDraftScope } from "@/lib/studio-chat-production-draft";
 
 export const STUDIO_SELECTED_MUSIC_KEY = "hc-studio-selected-music";
 export const STUDIO_MUSIC_CONCEPT_KEY = "hc-studio-music-concept";
+
+export function selectedMusicStorageKey(
+  base: string,
+  scope: { ownerId: string; projectId?: string | null; sessionId: string },
+): string {
+  return `${base}:${scope.ownerId}:${scope.projectId || "session"}:${scope.sessionId}`;
+}
+
+function scopedMusicKey(base: string): string {
+  if (typeof window === "undefined") return base;
+  return selectedMusicStorageKey(base, currentChatDraftScope());
+}
+
+export function legacyUnscopedMusicMustNotAutoRestore(): true {
+  return true;
+}
 
 export type SelectedMusic = {
   source: MusicSourceKind;
@@ -119,35 +136,39 @@ export function selectedMusicFromLibrary(input: {
 
 export function rememberMusicConceptId(projectId: string | null): void {
   if (typeof window === "undefined") return;
+  const key = scopedMusicKey(STUDIO_MUSIC_CONCEPT_KEY);
   if (!projectId) {
-    window.sessionStorage.removeItem(STUDIO_MUSIC_CONCEPT_KEY);
-    window.localStorage.removeItem(STUDIO_MUSIC_CONCEPT_KEY);
+    window.sessionStorage.removeItem(key);
+    window.localStorage.removeItem(key);
     return;
   }
-  window.sessionStorage.setItem(STUDIO_MUSIC_CONCEPT_KEY, projectId);
-  window.localStorage.setItem(STUDIO_MUSIC_CONCEPT_KEY, projectId);
+  window.sessionStorage.setItem(key, projectId);
+  window.localStorage.setItem(key, projectId);
 }
 
 export function readRememberedMusicConceptId(): string | null {
   if (typeof window === "undefined") return null;
-  return window.sessionStorage.getItem(STUDIO_MUSIC_CONCEPT_KEY)
-    ?? window.localStorage.getItem(STUDIO_MUSIC_CONCEPT_KEY);
+  const key = scopedMusicKey(STUDIO_MUSIC_CONCEPT_KEY);
+  return window.sessionStorage.getItem(key)
+    ?? window.localStorage.getItem(key);
 }
 
 export function rememberSelectedMusic(music: SelectedMusic | null): void {
   if (typeof window === "undefined") return;
+  const key = scopedMusicKey(STUDIO_SELECTED_MUSIC_KEY);
   if (!music) {
-    window.sessionStorage.removeItem(STUDIO_SELECTED_MUSIC_KEY);
-    window.localStorage.removeItem(STUDIO_SELECTED_MUSIC_KEY);
+    window.sessionStorage.removeItem(key);
+    window.localStorage.removeItem(key);
     return;
   }
   const raw = JSON.stringify(music);
-  window.sessionStorage.setItem(STUDIO_SELECTED_MUSIC_KEY, raw);
-  window.localStorage.setItem(STUDIO_SELECTED_MUSIC_KEY, raw);
+  window.sessionStorage.setItem(key, raw);
+  window.localStorage.setItem(key, raw);
 }
 
 export function readRememberedMusic(): SelectedMusic | null {
   if (typeof window === "undefined") return null;
-  return parseSelectedMusic(window.sessionStorage.getItem(STUDIO_SELECTED_MUSIC_KEY))
-    ?? parseSelectedMusic(window.localStorage.getItem(STUDIO_SELECTED_MUSIC_KEY));
+  const key = scopedMusicKey(STUDIO_SELECTED_MUSIC_KEY);
+  return parseSelectedMusic(window.sessionStorage.getItem(key))
+    ?? parseSelectedMusic(window.localStorage.getItem(key));
 }

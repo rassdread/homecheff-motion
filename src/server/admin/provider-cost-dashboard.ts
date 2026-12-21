@@ -21,6 +21,7 @@ export type ProviderCostDashboard = {
     todayUsd: number;
     weekUsd: number;
     monthUsd: number;
+    unconfirmedEvents: number;
   };
   providers: Array<{
     provider: string;
@@ -30,6 +31,19 @@ export type ProviderCostDashboard = {
     unconfirmedEvents: number;
   }>;
   byProject: Array<{ projectId: string; title: string | null; usd: number; events: number }>;
+  qcUsd: number;
+  repairUsd: number;
+  unknownCostEvents: number;
+  reservedUsd: number;
+  chargedUsd: number;
+  estimatedUsd: number;
+  refundedUsd: number;
+  chatUsd: number;
+  infraUsd: number;
+  storageUsd: number;
+  notificationUsd: number;
+  runningEvents: number;
+  alerts: string[];
   notes: string[];
 };
 
@@ -51,11 +65,47 @@ export async function loadProviderCostDashboard(): Promise<ProviderCostDashboard
       internalCostUsd: true,
       isEstimated: true,
       createdAt: true,
+      actionType: true,
+      metadataJson: true,
+      status: true,
       project: { select: { title: true } },
     },
   });
   const sumSince = (from: Date) => events
-    .filter((event) => event.createdAt >= from)
+    .filter((event) => event.createdAt >= from && event.internalCostUsd != null)
+    .reduce((total, event) => total + (event.internalCostUsd ?? 0), 0);
+  const unknownCostEvents = events.filter((event) => event.internalCostUsd == null).length;
+  const reservedUsd = events.filter((event) => event.status === "running" || event.status === "pending").reduce((total, event) => total + (event.internalCostUsd ?? 0), 0);
+  const chargedUsd = events.filter((event) => event.status === "completed" && !event.isEstimated).reduce((total, event) => total + (event.internalCostUsd ?? 0), 0);
+  const estimatedUsd = events.filter((event) => event.isEstimated).reduce((total, event) => total + (event.internalCostUsd ?? 0), 0);
+  const refundedUsd = events.filter((event) => {
+    const meta = event.metadataJson && typeof event.metadataJson === "object" && !Array.isArray(event.metadataJson) ? event.metadataJson as { refunded?: boolean } : null;
+    return Boolean(meta?.refunded);
+  }).reduce((total, event) => total + (event.internalCostUsd ?? 0), 0);
+  const chatUsd = events.filter((event) => {
+    const meta = event.metadataJson && typeof event.metadataJson === "object" && !Array.isArray(event.metadataJson) ? event.metadataJson as { purpose?: string } : null;
+    return meta?.purpose === "chat";
+  }).reduce((total, event) => total + (event.internalCostUsd ?? 0), 0);
+  const infraUsd = events.filter((event) => {
+    const meta = event.metadataJson && typeof event.metadataJson === "object" && !Array.isArray(event.metadataJson) ? event.metadataJson as { purpose?: string } : null;
+    return meta?.purpose === "infrastructure" || meta?.purpose === "orchestration";
+  }).reduce((total, event) => total + (event.internalCostUsd ?? 0), 0);
+  const storageUsd = events.filter((event) => event.actionType.includes("storage")).reduce((total, event) => total + (event.internalCostUsd ?? 0), 0);
+  const notificationUsd = events.filter((event) => {
+    const meta = event.metadataJson && typeof event.metadataJson === "object" && !Array.isArray(event.metadataJson) ? event.metadataJson as { purpose?: string } : null;
+    return meta?.purpose === "notification";
+  }).reduce((total, event) => total + (event.internalCostUsd ?? 0), 0);
+  const runningEvents = events.filter((event) => event.status === "running" || event.status === "pending").length;
+  const qcUsd = events
+    .filter((event) => event.actionType.includes("vision") || event.actionType.includes("ocr") || event.actionType.includes("character_analysis"))
+    .reduce((total, event) => total + (event.internalCostUsd ?? 0), 0);
+  const repairUsd = events
+    .filter((event) => {
+      const meta = event.metadataJson && typeof event.metadataJson === "object" && !Array.isArray(event.metadataJson)
+        ? event.metadataJson as { purpose?: string; repair?: boolean }
+        : null;
+      return Boolean(meta?.repair) || /repair|herstel/i.test(meta?.purpose ?? "");
+    })
     .reduce((total, event) => total + (event.internalCostUsd ?? 0), 0);
   const providers = new Map<string, { events: number; measuredUsd: number; estimatedUsd: number; unconfirmedEvents: number }>();
   const projects = new Map<string, { title: string | null; usd: number; events: number }>();
@@ -68,7 +118,7 @@ export async function loadProviderCostDashboard(): Promise<ProviderCostDashboard
     providers.set(event.provider, row);
     if (event.projectId) {
       const project = projects.get(event.projectId) ?? { title: event.project?.title ?? null, usd: 0, events: 0 };
-      project.usd += event.internalCostUsd ?? 0;
+      if (event.internalCostUsd != null) project.usd += event.internalCostUsd;
       project.events += 1;
       projects.set(event.projectId, project);
     }
@@ -88,7 +138,26 @@ export async function loadProviderCostDashboard(): Promise<ProviderCostDashboard
       todayUsd: Math.round(sumSince(day) * 10000) / 10000,
       weekUsd: Math.round(sumSince(week) * 10000) / 10000,
       monthUsd: Math.round(sumSince(month) * 10000) / 10000,
+      unconfirmedEvents: unknownCostEvents,
     },
+    qcUsd: Math.round(qcUsd * 10000) / 10000,
+    repairUsd: Math.round(repairUsd * 10000) / 10000,
+    unknownCostEvents,
+    reservedUsd: Math.round(reservedUsd * 10000) / 10000,
+    chargedUsd: Math.round(chargedUsd * 10000) / 10000,
+    estimatedUsd: Math.round(estimatedUsd * 10000) / 10000,
+    refundedUsd: Math.round(refundedUsd * 10000) / 10000,
+    chatUsd: Math.round(chatUsd * 10000) / 10000,
+    infraUsd: Math.round(infraUsd * 10000) / 10000,
+    storageUsd: Math.round(storageUsd * 10000) / 10000,
+    notificationUsd: Math.round(notificationUsd * 10000) / 10000,
+    runningEvents,
+    alerts: [
+      ...(runningEvents ? [`${runningEvents} provideropdrachten staan nog als running of pending.`] : []),
+      ...(credits != null && credits < 400 ? ["Vidu-saldo is laag."] : []),
+      ...(unknownCostEvents ? [`${unknownCostEvents} kosten zijn nog onbekend en tellen niet als nul.`] : []),
+      ...(repairUsd > 2 ? ["Herstelkosten lopen op."] : []),
+    ],
     providers: [...providers.entries()].map(([provider, row]) => ({ provider, ...row })),
     byProject: [...projects.entries()]
       .map(([projectId, row]) => ({ projectId, ...row }))

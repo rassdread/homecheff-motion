@@ -17,14 +17,18 @@ test("owner production does not charge HC and unpriced customer production stays
 
 test("episode 3 live shots keep the approved lines and never speak the forbidden words", () => {
   const plan = planLiveShots({ messages: ["O DENNENBOOM"], title: "O DENNENBOOM" });
-  assert.equal(plan.shots.length, 10);
-  assert.equal(plan.shots[2]?.speech, "Gisteren wel.");
+  assert.equal(plan.shots.length, 14);
+  assert.equal(plan.shots[2]?.speech, "M’n kerstballen, man.");
   assert.equal(plan.shots[4]?.speaker, "Rasta");
-  assert.equal(plan.shots[4]?.speech, "Er hingen er twintig…");
+  assert.equal(plan.shots[4]?.speech, "Gisteren hingen er nog twintig…");
   assert.equal(plan.shots[5]?.speaker, null);
   assert.equal(plan.shots[5]?.speech, null);
   assert.equal(plan.shots[6]?.speaker, "Sergio");
-  assert.equal(plan.shots[6]?.speech, "Ik weet met wie ik te maken heb…");
+  assert.equal(plan.shots[6]?.speech, "Ik kén me mensen.");
+  assert.equal(plan.shots[6]?.subtitle, "Ik ken m’n mensen.");
+  assert.equal(plan.shots[6]?.acting?.emphasis, "ken");
+  assert.equal(plan.shots.at(-1)?.id, "ep3-final-pose");
+  assert.deepEqual(plan.shots.at(-1)?.characters, ["Sergio", "Rasta", "DESIGNER", "CHEFF"]);
   assert.equal(plan.shots.some((shot) => shot.speaker === "CHEFF" && shot.speech), false);
   assert.equal(plan.shots[5]?.binding?.eating.includes("CHEFF"), true);
   assert.equal(plan.shots[6]?.binding?.eating.length, 0);
@@ -56,5 +60,7 @@ test("Emma voice-over of 4.88 seconds stays inside the planned 22 second commerc
   const adapted = adaptLiveShotDurations(shots);
   const total = adapted.reduce((sum, shot) => sum + shot.seconds, 0);
   assert.equal(total >= 22, true);
-  assert.equal((adapted.find((shot) => shot.speaker === "Emma")?.seconds ?? 0) >= 3, true);
+  const emmaIndex = adapted.findIndex((shot) => shot.speaker === "Emma");
+  const commercialWindow = adapted.filter((shot, index) => shot.offScreen && index >= emmaIndex).reduce((sum, shot) => sum + shot.seconds, 0);
+  assert.equal(commercialWindow >= 4.88, true);
 });

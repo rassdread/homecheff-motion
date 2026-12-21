@@ -38,7 +38,27 @@ export default function AdminProviderCostsPage() {
         <p className="mt-2 text-sm">Vandaag: ${dashboard.periods.todayUsd}</p>
         <p className="text-sm">Deze week: ${dashboard.periods.weekUsd}</p>
         <p className="text-sm">Deze maand: ${dashboard.periods.monthUsd}</p>
+        <p className="text-sm">Onbekende kosten: {dashboard.unknownCostEvents ?? dashboard.periods.unconfirmedEvents ?? 0}</p>
+        <p className="text-sm">Controlekosten: ${dashboard.qcUsd ?? 0}</p>
+        <p className="text-sm">Herstelkosten: ${dashboard.repairUsd ?? 0}</p>
+        <p className="text-sm">Gereserveerd: ${dashboard.reservedUsd ?? 0}</p>
+        <p className="text-sm">Afgeschreven: ${dashboard.chargedUsd ?? 0}</p>
+        <p className="text-sm">Geschat: ${dashboard.estimatedUsd ?? 0}</p>
+        <p className="text-sm">Terugbetaald: ${dashboard.refundedUsd ?? 0}</p>
+        <p className="text-sm">Chat: ${dashboard.chatUsd ?? 0}</p>
+        <p className="text-sm">Infrastructuur: ${dashboard.infraUsd ?? 0}</p>
+        <p className="text-sm">Opslag: ${dashboard.storageUsd ?? 0}</p>
+        <p className="text-sm">Notificaties: ${dashboard.notificationUsd ?? 0}</p>
+        <p className="text-sm">Nog running: {dashboard.runningEvents ?? 0}</p>
       </section>
+      {(dashboard.alerts ?? []).length ? (
+        <section className="mt-6 rounded-lg border border-amber-200 p-4">
+          <h2 className="text-lg font-semibold">Waarschuwingen</h2>
+          <ul className="mt-2 list-disc pl-5 text-sm">
+            {dashboard.alerts.map((alert) => <li key={alert}>{alert}</li>)}
+          </ul>
+        </section>
+      ) : null}
       <section className="mt-6 rounded-lg border border-zinc-200 p-4">
         <h2 className="text-lg font-semibold">Per provider</h2>
         <ul className="mt-2 space-y-2 text-sm">

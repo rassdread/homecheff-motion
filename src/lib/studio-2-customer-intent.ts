@@ -12,9 +12,12 @@ export const STUDIO_CUSTOMER_THREAD_KEY = "hc-studio-customer-thread";
 export type CustomerThreadEntry = { id: string; text: string };
 
 /** One conversation per project. A shared key was mixing separate productions. */
-export function customerThreadStorageKey(projectId: string | null | undefined): string {
-  const id = projectId && /^[a-zA-Z0-9_-]{3,80}$/.test(projectId) ? projectId : "new";
-  return `${STUDIO_CUSTOMER_THREAD_KEY}:${id}`;
+export function customerThreadStorageKey(projectId: string | null | undefined, sessionId?: string | null): string {
+  const id = projectId && /^[a-zA-Z0-9_-]{3,80}$/.test(projectId) ? projectId : null;
+  if (id) return `${STUDIO_CUSTOMER_THREAD_KEY}:${id}`;
+  const session = sessionId?.trim()
+    || (typeof window === "undefined" ? "server" : window.sessionStorage.getItem("hc-studio-production-session") || "pending");
+  return `${STUDIO_CUSTOMER_THREAD_KEY}:session:${session}`;
 }
 
 export function parseCustomerThread(raw: string | null): CustomerThreadEntry[] {

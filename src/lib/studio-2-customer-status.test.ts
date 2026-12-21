@@ -12,7 +12,7 @@ test("a saved dark choice stays dark and an empty choice stays light", () => {
 });
 
 test("project statuses use customer language", () => {
-  assert.equal(customerProjectStatus({ status: "generating" }), "Wordt gemaakt");
+  assert.equal(customerProjectStatus({ status: "generating" }), "We maken de beelden.");
   assert.equal(customerProjectStatus({ status: "needs_action" }), "Actie nodig");
   assert.equal(customerProjectStatus({ status: "completed" }), "Klaar");
   assert.equal(customerProjectStatus({ status: "failed", locale: "en" }), "Failed");

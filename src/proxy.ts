@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { isAllowedApiOrigin } from "@/lib/allowed-api-origins";
 import { HOMECHEFF_BRAND_ICON_PATHS } from "@/lib/homecheff-brand-icon";
 import { logAuthCheck } from "@/server/auth/auth-check-log";
-import { signedInStudioDestination, studioLoginHref, studioPageNeedsSession } from "@/lib/studio-2-access";
+import { localOwnerReviewPageAllowed, signedInStudioDestination, studioLoginHref, studioPageNeedsSession } from "@/lib/studio-2-access";
 import { AUTH_COOKIE_NAMES } from "@/server/auth/cookie-names";
 import {
   countryFromRequestHeaders,
@@ -163,7 +163,15 @@ export function proxy(request: NextRequest) {
     const localResearch = process.env.HC_LOCAL_CREATIVE_FIXTURE === "1"
       && process.env.VERCEL !== "1"
       && (pathname === "/studio/app/research/face" || pathname === "/studio/app/research/voice" || pathname === "/studio/app/research/sergio" || pathname === "/studio/app/research/comedy" || pathname === "/studio/app/research/comedy/beoordeling");
-    if (!sessionExists && !localResearch && studioPageNeedsSession(pathname, request.nextUrl.search)) {
+    const localReview = localOwnerReviewPageAllowed({
+      pathname,
+      search: request.nextUrl.search,
+      host: request.headers.get("host"),
+      forwardedHost: request.headers.get("x-forwarded-host"),
+      vercel: process.env.VERCEL,
+      render: process.env.RENDER,
+    });
+    if (!sessionExists && !localResearch && !localReview && studioPageNeedsSession(pathname, request.nextUrl.search)) {
       const login = NextResponse.redirect(new URL(studioLoginHref(`${pathname}${request.nextUrl.search}`), request.url));
       return login;
     }

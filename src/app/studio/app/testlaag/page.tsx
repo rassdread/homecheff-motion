@@ -49,8 +49,10 @@ export default function TestLayerPage() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const saved = window.localStorage.getItem(KEY);
-    if (saved) setStore(JSON.parse(saved) as Store);
-    setReady(true);
+    queueMicrotask(() => {
+      if (saved) setStore(JSON.parse(saved) as Store);
+      setReady(true);
+    });
   }, []);
   useEffect(() => {
     if (ready) window.localStorage.setItem(KEY, JSON.stringify(store));

@@ -1,0 +1,213 @@
+/**
+ * Persistent live production jobs.
+ * The worker claims queued work. Browser polling only reads status.
+ */
+
+import { prisma } from "@/lib/prisma";
+import { canClaimJob, concurrencyLimit, LIVE_PRODUCTION_CAPABILITY, liveJobKey, STALE_LOCK_MS } from "@/lib/studio-live-queue";
+import { advanceLiveProduction, readLiveProduction } from "@/server/studio/customer-live-production";
+import { recordOrchestrationCost } from "@/server/studio/live-cost-recorder";
+import { paidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
+import { publishStudioNotification, sendDueReminders } from "@/server/studio/live-notification-store";
+
+type JobMeta = {
+  projectId: string;
+  phase: "preproduction" | "animation";
+  quoteHash: string;
+  email: string | null;
+  role: string;
+  messages: string[];
+  title: string | null;
+};
+
+function metaOf(raw: unknown): JobMeta | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Partial<JobMeta>;
+  if (!row.projectId || !row.phase || !row.quoteHash) return null;
+  return {
+    projectId: row.projectId,
+    phase: row.phase,
+    quoteHash: row.quoteHash,
+    email: row.email ?? null,
+    role: row.role ?? "customer",
+    messages: Array.isArray(row.messages) ? row.messages.filter((item): item is string => typeof item === "string") : [],
+    title: row.title ?? null,
+  };
+}
+
+export async function enqueueLiveProduction(input: {
+  ownerId: string;
+  email: string | null;
+  role: string;
+  projectId: string;
+  quoteHash: string;
+  phase: "preproduction" | "animation";
+  messages: string[];
+  title: string | null;
+}): Promise<{ jobId: string; reused: boolean }> {
+  const idempotencyKey = liveJobKey(input.projectId, input.phase, input.quoteHash);
+  const existing = await prisma.studioGenerationJob.findUnique({
+    where: { ownerId_idempotencyKey: { ownerId: input.ownerId, idempotencyKey } },
+  });
+  if (existing && (existing.status === "queued" || existing.status === "generating" || existing.status === "starting" || existing.status === "processing")) {
+    return { jobId: existing.id, reused: true };
+  }
+  if (existing && existing.status === "succeeded") {
+    const live = await readLiveProduction(input.ownerId, input.projectId);
+    if (live && (live.status === "awaiting_first_approval" || live.status === "awaiting_final_approval" || live.status === "completed" || live.status === "needs_review")) {
+      return { jobId: existing.id, reused: true };
+    }
+  }
+  const metadataJson = {
+    projectId: input.projectId,
+    phase: input.phase,
+    quoteHash: input.quoteHash,
+    email: input.email,
+    role: input.role,
+    messages: input.messages,
+    title: input.title,
+  };
+  if (existing) {
+    await prisma.studioGenerationJob.update({
+      where: { id: existing.id },
+      data: { status: "queued", metadataJson, errorCode: "", startedAt: null, completedAt: null, attempt: existing.attempt + 1 },
+    });
+    return { jobId: existing.id, reused: false };
+  }
+  const created = await prisma.studioGenerationJob.create({
+    data: {
+      ownerId: input.ownerId,
+      capability: LIVE_PRODUCTION_CAPABILITY,
+      actionType: "LIVE_PRODUCTION",
+      status: "queued",
+      executionMode: "local_process",
+      providerAdapter: "studio-live",
+      idempotencyKey,
+      maxAttempts: 8,
+      metadataJson,
+    },
+  });
+  return { jobId: created.id, reused: false };
+}
+
+async function runningCount(): Promise<number> {
+  const staleBefore = new Date(Date.now() - STALE_LOCK_MS);
+  return prisma.studioGenerationJob.count({
+    where: {
+      capability: LIVE_PRODUCTION_CAPABILITY,
+      status: { in: ["generating", "starting", "processing"] },
+      updatedAt: { gte: staleBefore },
+    },
+  });
+}
+
+export async function resumeStaleLiveJobs(): Promise<number> {
+  const staleBefore = new Date(Date.now() - STALE_LOCK_MS);
+  const stale = await prisma.studioGenerationJob.findMany({
+    where: {
+      capability: LIVE_PRODUCTION_CAPABILITY,
+      status: { in: ["generating", "starting", "processing"] },
+      updatedAt: { lt: staleBefore },
+    },
+    select: { id: true, attempt: true },
+  });
+  for (const job of stale) {
+    await prisma.studioGenerationJob.update({
+      where: { id: job.id },
+      data: { status: "queued", attempt: job.attempt + 1 },
+    });
+  }
+  return stale.length;
+}
+
+export async function processLiveProductionQueue(limit = 1): Promise<{ claimed: number; advanced: number }> {
+  await resumeStaleLiveJobs();
+  const active = await runningCount();
+  const room = Math.max(0, concurrencyLimit() - active);
+  if (room <= 0) return { claimed: 0, advanced: 0 };
+  const queued = await prisma.studioGenerationJob.findMany({
+    where: { capability: LIVE_PRODUCTION_CAPABILITY, status: "queued" },
+    orderBy: { createdAt: "asc" },
+    take: Math.min(limit, room),
+  });
+  let claimed = 0;
+  let advanced = 0;
+  for (const job of queued) {
+    const meta = metaOf(job.metadataJson);
+    if (!meta) continue;
+    if (!paidLiveGenerationAllowed("plate") && job.errorCode.startsWith("PAID_GENERATION_DISABLED")) continue;
+    const claimable = canClaimJob({
+      job: {
+        id: job.id,
+        ownerId: job.ownerId,
+        projectId: meta.projectId,
+        phase: meta.phase,
+        status: "queued",
+        idempotencyKey: job.idempotencyKey,
+        attempt: job.attempt,
+      },
+      runningCount: active + claimed,
+    });
+    if (!claimable) continue;
+    const locked = await prisma.studioGenerationJob.updateMany({
+      where: { id: job.id, status: "queued" },
+      data: { status: "generating", startedAt: new Date(), attempt: job.attempt + 1 },
+    });
+    if (locked.count !== 1) continue;
+    claimed += 1;
+    try {
+      const result = await advanceLiveProduction({
+        userId: job.ownerId,
+        email: meta.email,
+        role: meta.role,
+        messages: meta.messages,
+        quoteHash: meta.quoteHash,
+        confirmed: true,
+        projectId: meta.projectId,
+        title: meta.title,
+      });
+      advanced += 1;
+      await recordOrchestrationCost({ userId: job.ownerId, projectId: meta.projectId, steps: 1, jobId: `${job.id}:${job.attempt}` });
+      const status = result.ok ? result.status : "failed";
+      const paused = Boolean(result.ok && result.live && typeof result.live === "object" && "error" in result.live && String((result.live as { error?: string }).error ?? "").startsWith("PAID_GENERATION_DISABLED"));
+      const done = status === "awaiting_first_approval" || status === "awaiting_final_approval" || status === "completed" || status === "needs_review" || status === "failed";
+      if (paused) {
+        await publishStudioNotification({
+          ownerId: job.ownerId,
+          email: meta.email ?? "",
+          projectId: meta.projectId,
+          kind: "production_delay",
+          eventKey: `${meta.projectId}:delay:paid-disabled`,
+          internalQcPassed: false,
+          incomplete: true,
+          rejected: false,
+        });
+      }
+      await prisma.studioGenerationJob.update({
+        where: { id: job.id },
+        data: {
+          status: paused ? "queued" : done ? (status === "failed" ? "failed" : "succeeded") : "queued",
+          completedAt: done ? new Date() : null,
+          errorCode: paused ? "PAID_GENERATION_DISABLED" : result.ok ? "" : result.code,
+        },
+      });
+    } catch (error) {
+      await prisma.studioGenerationJob.update({
+        where: { id: job.id },
+        data: { status: "queued", errorCode: error instanceof Error ? error.message : "QUEUE_FAILED" },
+      });
+    }
+  }
+  return { claimed, advanced };
+}
+
+let timer: ReturnType<typeof setInterval> | null = null;
+
+export function startLiveProductionPoller(): void {
+  if (timer || process.env.LIVE_PRODUCTION_POLLER === "0") return;
+  timer = setInterval(() => {
+    void processLiveProductionQueue(concurrencyLimit()).catch(() => undefined);
+    void sendDueReminders().catch(() => undefined);
+  }, 4000);
+  timer.unref?.();
+}
