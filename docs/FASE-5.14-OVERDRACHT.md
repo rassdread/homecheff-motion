@@ -151,15 +151,15 @@ Onzekere QC blijft `needs_human`. Er is geen kunstmatige PASS.
 
 ## Deploy
 
-COMMIT_SHA: `18a032d5828afc0dfce4d26ea74a233f30be02c3`  
-DEPLOYMENT_ID: `dpl_HjKeM72XPq3673nJyBL5fmunZYmz`  
+COMMIT_SHA: `18a032d5828afc0dfce4d26ea74a233f30be02c3` functioneel; overdracht bijgewerkt in `d912dcd30b6215c0f80255c8b49dfd1295c67751`  
+DEPLOYMENT_ID: `dpl_3apPG6HsVhByq47uNbdGWzVkefhm`  
 PRODUCTION_BUILD_STATUS: PASS  
 PRODUCTION_WORKER_STATUS: PASS, `sourceCommitSha` `18a032d5828afc0dfce4d26ea74a233f30be02c3`, Render `dep-dckhv9t9el5s73cq3cbg`  
 LIVE_WEBSITE_VERIFIED: PARTIAL
 
 Lokaal: prisma validate/generate PASS, lint 0 errors, typecheck PASS, build PASS, tests 5774/5774 PASS.
 
-Vercel production `https://studio.homecheff.eu` serveert `dpl_HjKeM72XPq3673nJyBL5fmunZYmz`. Worker `https://homecheff-motion.onrender.com/health/video` is live met ffmpeg, drawtext, subtitles en ass.
+Functionele Vercel-deploy was `dpl_HjKeM72XPq3673nJyBL5fmunZYmz`. Daarna is alleen deze overdracht gecommit. Live `https://studio.homecheff.eu` serveert `dpl_3apPG6HsVhByq47uNbdGWzVkefhm` voor `d912dcd3`. Worker blijft op de functionele SHA, omdat de worker-code niet wijzigde. `https://homecheff-motion.onrender.com/health/video` is live met ffmpeg, drawtext, subtitles en ass.
 
 Publiek gecontroleerd in de browser: homepage, login, registratie, prijzen met geladen catalogus, Growth-homepage. Studio-app, Mijn producties, muziek, account en review vragen login. HTTP 200 of een loginpagina is geen bewijs voor presets, upload, bibliotheek, review, notificaties of HC-weergave. Die vragen een Steve- of adminlogin.
 
