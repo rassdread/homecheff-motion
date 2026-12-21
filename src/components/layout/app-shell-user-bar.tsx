@@ -152,13 +152,15 @@ export function AppShellUserBar({ compact = false }: Props) {
         <Link href="/login" prefetch={false} className={studioVisual.btnSecondary}>
           {t("nav.login")}
         </Link>
-        <Link
-          href={suiteNav ? "/signup?next=%2Feditor" : "/signup"}
-          prefetch={false}
-          className={studioVisual.btnPrimary}
-        >
-          {t(suiteNav ? "universe.public.startCreating" : "nav.getStarted")}
-        </Link>
+        {compact ? null : (
+          <Link
+            href={suiteNav ? "/signup?next=%2Feditor" : "/signup"}
+            prefetch={false}
+            className={studioVisual.btnPrimary}
+          >
+            {t(suiteNav ? "universe.public.startCreating" : "nav.getStarted")}
+          </Link>
+        )}
       </div>
     );
   }

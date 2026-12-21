@@ -35,6 +35,8 @@ describe("mobile cross-browser polish", () => {
     const shell = readFileSync(join(ROOT, "src/components/layout/app-shell.tsx"), "utf8");
     const chrome = readFileSync(join(ROOT, "src/components/layout/app-shell-chrome.tsx"), "utf8");
     assert.match(chrome, /AppShellUserBar compact/);
+    const userBar = readFileSync(join(ROOT, "src/components/layout/app-shell-user-bar.tsx"), "utf8");
+    assert.match(userBar, /compact \? null/);
     assert.match(shell, /overflow-x-clip/);
     const tokens = readFileSync(join(ROOT, "src/lib/studio-visual-tokens.ts"), "utf8");
     assert.match(tokens, /studio-header-safe/);
