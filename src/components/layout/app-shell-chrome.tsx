@@ -54,7 +54,7 @@ export function AppShellChrome({ children }: { children: ReactNode }) {
     <>
       <header className={`${studioVisual.header} studio-header-glow`}>
         <nav className={`${studioVisual.headerInner} items-center`}>
-          <div className="flex min-w-0 items-center">
+          <div className="flex shrink-0 items-center">
             <Link href="/" prefetch={false} className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <HomeCheffBrandMark priority />
               <span className={studioVisual.logoText}>{brand.studioProductName}</span>
@@ -65,7 +65,7 @@ export function AppShellChrome({ children }: { children: ReactNode }) {
             <AppShellPrimaryNav variant="desktop" />
           </div>
 
-          <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1 sm:gap-2">
+          <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
             <OntdekHomeCheffShellControl />
             <LanguageSwitch />
             {standaloneCreator ? null : <GlobalCreditIndicator />}

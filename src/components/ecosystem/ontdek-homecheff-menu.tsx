@@ -220,6 +220,7 @@ export function OntdekHomeCheffMenu({
         aria-expanded={open}
         aria-controls={panelId}
         aria-haspopup="dialog"
+        aria-label={`${ECOSYSTEM_NAV_LABEL} · ${ecosystemCurrentModuleLabel(currentProduct ?? "studio")}`}
         onClick={toggle}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -230,7 +231,7 @@ export function OntdekHomeCheffMenu({
           height={18}
           className="h-[18px] w-[18px] shrink-0 rounded"
         />
-        <span className="min-w-0 truncate">
+        <span className={variant === "compact" ? "hidden min-w-0 truncate lg:inline" : "min-w-0 truncate"}>
           {ECOSYSTEM_NAV_LABEL}
           <span className="ml-1 font-normal text-white/50">
             · {ecosystemCurrentModuleLabel(currentProduct ?? "studio")}

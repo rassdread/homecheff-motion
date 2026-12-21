@@ -37,8 +37,12 @@ describe("mobile cross-browser polish", () => {
     assert.match(chrome, /AppShellUserBar compact/);
     const userBar = readFileSync(join(ROOT, "src/components/layout/app-shell-user-bar.tsx"), "utf8");
     assert.match(userBar, /compact \? null/);
-    assert.match(shell, /overflow-x-clip/);
+    const ontdek = readFileSync(join(ROOT, "src/components/ecosystem/ontdek-homecheff-menu.tsx"), "utf8");
+    assert.match(ontdek, /hidden min-w-0 truncate lg:inline/);
     const tokens = readFileSync(join(ROOT, "src/lib/studio-visual-tokens.ts"), "utf8");
+    assert.match(tokens, /logoText: "hidden lg:inline/);
+    assert.match(chrome, /flex shrink-0 items-center/);
+    assert.match(shell, /overflow-x-clip/);
     assert.match(tokens, /studio-header-safe/);
   });
 

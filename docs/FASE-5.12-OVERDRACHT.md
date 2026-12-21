@@ -79,9 +79,10 @@ LIVE_REVIEW_URL: https://studio.homecheff.eu/studio/app/projects/cmxwnd2ns00092j
 Deze app-routes vragen login. Zonder Steve-wachtwoord is openen van projecten, bibliotheek, upload en download UNVERIFIED.
 
 Eerste go-livecommit: `0a5742a14b2022ac552507477fdf82b8c27aae06`  
-Vercel production: `dpl_DrWXyjrMhHCXo14yyNi8Y3MJdVVk`, Ready, alias `https://studio.homecheff.eu`  
-Rollback: vorige production `dpl_EhX7UoNDLapNsaS5TSgA7nyUQsve`, commit `41252629`  
-Worker: `https://homecheff-motion.onrender.com`, handmatige deploy `dep-dck90756e07s73f865n0`, SHA `0a5742a14b2022ac552507477fdf82b8c27aae06`  
+Tweede commit: `2d655214712f2b50c33f73647fcfc998c252b230`, Vercel `dpl_Abne81sGEhU6xLUi5Y3sKzoNy3u8`  
+Huidige live SHA volgt de laatste `main`-commit na de headercorrectie.  
+Rollback: `dpl_EhX7UoNDLapNsaS5TSgA7nyUQsve`, commit `41252629`, of de vorige Ready-deploy `dpl_DrWXyjrMhHCXo14yyNi8Y3MJdVVk`  
+Worker: `https://homecheff-motion.onrender.com`, handmatige deploy `dep-dck90756e07s73f865n0`, SHA `0a5742a14b2022ac552507477fdf82b8c27aae06`. Latere commits wijzigen de worker niet.  
 Worker `/health/video`: ok, ASS beschikbaar. `/health/vision?probe=1`: RT-DETR READY.  
 `POST /jobs/live-production/process` zonder geheim: 401.
 
@@ -91,7 +92,7 @@ Onbeschermde chat-POST zonder login: 401. Project-, notificatie- en private-medi
 
 Publieke blob-URL’s van privéproducties blijven zonder login bereikbaar. Privacy is geen PASS.
 
-Publieke homepage en login zijn op 360 en 390 gecontroleerd. Op de homepage vielen `Inloggen` en `Aan de slag` buiten het scherm. De compacte mobiele balk is aangepast zodat alleen `Inloggen` overblijft. Die correctie gaat mee in de volgende commit. Ingelogde Studio-schermen zijn niet in de browser gecontroleerd.
+Publieke homepage en login zijn op 360, 390 en 430 gecontroleerd. Op de homepage vielen `Inloggen`, `Aan de slag` en het menu buiten het scherm, en de merknaam overlapte `Ontdek HomeCheff`. De mobiele kop toont daarna het logo, een compacte Ontdek-knop, taal, `Inloggen` en het menu. Ingelogde Studio-schermen zijn niet in de browser gecontroleerd.
 
 Kwaliteit vóór de eerste commit: prisma PASS, lint 0 errors / 587 warnings, typecheck PASS, tests 5764/5764, productiebuild PASS met heap 3072.
 
