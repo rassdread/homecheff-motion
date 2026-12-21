@@ -32,6 +32,7 @@ describe("SEO launch readiness", () => {
       "/faq",
       "/hoe-het-werkt",
       "/hoe-werkt-studio",
+      "/ai-disclosure",
     ]) {
       assert.ok(SEO_PUBLIC_PATHS.includes(path as (typeof SEO_PUBLIC_PATHS)[number]), path);
     }
@@ -112,6 +113,7 @@ describe("SEO launch readiness", () => {
       "src/app/library/layout.tsx",
       "src/app/projects/layout.tsx",
       "src/app/signup/layout.tsx",
+      "src/app/studio/app/layout.tsx",
     ]) {
       const source = read(file);
       assert.match(source, /buildNoIndexMetadata|buildAppToolNoIndexMetadata/);
@@ -124,6 +126,7 @@ describe("SEO launch readiness", () => {
       "/library",
       "/projects",
       "/signup",
+      "/studio/app",
     ]);
   });
 
@@ -133,6 +136,7 @@ describe("SEO launch readiness", () => {
     assert.match(robots, /\/account\//);
     assert.match(robots, /\/admin\//);
     assert.match(robots, /\/mijn-verbruik\//);
+    assert.match(robots, /\/studio\/app\//);
     assert.match(robots, /sitemap/);
     for (const bot of [
       "GPTBot",

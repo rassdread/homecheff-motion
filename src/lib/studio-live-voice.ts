@@ -4,7 +4,8 @@
  */
 
 import { APPROVED_CHARACTER_VOICES, CHEFF_CHARACTER_ID, DESIGNER_CHARACTER_ID, RASTA_CHARACTER_ID, SERGIO_CHARACTER_ID } from "@/lib/studio-approved-character-voices";
-import { isCommercialSpeaker, isHomeCheffOwnerEmail, officialHomeCheffBrandVoiceRequest } from "@/lib/studio-homecheff-brand-voice";
+import { isOfficialHomeCheffSpeaker, officialVoiceIdForSpeaker } from "@/lib/studio-character-voice-binding";
+import { isCommercialSpeaker, isHomeCheffOwnerEmail, isHomeCheffSeriesOwnerEmail, officialHomeCheffBrandVoiceRequest } from "@/lib/studio-homecheff-brand-voice";
 
 export type LiveVoiceChoice = {
   voiceId: string;
@@ -27,11 +28,29 @@ export function resolveLiveVoice(input: {
     const official = officialHomeCheffBrandVoiceRequest();
     return { voiceId: official.voiceId, modelId: official.modelId, language: official.language, settings: official.voiceSettings };
   }
+  if (isHomeCheffSeriesOwnerEmail(input.ownerEmail) && isOfficialHomeCheffSpeaker(input.speaker)) {
+    const officialId = officialVoiceIdForSpeaker(input.speaker);
+    if (!officialId) throw new Error("VOICE_REQUIRED");
+    if (input.speaker?.trim().toLocaleLowerCase("nl") === "rasta") {
+      return {
+        voiceId: officialId,
+        modelId: "eleven_v4",
+        language: "nl",
+        settings: { stability: 0.3, similarity_boost: 0.78 },
+      };
+    }
+    return {
+      voiceId: officialId,
+      modelId: "eleven_multilingual_v2",
+      language: "nl",
+      settings: { stability: 0.55, similarity_boost: 0.8, style: 0.22, use_speaker_boost: true },
+    };
+  }
   const library = input.libraryVoices?.find((voice) => input.speaker && voice.name.toLocaleLowerCase("nl") === input.speaker.toLocaleLowerCase("nl"));
   if (library) {
     return { voiceId: library.voiceId, modelId: "eleven_multilingual_v2", language: "nl", settings: { stability: 0.55, similarity_boost: 0.8, style: 0.22, use_speaker_boost: true } };
   }
-  if (!isHomeCheffOwnerEmail(input.ownerEmail)) throw new Error("VOICE_REQUIRED");
+  if (!isHomeCheffSeriesOwnerEmail(input.ownerEmail)) throw new Error("VOICE_REQUIRED");
   const key = input.speaker?.toLocaleLowerCase("nl") ?? "";
   const voiceId = key === "rasta"
     ? APPROVED_CHARACTER_VOICES[RASTA_CHARACTER_ID].voiceId
@@ -43,6 +62,14 @@ export function resolveLiveVoice(input: {
           ? APPROVED_CHARACTER_VOICES[DESIGNER_CHARACTER_ID].voiceId
           : null;
   if (!voiceId) throw new Error("VOICE_REQUIRED");
+  if (key === "rasta") {
+    return {
+      voiceId,
+      modelId: "eleven_v4",
+      language: "nl",
+      settings: { stability: 0.3, similarity_boost: 0.78 },
+    };
+  }
   return {
     voiceId,
     modelId: "eleven_multilingual_v2",

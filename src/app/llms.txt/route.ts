@@ -30,6 +30,28 @@ Loop: CREATE → SELL → GROW → PROMOTE → EARN → REPEAT.
 
 ## Legal operator
 Arrias Beheer B.V. (KvK 80532829)
+
+## What Studio does
+HomeCheff Studio helps people make promotional images and videos from their own photos, products, characters and ideas. Customers can upload their own material, reuse earlier work, edit existing text and subtitles, and download finished files.
+
+The free Basic assistant answers guided questions and never starts a paid generation by itself. The paid AI Studio assistant stays off until a paid subscription and a separately approved chat budget exist.
+
+Automatic quality checks can mark a result PASS, FAIL, UNCERTAIN or NEEDS_HUMAN_REVIEW. Uncertain results are never treated as an automatic pass. Customers choose how much automatic repair is allowed. A confirmed cost maximum is meant to be enforced before extra paid retries.
+
+Local edits such as changing existing text, subtitles, music volume or scene order do not start a new paid provider generation. New AI images, animation, lipsync, external voice-over and new AI music do use credits.
+
+Published prices stay the prices already shown on the pricing page. Proposed new subscription prices are not active.
+
+## Public pages
+- Pricing: https://studio.homecheff.eu/pricing
+- Privacy: https://studio.homecheff.eu/privacy
+- Terms: https://studio.homecheff.eu/terms
+- AI disclosure: https://studio.homecheff.eu/ai-disclosure
+- Help: https://studio.homecheff.eu/help
+- How Studio works: https://studio.homecheff.eu/hoe-werkt-studio
+
+## Not for search indexes
+Authenticated Studio workspaces under https://studio.homecheff.eu/studio/app/ are private. They are disallowed in robots.txt and marked noindex.
 `;
 
 export function GET() {

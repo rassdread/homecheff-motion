@@ -20,6 +20,7 @@ import {
 import { StudioAccessNotice } from "@/components/studio-2/studio-access-notice";
 import { studioAccessProblem, studioLoginHref, type StudioAccessProblem } from "@/lib/studio-2-access";
 import { createStudioCharacterApi, fetchStudioCharacter, fetchStudioCharacters, updateStudioCharacterApi } from "@/lib/studio-characters-client";
+import { customerSpeechStyle } from "@/lib/studio-character-speech-style";
 import type { StudioCharacterRole } from "@/lib/studio-character-roles";
 import type { StudioCharacterDetail, StudioCharacterListItem } from "@/types/studio-api";
 
@@ -293,6 +294,10 @@ export function CharacterDetail({ id }: { id: string }) {
   const [voiceId, setVoiceId] = useState("");
   const [written, setWritten] = useState("");
   const [spoken, setSpoken] = useState("");
+  const [pitchSemitones, setPitchSemitones] = useState(0);
+  const [melody, setMelody] = useState(0.4);
+  const [comicTiming, setComicTiming] = useState(0.35);
+  const [intensity, setIntensity] = useState(0.45);
   const [saved, setSaved] = useState("");
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState<StudioAccessProblem | null>(null);
@@ -322,6 +327,11 @@ export function CharacterDetail({ id }: { id: string }) {
       const pronunciation = readPronunciation(row.voiceNotes);
       setWritten(pronunciation?.written ?? "");
       setSpoken(pronunciation?.spoken ?? "");
+      const style = row.voiceProfilesByLanguage?.nl?.speechStyle;
+      setPitchSemitones(style?.pitchSemitones ?? 0);
+      setMelody(style?.melody ?? 0.4);
+      setComicTiming(style?.comicTiming ?? 0.35);
+      setIntensity(style?.intensity ?? 0.45);
       setSaved(JSON.stringify({ name: row.name, clothing: row.defaultClothing, voice: row.voiceProfile, notes: row.voiceNotes }));
     }).catch(() => {
       if (!gone) setProblem("failed");
@@ -385,6 +395,25 @@ export function CharacterDetail({ id }: { id: string }) {
       voiceLanguage: "nl",
       voiceDescription: voice?.nl ?? "",
       voiceNotes: written.trim() && spoken.trim() ? pronunciationNote(written, spoken) : "",
+      voiceProfilesByLanguage: {
+        ...(character?.voiceProfilesByLanguage ?? {}),
+        nl: {
+          ...(character?.voiceProfilesByLanguage?.nl ?? {}),
+          voiceEnabled: Boolean(voiceId),
+          voiceProvider: voiceId ? "elevenlabs" : "",
+          voiceProfile: voiceId,
+          speechStyle: customerSpeechStyle({
+            voiceId: voiceId || "unassigned",
+            modelId: "eleven_multilingual_v2",
+            pitchSemitones,
+            melody,
+            comicTiming,
+            intensity,
+            locked: false,
+            ownerChoicePending: false,
+          }),
+        },
+      },
     });
     if (!res.ok) {
       setMessage(label(locale, "Opslaan is niet gelukt.", "Saving did not work."));
@@ -522,6 +551,11 @@ export function CharacterDetail({ id }: { id: string }) {
         ))}
       </div>
       <p className="s2-muted">{label(locale, "Er is geen opgeslagen stemfragment om af te spelen. Een keuze maakt geen nieuwe opname.", "There is no stored voice sample to play. A choice does not make a new recording.")}</p>
+      <label className="s2-field">{label(locale, "Toonhoogte in halve tonen", "Pitch in semitones")}<input type="number" min={-3} max={3} step={1} value={pitchSemitones} onChange={(event) => setPitchSemitones(Number(event.target.value))} /></label>
+      <label className="s2-field">{label(locale, "Spreekmelodie", "Speech melody")}<input type="range" min={0} max={1} step={0.05} value={melody} onChange={(event) => setMelody(Number(event.target.value))} /></label>
+      <label className="s2-field">{label(locale, "Komische timing", "Comic timing")}<input type="range" min={0} max={1} step={0.05} value={comicTiming} onChange={(event) => setComicTiming(Number(event.target.value))} /></label>
+      <label className="s2-field">{label(locale, "Intensiteit", "Intensity")}<input type="range" min={0} max={1} step={0.05} value={intensity} onChange={(event) => setIntensity(Number(event.target.value))} /></label>
+      <p className="s2-muted">{label(locale, "De geschreven dialoog blijft de oorspronkelijke spelling houden. Opslaan start geen opname.", "The written dialogue keeps the original spelling. Saving does not start a recording.")}</p>
       <label className="s2-field">{label(locale, "Geschreven tekst", "Written text")}<input value={written} onChange={(event) => setWritten(event.target.value)} /></label>
       <label className="s2-field">{label(locale, "Zo uit te spreken", "Spoken as")}<input value={spoken} onChange={(event) => setSpoken(event.target.value)} /></label>
       <div className="s2-actions">

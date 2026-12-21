@@ -7,6 +7,8 @@
 export const HOMECHEFF_BRAND_VOICE_ID = "9HBoEQ8LqyvVZFYDodnr";
 export const HOMECHEFF_BRAND_VOICE_LABEL = "Emma — Professional Commercial";
 export const HOMECHEFF_OWNER_EMAILS = ["admin@homecheff.eu", "sergio@homecheff.eu"] as const;
+/** Steve owns the official series characters. This is not the unpaid brand-owner production gate. */
+export const HOMECHEFF_SERIES_OWNER_EMAILS = ["admin@homecheff.eu", "sergio@homecheff.eu", "steve@homecheff.eu"] as const;
 export const HOMECHEFF_SERIES_CHARACTER_IDS = [
   "cmxgs7c7h000xkw08txg58duk",
   "cmxgs7euv001fkw08764lu15b",
@@ -32,6 +34,11 @@ export const HOMECHEFF_BRAND_VOICE = {
 export function isHomeCheffOwnerEmail(email: string | null | undefined): boolean {
   const value = email?.trim().toLowerCase() ?? "";
   return (HOMECHEFF_OWNER_EMAILS as readonly string[]).includes(value);
+}
+
+export function isHomeCheffSeriesOwnerEmail(email: string | null | undefined): boolean {
+  const value = email?.trim().toLowerCase() ?? "";
+  return (HOMECHEFF_SERIES_OWNER_EMAILS as readonly string[]).includes(value);
 }
 
 export function resolveCommercialVoice(input: {

@@ -5,6 +5,7 @@
 import { getVoiceProfilePreset } from "@/lib/studio-voice-profiles";
 import { normalizeStoredVoiceProfile, resolvePlanningVoiceProfile } from "@/lib/studio-voice-profile-ref";
 import { resolveCharacterVoiceIdentity } from "@/lib/studio-voice-identity-resolver";
+import { parseCharacterSpeechStyle } from "@/lib/studio-character-speech-style";
 import type {
   CharacterVoiceAssignment,
   CharacterVoiceConsistencyWarning,
@@ -41,6 +42,7 @@ export function parseCharacterVoiceProfilesJson(raw: unknown): CharacterVoicePro
         typeof row.referenceAudioUrl === "string" ? row.referenceAudioUrl.trim() : undefined,
       referenceAudioLabel:
         typeof row.referenceAudioLabel === "string" ? row.referenceAudioLabel.trim() : undefined,
+      speechStyle: parseCharacterSpeechStyle(row.speechStyle, typeof row.voiceProfile === "string" ? row.voiceProfile : ""),
     };
   }
   return out;

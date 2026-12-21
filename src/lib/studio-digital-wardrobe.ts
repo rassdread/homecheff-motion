@@ -118,7 +118,7 @@ export function homecheffDigitalWardrobe(): CharacterWardrobe[] {
         relativeHeight: 1,
         anatomy: "adult head-to-body ratio and full-length legs",
         animationStyle: "established HomeCheff stylized 3D series look",
-        voice: "Donovan Wilson",
+        voice: "Denzel - Jamaican, Raspy, and Deep",
         personality: "dry and relaxed",
       },
       defaultOutfitId: "rasta-standard",

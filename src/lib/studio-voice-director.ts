@@ -19,6 +19,7 @@ import {
   type VoiceScriptBundle,
 } from "@/lib/studio-voice-script-builder";
 import { averageSceneFitScore, planVoiceTiming, type VoiceTimingReport } from "@/lib/studio-voice-timing";
+import { inferSpeechEmotion, planSpeechDelivery, type SpeechDeliveryPlan } from "@/lib/studio-character-speech-style";
 import type { StudioStoryboardDetail } from "@/types/studio-api";
 
 export type VoiceDirectorReport = {
@@ -35,6 +36,7 @@ export type VoiceDirectorReport = {
   estimatedCredits: number;
   settingsValid: boolean;
   settingsErrorCode: string | null;
+  sceneSpeechPlans: SpeechDeliveryPlan[];
 };
 
 export function computeVoiceScore(params: {
@@ -112,6 +114,20 @@ export function analyzeVoiceDirector(storyboard: StudioStoryboardDetail): VoiceD
       : null;
 
   const credits = estimateVoiceCredits(script.fullNarration.length);
+  const sceneSpeechPlans = (storyboard.scenes ?? []).flatMap((scene) => {
+    const storedText = scene.description?.trim() || scene.action?.trim() || "";
+    const speaker = scene.characters?.[0];
+    const style = speaker?.voiceProfilesByLanguage?.nl?.speechStyle
+      ?? speaker?.voiceProfilesByLanguage?.en?.speechStyle;
+    if (!storedText || !style) return [];
+    const partner = scene.characters?.find((character) => character.id !== speaker?.id)?.name ?? null;
+    return [planSpeechDelivery({
+      storedText,
+      style,
+      emotion: inferSpeechEmotion(`${scene.emotion} ${storedText}`),
+      conversationPartner: partner,
+    })];
+  });
 
   return {
     enabled,
@@ -127,5 +143,6 @@ export function analyzeVoiceDirector(storyboard: StudioStoryboardDetail): VoiceD
     estimatedCredits: credits.estimatedCredits,
     settingsValid,
     settingsErrorCode,
+    sceneSpeechPlans,
   };
 }

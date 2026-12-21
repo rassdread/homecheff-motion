@@ -91,6 +91,32 @@ export function speakerSliceCrop(input: {
   return { left, top: 0, width, height };
 }
 
+/** Tight frontal face crop for lipsync. A half-body slice with an open smile makes visemes worse. */
+export function speakerTightFaceCrop(input: {
+  width: number;
+  height: number;
+  speaker: string | null;
+  characters: string[];
+}): { left: number; top: number; width: number; height: number } | null {
+  if (!input.speaker || input.width < 192 || input.height < 192) return null;
+  const slice = speakerSliceCrop(input);
+  if (slice) {
+    const height = Math.max(192, Math.min(slice.height, Math.round(input.height * 0.34)));
+    return { left: slice.left, top: 0, width: slice.width, height: Math.min(height, input.height) };
+  }
+  if (!input.characters.some((name) => name.toLocaleLowerCase("nl") === input.speaker!.toLocaleLowerCase("nl"))) return null;
+  const width = Math.max(192, Math.min(input.width, Math.round(input.width * 0.62)));
+  const height = Math.max(192, Math.min(input.height, Math.round(input.height * 0.36)));
+  const left = Math.max(0, Math.round((input.width - width) / 2));
+  return { left, top: Math.max(0, Math.round(input.height * 0.04)), width, height };
+}
+
+export function lipsyncAudioPadSeconds(speechSeconds: number, shotSeconds: number): number {
+  const speech = Number.isFinite(speechSeconds) && speechSeconds > 0 ? speechSeconds : 0;
+  const shot = Number.isFinite(shotSeconds) && shotSeconds > 0 ? shotSeconds : 0;
+  return Math.max(speech, shot);
+}
+
 export function lipsyncAllowed(binding: SpeakerBinding): boolean {
   return binding.lipsync && Boolean(binding.speech) && Boolean(binding.speaker) && binding.visible.includes(binding.speaker!);
 }

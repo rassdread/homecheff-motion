@@ -67,6 +67,12 @@ export default function StudioPrivacyPage() {
           <li>ElevenLabs — voice/music generation where those capabilities are enabled</li>
           <li>Other AI adapters — only when the specific action is invoked</li>
         </ul>
+        <p className="text-sm leading-relaxed">
+          Studio project pages load video through an authenticated route. Some earlier production
+          files still have a public storage link. Those public links remain reachable without login
+          until a separately approved private-storage migration. Privacy is therefore not complete
+          while those links continue to play.
+        </p>
         <p className="text-sm text-zinc-600">
           Training / retention / DPA status per vendor: UNKNOWN unless separately confirmed. We do
           not claim “never used for training” without evidence.
@@ -88,6 +94,9 @@ export default function StudioPrivacyPage() {
       <nav className="mt-12 flex flex-wrap gap-4 border-t border-zinc-200 pt-6 text-sm">
         <Link href="/terms" className="underline">
           Terms
+        </Link>
+        <Link href="/ai-disclosure" className="underline">
+          AI disclosure
         </Link>
         <Link href="/cookies" className="underline">
           Cookies

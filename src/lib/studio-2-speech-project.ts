@@ -112,7 +112,7 @@ const LAMP_VOICES: SpeechVoice[] = [
   {
     speakerId: "rasta",
     speakerName: "Rasta",
-    voiceName: "Donovan Wilson",
+    voiceName: "Denzel - Jamaican, Raspy, and Deep",
     modelId: "eleven_multilingual_v2",
     language: "nl",
     stability: 0.42,

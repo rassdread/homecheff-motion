@@ -21,6 +21,7 @@ export const SEO_NOINDEX_PATH_PREFIXES = [
   "/library",
   "/projects",
   "/signup",
+  "/studio/app",
 ] as const;
 
 /** Application/tool surfaces — excluded from sitemap, noindex via layout metadata. */
@@ -188,6 +189,10 @@ export const SEO_SITEMAP_PATHS = [
   "/faq",
   "/hoe-het-werkt",
   "/hoe-werkt-studio",
+  "/privacy",
+  "/terms",
+  "/cookies",
+  "/ai-disclosure",
   ...HELP_SITEMAP_PATHS,
   ...SEO_CONTENT_PATHS,
 ] as const;

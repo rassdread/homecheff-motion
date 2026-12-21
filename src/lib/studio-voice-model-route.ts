@@ -7,6 +7,7 @@
  */
 
 import { approvedVoiceForCharacter } from "@/lib/studio-approved-character-voices";
+import { resolveVoiceIdForNewProduction } from "@/lib/studio-character-voice-binding";
 import { resolveTtsModel, type KnownTtsModel } from "@/lib/elevenlabs-voice";
 
 export type VoiceProductionKind =
@@ -92,8 +93,10 @@ export function resolveVoiceModelRoute(input: {
   production?: VoiceProductionKind | null;
 }): VoiceModelRoute | VoiceModelRouteFailure {
   const approved = input.characterId ? approvedVoiceForCharacter(input.characterId) : null;
-  const voiceId =
-    input.voiceLocked && approved ? approved.voiceId : input.voiceId?.trim() || approved?.voiceId || null;
+  const voiceId = resolveVoiceIdForNewProduction({
+    characterId: input.characterId,
+    storedVoiceId: input.voiceLocked && approved ? approved.voiceId : input.voiceId?.trim() || approved?.voiceId || null,
+  });
   const recommendation = recommendModel(input);
   const length = Math.max(0, input.textLength);
 

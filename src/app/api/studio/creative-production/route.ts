@@ -11,6 +11,7 @@ import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 import { prisma } from "@/lib/prisma";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { customerMayDownloadClean, readStoredBrandingChoice } from "@/lib/studio-2-branding-choice";
+import { authenticatedDownloadUrl, authenticatedProjectMediaUrl, officialEpisodeNumber } from "@/lib/studio-customer-project-view";
 import { createSession, hashPassword } from "@/server/auth/session";
 import {
   confirmCreativeCustomerProduction,
@@ -102,13 +103,23 @@ export async function GET(request: Request) {
     const latestSnapshot = latestCompleted?.settingsSnapshot && typeof latestCompleted.settingsSnapshot === "object" && !Array.isArray(latestCompleted.settingsSnapshot)
       ? latestCompleted.settingsSnapshot as { durationSeconds?: number; width?: number; height?: number }
       : null;
-    const handoffAssets = project.studioHandoffJson as { liveProduction?: { durationSeconds?: number }; durationSeconds?: number } | null;
+    const handoffAssets = project.studioHandoffJson as { liveProduction?: { durationSeconds?: number }; durationSeconds?: number; creativeProduction?: { series?: unknown } } | null;
+    const latestVersionNumber = latestCompleted?.renderVersionNumber ?? null;
     return NextResponse.json({
       ok: true,
       projectId: project.id,
       status: project.status,
       title: project.title,
       sourceProjectId: project.sourceProjectId,
+      updatedAt: project.updatedAt.toISOString(),
+      bundleKey: project.bundleKey,
+      episodeNumber: officialEpisodeNumber({
+        title: project.title,
+        bundleKey: project.bundleKey,
+        series: handoffAssets?.creativeProduction?.series ?? null,
+      }),
+      playUrl: authenticatedProjectMediaUrl(project.id, latestVersionNumber),
+      downloadUrl: authenticatedDownloadUrl(project.id, latestVersionNumber),
       versions: project.renderVersions.map((row) => mapVersion(row, project.id)),
       earlierVersions: source?.renderVersions.map((row) => mapVersion(row, source.id)) ?? [],
       family: familyRows.map((row) => ({
@@ -196,28 +207,32 @@ export async function GET(request: Request) {
           createdAtMs: row.createdAt.getTime(),
         })),
       });
-      const video = project.renderVersions.find((row) => row.status === "completed" && row.finalVideoUrl)?.finalVideoUrl ?? null;
       const latest = project.renderVersions.find((row) => row.status === "completed") ?? project.renderVersions[0];
       const latestSnapshot = latest?.settingsSnapshot && typeof latest.settingsSnapshot === "object" && !Array.isArray(latest.settingsSnapshot)
         ? latest.settingsSnapshot as { durationSeconds?: number }
+        : null;
+      const playUrl = latest?.status === "completed" && latest.finalVideoUrl
+        ? authenticatedProjectMediaUrl(project.id, latest.renderVersionNumber)
         : null;
       return {
         id: project.id,
         title: project.title,
         status: project.status,
         sourceProjectId: project.sourceProjectId,
+        bundleKey: project.bundleKey,
         updatedAt: project.updatedAt.toISOString(),
         durationSeconds: latestSnapshot?.durationSeconds ?? project.instantOutputDurationSeconds,
+        episodeNumber: officialEpisodeNumber({ title: project.title, bundleKey: project.bundleKey, series }),
         sceneDecision: handoff?.creativeProduction?.sceneDecision ?? null,
-        previewUrl: scene ?? video,
-        previewKind: scene ? "image" : video ? "video" : null,
-        videoUrl: video,
-        posterUrl: video ? `${video}${video.includes("?") ? "&" : "?"}poster=1` : null,
+        previewUrl: scene ?? playUrl,
+        previewKind: scene ? "image" : playUrl ? "video" : null,
+        videoUrl: playUrl,
+        downloadUrl: latest?.status === "completed" ? authenticatedDownloadUrl(project.id, latest.renderVersionNumber) : null,
+        posterUrl: playUrl ? `${playUrl}&poster=1` : null,
         recovery: recovered.recovery,
-        editability: editabilityFromTracks(recovered.tracks, Boolean(video)),
+        editability: editabilityFromTracks(recovered.tracks, Boolean(playUrl)),
         tracks: recovered.tracks,
         bundleName: project.bundleName,
-        bundleKey: project.bundleKey,
         series,
         versionId: latest?.id ?? null,
         versionNumber: latest?.renderVersionNumber ?? null,
@@ -237,8 +252,10 @@ export async function GET(request: Request) {
           .map((row) => ({
             id: row.id,
             number: row.renderVersionNumber,
-            url: row.finalVideoUrl,
-            cleanUrl: customerMayDownloadClean(readStoredBrandingChoice(row.settingsSnapshot, project.id, row.id)) ? row.cleanVideoUrl : null,
+            url: row.finalVideoUrl ? authenticatedProjectMediaUrl(project.id, row.renderVersionNumber) : null,
+            cleanUrl: customerMayDownloadClean(readStoredBrandingChoice(row.settingsSnapshot, project.id, row.id)) && row.cleanVideoUrl
+              ? `${authenticatedProjectMediaUrl(project.id, row.renderVersionNumber)}&clean=1`
+              : null,
             note: row.versionNote,
           })),
         stems: await stemUrls(project.id),
@@ -710,6 +727,11 @@ const LIBRARY_ASSETS = {
   tiktok: { type: "video/mp4", file: "tiktok.mp4" },
   full: { type: "video/mp4", file: "volledig.mp4" },
   branded: { type: "video/mp4", file: "met-studiobalk.mp4" },
+  mobile: { type: "video/mp4", file: "mobiel.mp4" },
+  archive: { type: "video/mp4", file: "master.mp4" },
+  nomusic: { type: "video/mp4", file: "zonder-muziek.mp4" },
+  last10: { type: "video/mp4", file: "laatste-10-seconden.mp4" },
+  endcard: { type: "image/jpeg", file: "eindkaart.jpg" },
 } as const;
 
 function httpsUrl(value: unknown): string | null {
@@ -732,6 +754,11 @@ function libraryAssetLinks(projectId: string, version: number, handoff: unknown,
     tiktok: httpsUrl(source.tiktokExportUrl) ? `${base}&asset=tiktok` : null,
     full: httpsUrl(source.fullUrl) ? `${base}&asset=full` : null,
     branded: httpsUrl(source.brandedUrl) ? `${base}&asset=branded` : null,
+    mobile: httpsUrl(source.mobileUrl) ? `${base}&asset=mobile` : null,
+    archive: httpsUrl(source.archiveUrl) ? `${base}&asset=archive` : null,
+    nomusic: httpsUrl(source.noMusicUrl) ? `${base}&asset=nomusic` : null,
+    last10: httpsUrl(source.last10Url) ? `${base}&asset=last10` : null,
+    endcard: httpsUrl(source.endCardUrl) ? `${base}&asset=endcard` : null,
     clean: `${base}&clean=1`,
   };
 }
@@ -760,7 +787,12 @@ export async function assetMediaResponse(request: Request, projectId: string, ve
               : asset === "tiktok" ? httpsUrl(source.tiktokExportUrl)
                 : asset === "full" ? httpsUrl(source.fullUrl)
                   : asset === "branded" ? httpsUrl(source.brandedUrl)
-                    : httpsUrl(source.subtitledUrl);
+                    : asset === "mobile" ? httpsUrl(source.mobileUrl)
+                      : asset === "archive" ? httpsUrl(source.archiveUrl)
+                        : asset === "nomusic" ? httpsUrl(source.noMusicUrl)
+                          : asset === "last10" ? httpsUrl(source.last10Url)
+                            : asset === "endcard" ? httpsUrl(source.endCardUrl)
+                              : httpsUrl(source.subtitledUrl);
   if (!remote) return NextResponse.json({ ok: false, code: "MEDIA_FILE_MISSING" }, { status: 404 });
   const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
   const upstream = await fetchStudioBlob(remote, request.headers.get("range"));

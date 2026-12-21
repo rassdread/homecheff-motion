@@ -83,7 +83,7 @@ export function StudioMusicLibrary({
               {playingId === track.id ? "Pauze" : "Afspelen"}
             </button>
             {track.selectable ? <button type="button" className="s2-primary" onClick={() => onSelect?.(track.id)}>Kies deze muziek</button> : null}
-            {track.reusable ? <button type="button" className="s2-quiet" onClick={() => onSelect?.(track.id)}>Gebruik deze muziek</button> : null}
+            {track.reusable ? <button type="button" className="s2-quiet" onClick={() => onSelect?.(track.id)}>Gebruik deze muziek in mijn video</button> : null}
             {onFavorite ? <button type="button" className="s2-quiet" onClick={() => onFavorite(track.id)}>Favoriet</button> : null}
           </div>
           {playingId === track.id ? (

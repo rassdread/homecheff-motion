@@ -24,6 +24,9 @@ const STUDIO_SCHEMA = buildSoftwareApplicationJsonLd({
     "Image-to-video motion handoff",
     "Multi-channel publishing",
     "Transparent Studio Credits pricing",
+    "Free Basic assistant without paid model calls",
+    "Automatic quality checks that never treat uncertainty as a pass",
+    "Local text, subtitle and music edits without a new paid generation",
   ],
 });
 

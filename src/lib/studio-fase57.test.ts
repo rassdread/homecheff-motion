@@ -48,7 +48,7 @@ test("motion stays blocked while plate identity still needs a human look", () =>
     speech: "Hallo",
     lipsync: true,
     characters: ["Bakker"],
-    prompt: "adult human scale bakery",
+    prompt: "adult human scale bakery. Source motion keeps every mouth closed.",
     plateUrl: "https://example.com/plate.jpg",
   });
   assert.equal(mayStartMotion(findings), false);
@@ -65,7 +65,9 @@ test("generic planning does not invent extra characters or a HomeCheff stall", (
 });
 
 test("HomeCheff voices stay exact and other customers keep their own library voice", () => {
-  assert.equal(resolveLiveVoice({ speaker: "Rasta", ownerEmail: "admin@homecheff.eu" }).settings.stability, 0.55);
+  assert.equal(resolveLiveVoice({ speaker: "Rasta", ownerEmail: "admin@homecheff.eu" }).settings.stability, 0.3);
+  assert.equal(resolveLiveVoice({ speaker: "Rasta", ownerEmail: "admin@homecheff.eu" }).modelId, "eleven_v4");
+  assert.equal(resolveLiveVoice({ speaker: "CHEFF", ownerEmail: "admin@homecheff.eu" }).settings.stability, 0.55);
   assert.throws(() => resolveLiveVoice({ speaker: "Rasta-achtig", ownerEmail: "admin@homecheff.eu" }), /VOICE_REQUIRED/);
   assert.equal(resolveLiveVoice({
     speaker: "Bakker",

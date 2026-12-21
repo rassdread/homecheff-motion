@@ -71,15 +71,17 @@ export async function GET(request: Request, context: RouteContext) {
 
   let upstream: Response;
   try {
+    const range = request.headers.get("range");
     upstream = await fetch(resolved.sourceUrl, {
       signal: AbortSignal.timeout(120_000),
       redirect: "follow",
+      headers: range ? { range } : undefined,
     });
   } catch {
     return NextResponse.json({ error: "Could not fetch video from storage." }, { status: 502 });
   }
 
-  if (!upstream.ok || !upstream.body) {
+  if ((!upstream.ok && upstream.status !== 206) || !upstream.body) {
     return NextResponse.json(
       { error: `Upstream video unavailable (HTTP ${upstream.status}).` },
       { status: 502 }
@@ -88,13 +90,16 @@ export async function GET(request: Request, context: RouteContext) {
 
   const contentType = upstream.headers.get("content-type")?.trim() || "video/mp4";
   const contentLength = upstream.headers.get("content-length");
+  const contentRange = upstream.headers.get("content-range");
 
   return new NextResponse(upstream.body, {
-    status: 200,
+    status: upstream.status === 206 ? 206 : 200,
     headers: {
       "Content-Type": contentType,
       "Content-Disposition": `attachment; filename="${resolved.filename}"`,
+      "Accept-Ranges": "bytes",
       ...(contentLength ? { "Content-Length": contentLength } : {}),
+      ...(contentRange ? { "Content-Range": contentRange } : {}),
       "Cache-Control": "private, no-store",
     },
   });

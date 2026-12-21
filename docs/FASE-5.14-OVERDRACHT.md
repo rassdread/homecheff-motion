@@ -5,11 +5,24 @@ Workspace `homecheff-motion` is een andere checkout.
 Productieproject: `cmxuxj6n50001dhoi31whf53v` onder `admin@homecheff.eu`.  
 Steve-project voor aflevering 3: `cmxwnd2ns00092jksgbjmam5l`.
 
-Versie 1 tot en met 23 zijn behouden. Versie 24 is de nieuwe regisseursversie.  
+Versie 1 tot en met 24 zijn behouden. Versie 25 is de nieuwe herstelversie voor eindbeoordeling.  
 Geen sociale publicatie. De eigenaar publiceert zelf.  
 Geen HC afgeschreven. Geen andere aflevering opnieuw gegenereerd.
 
-## Directe links
+## Directe links V25
+
+Volledige V25: https://it3xt8um5uqzpebe.public.blob.vercel-storage.com/studio/cmsnergcy0000ih04f3fl6ljp/live/cmxuxj6n50001dhoi31whf53v/fase514d-v25-social.mp4  
+Downloadbare master V25: https://it3xt8um5uqzpebe.public.blob.vercel-storage.com/studio/cmsnergcy0000ih04f3fl6ljp/live/cmxuxj6n50001dhoi31whf53v/fase514d-v25-archive.mp4  
+Versie zonder muziek V25: https://it3xt8um5uqzpebe.public.blob.vercel-storage.com/studio/cmsnergcy0000ih04f3fl6ljp/live/cmxuxj6n50001dhoi31whf53v/fase514d-v25-no-music.mp4  
+Mobiele versie V25: https://it3xt8um5uqzpebe.public.blob.vercel-storage.com/studio/cmsnergcy0000ih04f3fl6ljp/live/cmxuxj6n50001dhoi31whf53v/fase514d-v25-mobile.mp4  
+Vergelijking V24 en V25: https://it3xt8um5uqzpebe.public.blob.vercel-storage.com/studio/cmsnergcy0000ih04f3fl6ljp/live/cmxuxj6n50001dhoi31whf53v/fase514d-v24-v25-compare.mp4  
+DESIGNER-correctie: https://it3xt8um5uqzpebe.public.blob.vercel-storage.com/studio/cmsnergcy0000ih04f3fl6ljp/live/cmxuxj6n50001dhoi31whf53v/fase514d-v25-designer.mp4  
+Rasta-correctie: https://it3xt8um5uqzpebe.public.blob.vercel-storage.com/studio/cmsnergcy0000ih04f3fl6ljp/live/cmxuxj6n50001dhoi31whf53v/fase514d-v25-rasta.mp4  
+Sergio-correctie: https://it3xt8um5uqzpebe.public.blob.vercel-storage.com/studio/cmsnergcy0000ih04f3fl6ljp/live/cmxuxj6n50001dhoi31whf53v/fase514d-v25-sergio.mp4  
+Demy-zakcorrectie: https://it3xt8um5uqzpebe.public.blob.vercel-storage.com/studio/cmsnergcy0000ih04f3fl6ljp/live/cmxuxj6n50001dhoi31whf53v/fase514d-v25-demy.mp4  
+Review V25: https://studio.homecheff.eu/studio/app/projects/cmxuxj6n50001dhoi31whf53v/review?stage=final&token=cmsnergcy0000ih04f3fl6ljp.cmxuxj6n50001dhoi31whf53v.final.25.8f2403e118aa2d9d.a9efeef18eae8ed133b853df&version=25  
+
+## Directe links V24, behouden
 
 Definitieve O DENNENBOOM V24: https://it3xt8um5uqzpebe.public.blob.vercel-storage.com/studio/cmsnergcy0000ih04f3fl6ljp/live/cmxuxj6n50001dhoi31whf53v/fase514-v24-social.mp4  
 Mobiele versie V24: https://it3xt8um5uqzpebe.public.blob.vercel-storage.com/studio/cmsnergcy0000ih04f3fl6ljp/live/cmxuxj6n50001dhoi31whf53v/fase514-v24-mobile.mp4  
@@ -178,3 +191,103 @@ STUDIO_READY_FOR_COMMERCIAL_LAUNCH: FAIL
 4. Apart chatbudget goedkeuren voordat `STUDIO_CUSTOMER_LLM=1` aan mag. Voorgesteld: `$0.25` per dag, `$1` totaal.
 5. Aflevering 1 en 2 blijven geïmporteerde masters. Volledig bewerkbaar maken vraagt een aparte reconstructie, geen nieuwe generatie zonder opdracht.
 6. Ingelogde Steve-flow, HC-header, presets openen, upload, notificaties en cross-customer isolatie blijven UNVERIFIED tot de eigenaar inlogt.
+
+## Aanvulling 5.14 — lipsync en oliebollenzak
+
+V24 blijft de gepubliceerde film. Er is geen V25, omdat de mondstanden en de Demy-zak niet lokaal te herstellen zijn zonder zichtbare schade, en het resterende fasebudget de nodige generaties niet dekt.
+
+Kijkcontrole van bronclips en montage, normale snelheid en 0,25x:
+
+- Rasta rond 5,15–5,40 s bij “M’n kerstballen, man.” heeft een te wijde, overdreven mond. DESIGNER blijft in beeld, maar haar luistermond staat open. Rasta kijkt vaker naar de camera dan naar DESIGNER. Na ongeveer 6,10 s sluit zijn mond. Audio-offset is hier niet het probleem.
+- DESIGNER kijkt in de opening naar Rasta, bij de oliebollen naar de plant en bij het tellen omhoog. Haar mondstanden blijven kijkwerk en zijn geen PASS.
+- Rasta-twenty blijft een eenling. DESIGNER ontbreekt. De mond blijft licht open.
+- Sergio’s regel “Ik ken m’n mensen.” loopt ongeveer 15,05–15,55 s. Na de V24-inkorting sluit de mond rond 16,3 s. CHEFF kauwt ernaast. De mondstanden tijdens de zin blijven geen viseme-PASS. Audio-offset alleen is geen goedkeuring.
+- Demy houdt een klein wit zakje. Sergio loopt weg met de grote bruine kraftzak met oliebollen en poedersuiker. Bij terugkeer en in de eindpose is die bruine zak aanwezig. De Demy-plaat zelf heeft geen zak; de beweging verzint het witte zakje.
+
+Lokale pogingen:
+
+- Geen lokale lipsync-tool beschikbaar. Inkorten of audio verschuiven verandert de mondstanden niet.
+- Een plakproef van de bruine zak uit het wegloopshot op Demy’s witte zakje nam kraam, lucht en Sergio’s arm mee. Die proef is afgekeurd en niet gemonteerd.
+- Het Demy-shot bevriezen zou het witte zakje verbergen, maar Demy vult dan niet de grote bruine zak.
+
+Kostenpoort, geen nieuwe betaalde start:
+
+- Besteed: `$1.4552` van `$1.68`
+- Rest: `$0.2248`
+- Nodig voor herstel: 6 lipsyncs `$0.60`, Demy-plaat ongeveer `$0.09`, 2 s Demy-beweging `$0.13`, samen ongeveer `$0.82`
+- Extra nodig boven het restbudget: ongeveer `$0.60`, met reserve voor één mislukte poging `$0.80`
+- Restbudget is niet gebruikt. Geen HC. Geen dubbele start.
+
+Structureel in de lokale pipeline, nog niet gedeployed:
+
+- Lipsync-QC keurt nooit goed op audio-offset of mondaanwezigheid. Overdreven mond, luistermond, napraten en niet-sluiten kunnen FAIL geven. Viseme-match blijft `needs_human`.
+- Terugkerende voorwerpen krijgen een vaste promptlock. Voor O DENNENBOOM is dat de grote bruine kraftzak. Ontbrekende lock is FAIL. Beeldcontrole van kleur, materiaal, formaat, vulling, aantal en houder blijft `needs_human`.
+
+Vergelijkingsfragmenten van de huidige V24, nog niet als verbeterde film:
+
+- `/tmp/fase514c/compare/v24-designer.mp4`
+- `/tmp/fase514c/compare/v24-rasta.mp4`
+- `/tmp/fase514c/compare/v24-sergio.mp4`
+- `/tmp/fase514c/compare/v24-rasta-kerstballen-slow.mp4`
+- `/tmp/fase514c/compare/v24-designer-slow.mp4`
+- `/tmp/fase514c/compare/v24-sergio-slow.mp4`
+- `/tmp/fase514c/compare/v24-bag.mp4`
+
+RASTA_LIPSYNC_VERIFIED: FAIL  
+DESIGNER_LIPSYNC_VERIFIED: PARTIAL  
+SERGIO_LIPSYNC_VERIFIED: PARTIAL  
+BAG_CONTINUITY_VERIFIED: FAIL  
+FINAL_VIDEO_READY_FOR_PUBLICATION: FAIL
+
+## Fase 5.14D — V25 gericht herstel
+
+V25 is opgeleverd als nieuwe versie. V24 en eerdere versies blijven staan. Steve-project `cmxwnd2ns00092jksgbjmam5l` is niet gewijzigd. Geen sociale publicatie. Geen HC.
+
+### Oorzaak lipsync
+
+De Vidu-lipsync kreeg bronbeweging waarin spreker én luisteraar al open praatmonden hadden. Extra gezichtscrop en audio-padding veranderden die ingebakken monden nauwelijks. Daarom is eerst een dichte-mondplaat en dichte-mondbeweging gemaakt, daarna pas lipsync. Identieke herhaling van de eerste Rasta-aanvraag is gestopt.
+
+### Uitgevoerde herstelpogingen
+
+| Poging | Resultaat | Kosten |
+|---|---|---|
+| Rasta-lipsync op V24-bron | Afgekeurd: monden bijna gelijk aan V24, DESIGNER praatte mee | `$0.10` |
+| Rasta dichte-mondplaat | Goedgekeurd voor beweging | `$0.054` |
+| Rasta dichte-mondbeweging | Monden dicht, two-shot behouden | `$0.13` |
+| Rasta-lipsync opnieuw op dichte bron | Verbeterd, visemes blijven klein, `needs_human` | `$0.10` |
+| DESIGNER-plant lipsync | Luisteraar dicht, visemes `needs_human` | `$0.10` |
+| DESIGNER-oliebollen dichte plaat + beweging + lipsync | Luisteraar dicht, visemes vaak bijna dicht, `needs_human` | `$0.284` |
+| Demy-plaat met grote bruine kraftzak | Visueel goedgekeurd vóór beweging | `$0.0602` |
+| Demy-beweging | Zelfde bruine zak, geen wit zakje | `$0.13` |
+| Praxis-gevel lokaal | Stall-walk overlay, geen nieuwe generatie | `$0` |
+
+Fase 5.14D besteed: `$0.9582`  
+Totaal fase: `$2.4134` van `$2.48`  
+Rest: `$0.0666`  
+Nieuwe lipsync kost `$0.10` en is daarom niet gestart voor count, rasta-twenty en Sergio.
+
+### Kijkcontrole V25, 1x en 0,25x
+
+- Rasta “M’n kerstballen, man.”: geen wijde kaakval meer. DESIGNER luistert met dichte mond. Visemes blijven klein; rond 5,6 s gaan Rasta’s ogen dicht; rond 5,8–6,2 s is de mond dicht terwijl de ondertitel nog loopt. Geen automatische PASS.
+- DESIGNER plant en oliebollen: luisteraar praat niet mee. Mondstanden blijven kijkwerk.
+- Count blijft de V24-two-shot. Rasta-twenty blijft de V24-eenling. Sergio blijft V24.
+- Demy houdt dezelfde grote bruine kraftzak als Sergio bij het weglopen. Geen wit zakje, geen extra personen, handen voor de vitrine.
+- Stall-walk rond 00:21: V24 toonde `Praxtbe`. V25 toont leesbaar `Praxis` in geel-rood op de glazen gevel. Parkeerlijnen en locatie blijven.
+- Wegloop en zak-hold: `Praxis` is door kadering deels `Prax`. Overlay is daar niet gezet, omdat Sergio’s hoofd over de gevel gaat.
+- Sweet & Salt en het grote `Oliebollen`-bord blijven leesbaar. De kleine menuborden vervormen tijdens de nadering, gelijk aan V24. Dat is geen automatische merk-PASS.
+
+### Structurele pipeline, lokaal, nog niet gedeployed
+
+- Lipsync start alleen na dichte-mondbron. Open bronmond is FAIL.
+- Objectlock voor de bruine kraftzak blijft.
+- Merk-QC: OCR op verwachte namen, vergelijking met referentie, vervorming tijdens beweging, beschermde overlay waar mogelijk. Onleesbare merknamen krijgen nooit automatische goedkeuring.
+- Toekomstige producties: eerst dichte monden, object- en merreferenties vastzetten, lokale compositing vóór hergeneratie, budgetpoort vóór elke betaalde start.
+
+FINAL_FILM_VERSION: 25  
+RASTA_LIPSYNC_VERIFIED: PARTIAL  
+DESIGNER_LIPSYNC_VERIFIED: PARTIAL  
+SERGIO_LIPSYNC_VERIFIED: PARTIAL  
+BAG_CONTINUITY_VERIFIED: PASS  
+PRAXIS_LETTERING_VERIFIED: PARTIAL  
+FINAL_VIDEO_READY_FOR_OWNER_REVIEW: PASS  
+FINAL_VIDEO_READY_FOR_PUBLICATION: FAIL

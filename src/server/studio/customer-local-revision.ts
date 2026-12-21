@@ -207,7 +207,7 @@ function videoFilter(input: {
   if (input.website.trim()) {
     const start = Math.max(0.4, input.logoAppearsAt != null && input.logoAppearsAt > 0.4 ? input.logoAppearsAt : input.end - 1.8).toFixed(2);
     const websiteY = input.height > input.width ? "h-text_h-(h*0.045)" : "(h*0.72)";
-    chain += `,drawtext=fontfile='${font}':text='${escapeDrawtext(input.website.trim())}':fontsize=${Math.max(26, size - 4)}:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=14:x=(w-text_w)/2:y=${websiteY}:enable='gte(t\\,${start})'`;
+    chain += `,drawtext=fontfile='${font}':text='${escapeDrawtext(input.website.trim())}':fontsize=${Math.max(26, size - 4)}:fontcolor=white:borderw=3:bordercolor=black@0.78:shadowx=2:shadowy=3:shadowcolor=black@0.42:x=(w-text_w)/2:y=${websiteY}:enable='gte(t\\,${start})'`;
   }
   return `${chain}[vout]`;
 }

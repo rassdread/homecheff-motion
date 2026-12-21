@@ -74,6 +74,9 @@ export function buildCharacterVoiceStudio(
     character,
     language: language ?? character.voiceLanguage ?? "en",
   });
+  const lang = String(identity.language).slice(0, 2) as keyof NonNullable<typeof character.voiceProfilesByLanguage>;
+  const speechStyle = character.voiceProfilesByLanguage?.[lang]?.speechStyle
+    ?? character.voiceProfilesByLanguage?.nl?.speechStyle;
 
   return {
     version: "7c.1",
@@ -81,15 +84,15 @@ export function buildCharacterVoiceStudio(
     characterName: character.name,
     identity,
     characteristics: {
-      accent: null,
+      accent: speechStyle?.accent || null,
       language: String(identity.language),
-      agePresentation: null,
+      agePresentation: speechStyle ? "character" : null,
       genderPresentation: identity.voiceGender || character.voiceGender || "",
-      energy: null,
-      emotionDefaults: null,
-      speakingSpeed: null,
-      pitch: null,
-      pauseBehavior: null,
+      energy: speechStyle ? String(speechStyle.intensity) : null,
+      emotionDefaults: speechStyle ? String(speechStyle.emotionalExpression) : null,
+      speakingSpeed: speechStyle ? String(speechStyle.speakingRate) : null,
+      pitch: speechStyle ? String(speechStyle.pitchSemitones) : null,
+      pauseBehavior: speechStyle ? String(speechStyle.pauseBehavior) : null,
       pronunciationHints: character.voiceNotes?.trim() || null,
       voiceTags: parseVoiceTags(character.voiceNotes ?? ""),
     },

@@ -32,6 +32,7 @@ import { marketplacePromptHint, mayUseMarketplaceItem, type MarketplaceItem } fr
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
 import { planChatDirectorTurn } from "@/lib/studio-chat-director";
 import { bindStudioOwnerId, chatDraftStorageKey, currentChatDraftScope, draftFromConversation, ensureProductionSessionId, filledTemplateHref } from "@/lib/studio-chat-production-draft";
+import { resolveRegenFreedom, type RegenFreedomMode } from "@/lib/studio-regen-freedom";
 
 type Project = {
   id: string;
@@ -186,6 +187,26 @@ function subscribeSelection(onStoreChange: () => void) {
   return () => window.removeEventListener("hc-studio-selection", onStoreChange);
 }
 
+function subscribeRegenFreedom(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener("studio-regen-freedom", onStoreChange);
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener("studio-regen-freedom", onStoreChange);
+  };
+}
+
+function readRegenFreedom(): RegenFreedomMode {
+  const stored = window.localStorage.getItem("studio-regen-freedom");
+  if (stored === "smart_repair" || stored === "extended_qc" || stored === "review_myself") return stored;
+  return "review_myself";
+}
+
+function writeRegenFreedom(mode: RegenFreedomMode) {
+  window.localStorage.setItem("studio-regen-freedom", mode);
+  window.dispatchEvent(new Event("studio-regen-freedom"));
+}
+
 function publishSelection() {
   window.dispatchEvent(new Event("hc-studio-selection"));
 }
@@ -235,6 +256,7 @@ export default function StudioHomePage() {
   const [selectedMusic, setSelectedMusic] = useState<SelectedMusic | null>(null);
   const [trendNote, setTrendNote] = useState("");
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const regenMode = useSyncExternalStore(subscribeRegenFreedom, readRegenFreedom, () => "review_myself" as RegenFreedomMode);
   const selection = useSyncExternalStore(subscribeSelection, readStoredSelection, () => null);
   const selectionKey = selection ? `${selection.id}:${selection.versionId ?? ""}` : "none";
   const [draftKeySeen, setDraftKeySeen] = useState("none");
@@ -610,15 +632,42 @@ export default function StudioHomePage() {
       <p className="s2-muted">
         <strong>{en ? "Basic assistant" : "Basisassistent"}</strong>
         {" · "}
-        {en ? "I help you step by step to prepare your video." : "Ik help je stap voor stap om je video voor te bereiden."}
+        {en
+          ? "You are using the free Basic assistant. With the AI Studio assistant you can talk freely, develop new ideas and refine your production together."
+          : "Je gebruikt de gratis Basisassistent. Met de AI-Studioassistent kun je vrij overleggen, nieuwe ideeën ontwikkelen en je productie samen verfijnen."}
       </p>
       <p className="s2-muted">
         {en
-          ? "The AI Studio assistant is available with an eligible subscription. A chat message never starts a paid video, image, or animation."
-          : "De AI-Studioassistent is beschikbaar bij een daarvoor gerechtigd abonnement. Een chatbericht start nooit een betaalde video, afbeelding of animatie."}
+          ? "The AI Studio assistant stays off until a paid subscription and a separately approved chat budget are active. A chat message never starts a paid video, image, or animation."
+          : "De AI-Studioassistent blijft uit tot een betaald abonnement en een apart goedgekeurd chatbudget actief zijn. Een chatbericht start nooit een betaalde video, afbeelding of animatie."}
         {" "}
         <Link href="/studio/app/account/subscription">{en ? "View subscription" : "Abonnement bekijken"}</Link>
       </p>
+      <fieldset className="s2-muted" style={{ border: 0, padding: 0, margin: "12px 0 16px" }}>
+        <legend>{en ? "Automatic quality repair" : "Automatisch kwaliteitsherstel"}</legend>
+        {([
+          ["review_myself", en ? "I check myself" : "Zelf controleren"],
+          ["smart_repair", en ? "Smart repair" : "Slim herstellen"],
+          ["extended_qc", en ? "Extended quality control" : "Uitgebreide kwaliteitscontrole"],
+        ] as Array<[RegenFreedomMode, string]>).map(([mode, label]) => (
+          <label key={mode} style={{ display: "block", marginTop: 6 }}>
+            <input
+              type="radio"
+              name="regen-freedom"
+              checked={regenMode === mode}
+              onChange={() => {
+                writeRegenFreedom(mode);
+              }}
+            />{" "}
+            {label}
+          </label>
+        ))}
+        <p>
+          {en
+            ? `Confirmed maximum stays in force. Current choice: ${resolveRegenFreedom({ mode: regenMode }).maxAttemptsPerScene} paid attempts per scene.`
+            : `Het bevestigde maximum blijft gelden. Huidige keuze: ${resolveRegenFreedom({ mode: regenMode }).maxAttemptsPerScene} betaalde pogingen per scène.`}
+        </p>
+      </fieldset>
       {!selection ? (
         <section>
           <div className="s2-preset-strip" aria-label={en ? "Presets" : "Presets"}>

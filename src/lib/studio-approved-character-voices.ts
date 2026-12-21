@@ -9,13 +9,14 @@ export const DESIGNER_CHARACTER_ID = "cmxgs7h62001xkw08ipk56exl";
 export const SERGIO_CHARACTER_ID = "cmxgsibbu005vkw08f072si5j";
 
 export const APPROVED_TTS_MODEL = "eleven_multilingual_v2";
+export const RASTA_APPROVED_TTS_MODEL = "eleven_v4";
 
 export type ApprovedCharacterVoice = {
   characterId: string;
   voiceId: string;
   voiceName: string;
   provider: "elevenlabs";
-  modelId: typeof APPROVED_TTS_MODEL;
+  modelId: typeof APPROVED_TTS_MODEL | typeof RASTA_APPROVED_TTS_MODEL;
   nativeAccent: string;
   creativeApproval: "approved";
   commercialPublication: "unverified";
@@ -34,10 +35,10 @@ export const APPROVED_CHARACTER_VOICES: Record<string, ApprovedCharacterVoice> =
   },
   [RASTA_CHARACTER_ID]: {
     characterId: RASTA_CHARACTER_ID,
-    voiceId: "GLpuYaUYNnusyOVvP3PM",
-    voiceName: "Donovan Wilson",
+    voiceId: "dhwafD61uVd8h85wAZSE",
+    voiceName: "Denzel - Jamaican, Raspy, and Deep",
     provider: "elevenlabs",
-    modelId: APPROVED_TTS_MODEL,
+    modelId: RASTA_APPROVED_TTS_MODEL,
     nativeAccent: "en-JM",
     creativeApproval: "approved",
     commercialPublication: "unverified",

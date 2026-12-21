@@ -639,6 +639,7 @@ export default function CustomerProposalPage() {
           quoteHash: "live",
           title: editedStoryboard?.title ?? savedConcept?.storyboard?.title ?? plan?.musicStoryboard?.title ?? null,
           projectId: conceptProjectId,
+          regenMode: window.localStorage.getItem("studio-regen-freedom") || "review_myself",
         }),
       });
       const body = (await started.json()) as { ok?: boolean; code?: string; projectId?: string; status?: string; videoUrl?: string | null; reason?: string };

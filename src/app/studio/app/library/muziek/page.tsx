@@ -21,11 +21,14 @@ type AssetRow = {
 
 const TABS = [
   { id: "mine", label: "Mijn muziek" },
-  { id: "originals", label: "HomeCheff Originals" },
-  { id: "popular", label: "Populair" },
-  { id: "videos", label: "Muziek uit video’s" },
+  { id: "uploads", label: "Eigen uploads" },
+  { id: "generated", label: "Mijn gegenereerde muziek" },
+  { id: "free", label: "Gratis HomeCheff-muziek" },
+  { id: "public", label: "Publiek beschikbare muziek" },
   { id: "favorites", label: "Favorieten" },
-  { id: "free", label: "Gratis muziek" },
+  { id: "recent", label: "Recent gebruikt" },
+  { id: "originals", label: "HomeCheff Originals" },
+  { id: "videos", label: "Muziek uit video’s" },
   { id: "generate", label: "Muziek genereren" },
   { id: "tiktok", label: "TikTok-muziek" },
 ] as const;
@@ -56,7 +59,15 @@ export default function MusicLibraryPage() {
 
   const tracks = useMemo(() => {
     const rows = assets ?? [];
-    const visible = tab === "favorites" ? rows.filter((row) => row.favorite) : tab === "mine" ? rows : [];
+    const visible = tab === "favorites"
+      ? rows.filter((row) => row.favorite)
+      : tab === "uploads"
+        ? rows.filter((row) => row.origin === "uploaded")
+        : tab === "generated"
+          ? rows.filter((row) => row.origin === "generated")
+          : tab === "mine" || tab === "recent"
+            ? rows
+            : [];
     return visible
       .map((row) => libraryTrackFromAsset(row))
       .filter((row): row is NonNullable<typeof row> => Boolean(row));
@@ -103,7 +114,7 @@ export default function MusicLibraryPage() {
       </div>
       {error ? <p>{error}</p> : null}
       {assets == null && !error ? <p>Muziek laden…</p> : null}
-      {tab === "mine" || tab === "favorites" ? (
+      {tab === "mine" || tab === "favorites" || tab === "uploads" || tab === "generated" || tab === "recent" ? (
         tracks.length ? (
           <StudioMusicLibrary
             tracks={tracks}

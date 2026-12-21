@@ -127,7 +127,7 @@ export function episode3Bindings(): Record<string, CharacterActionBinding> {
       enters: [],
       reacts: ["Rasta"],
       eating: [],
-      voiceName: "Donovan Wilson",
+      voiceName: "Denzel - Jamaican, Raspy, and Deep",
     },
     "ep3-count": {
       speaker: "DESIGNER",
@@ -149,7 +149,7 @@ export function episode3Bindings(): Record<string, CharacterActionBinding> {
       enters: [],
       reacts: ["Rasta"],
       eating: [],
-      voiceName: "Donovan Wilson",
+      voiceName: "Denzel - Jamaican, Raspy, and Deep",
     },
     "ep3-cheff": {
       speaker: null,

@@ -14,9 +14,9 @@ import {
 import { buildVoiceRequest, RECOMMENDED_EXPRESSIVE_TTS_MODEL, resolveTtsModel } from "@/lib/elevenlabs-voice";
 
 describe("approved character voices", () => {
-  it("keeps Victor, Donovan, Lucy and Sergio on their approved voices", () => {
+  it("keeps Victor, Denzel, Lucy and Sergio on their approved voices", () => {
     assert.equal(approvedVoiceForCharacter(CHEFF_CHARACTER_ID)?.voiceId, "qbcUCuBjo1M1zPB7flaB");
-    assert.equal(approvedVoiceForCharacter(RASTA_CHARACTER_ID)?.voiceId, "GLpuYaUYNnusyOVvP3PM");
+    assert.equal(approvedVoiceForCharacter(RASTA_CHARACTER_ID)?.voiceId, "dhwafD61uVd8h85wAZSE");
     assert.equal(approvedVoiceForCharacter(DESIGNER_CHARACTER_ID)?.voiceId, "Bh4tkGuEEIADxUACafG5");
     assert.equal(approvedVoiceForCharacter(SERGIO_CHARACTER_ID)?.voiceId, "1c1Hg7vr1SSa6iuEnDTU");
   });

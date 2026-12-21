@@ -7,6 +7,7 @@ import { spokenTextForbidden } from "@/lib/studio-live-production-gate";
 import type { LiveShot } from "@/lib/studio-live-shot-plan";
 import { clothingPrompt, parseCustomerClothingInstruction, selectOutfit } from "@/lib/studio-live-clothing";
 import { applyLiveConversationDirection } from "@/lib/studio-live-conversation-director";
+import { applyLockedObjectPrompts, inferLockedObjects } from "@/lib/studio-live-object-continuity";
 
 export type GenericPlanCharacter = { id: string; name: string };
 
@@ -68,7 +69,7 @@ export function planGenericLiveShots(input: {
           ? "New outdoor location. Do not reuse the previous indoor room. Adult believable scale, readable faces, no miniature props, no invented logos."
           : "Adult believable scale, keep this scene's own location, readable faces, no miniature props, no invented logos.",
         characters.length ? `Visible characters: ${characters.join(", ")}.` : "Use only the selected customer references.",
-        parsed.speaker && !offScreen ? `Speaker ${parsed.speaker} is visible and speaking. Other visible people listen with closed mouths.` : "No visible speaking mouth.",
+        parsed.speaker && !offScreen ? `Speaker ${parsed.speaker} is visible. Source motion keeps every mouth closed. Lipsync adds the spoken mouth later. Close the mouth after the last syllable. Other visible people listen with closed mouths.` : "No visible speaking mouth.",
         clothing,
         "A profession does not automatically mean workwear. Clothing follows location, occasion, season, activity and the customer instruction.",
       ].join(" "),
@@ -76,7 +77,10 @@ export function planGenericLiveShots(input: {
   });
   return {
     title: (input.title || text).slice(0, 80),
-    shots: applyLiveConversationDirection(shots, known.map((character) => character.name)),
+    shots: applyLockedObjectPrompts(
+      applyLiveConversationDirection(shots, known.map((character) => character.name)),
+      inferLockedObjects(text),
+    ),
   };
 }
 

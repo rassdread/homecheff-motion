@@ -3,18 +3,20 @@
  * One poll advances at most one provider step. Owner productions register cost and do not debit HC.
  */
 
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { fetchOpenAiImageEdits, fetchOpenAiImageGenerations, resolveLiveImageEditModel } from "@/lib/openai-image-generation";
 import { prisma } from "@/lib/prisma";
-import { HOMECHEFF_SERIES_CHARACTER_IDS, isHomeCheffOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
+import { HOMECHEFF_SERIES_CHARACTER_IDS, isHomeCheffOwnerEmail, isHomeCheffSeriesOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
 import { liveProductionGate } from "@/lib/studio-live-production-gate";
 import { planLiveShots } from "@/lib/studio-live-shot-plan";
 import { bindShotReferences, findOwnedLocationReference, type LibraryReference } from "@/lib/studio-live-references";
-import { speakerFaceCrop, speakerSliceCrop, bindSpeakers, lipsyncAllowed } from "@/lib/studio-live-speaker-binding";
+import { speakerFaceCrop, speakerTightFaceCrop, bindSpeakers, lipsyncAllowed, lipsyncAudioPadSeconds } from "@/lib/studio-live-speaker-binding";
 import { locationForShot, locationQc, mayReuseContinuityPlate } from "@/lib/studio-live-scale";
 import { mayStartMotion, postLipsyncQc, preAnimationQc, preProductionQc, type QcFinding } from "@/lib/studio-live-qc";
 import { plateQcBlocksMotion } from "@/lib/studio-live-plate-qc";
@@ -25,7 +27,8 @@ import { assertPaidLiveGenerationAllowed, PHASE_A_MAXIMUM_USD } from "@/lib/stud
 import { mayStartMotionForCustomer } from "@/lib/studio-live-approval";
 import { visualQcBlocksApproval } from "@/lib/studio-live-visual-qc";
 import { carryStandaloneMusic, musicFingerprint, musicWishFromMessages } from "@/lib/studio-music-intent";
-import { planTargetedRepair, repairBudgetExceeded } from "@/lib/studio-live-repair";
+import { planLocalFirstRepair, planTargetedRepair, repairBudgetExceeded } from "@/lib/studio-live-repair";
+import { paidRepairAllowed, resolveRegenFreedom, type RegenFreedomSettings } from "@/lib/studio-regen-freedom";
 import { loadOrSeedSeriesLibrary } from "@/server/studio/live-series-store";
 import { seriesAppliesToEpisode } from "@/lib/studio-series-library";
 import { publishStudioNotification } from "@/server/studio/live-notification-store";
@@ -44,6 +47,7 @@ import {
 } from "@/lib/studio-fase510b-budget";
 import { parseStyleInstruction } from "@/lib/studio-live-style-edit";
 import { resolveLiveVoice } from "@/lib/studio-live-voice";
+import { speechReuseAllowed } from "@/lib/studio-character-voice-binding";
 import { seriesIdentityFromLibrary, wantsSameCharacters, wantsSameFinish } from "@/lib/studio-series-identity";
 import { customerProgressText } from "@/lib/studio-live-customer-progress";
 import { actingForLine } from "@/lib/studio-live-acting";
@@ -150,7 +154,7 @@ async function speakerFaceRef(input: {
   const height = meta.height ?? 0;
   if (width < 192 || height < 192) return input.plateUrl;
   const crop = speakerFaceCrop({ width, height, speaker: input.speaker, characters: input.characters, faces: [] })
-    ?? speakerSliceCrop({ width, height, speaker: input.speaker, characters: input.characters });
+    ?? speakerTightFaceCrop({ width, height, speaker: input.speaker, characters: input.characters });
   if (!crop) return input.plateUrl;
   const cropped = await sharp(plate).extract({
     left: crop.left,
@@ -167,6 +171,42 @@ async function speakerFaceRef(input: {
     context: { uploadTarget: "live-production-face-ref", provider: "vercel_blob" },
   });
   return uploaded.url;
+}
+
+async function padSpeechForLipsync(input: {
+  speechUrl: string;
+  speechSeconds?: number;
+  shotSeconds: number;
+  ownerId: string;
+  projectId: string;
+  shotId: string;
+}): Promise<string> {
+  const padTo = lipsyncAudioPadSeconds(input.speechSeconds ?? 0, input.shotSeconds);
+  if (!(padTo > 0) || ((input.speechSeconds ?? 0) > 0 && (input.speechSeconds ?? 0) + 0.04 >= padTo)) return input.speechUrl;
+  const bins = await resolveFfmpegBinaries();
+  if (!bins.ffmpegExists) return input.speechUrl;
+  const dir = await mkdtemp(path.join(tmpdir(), "lipsync-pad-"));
+  try {
+    const src = path.join(dir, "speech.bin");
+    const dest = path.join(dir, "padded.wav");
+    await writeFile(src, await download(input.speechUrl));
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn(bins.ffmpegPath, ["-y", "-i", src, "-af", `apad=whole_dur=${padTo.toFixed(3)}`, "-t", padTo.toFixed(3), "-ar", "44100", "-ac", "1", dest], { stdio: "ignore" });
+      child.on("error", reject);
+      child.on("close", (code) => (code === 0 ? resolve() : reject(new Error("LIPSYNC_PAD_FAILED"))));
+    });
+    const uploaded = await uploadPublicBlob({
+      pathname: `studio/${input.ownerId}/live/${input.projectId}/${input.shotId}-speech-padded.wav`,
+      body: await readFile(dest),
+      contentType: "audio/wav",
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      context: { uploadTarget: "live-production-lipsync-pad", provider: "vercel_blob" },
+    });
+    return uploaded.url;
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
 }
 
 async function loadLibraryReferences(ownerId: string, email: string | null): Promise<LibraryReference[]> {
@@ -427,6 +467,7 @@ export async function advanceLiveProduction(input: {
   projectId?: string | null;
   title?: string | null;
   stopBeforeMotion?: boolean;
+  regenFreedom?: Partial<RegenFreedomSettings> | null;
 }) {
   const message = input.messages.join("\n");
   const libraryForSeries = await loadLibraryReferences(input.userId, input.email);
@@ -473,7 +514,15 @@ export async function advanceLiveProduction(input: {
     const reusedShots: LiveShotState[] = plan.shots.map((shot) => {
       const prior = previous.shots.find((item) => item.id === shot.id);
       if (!prior) return shot;
-      const sameSpeech = prior.speech === shot.speech && prior.speaker === shot.speaker;
+      const currentVoiceId = shot.speaker ? voiceFor(shot.speaker, input.email).voiceId : null;
+      const sameSpeech = prior.speech === shot.speech
+        && prior.speaker === shot.speaker
+        && speechReuseAllowed({
+          speaker: shot.speaker,
+          storedVoiceId: prior.voiceId,
+          currentVoiceId,
+          homeCheffOwner: isHomeCheffSeriesOwnerEmail(input.email),
+        });
       const samePicture = prior.prompt === shot.prompt
         && prior.characters.join("|") === shot.characters.join("|")
         && (prior.locationId ?? "") === (shot.locationId ?? "");
@@ -534,6 +583,7 @@ export async function advanceLiveProduction(input: {
         ? [{ provider: "reuse", model: "existing-shot", purpose: "reuse-approved-shot", shotId: shot.id, estimatedUsd: 0, actualUsd: 0, result: "ok", reused: true }]
         : []),
       startedAt: new Date().toISOString(),
+      regenFreedom: resolveRegenFreedom(input.regenFreedom ?? previous.regenFreedom),
     };
     await saveState(project.id, state, {
       previousLiveProduction: previous,
@@ -568,6 +618,7 @@ export async function advanceLiveProduction(input: {
       cursor: 0,
       providers: [],
       startedAt: new Date().toISOString(),
+      regenFreedom: resolveRegenFreedom(input.regenFreedom),
     };
     await saveState(project.id, state);
   } else if (!state) {
@@ -586,7 +637,11 @@ export async function advanceLiveProduction(input: {
       cursor: 0,
       providers: [],
       startedAt: new Date().toISOString(),
+      regenFreedom: resolveRegenFreedom(input.regenFreedom),
     };
+    await saveState(project.id, state);
+  } else if (input.regenFreedom && !state.regenFreedom) {
+    state = { ...state, regenFreedom: resolveRegenFreedom(input.regenFreedom) };
     await saveState(project.id, state);
   }
   if (!state) throw new Error("LIVE_STATE_MISSING");
@@ -801,10 +856,36 @@ export async function advanceLiveProduction(input: {
         note: finding.note,
       }));
       if (plateQcBlocksMotion(visual) || visualQcBlocksApproval(visual)) {
-        const repair = planTargetedRepair(visual.find((finding) => finding.verdict === "fail")?.note ?? "plaat");
+        const failNote = visual.find((finding) => finding.verdict === "fail")?.note ?? "plaat";
+        const localFirst = planLocalFirstRepair({ defect: failNote, localAttempts: (shot as { repairAttempts?: number }).repairAttempts ?? 0, paidBudgetUsd: 0 });
+        const repair = planTargetedRepair(failNote);
         const attempts = ((shot as { repairAttempts?: number }).repairAttempts ?? 0) + 1;
         (shot as { repairAttempts?: number }).repairAttempts = attempts;
-        if (repair.pictureRegen && !repairBudgetExceeded({ attempts, creditsUsed: 0 })) {
+        if (/overlap|tekstkaart|voice-over|grimas|logo|praxis|letters|masker|plakrand/i.test(failNote) && !localFirst.pictureRegen) {
+          state.status = "needs_review";
+          state.error = "LOCAL_REPAIR_FIRST";
+          await saveState(project.id, state);
+          await publishStudioNotification({
+            ownerId: input.userId,
+            email: input.email ?? "",
+            projectId: project.id,
+            kind: "action_needed",
+            eventKey: `${project.id}:local-repair:${shot.id}:${attempts}`,
+            internalQcPassed: false,
+            incomplete: true,
+            rejected: true,
+          });
+          return progress(project.id, state, 0);
+        }
+        const customerRepair = state.mode === "customer"
+          ? paidRepairAllowed({
+            settings: resolveRegenFreedom(state.regenFreedom),
+            attemptsUsed: Math.max(0, attempts - 1),
+            extraHcUsed: state.hcConsumed,
+            confirmedMaxHc: resolveRegenFreedom(state.regenFreedom).maxExtraHc,
+          })
+          : { allowed: !repairBudgetExceeded({ attempts, creditsUsed: 0 }), reason: "owner-internal" };
+        if (repair.pictureRegen && customerRepair.allowed) {
           shot.plateUrl = undefined;
           state.providers.push({ provider: "internal", model: "targeted-repair", purpose: "internal-repair", shotId: shot.id, estimatedUsd: 0, actualUsd: 0, result: "retry", reused: false });
           await saveState(project.id, state);
@@ -856,6 +937,7 @@ export async function advanceLiveProduction(input: {
         context: { uploadTarget: "live-production-speech", provider: "vercel_blob" },
       });
       shot.speechUrl = uploaded.url;
+      shot.voiceId = voiceFor(shot.speaker, input.email).voiceId;
       state.providers.push({ provider: "elevenlabs", model: voiceFor(shot.speaker, input.email).modelId, purpose: "dialogue", shotId: shot.id, estimatedUsd: speechUsd, actualUsd: null, result: "ok", reused: false });
       await recordCostEvent({
         provider: "elevenlabs",
@@ -960,9 +1042,17 @@ export async function advanceLiveProduction(input: {
         : undefined;
       const lipsyncQuote = viduLipsyncQuote(Math.max(shot.speechSeconds ?? 0, shot.seconds));
       await assertViduBudget(lipsyncQuote.credits);
+      const audioUrl = await padSpeechForLipsync({
+        speechUrl: shot.speechUrl,
+        speechSeconds: shot.speechSeconds,
+        shotSeconds: shot.seconds,
+        ownerId: input.userId,
+        projectId: project.id,
+        shotId: shot.id,
+      });
       const started = await vidu("POST", "/ent/v2/lip-sync", {
         video_url: shot.motionUrl,
-        audio_url: shot.speechUrl,
+        audio_url: audioUrl,
         ...(faceRef ? { ref_photo_url: faceRef } : {}),
       });
       if (!started.ok || typeof started.json.task_id !== "string") throw new Error(`VIDU_LIPSYNC_${started.status}`);

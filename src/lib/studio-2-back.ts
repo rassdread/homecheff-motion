@@ -25,6 +25,9 @@ export function studioBackTarget(pathname: string, search = ""): StudioBackLink 
   if (path === "/studio/app" || path === "/login" || path === "/signup") return null;
   if (path.startsWith("/studio/app/proposal")) return { href: "/studio/app", nl: "Studio", en: "Studio" };
   if (path === "/studio/app/projects" || path === "/studio/app/library" || path === "/studio/app/account") return null;
+  if (path === "/studio/app/series" || path === "/studio/app/episodes" || path === "/studio/app/downloads" || path === "/studio/app/versions") {
+    return { href: "/studio/app/projects", nl: "Producties", en: "Productions" };
+  }
   if (path.startsWith("/studio/app/projects/")) return { href: "/studio/app/projects", nl: "Projecten", en: "Projects" };
   if (path.includes("/library/media/")) return { href: "/studio/app/library/media", nl: "Mijn media", en: "My media" };
   if (path.startsWith("/studio/app/library/personages/")) return { href: "/studio/app/library/personages", nl: "Personages", en: "Characters" };

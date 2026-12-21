@@ -72,3 +72,76 @@ export function lipsyncStatusFromFindings(findings: QcFinding[]): "PASS" | "FAIL
   if (findings.some((finding) => finding.verdict === "pass")) return "PARTIAL";
   return "UNVERIFIED";
 }
+
+export type VisemeReviewMeasurement = {
+  shotId: string;
+  speaker: string | null;
+  audioOffsetMs?: number | null;
+  visemeMatchReviewed?: boolean;
+  visemeMatchOk?: boolean | null;
+  exaggeratedMouth?: boolean | null;
+  mouthClosedAfterSpeech?: boolean | null;
+  listenerMouthMoved?: boolean | null;
+  extraSpeechAfterLine?: boolean | null;
+};
+
+/**
+ * Audio-offset or mouth onset is never enough for a lipsync pass.
+ * Viseme match, mouth close, listener mouths and leftover speech stay human review
+ * unless a reviewer explicitly recorded a fail.
+ */
+export function evaluateVisemeReview(measurement: VisemeReviewMeasurement): QcFinding[] {
+  const findings: QcFinding[] = [];
+  if (measurement.audioOffsetMs != null && Number.isFinite(measurement.audioOffsetMs)) {
+    findings.push({
+      id: `${measurement.shotId}-audio-offset-not-viseme`,
+      stage: "post_lipsync",
+      verdict: "needs_human",
+      note: `Audio-offset ${measurement.audioOffsetMs.toFixed(1)} ms bewijst geen mondstand per klank.`,
+    });
+  }
+  if (measurement.exaggeratedMouth === true) {
+    findings.push({
+      id: `${measurement.shotId}-exaggerated-mouth`,
+      stage: "post_lipsync",
+      verdict: "fail",
+      note: "Overdreven of onnatuurlijke mondbeweging is afgekeurd.",
+    });
+  }
+  if (measurement.listenerMouthMoved === true) {
+    findings.push({
+      id: `${measurement.shotId}-listener-mouth`,
+      stage: "post_lipsync",
+      verdict: "fail",
+      note: "Een luisterend personage mag geen spraakmond krijgen.",
+    });
+  }
+  if (measurement.extraSpeechAfterLine === true) {
+    findings.push({
+      id: `${measurement.shotId}-extra-speech`,
+      stage: "post_lipsync",
+      verdict: "fail",
+      note: "Na de gesproken zin blijft de mond zichtbaar doorpraten.",
+    });
+  }
+  if (measurement.mouthClosedAfterSpeech === false) {
+    findings.push({
+      id: `${measurement.shotId}-mouth-close`,
+      stage: "post_lipsync",
+      verdict: "fail",
+      note: "De mond sluit niet na de laatste lettergreep.",
+    });
+  }
+  const visemeVerdict: QcVerdict = measurement.visemeMatchReviewed && measurement.visemeMatchOk === false
+    ? "fail"
+    : "needs_human";
+  findings.push({
+    id: `${measurement.shotId}-viseme-match`,
+    stage: "post_lipsync",
+    verdict: visemeVerdict,
+    note: visemeVerdict === "fail"
+      ? "Mondstanden komen niet overeen met de uitgesproken klanken."
+      : "Mondstanden per klank, stiltes en het sluiten van de mond blijven een kijkcontrole op normale en vertraagde snelheid. Audio-offset alleen is geen goedkeuring.",
+  });
+  return findings;
+}

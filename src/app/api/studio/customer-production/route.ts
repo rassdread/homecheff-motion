@@ -8,6 +8,7 @@ import { isEventSoundInstruction } from "@/lib/studio-event-sfx";
 import { isStyleInstruction } from "@/lib/studio-live-style-edit";
 import { reviseCustomerSimulation, runCustomerSimulation } from "@/server/studio/customer-production-run";
 import { isHomeCheffOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
+import { resolveRegenFreedom } from "@/lib/studio-regen-freedom";
 import { prisma } from "@/lib/prisma";
 
 async function latestLiveVersion(ownerId: string, projectId: string): Promise<number> {
@@ -58,6 +59,7 @@ export async function POST(request: Request) {
     confirmed?: unknown;
     live?: unknown;
     title?: unknown;
+    regenMode?: unknown;
   } | null;
   if (typeof body?.instruction === "string" && typeof body.projectId === "string" && isEventSoundInstruction(body.instruction)) {
     const edited = await applyLiveSoundEdit({ userId: user.id, projectId: body.projectId, instruction: body.instruction });
@@ -79,6 +81,11 @@ export async function POST(request: Request) {
       projectId: typeof body.projectId === "string" ? body.projectId : null,
       title: typeof body.title === "string" ? body.title : null,
       stopBeforeMotion: true,
+      regenFreedom: resolveRegenFreedom({
+        mode: body.regenMode === "smart_repair" || body.regenMode === "extended_qc" || body.regenMode === "review_myself"
+          ? body.regenMode
+          : "review_myself",
+      }),
     });
     if (started.ok && started.projectId && (started.status === "generating" || started.status === "animating")) {
       await enqueueLiveProduction({

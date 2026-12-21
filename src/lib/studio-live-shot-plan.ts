@@ -15,6 +15,7 @@ import { actingForLine, actingPrompt, type ActingDirection } from "@/lib/studio-
 import { customerFinalPose, finalPosePrompt, homecheffFinalPose } from "@/lib/studio-live-final-pose";
 import type { SeriesIdentity } from "@/lib/studio-series-identity";
 import { clothingPrompt, episode3ChristmasVisitChoices, selectOutfit } from "@/lib/studio-live-clothing";
+import { applyLockedObjectPrompts, inferLockedObjects } from "@/lib/studio-live-object-continuity";
 
 export type LiveShot = {
   id: string;
@@ -141,7 +142,9 @@ export function planLiveShots(input: { messages: string[]; title?: string | null
             "Single continuous photograph, not a comic strip, not a collage, not a three-panel layout.",
             scene.id === "ep3-final-pose" ? finalPosePrompt(homecheffFinalPose(), "the same festive living room") : "",
             actingPrompt(acting),
-            scene.dialogue ? `Spoken line: ${scene.dialogue}.` : scene.id === "ep3-final-pose" ? "No spoken dialogue in this shot. Mouths stay closed. CHEFF may hold a bitten oliebol." : "No spoken dialogue in this shot. Mouths stay closed except CHEFF may still be chewing with a full mouth.",
+            scene.dialogue
+              ? `Spoken line: ${scene.dialogue}. Source motion keeps every mouth closed, including the visible speaker. Lipsync adds the spoken mouth later. No talking before lipsync. No exaggerated jaw drop. Close the mouth after the last syllable. Listeners keep closed mouths and may react. Look at the conversation partner unless the line is about the decorated plant or the hanging oliebollen.`
+              : scene.id === "ep3-final-pose" ? "No spoken dialogue in this shot. Mouths stay closed. CHEFF may hold a bitten oliebol." : "No spoken dialogue in this shot. Mouths stay closed except CHEFF may still be chewing with a full mouth.",
             "Keep identity, clothing and hair consistent. No extra hair accessories. No text overlay. No repeating motion loop. No automatically added clothing logos.",
           ].filter(Boolean).join(" "),
       };
@@ -157,17 +160,19 @@ export function planLiveShots(input: { messages: string[]; title?: string | null
         returnToLocationId: shot.id === "ep3-final-pose" ? "living-room" : null,
       }),
     }));
-    return { title: EPISODE_3_TITLE, catalogPriced: liveCatalogPriced(located), shots: located, sfxCues: chatSfx?.cues ?? episode3SfxCues() };
+    const locked = applyLockedObjectPrompts(located, inferLockedObjects(input.messages.join("\n"), true));
+    return { title: EPISODE_3_TITLE, catalogPriced: liveCatalogPriced(locked), shots: locked, sfxCues: chatSfx?.cues ?? episode3SfxCues() };
   }
   const generic = planGenericLiveShots({ messages: input.messages, title: input.title, characters: input.characters });
-  const shots = generic.shots.map((shot, index) => ({
+  const lockedGeneric = applyLockedObjectPrompts(generic.shots, inferLockedObjects(input.messages.join("\n")));
+  const shots = lockedGeneric.map((shot, index) => ({
     ...shot,
     ...attachLocationFields({
       id: shot.id,
       prompt: shot.prompt,
       characters: shot.characters,
       locationId: locationForShot(shot),
-      previousLocationId: index > 0 ? locationForShot(generic.shots[index - 1]!) : null,
+      previousLocationId: index > 0 ? locationForShot(lockedGeneric[index - 1]!) : null,
     }),
     acting: actingForLine({ speaker: shot.speaker, speech: shot.speech, subtitle: shot.subtitle }),
   }));

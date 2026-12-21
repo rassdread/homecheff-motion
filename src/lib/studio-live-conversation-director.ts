@@ -92,7 +92,9 @@ function coveragePrompt(coverage: LiveCoverageKind, blocking: LiveBlockingSlot[]
     camera,
     positions ? `Fixed set blocking: ${positions}.` : "",
     "Keep the 180-degree line, consistent look direction, and the same background geography.",
-    speaker ? `Only ${speaker} speaks. Listeners keep closed mouths and may react.` : "No visible speaking mouth.",
+    speaker
+      ? `Source motion keeps every mouth closed, including ${speaker}. Lipsync adds the spoken mouth later. No talking before lipsync. No exaggerated jaw. Listeners keep closed mouths and may react.`
+      : "No visible speaking mouth.",
     "Do not place every character on the same center mark in front of the same background.",
   ].filter(Boolean).join(" ");
 }

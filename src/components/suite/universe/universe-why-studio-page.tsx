@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActiveTranslator } from "@/i18n/client";
 import { UNIVERSE_PIPELINE, UNIVERSE_PLANETS } from "@/lib/universe-home-config";
 import { useAuthSession } from "@/hooks/use-auth-session";
+import { useLocale } from "@/i18n/client";
 import { UniversePlanetIcon } from "@/components/suite/universe/universe-planet-icon";
 import {
   resolveUniversePlanetHref,
@@ -27,6 +28,8 @@ const EXAMPLE_KEYS = [
 
 export function UniverseWhyStudioPage() {
   const t = useActiveTranslator();
+  const [locale] = useLocale();
+  const en = locale === "en";
   const session = useAuthSession();
   const isAuthenticated = Boolean(session.resolved && session.user);
   const pipelinePlanets = UNIVERSE_PIPELINE.map(
@@ -106,6 +109,23 @@ export function UniverseWhyStudioPage() {
               <li key={key}>• {t(key)}</li>
             ))}
           </ul>
+        </section>
+
+        <section className="universe-glass mt-4 rounded-2xl p-6 sm:p-8">
+          <h2 className="text-lg font-semibold text-white">{en ? "How a Studio production works" : "Zo werkt een Studio-productie"}</h2>
+          <ul className="mt-4 space-y-2 text-sm text-white/65">
+            <li>• {en ? "The free Basic assistant answers guided questions and never starts a paid generation by itself." : "De gratis Basisassistent beantwoordt gerichte vragen en start zelf nooit een betaalde generatie."}</li>
+            <li>• {en ? "The paid AI Studio assistant stays off until a paid subscription and a separately approved chat budget exist." : "De betaalde AI-Studioassistent blijft uit tot een betaald abonnement en een apart goedgekeurd chatbudget bestaan."}</li>
+            <li>• {en ? "Automatic quality checks can return PASS, FAIL, UNCERTAIN or NEEDS_HUMAN_REVIEW. Uncertain is never an automatic pass." : "Automatische kwaliteitscontrole kan PASS, FAIL, UNCERTAIN of NEEDS_HUMAN_REVIEW geven. Onzeker is nooit een automatische goedkeuring."}</li>
+            <li>• {en ? "You choose whether Studio only reports problems or may try limited repairs inside a confirmed maximum." : "Je kiest of Studio alleen problemen meldt of beperkt mag herstellen binnen een bevestigd maximum."}</li>
+            <li>• {en ? "Changing existing text, subtitles, music volume or scene order does not start a new paid provider generation." : "Bestaande tekst, ondertiteling, muziekvolume of scènevolgorde wijzigen start geen nieuwe betaalde providergeneratie."}</li>
+            <li>• {en ? "Published prices stay the prices on the pricing page. Proposed new subscription prices are not active." : "Gepubliceerde prijzen blijven de prijzen op de prijspagina. Voorgestelde nieuwe abonnementsprijzen zijn niet actief."}</li>
+          </ul>
+          <p className="mt-4 text-sm text-white/65">
+            <Link href="/pricing" className="underline">{en ? "Current prices" : "Actuele prijzen"}</Link>
+            {" · "}
+            <Link href="/ai-disclosure" className="underline">{en ? "AI disclosure" : "AI-toelichting"}</Link>
+          </p>
         </section>
 
         <section className="universe-glass mt-4 rounded-2xl p-6 sm:p-8">

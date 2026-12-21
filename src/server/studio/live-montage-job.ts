@@ -27,6 +27,9 @@ import { hideSubtitleOnEndCard } from "@/lib/studio-live-series-finish";
 import type { SelectedMusic } from "@/lib/studio-selected-music";
 import { liveSubtitleAss, liveSubtitleSrt, liveSubtitleVtt, planLiveSubtitleCues, type LiveSubtitleCue } from "@/lib/studio-live-subtitles";
 import { defaultCommercialCards, planLiveOverlays } from "@/lib/studio-live-overlays";
+import { commercialDrawtextStyle, isOfficialHomeCheffSeriesTitle } from "@/lib/studio-official-series-outro";
+import { countWindowOverlaps, commercialCardsFromPlan, commercialVoiceoversFromPlan, planSequentialFinish, sequenceCommercialTakes } from "@/lib/studio-live-commercial-sequence";
+import { overlappingWindowQc } from "@/lib/studio-live-finish-qc";
 import { defaultLiveDeliveryRequest, liveDeliveryComplete, liveDeliveryMissing } from "@/lib/studio-live-delivery-gate";
 import { customerDeliveryAllowed, finalExportQc } from "@/lib/studio-live-qc";
 import { access } from "node:fs/promises";
@@ -38,6 +41,7 @@ export type LiveShotState = LiveShot & {
   plateUrl?: string;
   speechUrl?: string;
   speechSeconds?: number;
+  voiceId?: string;
   motionTaskId?: string;
   motionUrl?: string;
   lipsyncTaskId?: string;
@@ -105,6 +109,13 @@ export type LiveProductionState = {
   internalQcPassed?: boolean;
   previewKind?: "storyboard" | "final";
   changeRequests?: string[];
+  regenFreedom?: {
+    mode: "review_myself" | "smart_repair" | "extended_qc" | "custom";
+    maxAttemptsPerScene: number;
+    maxExtraHc: number;
+    autoLocalRepair: boolean;
+    paidRepairNeedsApproval: boolean;
+  };
 };
 
 export function readLiveProductionState(raw: unknown): LiveProductionState | null {
@@ -138,6 +149,9 @@ export async function saveLiveProductionState(projectId: string, state: LiveProd
 }
 
 async function download(url: string): Promise<Buffer> {
+  if (url.startsWith("/") || url.startsWith("file:")) {
+    return readFile(url.replace(/^file:\/\//, ""));
+  }
   const res = await fetch(url);
   if (!res.ok) throw new Error("MEDIA_DOWNLOAD_FAILED");
   return Buffer.from(await res.arrayBuffer());
@@ -337,6 +351,9 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   subtitleCues: LiveSubtitleCue[];
   endCard: boolean;
   commercialText: boolean;
+  textOverlapCount: number;
+  voiceOverlapCount: number;
+  commercialCards?: ReturnType<typeof commercialCardsFromPlan>;
 }> {
   const bins = await resolveFfmpegBinaries();
   if (!bins.ffmpegExists) throw new Error("FFMPEG_MISSING");
@@ -351,6 +368,28 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   const plannedSeconds = new Map(planned.shots.map((shot) => [shot.id, shot.seconds]));
   const restored = state.shots.map((shot) => ({ ...shot, seconds: options?.preserveExactSeconds ? shot.seconds : sameBoard ? (plannedSeconds.get(shot.id) ?? shot.seconds) : shot.seconds }));
   const shots = adaptLiveShotDurations(restored, { preserveExactSeconds: options?.preserveExactSeconds });
+  const episode3Finish = /dennenboom|episode 3|aflevering 3/i.test(state.title);
+  if (episode3Finish) {
+    const emmaShots = shots.filter((shot) => shot.speaker === "Emma" && shot.speechSeconds);
+    if (emmaShots.length >= 1) {
+      let walk = 0;
+      let emmaStart: number | null = null;
+      for (const shot of shots) {
+        if (emmaStart == null && shot.id === emmaShots[0]?.id) emmaStart = walk;
+        walk += shot.seconds;
+      }
+      const finish = planSequentialFinish({
+        pictureSeconds: walk,
+        emmaStart: emmaStart ?? 0,
+        emmaSeconds: emmaShots[0]?.speechSeconds ?? 0,
+        studioSeconds: emmaShots[1]?.speechSeconds ?? 4,
+      });
+      const last = shots[shots.length - 1];
+      if (last && finish.pictureSeconds > walk + 0.04) {
+        last.seconds = snapShotSecondsToFrames(last.seconds + (finish.pictureSeconds - walk));
+      }
+    }
+  }
   const clips: string[] = [];
   const clipDurations: number[] = [];
   const dialogueClips: string[] = [];
@@ -410,6 +449,22 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     await run(bins.ffmpegPath, ["-y", "-i", trimmed, "-vn", "-af", `atrim=duration=${duration.toFixed(6)},asetpts=PTS-STARTPTS`, "-c:a", "pcm_s16le", dialogueOnly]);
     dialogueClips.push(dialogueOnly);
     cursor += duration;
+  }
+  if (emmaTakes.length > 1) {
+    const sequenced = sequenceCommercialTakes(emmaTakes.map((take, index) => ({ id: `emma-${index}`, start: take.start, seconds: take.seconds })));
+    sequenced.forEach((take, index) => {
+      emmaTakes[index]!.start = take.start;
+    });
+  }
+  if (episode3Finish && emmaTakes.length) {
+    const finish = planSequentialFinish({
+      pictureSeconds: cursor,
+      emmaStart: emmaTakes[0]!.start,
+      emmaSeconds: emmaTakes[0]!.seconds,
+      studioSeconds: emmaTakes[1]?.seconds ?? 4,
+    });
+    emmaTakes[0]!.start = finish.emmaStart;
+    if (emmaTakes[1]) emmaTakes[1].start = finish.studioVoStart;
   }
   const subtitleCues = planLiveSubtitleCues(shots);
   const srtText = liveSubtitleSrt(subtitleCues);
@@ -620,11 +675,12 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
   ]);
   if (!font) throw new Error("FONT_MISSING");
-  const badge = path.join(process.cwd(), "public", "studio", "layers-v73", "credit-badge.png");
+  const officialSeries = isOfficialHomeCheffSeriesTitle(state.title);
+  const badge = path.join(process.cwd(), "public", "studio", officialSeries ? "official-series-outro/credit-outline.png" : "layers-v73/credit-badge.png");
   const logo = path.join(process.cwd(), "public", "brand", "homecheff-mark.png");
-  const marketCard = path.join(process.cwd(), "public", "studio", "layers-v73", "market.png");
-  const studioCard = path.join(process.cwd(), "public", "studio", "layers-v73", "studio.png");
-  const endCard = path.join(process.cwd(), "public", "studio", "layers-v73", "endcard.png");
+  const marketCard = path.join(process.cwd(), "public", "studio", officialSeries ? "official-series-outro/market-card.png" : "layers-v73/market.png");
+  const studioCard = path.join(process.cwd(), "public", "studio", officialSeries ? "official-series-outro/studio-card.png" : "layers-v73/studio.png");
+  const endCard = path.join(process.cwd(), "public", "studio", officialSeries ? "official-series-outro/overlay-1080x1920.png" : "layers-v73/endcard.png");
   await access(badge);
   await access(logo);
   await access(marketCard);
@@ -639,8 +695,26 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     branding: true,
     commercialLines: emmaSpeech ? defaultCommercialCards(emmaSubtitle) : [],
   });
-  const poseStartPreview = Math.max(0, cursor - 3);
-  const episode3 = /dennenboom|episode 3|aflevering 3/i.test(state.title);
+  const marketTake = emmaTakes[0];
+  const studioTake = emmaTakes[1];
+  const commercialStartAt = marketTake?.start ?? commercialStart;
+  const sequentialFinish = episode3Finish && commercialStartAt != null
+    ? planSequentialFinish({
+      pictureSeconds: cursor,
+      emmaStart: commercialStartAt,
+      emmaSeconds: marketTake?.seconds ?? emmaSeconds,
+      studioSeconds: studioTake?.seconds ?? 4,
+    })
+    : null;
+  if (sequentialFinish) {
+    const cardOverlaps = countWindowOverlaps(commercialCardsFromPlan(sequentialFinish));
+    const voiceOverlaps = countWindowOverlaps(commercialVoiceoversFromPlan(sequentialFinish));
+    if (overlappingWindowQc("text", cardOverlaps).verdict === "fail" || overlappingWindowQc("voice", voiceOverlaps).verdict === "fail") {
+      throw new Error("COMMERCIAL_OVERLAP");
+    }
+  }
+  const poseStartPreview = sequentialFinish ? sequentialFinish.endStart : Math.max(0, cursor - 3);
+  const episode3 = episode3Finish;
   const visibleCues = subtitleCues
     .filter((cue) => !overlays.commercial.some((card) => cue.start < card.end && cue.end > card.start))
     .filter((cue) => !(episode3 && /10 MINUTEN EERDER/.test(cue.text)))
@@ -648,38 +722,41 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     .filter((cue): cue is LiveSubtitleCue => Boolean(cue));
   const pictureBranded = path.join(dir, "picture-branded.mp4");
   const draw: string[] = [];
+  const textStyle = commercialDrawtextStyle(font);
   if (overlays.title) {
-    draw.push(`drawtext=fontfile='${font}':text='${escapeDrawtext(overlays.title)}':x=(w-text_w)/2:y=168:fontsize=54:fontcolor=white:box=1:boxcolor=black@0.45:boxborderw=16:enable='between(t,0.12,1.85)'`);
+    const titleY = officialSeries ? 248 : 168;
+    draw.push(`drawtext=${textStyle}:text='${escapeDrawtext(overlays.title)}':x=(w-text_w)/2:y=${titleY}:fontsize=54:enable='between(t,0.12,1.85)'`);
   }
   if (overlays.episodeLabel) {
-    draw.push(`drawtext=fontfile='${font}':text='${escapeDrawtext(overlays.episodeLabel)}':x=(w-text_w)/2:y=236:fontsize=32:fontcolor=white:box=1:boxcolor=black@0.40:boxborderw=12:enable='between(t,0.12,1.85)'`);
+    const episodeY = officialSeries ? 318 : 236;
+    draw.push(`drawtext=${textStyle}:text='${escapeDrawtext(overlays.episodeLabel)}':x=(w-text_w)/2:y=${episodeY}:fontsize=32:enable='between(t,0.12,1.85)'`);
   }
   const flashbackTitle = shotStarts.get("ep3-flashback-transition");
   if (episode3 && flashbackTitle) {
-    draw.push(`drawtext=fontfile='${font}':text='10 MINUTEN EERDER…':x=(w-text_w)/2:y=h*0.42:fontsize=52:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=18:enable='between(t,${flashbackTitle.start.toFixed(2)},${(flashbackTitle.start + flashbackTitle.seconds).toFixed(2)})'`);
+    draw.push(`drawtext=${textStyle}:text='10 MINUTEN EERDER…':x=(w-text_w)/2:y=h*0.42:fontsize=52:enable='between(t,${flashbackTitle.start.toFixed(2)},${(flashbackTitle.start + flashbackTitle.seconds).toFixed(2)})'`);
   }
-  const marketTake = emmaTakes[0];
-  const studioTake = emmaTakes[1];
-  const commercialStartAt = marketTake?.start ?? commercialStart;
   const businessCardSeconds = episode3 ? 4 : 0;
   if (episode3 && commercialStartAt != null) {
-    const cardEnd = commercialStartAt + businessCardSeconds;
-    draw.push(`drawtext=fontfile='${font}':text='Oliebollenkraam Vlaardingen':x=(w-text_w)/2:y=h*0.16:fontsize=42:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=14:enable='between(t,${commercialStartAt.toFixed(2)},${cardEnd.toFixed(2)})'`);
-    draw.push(`drawtext=fontfile='${font}':text='Bij de Praxis':x=(w-text_w)/2:y=h*0.22:fontsize=36:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=12:enable='between(t,${commercialStartAt.toFixed(2)},${cardEnd.toFixed(2)})'`);
+    const emmaCardsEnd = sequentialFinish?.emmaEnd ?? (commercialStartAt + Math.max(businessCardSeconds + 3, marketTake?.seconds ?? 7));
+    const cardEnd = Math.min(commercialStartAt + businessCardSeconds, emmaCardsEnd);
+    draw.push(`drawtext=${textStyle}:text='Oliebollenkraam Vlaardingen':x=(w-text_w)/2:y=h*0.16:fontsize=42:enable='between(t,${commercialStartAt.toFixed(2)},${cardEnd.toFixed(2)})'`);
+    draw.push(`drawtext=${textStyle}:text='Bij de Praxis':x=(w-text_w)/2:y=h*0.22:fontsize=36:enable='between(t,${commercialStartAt.toFixed(2)},${cardEnd.toFixed(2)})'`);
     const deliveryStart = cardEnd;
-    const deliveryEnd = cardEnd + 3;
-    draw.push(`drawtext=fontfile='${font}':text='Liever laten bezorgen?':x=(w-text_w)/2:y=h*0.16:fontsize=34:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=12:enable='between(t,${deliveryStart.toFixed(2)},${deliveryEnd.toFixed(2)})'`);
-    draw.push(`drawtext=fontfile='${font}':text='Bekijk beschikbare bezorgers in jouw buurt':x=(w-text_w)/2:y=h*0.22:fontsize=28:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=10:enable='between(t,${deliveryStart.toFixed(2)},${deliveryEnd.toFixed(2)})'`);
-    draw.push(`drawtext=fontfile='${font}':text='homecheff.eu':x=(w-text_w)/2:y=h*0.27:fontsize=32:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=10:enable='between(t,${deliveryStart.toFixed(2)},${deliveryEnd.toFixed(2)})'`);
+    const deliveryEnd = emmaCardsEnd;
+    draw.push(`drawtext=${textStyle}:text='Liever laten bezorgen?':x=(w-text_w)/2:y=h*0.70:fontsize=34:enable='between(t,${deliveryStart.toFixed(2)},${deliveryEnd.toFixed(2)})'`);
+    draw.push(`drawtext=${textStyle}:text='Beschikbare bezorgers in de buurt':x=(w-text_w)/2:y=h*0.755:fontsize=28:enable='between(t,${deliveryStart.toFixed(2)},${deliveryEnd.toFixed(2)})'`);
+    draw.push(`drawtext=${textStyle}:text='homecheff.eu':x=(w-text_w)/2:y=h*0.805:fontsize=32:enable='between(t,${deliveryStart.toFixed(2)},${deliveryEnd.toFixed(2)})'`);
   }
-  const marketStart = episode3 && commercialStartAt != null ? commercialStartAt + 7 : commercialStartAt + businessCardSeconds;
-  const commercialSeconds = shots.filter((shot) => shot.id.includes("commercial")).reduce((sum, shot) => sum + shot.seconds, 0);
-  const marketEnd = commercialStartAt + Math.max(marketTake?.seconds ?? 0, commercialSeconds);
-  const studioStart = studioTake?.start ?? null;
-  const studioEnd = studioTake ? Math.min(studioTake.start + studioTake.seconds, Math.max(studioTake.start + 0.4, cursor - overlays.endCardSeconds)) : null;
+  const marketStart = sequentialFinish?.marketStart ?? (episode3 && commercialStartAt != null ? commercialStartAt + 7 : commercialStartAt + businessCardSeconds);
+  const marketEnd = sequentialFinish?.marketEnd ?? (commercialStartAt + Math.max(marketTake?.seconds ?? 0, 2.2));
+  const studioStart = sequentialFinish?.studioStart ?? studioTake?.start ?? null;
+  const studioEnd = sequentialFinish?.studioEnd ?? (studioTake ? studioTake.start + studioTake.seconds : null);
+  const badgeX = officialSeries ? 64 : 36;
+  const badgeY = officialSeries ? 154 : 48;
+  const badgeEnable = officialSeries ? `:enable='lt(t,${poseStartPreview.toFixed(2)})'` : "";
   const brandedFilter = [
     `[1:v]scale=420:-1[badge]`,
-    `[0:v][badge]overlay=36:48${draw.length ? `,${draw.join(",")}` : ""}[base]`,
+    `[0:v][badge]overlay=${badgeX}:${badgeY}${badgeEnable}${draw.length ? `,${draw.join(",")}` : ""}[base]`,
     `[2:v]scale=1080:1920,format=rgba[market]`,
     `[3:v]scale=1080:1920,format=rgba[studio]`,
     `[base][market]overlay=0:0:enable='between(t,${marketStart.toFixed(2)},${Math.max(marketStart + 0.4, marketEnd).toFixed(2)})'[withmarket]`,
@@ -696,7 +773,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   ]);
   const hasFinalPose = state.shots.some((shot) => shot.id.includes("final-pose"));
   const branded = path.join(dir, "branded.mp4");
-  const poseStart = Math.max(0, cursor - overlays.endCardSeconds);
+  const poseStart = sequentialFinish ? sequentialFinish.endStart : Math.max(0, cursor - overlays.endCardSeconds);
   const brandOverlay = `[1:v]scale=1080:1920,format=rgba[end];[0:v][end]overlay=0:0:enable='gte(t,${poseStart.toFixed(2)})'[v]`;
   if (hasFinalPose) {
     await run(bins.ffmpegPath, [
@@ -711,7 +788,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     await run(bins.ffmpegPath, [
       "-y", "-i", pictureBranded, "-i", logo, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
       "-filter_complex",
-      `[0:v]trim=start=${Math.max(0, cursor - 0.08).toFixed(2)}:duration=0.08,setpts=PTS-STARTPTS,scale=1080:1920[bg];[bg]loop=loop=${Math.round(overlays.endCardSeconds * 24)}:size=1:start=0,trim=duration=${overlays.endCardSeconds},setpts=PTS-STARTPTS[base];[1:v]scale=220:-1[logo];[base][logo]overlay=(W-w)/2:H*0.18[withlogo];[withlogo]drawtext=fontfile='${font}':text='HomeCheff':x=(w-text_w)/2:y=h*0.34:fontsize=64:fontcolor=white:box=1:boxcolor=black@0.45:boxborderw=16,drawtext=fontfile='${font}':text='homecheff.eu':x=(w-text_w)/2:y=h*0.40:fontsize=36:fontcolor=white,drawtext=fontfile='${font}':text='HomeCheff Studio':x=(w-text_w)/2:y=h*0.78:fontsize=28:fontcolor=white,drawtext=fontfile='${font}':text='studio.homecheff.eu':x=(w-text_w)/2:y=h*0.82:fontsize=24:fontcolor=white[v]`,
+      `[0:v]trim=start=${Math.max(0, cursor - 0.08).toFixed(2)}:duration=0.08,setpts=PTS-STARTPTS,scale=1080:1920[bg];[bg]loop=loop=${Math.round(overlays.endCardSeconds * 24)}:size=1:start=0,trim=duration=${overlays.endCardSeconds},setpts=PTS-STARTPTS[base];[1:v]scale=220:-1[logo];[base][logo]overlay=(W-w)/2:H*0.18[withlogo];[withlogo]drawtext=${commercialDrawtextStyle(font)}:text='HomeCheff':x=(w-text_w)/2:y=h*0.34:fontsize=64,drawtext=${commercialDrawtextStyle(font)}:text='homecheff.eu':x=(w-text_w)/2:y=h*0.40:fontsize=36,drawtext=${commercialDrawtextStyle(font)}:text='HomeCheff Studio':x=(w-text_w)/2:y=h*0.78:fontsize=28[v]`,
       "-map", "[v]", "-map", "2:a",
       "-t", String(overlays.endCardSeconds),
       "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "2",
@@ -742,7 +819,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   const raisedWindows = [
     { start: marketStart, end: Math.max(marketStart + 0.4, marketEnd) },
     ...(studioStart != null && studioEnd != null ? [{ start: studioStart, end: studioEnd }] : []),
-    { start: Math.max(0, cursor - overlays.endCardSeconds), end: cursor },
+    { start: poseStartPreview, end: cursor },
   ];
   await writeFile(assPath, liveSubtitleAss(visibleCues, 1080, 1920, state.styleEdit?.subtitleScale ?? 1, raisedWindows));
   const vttText = liveSubtitleVtt(visibleCues);
@@ -769,7 +846,29 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   } else {
     await run(bins.ffmpegPath, ["-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "1", "-c:a", "aac", commercialStem]);
   }
-  return { master, branded, poster, audio, subtitled, dialogueStem, commercialStem, sfxStem, standalone, full, srt: srtText, vtt: vttText, durationSeconds: hasFinalPose ? cursor : cursor + overlays.endCardSeconds, sfxCues: resolvedCues, standaloneMusicUrl, subtitleCues: visibleCues, endCard: true, commercialText: overlays.commercial.length > 0 };
+  return {
+    master,
+    branded,
+    poster,
+    audio,
+    subtitled,
+    dialogueStem,
+    commercialStem,
+    sfxStem,
+    standalone,
+    full,
+    srt: srtText,
+    vtt: vttText,
+    durationSeconds: hasFinalPose ? cursor : cursor + overlays.endCardSeconds,
+    sfxCues: resolvedCues,
+    standaloneMusicUrl,
+    subtitleCues: visibleCues,
+    endCard: true,
+    commercialText: overlays.commercial.length > 0,
+    textOverlapCount: sequentialFinish ? countWindowOverlaps(commercialCardsFromPlan(sequentialFinish)) : 0,
+    voiceOverlapCount: sequentialFinish ? countWindowOverlaps(commercialVoiceoversFromPlan(sequentialFinish)) : 0,
+    commercialCards: sequentialFinish ? commercialCardsFromPlan(sequentialFinish).filter((card) => card.id !== "emma") : undefined,
+  };
 }
 
 function sfxPrompt(cue: EventSfxCue): string {
@@ -896,6 +995,9 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     hasFinalPose: state.shots.some((shot) => shot.id.includes("final-pose")),
     finalPoseRequired: Boolean((state.seriesIdentity as { finalPose?: { enabled?: boolean } } | undefined)?.finalPose?.enabled) || state.shots.some((shot) => shot.id.includes("final-pose")),
     musicOverDialogue: false,
+    textOverlapCount: files.textOverlapCount,
+    voiceOverlapCount: files.voiceOverlapCount,
+    commercialCards: files.commercialCards,
   });
   if (!customerDeliveryAllowed(exportQc)) {
     throw new Error("FINAL_QC_FAILED");

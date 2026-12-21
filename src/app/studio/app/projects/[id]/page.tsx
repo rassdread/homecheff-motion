@@ -25,6 +25,9 @@ type Detail = {
   width?: number | null;
   height?: number | null;
   versionNumber?: number | null;
+  updatedAt?: string | null;
+  episodeNumber?: number | null;
+  downloadUrl?: string | null;
   assets?: {
     srt?: string | null;
     audio?: string | null;
@@ -37,6 +40,11 @@ type Detail = {
     tiktok?: string | null;
     full?: string | null;
     branded?: string | null;
+    mobile?: string | null;
+    archive?: string | null;
+    nomusic?: string | null;
+    last10?: string | null;
+    endcard?: string | null;
   } | null;
   music?: SelectedMusic | null;
   srtText?: string | null;
@@ -201,11 +209,13 @@ export default function ProjectPage() {
     <main>
       <h1>{detail.title || "Project"}</h1>
       <p className="s2-muted">{detail.status === "generating" || detail.status === "processing" || detail.status === "rendering" || detail.status === "needs_review" ? customerProgressText(detail.status === "needs_review" ? "needs_review" : detail.status === "rendering" ? "finishing" : detail.status === "processing" ? "bringing_to_life" : "making_images", en ? "en" : "nl") : customerProjectStatus({ status: detail.status, sceneDecision: detail.sceneDecision, locale })}</p>
-      {detail.durationSeconds || detail.versionNumber ? (
+      {detail.durationSeconds || detail.versionNumber || detail.episodeNumber || detail.updatedAt ? (
         <p className="s2-muted">
-          {detail.durationSeconds ? `${detail.durationSeconds}s` : ""}
+          {detail.episodeNumber ? `${say("Aflevering", "Episode")} ${detail.episodeNumber}` : ""}
+          {detail.durationSeconds ? `${detail.episodeNumber ? " · " : ""}${detail.durationSeconds}s` : ""}
           {detail.width && detail.height ? ` · ${detail.width}×${detail.height}` : ""}
           {detail.versionNumber ? ` · ${say("Versie", "Version")} ${detail.versionNumber}` : ""}
+          {detail.updatedAt ? ` · ${new Date(detail.updatedAt).toLocaleString(en ? "en-GB" : "nl-NL")}` : ""}
         </p>
       ) : null}
       {(detail.status === "awaiting_first_approval" || detail.status === "awaiting_final_approval") ? (
@@ -256,6 +266,11 @@ export default function ProjectPage() {
             {detail.assets?.dialogue ? <a className="s2-quiet" href={`${detail.assets.dialogue}&download=1`}>{say("Download dialoog", "Download dialogue")}</a> : null}
             {detail.assets?.sfx ? <a className="s2-quiet" href={`${detail.assets.sfx}&download=1`}>{say("Download geluidseffecten", "Download sound effects")}</a> : null}
             {detail.assets?.commercial ? <a className="s2-quiet" href={`${detail.assets.commercial}&download=1`}>{say("Download commercial", "Download commercial")}</a> : null}
+            {detail.assets?.mobile ? <a className="s2-quiet" href={`${detail.assets.mobile}&download=1`}>{say("Download mobiele versie", "Download mobile version")}</a> : null}
+            {detail.assets?.archive ? <a className="s2-quiet" href={`${detail.assets.archive}&download=1`}>{say("Download HQ-master", "Download HQ master")}</a> : null}
+            {detail.assets?.nomusic ? <a className="s2-quiet" href={`${detail.assets.nomusic}&download=1`}>{say("Download zonder muziek", "Download without music")}</a> : null}
+            {detail.assets?.last10 ? <a className="s2-quiet" href={`${detail.assets.last10}&download=1`}>{say("Download laatste 10 seconden", "Download last 10 seconds")}</a> : null}
+            {detail.assets?.endcard ? <a className="s2-quiet" href={`${detail.assets.endcard}&download=1`}>{say("Download eindkaart", "Download end card")}</a> : null}
           </div>
           {versions.length > 1 ? (
             <p className="s2-muted">{say("Vergelijk versies via de knoppen hieronder. De nieuwste standaardversie opent eerst.", "Compare versions with the buttons below. The latest default version opens first.")}</p>
@@ -270,6 +285,9 @@ export default function ProjectPage() {
           </button>
         ))}
       </div>
+      <p className="s2-muted">
+        <Link href={`/studio/app?reuse=${encodeURIComponent(projectId)}`}>{say("Opnieuw gebruiken in een nieuwe productie", "Reuse in a new production")}</Link>
+      </p>
       <h2>{say("Aanpassen", "Change")}</h2>
       <div className="s2-actions">
         <button type="button" className={change === "name" ? "s2-primary" : "s2-quiet"} onClick={() => { setChange("name"); setQuoteHc(null); }}>{say("Naam aanpassen", "Change name")}</button>

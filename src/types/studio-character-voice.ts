@@ -2,6 +2,25 @@
 
 import type { StudioVoiceExecutionLanguage } from "@/types/studio-voice-execution";
 
+export type CharacterSpeechStyleFields = {
+  version: number;
+  voiceId: string;
+  modelId: "eleven_multilingual_v2" | "eleven_v4";
+  pitchSemitones: number;
+  speakingRate: number;
+  intraSentenceTempoVariation: number;
+  melody: number;
+  accent: string;
+  vowelLengthening: number;
+  pauseBehavior: number;
+  emotionalExpression: number;
+  comicTiming: number;
+  characterPronunciation: number;
+  intensity: number;
+  locked: boolean;
+  ownerChoicePending: boolean;
+};
+
 export type CharacterVoiceLanguageProfile = {
   voiceEnabled?: boolean;
   voiceProvider?: string;
@@ -10,6 +29,7 @@ export type CharacterVoiceLanguageProfile = {
   voiceDescription?: string;
   referenceAudioUrl?: string;
   referenceAudioLabel?: string;
+  speechStyle?: CharacterSpeechStyleFields;
 };
 
 export type CharacterVoiceProfilesByLanguage = Partial<

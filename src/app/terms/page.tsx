@@ -16,6 +16,13 @@ export default function StudioTermsPage() {
       </p>
       <h1 className="mt-2 text-3xl font-semibold text-zinc-900">Terms — HomeCheff Studio</h1>
       <p className="mt-4 text-sm leading-relaxed">
+        AI use is described in the{" "}
+        <Link href="/ai-disclosure" className="underline">
+          AI disclosure
+        </Link>
+        . Commercial publication of generated voices and music still depends on the rights of the chosen providers and tracks.
+      </p>
+      <p className="mt-4 text-sm leading-relaxed">
         Paid HomeCheff Studio subscriptions are governed by the HomeCheff ecosystem{" "}
         <strong>Subscription Terms</strong> and <strong>HC Credits Terms</strong> published for
         Growth & Studio central billing:
