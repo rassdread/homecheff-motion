@@ -133,12 +133,17 @@ Nieuwe productiemedia gaan nog naar publieke blobs, omdat providers een ophaalba
 
 ## Deploy
 
-COMMIT_SHA: volgt na commit  
-DEPLOYMENT_ID: volgt na deploy  
-PRODUCTION_WORKER_VERSION: nog `0a5742a14b2022ac552507477fdf82b8c27aae06` tot een handmatige workerdeploy  
-PRODUCTION_BUILD_STATUS: lokale build PASS  
+COMMIT_SHA: `bd9c38eb8ae3dc56ed33e705e4fde2f2e3b274fb`  
+DEPLOYMENT_ID: `dpl_H3KLmEJzZddgtUnWnYVYoDdqQDuU`  
+DEPLOYMENT_STATUS: Ready, alias `https://studio.homecheff.eu`  
+PRODUCTION_WORKER_VERSION: `bd9c38eb8ae3dc56ed33e705e4fde2f2e3b274fb`  
+WORKER_DEPLOY_ID: `dep-dcke3s0m7kps73d0i95g`  
+PRODUCTION_BUILD_STATUS: PASS, lokaal en Vercel  
 TOTAL_TESTS_PASSED: 5768  
-TOTAL_TESTS_FAILED: 0
+TOTAL_TESTS_FAILED: 0  
+ROLLBACK: vorige live app `dpl_8tfNZZxgrzc6ZnBZQb4VzK8duVtj` / `0fc07294`; vorige worker `0a5742a1` / `dep-dck90756e07s73f865n0`
+
+De muziekpagina, reviewpagina, chat-POST, project-API, notificaties en private-media-API blijven zonder login afgeschermd. Chat-POST zonder login: 401. Worker live-production zonder geheim: 401. Worker `/health/video`: ok. Worker vision: RT-DETR READY.
 
 ## Eindstatus
 
@@ -158,4 +163,4 @@ STUDIO_READY_FOR_PAID_PRODUCTION: FAIL
 3. Apart chatbudget goedkeuren voordat live AI-chat aan mag.
 4. Private media-opslag zonder bestaande blobs te wissen.
 5. Centrale HC-uitlezing met een geldige Growth-sessie.
-6. Worker handmatig bijwerken als de productiewijzigingen daar moeten draaien.
+6. Worker is bijgewerkt naar `bd9c38eb`. Ingelogde livecontrole blijft nodig.
