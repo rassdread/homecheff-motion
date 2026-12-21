@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CHRISTMAS_REGGAE_VARIANTS } from "@/lib/studio-christmas-reggae-variants";
-
 type LibraryTrack = {
   id: string;
   title: string;
@@ -21,27 +19,17 @@ export function StudioMusicLibrary({
   tracks,
   admin,
   onSelect,
+  onFavorite,
 }: {
   tracks?: LibraryTrack[];
   admin?: boolean;
   onSelect?: (id: string) => void;
+  onFavorite?: (id: string) => void;
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
-  const items: LibraryTrack[] = tracks ?? CHRISTMAS_REGGAE_VARIANTS.map((variant) => ({
-    id: variant.id,
-    title: variant.titleNl,
-    style: variant.styleNl,
-    description: variant.descriptionNl,
-    source: "Gegenereerde muziek, nog niet gemaakt",
-    rights: "Rechten nog niet bevestigd",
-    durationSeconds: variant.durationSeconds,
-    previewUrl: null,
-    costLabel: admin ? `Geschat $${variant.estimatedUsd.toFixed(3)}` : null,
-    selectable: false,
-    reusable: false,
-  }));
+  const items: LibraryTrack[] = tracks ?? [];
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -82,6 +70,7 @@ export function StudioMusicLibrary({
   return (
     <section className="s2-stack" aria-label="Muziekbibliotheek">
       <audio ref={audioRef} preload="none" />
+      {items.length === 0 ? <p className="s2-muted">Nog geen afspeelbare muziek in deze lijst.</p> : null}
       {items.map((track) => (
         <article key={track.id} className="s2-card" style={{ padding: 12 }}>
           <strong>{track.title}</strong>
@@ -94,7 +83,8 @@ export function StudioMusicLibrary({
               {playingId === track.id ? "Pauze" : "Afspelen"}
             </button>
             {track.selectable ? <button type="button" className="s2-primary" onClick={() => onSelect?.(track.id)}>Kies deze muziek</button> : null}
-            {track.reusable ? <button type="button" className="s2-quiet" onClick={() => onSelect?.(track.id)}>Opnieuw gebruiken</button> : null}
+            {track.reusable ? <button type="button" className="s2-quiet" onClick={() => onSelect?.(track.id)}>Gebruik deze muziek</button> : null}
+            {onFavorite ? <button type="button" className="s2-quiet" onClick={() => onFavorite(track.id)}>Favoriet</button> : null}
           </div>
           {playingId === track.id ? (
             <input aria-label={`Voortgang ${track.title}`} type="range" min={0} max={1} step={0.01} value={progress} onChange={(event) => seek(Number(event.target.value))} />

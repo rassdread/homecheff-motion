@@ -33,12 +33,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, route: "local", turn: preview, director, usage: null, providerCalls: 0, hcReserved: 0, hcConsumed: 0 });
   }
   if (body?.live === true) {
+    const { createHash } = await import("node:crypto");
+    const requestKey = `chat:${user.id}:${createHash("sha256").update(`${user.id}:${message}:${Math.floor(Date.now() / 600000)}`).digest("hex").slice(0, 16)}`;
     const result = await interpretCustomerWithModel({
       message,
       earlier: body.earlier,
       task: body.task === "creative" ? "creative" : "simple",
       draft: body.draft,
       memory: body.memory,
+      userId: user.id,
+      requestKey,
     });
     if (result.turn.source === "deterministic" && (result.turn.patches.length > 0 || result.turn.questions.length > 0)) {
       return NextResponse.json({ ok: true, turn: result.turn, director, usage: null, providerCalls: 0, hcReserved: 0, hcConsumed: 0 });
@@ -47,7 +51,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, code: result.stopped ?? "LLM_FAILED", turn: result.turn, director, usage: result.usage, providerCalls: 0, hcReserved: 0, hcConsumed: 0 }, { status: 502 });
     }
     const { recordChatCost } = await import("@/server/studio/live-cost-recorder");
-    const { createHash } = await import("node:crypto");
     const chatKey = createHash("sha256").update(`${user.id}:${message}`).digest("hex").slice(0, 16);
     await recordChatCost({ userId: user.id, characters: message.length, jobId: `chat:${user.id}:${chatKey}` });
     return NextResponse.json({ ok: true, turn: result.turn, director, usage: result.usage, providerCalls: 0, hcReserved: 0, hcConsumed: 0 });

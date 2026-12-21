@@ -14,7 +14,7 @@ import { HOMECHEFF_SERIES_CHARACTER_IDS, isHomeCheffOwnerEmail } from "@/lib/stu
 import { liveProductionGate } from "@/lib/studio-live-production-gate";
 import { planLiveShots } from "@/lib/studio-live-shot-plan";
 import { bindShotReferences, findOwnedLocationReference, type LibraryReference } from "@/lib/studio-live-references";
-import { speakerFaceCrop, bindSpeakers, lipsyncAllowed } from "@/lib/studio-live-speaker-binding";
+import { speakerFaceCrop, speakerSliceCrop, bindSpeakers, lipsyncAllowed } from "@/lib/studio-live-speaker-binding";
 import { locationForShot, locationQc, mayReuseContinuityPlate } from "@/lib/studio-live-scale";
 import { mayStartMotion, postLipsyncQc, preAnimationQc, preProductionQc, type QcFinding } from "@/lib/studio-live-qc";
 import { plateQcBlocksMotion } from "@/lib/studio-live-plate-qc";
@@ -149,7 +149,8 @@ async function speakerFaceRef(input: {
   const width = meta.width ?? 0;
   const height = meta.height ?? 0;
   if (width < 192 || height < 192) return input.plateUrl;
-  const crop = speakerFaceCrop({ width, height, speaker: input.speaker, characters: input.characters, faces: [] });
+  const crop = speakerFaceCrop({ width, height, speaker: input.speaker, characters: input.characters, faces: [] })
+    ?? speakerSliceCrop({ width, height, speaker: input.speaker, characters: input.characters });
   if (!crop) return input.plateUrl;
   const cropped = await sharp(plate).extract({
     left: crop.left,
@@ -300,7 +301,7 @@ async function finish(projectId: string, ownerId: string, state: LiveState): Pro
   const previewKind = mayStartMotionForCustomer(state) ? "final" : "storyboard";
   const bins = await resolveFfmpegBinaries();
   if (bins.ffmpegExists) {
-    const done = await finishLiveMontage({ userId: ownerId, projectId, previewKind, force: previewKind === "storyboard", forceNewVersion: previewKind === "storyboard", versionNote: previewKind === "storyboard" ? "Voorlopige storyboardvideo" : "Definitieve montage" });
+    const done = await finishLiveMontage({ userId: ownerId, projectId, previewKind, force: previewKind === "storyboard", forceNewVersion: true, versionNote: previewKind === "storyboard" ? "Voorlopige storyboardvideo" : "Definitieve montage" });
     const project = await prisma.animationProject.findFirst({ where: { id: projectId }, select: { ownerId: true, owner: { select: { email: true } } } });
     if (done.internalQcPassed && done.qcNeedsReview !== true && (done.status === "awaiting_first_approval" || done.status === "awaiting_final_approval")) {
       await publishStudioNotification({
@@ -945,7 +946,7 @@ export async function advanceLiveProduction(input: {
       const binding = bindSpeakers({ shotId: shot.id, characters: shot.characters, speaker: shot.speaker, speech: shot.speech, offScreen: shot.offScreen });
       if (!lipsyncAllowed(binding)) throw new Error("LIPSYNC_NOT_ALLOWED");
       assertPaidLiveGenerationAllowed("lipsync");
-      const lipsyncQc = postLipsyncQc(shot);
+      const lipsyncQc = postLipsyncQc(shot, { requireUrl: false });
       if (lipsyncQc.some((finding) => finding.verdict === "fail")) throw new Error("LIPSYNC_QC_FAILED");
       const faceRef = shot.plateUrl
         ? await speakerFaceRef({

@@ -495,10 +495,15 @@ async function montage(state: LiveProductionState, dir: string, previewKind: "st
   });
   if (!reuse.reuse) standaloneMusicUrl = undefined;
   if (musicIntent === "REMOVE_MUSIC") standaloneMusicUrl = undefined;
+  const bakeIntoDownload = musicRightsFor(musicSource).bakeIntoDownloadableMp4;
+  const lockedMusicUrl = standaloneMusicUrl
+    || (bakeIntoDownload && musicIntent !== "GENERATE_NEW_MUSIC" ? state.music?.previewUrl ?? undefined : undefined);
+  if (lockedMusicUrl) standaloneMusicUrl = lockedMusicUrl;
   if (musicIntent === "REMOVE_MUSIC") {
     await run(bins.ffmpegPath, ["-y", "-i", master, "-c", "copy", standalone]);
-  } else if (!musicRightsFor(musicSource).bakeIntoDownloadableMp4) {
+  } else if (!bakeIntoDownload || Boolean(standaloneMusicUrl)) {
     if (!standaloneMusicUrl) {
+      if (bakeIntoDownload) throw new Error("LOCKED_MUSIC_MISSING");
       if (!paidLiveGenerationAllowed("music")) throw new Error("PAID_GENERATION_DISABLED:music");
       const budget = fase511MusicAllows({ rows: readFase511MusicLedger(), nextUsd: estimatedMusicUsd(Math.max(22, Math.ceil(cursor))) });
       if (!budget.allowed) throw new Error(`MUSIC_BUDGET_BLOCKED:${budget.reason}`);
@@ -747,10 +752,12 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
   try {
   const previewKind = input.previewKind ?? (state.previewKind === "storyboard" ? "storyboard" : "final");
   const files = await montage(state, dir, previewKind);
-  const nextVersion = Math.max(0, ...project.renderVersions.map((row) => row.renderVersionNumber)) + (input.forceNewVersion || !project.renderVersions.some((row) => {
+  const latestVersionNumber = Math.max(0, ...project.renderVersions.map((row) => row.renderVersionNumber));
+  const latestSameQuote = [...project.renderVersions].reverse().find((row) => {
     const snapshot = row.promptSnapshot as { quoteHash?: string } | null;
     return snapshot?.quoteHash === state.quoteHash;
-  }) ? 1 : 0);
+  });
+  const nextVersion = latestVersionNumber + (input.forceNewVersion || !latestSameQuote || latestSameQuote.renderVersionNumber !== latestVersionNumber ? 1 : 0);
   const versionNumber = Math.max(1, nextVersion || 1);
   const existingUrls = project.renderVersions.flatMap((row) => {
     const snapshot = row.settingsSnapshot && typeof row.settingsSnapshot === "object" && !Array.isArray(row.settingsSnapshot)
@@ -875,7 +882,7 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
   }
   const existingSameQuote = input.forceNewVersion ? undefined : project.renderVersions.find((row) => {
     const snapshot = row.promptSnapshot as { quoteHash?: string } | null;
-    return snapshot?.quoteHash === state.quoteHash;
+    return snapshot?.quoteHash === state.quoteHash && row.renderVersionNumber === latestVersionNumber;
   });
   const existing = existingSameQuote ?? (!input.forceNewVersion && versionNumber === 1 ? project.renderVersions.find((row) => row.renderVersionNumber === 1) : undefined);
   if (!existing) {

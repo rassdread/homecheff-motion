@@ -4,9 +4,6 @@
  * The call does not reserve HC and does not order a video provider.
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import {
   customerLlmLiveAllowed,
   planCustomerTurn,
@@ -21,9 +18,12 @@ import { memorySummary, resolveCustomerReference, type CustomerMemory } from "@/
 import { runOpenAiGated } from "@/server/openai/openai-request-gate";
 import { creativeSystemPrompt, parseCreativeModelProposal } from "@/lib/studio-chat-creative";
 import type { CreativeModelProposal } from "@/lib/studio-chat-production-draft";
-
-const CEILING_USD = 1;
-const LEDGER = join(tmpdir(), "homecheff-studio-llm-spend.json");
+import {
+  CUSTOMER_LLM_TOTAL_CEILING_USD,
+  readCustomerLlmSpend,
+  reserveCustomerLlmBudget,
+  settleCustomerLlmBudget,
+} from "@/server/studio/customer-llm-ledger";
 
 export type InterpretationUsage = {
   model: string;
@@ -42,25 +42,9 @@ export type LiveInterpretation = {
   stopped: null | "not-permitted" | "ceiling" | "http" | "parse";
 };
 
-type Ledger = { spent: number; calls: InterpretationUsage[] };
-
-function readLedger(): Ledger {
-  try {
-    const parsed = JSON.parse(readFileSync(LEDGER, "utf8")) as Ledger;
-    if (typeof parsed.spent === "number" && Array.isArray(parsed.calls)) return parsed;
-  } catch {
-    /* a missing ledger means nothing has been spent */
-  }
-  return { spent: 0, calls: [] };
-}
-
-function writeLedger(ledger: Ledger): void {
-  writeFileSync(LEDGER, JSON.stringify(ledger));
-}
-
-export function interpretationSpend(): { spent: number; ceiling: number; calls: number } {
-  const ledger = readLedger();
-  return { spent: Math.round(ledger.spent * 1_000_000) / 1_000_000, ceiling: CEILING_USD, calls: ledger.calls.length };
+export async function interpretationSpend(userId: string): Promise<{ spent: number; ceiling: number; dailyUsd: number }> {
+  const spend = await readCustomerLlmSpend(userId);
+  return { spent: spend.totalUsd, ceiling: CUSTOMER_LLM_TOTAL_CEILING_USD, dailyUsd: spend.dailyUsd };
 }
 
 function failed(message: string, earlier: string[] | undefined, model: string, stopped: LiveInterpretation["stopped"]): LiveInterpretation {
@@ -80,6 +64,8 @@ export async function interpretCustomerWithModel(input: {
   draft?: { musicVolume?: number; subtitle?: string; spoken?: string; versionNumber?: number | null; pinned?: string[] };
   memory?: CustomerMemory;
   maxOutput?: number;
+  userId?: string;
+  requestKey?: string;
 }): Promise<LiveInterpretation> {
   if (input.memory) {
     const reference = resolveCustomerReference(input.message, input.memory);
@@ -97,12 +83,13 @@ export async function interpretCustomerWithModel(input: {
   const worst = input.maxOutput
     ? quoteInterpretationUsd(model.id, input.task === "creative" ? 4000 : 1800, maxOutput, 0)
     : worstCaseInterpretationUsd(input.task);
-  const ledger = readLedger();
-  if (ledger.spent + worst > CEILING_USD) {
-    return failed(input.message, input.earlier, model.id, "ceiling");
+  if (!input.userId || !input.requestKey) {
+    return failed(input.message, input.earlier, model.id, "not-permitted");
   }
-  ledger.spent = Math.round((ledger.spent + worst) * 1_000_000) / 1_000_000;
-  writeLedger(ledger);
+  const reserved = await reserveCustomerLlmBudget({ userId: input.userId, requestKey: input.requestKey, worstUsd: worst });
+  if (!reserved.ok) {
+    return failed(input.message, input.earlier, model.id, reserved.reason === "duplicate" ? "ceiling" : "ceiling");
+  }
   const allowed = studioCapabilityCatalog().functions.filter((item) => item.executable).map((item) => item.id).join(", ");
   const started = Date.now();
   let response: Response;
@@ -145,9 +132,7 @@ export async function interpretCustomerWithModel(input: {
       }),
     }));
   } catch {
-    const current = readLedger();
-    current.spent = Math.round((current.spent - worst) * 1_000_000) / 1_000_000;
-    writeLedger(current);
+    await settleCustomerLlmBudget({ eventId: reserved.eventId, actualUsd: 0, failed: true });
     return failed(input.message, input.earlier, model.id, "http");
   }
   const body = await response.json().catch(() => null) as {
@@ -165,10 +150,7 @@ export async function interpretCustomerWithModel(input: {
     ms: Date.now() - started,
   };
   usage.usd = quoteInterpretationUsd(usage.model, usage.inputTokens, usage.outputTokens, usage.cachedTokens);
-  const current = readLedger();
-  current.spent = Math.round((current.spent - worst + usage.usd) * 1_000_000) / 1_000_000;
-  current.calls.push(usage);
-  writeLedger(current);
+  await settleCustomerLlmBudget({ eventId: reserved.eventId, actualUsd: usage.usd, failed: !response.ok });
   if (!response.ok || !body?.choices?.[0]?.message?.content) {
     const result = failed(input.message, input.earlier, model.id, "http");
     result.usage = usage;
@@ -197,6 +179,8 @@ export async function interpretCustomerWithModel(input: {
 export async function interpretCreativeProduction(input: {
   message: string;
   earlier?: string[];
+  userId?: string;
+  requestKey?: string;
 }): Promise<{ proposal: CreativeModelProposal | null; live: boolean; usage: InterpretationUsage | null; stopped: LiveInterpretation["stopped"] }> {
   if (!customerLlmLiveAllowed()) {
     return { proposal: null, live: false, usage: null, stopped: "not-permitted" };
@@ -204,12 +188,13 @@ export async function interpretCreativeProduction(input: {
   const model = selectInterpretationModel("creative");
   const maxOutput = 1800;
   const worst = quoteInterpretationUsd(model.id, 4000, maxOutput, 0);
-  const ledger = readLedger();
-  if (ledger.spent + worst > CEILING_USD) {
+  if (!input.userId || !input.requestKey) {
+    return { proposal: null, live: false, usage: null, stopped: "not-permitted" };
+  }
+  const reserved = await reserveCustomerLlmBudget({ userId: input.userId, requestKey: input.requestKey, worstUsd: worst });
+  if (!reserved.ok) {
     return { proposal: null, live: false, usage: null, stopped: "ceiling" };
   }
-  ledger.spent = Math.round((ledger.spent + worst) * 1_000_000) / 1_000_000;
-  writeLedger(ledger);
   const started = Date.now();
   let response: Response;
   try {
@@ -237,9 +222,7 @@ export async function interpretCreativeProduction(input: {
       }),
     }));
   } catch {
-    const current = readLedger();
-    current.spent = Math.round((current.spent - worst) * 1_000_000) / 1_000_000;
-    writeLedger(current);
+    await settleCustomerLlmBudget({ eventId: reserved.eventId, actualUsd: 0, failed: true });
     return { proposal: null, live: false, usage: null, stopped: "http" };
   }
   const body = await response.json().catch(() => null) as {
@@ -256,10 +239,7 @@ export async function interpretCreativeProduction(input: {
     ms: Date.now() - started,
   };
   usage.usd = quoteInterpretationUsd(usage.model, usage.inputTokens, usage.outputTokens, usage.cachedTokens);
-  const current = readLedger();
-  current.spent = Math.round((current.spent - worst + usage.usd) * 1_000_000) / 1_000_000;
-  current.calls.push(usage);
-  writeLedger(current);
+  await settleCustomerLlmBudget({ eventId: reserved.eventId, actualUsd: usage.usd, failed: !response.ok });
   if (!response.ok || !body?.choices?.[0]?.message?.content) {
     return { proposal: null, live: false, usage, stopped: "http" };
   }

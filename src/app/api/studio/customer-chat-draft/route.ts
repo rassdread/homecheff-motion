@@ -39,9 +39,12 @@ export async function POST(request: Request) {
   let providerCalls = 0;
   let followUpQuestion: string | null = null;
   if (body?.live === true && liveCreativeChatAllowed() && messages.length) {
+    const { createHash } = await import("node:crypto");
     const interpreted = await interpretCreativeProduction({
       message: creativeUserPrompt(messages, previous),
       earlier: messages.slice(0, -1),
+      userId: user.id,
+      requestKey: `creative:${user.id}:${createHash("sha256").update(`${user.id}:${messages.join("\n")}:${Math.floor(Date.now() / 600000)}`).digest("hex").slice(0, 16)}`,
     });
     providerCalls = interpreted.live ? 1 : 0;
     proposal = interpreted.proposal;

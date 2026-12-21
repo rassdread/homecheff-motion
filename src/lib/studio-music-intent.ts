@@ -95,12 +95,12 @@ export function classifyMusicIntent(message: string): MusicIntent | null {
   if (/zonder muziek|muziek (eraf|weg)|verwijder de muziek|geen muziek/.test(text)) return "REMOVE_MUSIC";
   if (/eigen muziek|upload.*muziek|mijn eigen nummer/.test(text)) return "UPLOAD_OWN_MUSIC";
   if (/tiktok/.test(text) && /muziek|nummer|track/.test(text)) return "SELECT_TIKTOK_MUSIC";
-  if (/bibliotheek|bestaande muziek|zelfde muziek als de vorige/.test(text)) return "SELECT_LIBRARY_MUSIC";
+  if (/bibliotheek|bestaande muziek|zelfde muziek als de vorige|nummer dat ik net heb opgeslagen|opgeslagen nummer/.test(text)) return "SELECT_LIBRARY_MUSIC";
   if (/zelfde muziek|houd de muziek|behoud de muziek|gebruik dezelfde muziek/.test(text)) return "KEEP_EXISTING_MUSIC";
   if (/nieuwe muziek|andere muziek|laat (nieuwe )?muziek maken|drie voorbeelden|kerstreggae|caribbean christmas|jamaican christmas/.test(text)) {
     return "GENERATE_NEW_MUSIC";
   }
-  if (/meer reggae|minder kerstbelletjes|meer caribische|iets vrolijker|tropische caribbean|grappige kerstreggae|rustige kerstreggae/.test(text)) {
+  if (/meer reggae|minder kerstbelletjes|meer caribische|iets vrolijker|muziek vrolijker|vrolijkere muziek|tropische caribbean|grappige kerstreggae|rustige kerstreggae/.test(text)) {
     return "GENERATE_NEW_MUSIC";
   }
   return null;

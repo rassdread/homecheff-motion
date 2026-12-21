@@ -49,7 +49,7 @@ export function classifyChatDirectorIntent(message: string): ChatDirectorIntent 
   if (parseFlashbackInstruction(message)) return "flashback";
   if (/muziek zachter|muziek harder|zachter praten|zachter tijdens het praten|zachter tijdens spraak/.test(text)) return "music_volume";
   if (classifyMusicAdjustment(message) !== "none" && classifyMusicAdjustment(message) !== "replace") return "music_adjust";
-  if (classifyMusicIntent(message) || /kerstreggae|caribische reggae|drie voorbeelden|andere muziekstijl|laat me drie/.test(text)) return "music_choice";
+  if (classifyMusicIntent(message) || /kerstreggae|caribische reggae|drie voorbeelden|andere muziekstijl|laat me drie|muziek vrolijker|opgeslagen/.test(text)) return "music_choice";
   if (/logo alleen op het einde|logo alleen aan het eind/.test(text)) return "logo_end_only";
   if (/zelfde personages als vorige keer/.test(text)) return "reuse_characters";
   if (/grappiger|eigen winkel/.test(text)) return "other";

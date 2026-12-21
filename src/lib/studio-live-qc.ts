@@ -79,14 +79,14 @@ export function postAnimationQc(shot: LiveQcShot): QcFinding[] {
   ];
 }
 
-export function postLipsyncQc(shot: LiveQcShot): QcFinding[] {
+export function postLipsyncQc(shot: LiveQcShot, options?: { requireUrl?: boolean }): QcFinding[] {
   if (!shot.speech && shot.lipsync) {
     return [{ id: `${shot.id}-silent-lipsync`, stage: "post_lipsync", verdict: "fail", note: "Een zwijgend personage krijgt geen lipsync." }];
   }
   if (shot.speech && shot.speaker && !shot.characters.includes(shot.speaker) && shot.lipsync) {
     return [{ id: `${shot.id}-offscreen-lipsync`, stage: "post_lipsync", verdict: "fail", note: "Voice-over krijgt geen lipsync." }];
   }
-  if (shot.lipsync && !shot.lipsyncUrl) {
+  if ((options?.requireUrl ?? true) && shot.lipsync && !shot.lipsyncUrl) {
     return [{ id: `${shot.id}-lipsync-missing`, stage: "post_lipsync", verdict: "fail", note: "Lipsync ontbreekt voor de zichtbare spreker." }];
   }
   return [{ id: `${shot.id}-lipsync`, stage: "post_lipsync", verdict: shot.lipsync ? "needs_human" : "pass", note: "Mondtiming blijft een kijkcontrole." }];

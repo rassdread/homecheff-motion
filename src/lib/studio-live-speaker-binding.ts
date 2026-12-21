@@ -75,6 +75,22 @@ export function speakerFaceCrop(input: {
   };
 }
 
+export function speakerSliceCrop(input: {
+  width: number;
+  height: number;
+  speaker: string | null;
+  characters: string[];
+}): { left: number; top: number; width: number; height: number } | null {
+  if (!input.speaker || input.characters.length < 2 || input.width < 192 || input.height < 192) return null;
+  const index = input.characters.findIndex((name) => name.toLocaleLowerCase("nl") === input.speaker!.toLocaleLowerCase("nl"));
+  if (index < 0) return null;
+  const slice = input.width / input.characters.length;
+  const left = Math.max(0, Math.round(index * slice));
+  const width = Math.max(64, Math.min(input.width - left, Math.round(slice)));
+  const height = Math.max(64, Math.min(input.height, Math.round(input.height * 0.72)));
+  return { left, top: 0, width, height };
+}
+
 export function lipsyncAllowed(binding: SpeakerBinding): boolean {
   return binding.lipsync && Boolean(binding.speech) && Boolean(binding.speaker) && binding.visible.includes(binding.speaker!);
 }
