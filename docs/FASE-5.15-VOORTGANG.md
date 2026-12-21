@@ -305,4 +305,11 @@ Steve-account `cmszybweq0000jl046b7qqvt5` heeft de drie afleveringen. Centrale H
 Kostenvoorstel: `docs/FASE-5.22-KOSTEN-EN-ABONNEMENTEN.md`. Geen nieuwe tarieven actief.
 Rechten: `docs/FASE-5.26-RECHTEN-DENZEL-MUZIEK-B.md`. Commerciële publicatie blijft PARTIAL.
 
-Lokaal bijgewerkt, nog niet live: robots `/studio/app/`, `/ai-disclosure`, uitgebreide `llms.txt`, hoe-werkt-studio, prijspagina, herstelvrijheid.
+## Checkpoint 5.28–5.30 — live
+
+Commit `b6c574a0`. Vercel-deploy `dpl_orgSY1CdQfq8LD5VTrUZxC6CrqBs`.  
+Live gecontroleerd: `/ai-disclosure`, `/robots.txt` met `/studio/app/`, `/llms.txt`, `/hoe-werkt-studio`, `/pricing`, sitemap, officiële outro-assets, drie film-URL’s, login-poort op Mijn producties, 401 op media zonder login.
+
+Worker blijft op `18a032d5`. De workerbestanden wijzigden niet. Health: ffmpeg, drawtext, subtitles, ass.
+
+Ingelogde Steve-UX blijft open tot iemand met het echte Steve-account inlogt. Privacy blijft PARTIAL zolang publieke blob-URL’s zonder login spelen. Geen sociale publicatie. Geen nieuwe tarieven.
