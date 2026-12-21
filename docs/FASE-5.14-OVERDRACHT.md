@@ -29,6 +29,8 @@ V23 blijft beschikbaar: https://it3xt8um5uqzpebe.public.blob.vercel-storage.com/
 
 De blob-URL’s spelen zonder login. Dat is geen privacy-PASS. Review, projecten en bibliotheken vragen login.
 
+Live gecontroleerd na deploy: homepage, login, registratie, prijzen inclusief geladen creditcatalogus, Growth-homepage, HomeCheff-homepage. Studio-app, Mijn producties, muziekbibliotheek, account en review sturen zonder sessie door naar inloggen. De V24-social in de desktopbrowser speelde tot 6,46 s, spoelde naar 8 s, speelde door en eindigde op 35,833 s. De mobiele export is opnieuw gedownload: 18.111.603 bytes, 1080x1920, H.264 yuv420p, AAC, faststart.
+
 ## Film
 
 FINAL_FILM_VERSION: 24  
@@ -149,15 +151,17 @@ Onzekere QC blijft `needs_human`. Er is geen kunstmatige PASS.
 
 ## Deploy
 
-COMMIT_SHA: volgt na commit  
-DEPLOYMENT_ID: volgt na Vercel  
-PRODUCTION_BUILD_STATUS: PASS lokaal  
-PRODUCTION_WORKER_STATUS: nog `bd9c38eb` tot worker-deploy  
+COMMIT_SHA: `18a032d5828afc0dfce4d26ea74a233f30be02c3`  
+DEPLOYMENT_ID: `dpl_HjKeM72XPq3673nJyBL5fmunZYmz`  
+PRODUCTION_BUILD_STATUS: PASS  
+PRODUCTION_WORKER_STATUS: PASS, `sourceCommitSha` `18a032d5828afc0dfce4d26ea74a233f30be02c3`, Render `dep-dckhv9t9el5s73cq3cbg`  
 LIVE_WEBSITE_VERIFIED: PARTIAL
 
 Lokaal: prisma validate/generate PASS, lint 0 errors, typecheck PASS, build PASS, tests 5774/5774 PASS.
 
-Publiek gecontroleerd in de browser: homepage, login, registratie, prijzen, HomeCheff-ecosysteem, Growth-homepage. HTTP 200 of een loginpagina is geen bewijs voor presets, upload, bibliotheek, review, notificaties of HC-weergave. Die vragen een Steve- of adminlogin.
+Vercel production `https://studio.homecheff.eu` serveert `dpl_HjKeM72XPq3673nJyBL5fmunZYmz`. Worker `https://homecheff-motion.onrender.com/health/video` is live met ffmpeg, drawtext, subtitles en ass.
+
+Publiek gecontroleerd in de browser: homepage, login, registratie, prijzen met geladen catalogus, Growth-homepage. Studio-app, Mijn producties, muziek, account en review vragen login. HTTP 200 of een loginpagina is geen bewijs voor presets, upload, bibliotheek, review, notificaties of HC-weergave. Die vragen een Steve- of adminlogin.
 
 ## Eindstatus
 
@@ -173,4 +177,4 @@ STUDIO_READY_FOR_COMMERCIAL_LAUNCH: FAIL
 3. Private Vercel Blob-store aanmaken en koppelen. Daarna nieuwe uploads privaat maken. Oude blobs niet wissen zonder aparte toestemming.
 4. Apart chatbudget goedkeuren voordat `STUDIO_CUSTOMER_LLM=1` aan mag. Voorgesteld: `$0.25` per dag, `$1` totaal.
 5. Aflevering 1 en 2 blijven geïmporteerde masters. Volledig bewerkbaar maken vraagt een aparte reconstructie, geen nieuwe generatie zonder opdracht.
-6. Worker moet dezelfde montagecode krijgen als de app.
+6. Ingelogde Steve-flow, HC-header, presets openen, upload, notificaties en cross-customer isolatie blijven UNVERIFIED tot de eigenaar inlogt.
