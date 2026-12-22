@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PublicReadablePage } from "@/components/seo/public-readable-page";
 
 export function StudioTopicLanding(props: {
   title: string;
@@ -16,7 +17,7 @@ export function StudioTopicLanding(props: {
 }) {
   const en = props.lang === "en";
   return (
-    <main className="mx-auto max-w-3xl px-6 py-12 text-zinc-800">
+    <PublicReadablePage>
       <h1 className="text-3xl font-semibold text-zinc-900">{props.title}</h1>
       <p className="mt-4 text-sm leading-relaxed">{props.intro}</p>
       <h2 className="mt-8 text-xl font-semibold">{en ? "Example" : "Voorbeeld"}</h2>
@@ -49,6 +50,6 @@ export function StudioTopicLanding(props: {
           </section>
         ))}
       </div>
-    </main>
+    </PublicReadablePage>
   );
 }

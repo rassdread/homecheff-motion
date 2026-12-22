@@ -15031,7 +15031,7 @@ export const en: LocaleSchema = {
   "faq.q.ai-every-op": "Does Studio use AI for every operation?",
   "faq.a.ai-every-op": "No. Local/free rendering, editing, uploads and some exports can run without paid AI generation. Paid generation is charged when a billable provider action is reserved/consumed.",
   "faq.q.ai-fail": "What happens if AI generation fails?",
-  "faq.a.ai-fail": "Most failed jobs are refunded automatically when Studio marks a failed generation (failed_generation_refund). If work already started before cancel, some credits may still be used. Check Billing for the ledger.",
+  "faq.a.ai-fail": "Most failed jobs are refunded automatically when Studio marks a failed generation. If work already started before cancel, some credits may still be used. Check Billing for the ledger.",
   "faq.q.hc-when": "When are HC / Studio credits consumed?",
   "faq.a.hc-when": "Credits are reserved/captured when you start billable generation or other priced actions in the live pricing catalog — not merely for opening the editor.",
   "faq.q.hc-fail": "What happens to credits if provider generation fails?",

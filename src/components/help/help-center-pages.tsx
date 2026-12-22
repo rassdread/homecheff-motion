@@ -29,13 +29,13 @@ export function HelpCenterHome() {
     <main className={`flex-1 ${brand.softGradientBg}`}>
       <section className="mx-auto w-full max-w-4xl px-6 py-12 sm:px-10">
         <header className="max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">
+          <p className="text-xs font-semibold uppercase tracking-widest text-emerald-300">
             {t("help.home.label" as never)}
           </p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-zinc-900">
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-zinc-50">
             {t("help.home.title" as never)}
           </h1>
-          <p className="mt-4 text-base leading-relaxed text-zinc-600">
+          <p className="mt-4 text-base leading-relaxed text-zinc-200">
             {t("help.home.intro" as never)}
           </p>
         </header>
@@ -46,7 +46,7 @@ export function HelpCenterHome() {
             if (articles.length === 0) return null;
             return (
               <section key={category}>
-                <h2 className="text-lg font-bold text-zinc-900">
+                <h2 className="text-lg font-bold text-zinc-50">
                   {t(helpCategoryLabelKey(category) as never)}
                 </h2>
                 <ul className="mt-3 space-y-2">
@@ -101,22 +101,22 @@ export function HelpArticleView({ article }: { article: HelpArticle }) {
   return (
     <main className={`flex-1 ${brand.softGradientBg}`}>
       <article className="mx-auto w-full max-w-3xl px-6 py-12 sm:px-10">
-        <Link href="/help" className="text-sm font-medium text-emerald-700 hover:underline">
+        <Link href="/help" className="text-sm font-medium text-emerald-300 hover:underline">
           {t("help.article.back" as never)}
         </Link>
         <header className="mt-4">
-          <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">
+          <p className="text-xs font-semibold uppercase tracking-widest text-emerald-300">
             {t(helpCategoryLabelKey(article.category) as never)}
           </p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-zinc-900">
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-zinc-50">
             {t(article.titleKey as never)}
           </h1>
-          <p className="mt-3 text-base leading-relaxed text-zinc-600">
+          <p className="mt-3 text-base leading-relaxed text-zinc-200">
             {t(article.descriptionKey as never)}
           </p>
         </header>
 
-        <div className="prose prose-zinc mt-8 max-w-none space-y-4 text-sm leading-relaxed text-zinc-700">
+        <div className="prose prose-zinc mt-8 max-w-none space-y-4 rounded-xl border border-zinc-200 bg-white p-5 text-sm leading-relaxed text-zinc-700">
           {article.bodyKeys.map((key) => (
             <p key={key}>{t(key as never)}</p>
           ))}

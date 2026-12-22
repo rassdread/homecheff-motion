@@ -17,10 +17,11 @@ export default function PricingPage() {
   const plans = studioPlanEntitlements();
   return (
     <>
-      <section className="mx-auto w-full max-w-4xl px-6 pt-10" data-testid="public-price-facts">
+      <section className="bg-zinc-50 text-zinc-800" data-testid="public-price-facts">
+        <div className="mx-auto w-full max-w-4xl px-6 pt-10 pb-8">
         <h1 className="text-3xl font-bold text-zinc-900">Prijzen van HomeCheff Studio</h1>
         <p className="mt-2 text-sm leading-relaxed text-zinc-600">
-          Dit blok staat in de pagina zelf. Abonnementen geven nu opslag en planvoordelen.
+          Abonnementen geven nu opslag en planvoordelen.
           De catalogus noemt maandelijkse HC. Automatische bijschrijving is nog niet actief.
           Nieuwe abonnementen blijven dicht zolang de live Stripe-prijs niet gelijk is aan deze catalogus.
           Nieuwe presetprijzen uit de kostenanalyse zijn niet geactiveerd.
@@ -54,6 +55,7 @@ export default function PricingPage() {
           {" · "}
           <Link href="/faq" className="underline">Veelgestelde vragen</Link>
         </p>
+        </div>
       </section>
       <PricingPageClient />
     </>

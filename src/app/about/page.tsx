@@ -58,10 +58,10 @@ export default function AboutPage() {
           >
             {t("about.label")}
           </p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl">
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-zinc-50 sm:text-4xl">
             {t("about.title")}
           </h1>
-          <p className="mt-4 text-base leading-relaxed text-zinc-600">{t("about.subtitle")}</p>
+          <p className="mt-4 text-base leading-relaxed text-zinc-200">{t("about.subtitle")}</p>
         </header>
 
         <AppCard className="mt-10 bg-white p-6 sm:p-8">

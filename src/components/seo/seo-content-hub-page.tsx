@@ -32,9 +32,9 @@ export function SeoContentHubPage({ title, metaDescription, path, h1, intro, ite
       <main className={`flex-1 ${brand.softGradientBg}`}>
         <section className="mx-auto w-full max-w-4xl px-6 py-12 sm:px-10">
           <header className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">{hubLabel}</p>
-            <h1 className="mt-2 text-3xl font-bold tracking-tight text-zinc-900">{h1}</h1>
-            <p className="mt-4 text-base leading-relaxed text-zinc-600">{intro}</p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-emerald-300">{hubLabel}</p>
+            <h1 className="mt-2 text-3xl font-bold tracking-tight text-zinc-50">{h1}</h1>
+            <p className="mt-4 text-base leading-relaxed text-zinc-200">{intro}</p>
           </header>
           <ul className="mt-10 grid gap-3 sm:grid-cols-2">
             {items.map((item) => (

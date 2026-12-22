@@ -201,6 +201,15 @@ describe("SEO launch readiness", () => {
     assert.match(pricing, /pricing.includedTitle/);
   });
 
+  it("public reading pages keep dark text on a light surface", () => {
+    assert.match(read("src/components/seo/public-readable-page.tsx"), /bg-zinc-50/);
+    assert.match(read("src/app/faq/page.tsx"), /PublicReadablePage/);
+    assert.match(read("src/app/terms/page.tsx"), /PublicReadablePage/);
+    assert.match(read("src/app/pricing/page.tsx"), /bg-zinc-50/);
+    assert.doesNotMatch(read("src/app/pricing/page.tsx"), /Dit blok staat in de pagina zelf/);
+    assert.doesNotMatch(read("src/lib/studio-public-faq.ts"), /failed_generation_refund/);
+  });
+
   it("buildPageMetadata includes canonical, Open Graph, and Twitter images", () => {
     const meta = buildPageMetadata({
       title: PUBLIC_PAGE_SEO.motion.title,

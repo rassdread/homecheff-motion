@@ -33,7 +33,7 @@ export function SeoContentPageView({ page }: Props) {
       <JsonLd data={jsonLd} />
       <main className={`flex-1 ${brand.softGradientBg}`}>
         <article className="mx-auto w-full max-w-3xl px-6 py-12 sm:px-10">
-          <nav aria-label="Breadcrumb" className="text-sm text-zinc-500">
+          <nav aria-label="Breadcrumb" className="text-sm text-zinc-300">
             <ol className="flex flex-wrap items-center gap-1">
               {page.breadcrumbs.map((crumb, i) => (
                 <li key={crumb.href} className="flex items-center gap-1">
@@ -47,14 +47,14 @@ export function SeoContentPageView({ page }: Props) {
           </nav>
 
           <header className="mt-6 max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">
+            <p className="text-xs font-semibold uppercase tracking-widest text-emerald-300">
               {page.eyebrow}
             </p>
-            <h1 className="mt-2 text-3xl font-bold tracking-tight text-zinc-900">{page.h1}</h1>
-            <p className="mt-4 text-base leading-relaxed text-zinc-600">{page.intro}</p>
+            <h1 className="mt-2 text-3xl font-bold tracking-tight text-zinc-50">{page.h1}</h1>
+            <p className="mt-4 text-base leading-relaxed text-zinc-200">{page.intro}</p>
           </header>
 
-          <div className="prose prose-zinc mt-10 max-w-none space-y-10">
+          <div className="prose prose-zinc mt-10 max-w-none space-y-10 rounded-xl border border-zinc-200 bg-white p-5 text-zinc-800">
             {page.sections.map((section) => (
               <section key={section.heading}>
                 <h2 className="text-xl font-bold text-zinc-900">{section.heading}</h2>

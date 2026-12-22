@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PublicReadablePage } from "@/components/seo/public-readable-page";
 
 export const metadata: Metadata = {
   title: { absolute: "Voorbeelden | HomeCheff Studio" },
@@ -18,7 +19,7 @@ const PREPARED = [
 
 export default function VoorbeeldenPage() {
   return (
-    <main className="mx-auto max-w-3xl px-6 py-12 text-zinc-800">
+    <PublicReadablePage>
       <h1 className="text-3xl font-semibold text-zinc-900">Voorbeelden</h1>
       <p className="mt-4 text-sm leading-relaxed">
         Deze pagina toont alleen producties die openbaar zijn vrijgegeven. Er staan nu geen openbare films online.
@@ -35,6 +36,6 @@ export default function VoorbeeldenPage() {
       <p className="mt-8 text-sm">
         <Link href="/ai-video-maken" className="underline">Zelf een video maken</Link>
       </p>
-    </main>
+    </PublicReadablePage>
   );
 }

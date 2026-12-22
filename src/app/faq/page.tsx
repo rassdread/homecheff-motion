@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getTranslator, type TranslationKey } from "@/i18n";
 import { resolveStudioRequestLocale } from "@/i18n/request-locale";
 import { STUDIO_PUBLIC_FAQ } from "@/lib/studio-public-faq";
+import { PublicReadablePage } from "@/components/seo/public-readable-page";
 
 function faqKey(id: string, part: "q" | "a"): TranslationKey {
   return `faq.${part}.${id}` as TranslationKey;
@@ -34,7 +35,7 @@ export default async function StudioFaqPage() {
   const locale = await resolveStudioRequestLocale();
   const t = getTranslator(locale);
   return (
-    <main className="mx-auto max-w-3xl px-6 py-12 text-zinc-800">
+    <PublicReadablePage>
       <h1 className="text-3xl font-semibold text-zinc-900">{t("faq.title")}</h1>
       <p className="mt-3 text-sm leading-relaxed text-zinc-600">
         {t("faq.intro")}{" "}
@@ -70,6 +71,6 @@ export default async function StudioFaqPage() {
           {t("faq.contact")}
         </a>
       </nav>
-    </main>
+    </PublicReadablePage>
   );
 }

@@ -105,7 +105,7 @@ export const STUDIO_PUBLIC_FAQ: StudioFaqItem[] = [
     id: "ai-fail",
     question: "What happens if AI generation fails?",
     answer:
-      "Most failed jobs are refunded automatically when Studio marks a failed generation (failed_generation_refund). If work already started before cancel, some credits may still be used. Check Billing for the ledger.",
+      "Most failed jobs are refunded automatically when Studio marks a failed generation. If work already started before cancel, some credits may still be used. Check Billing for the ledger.",
   },
   {
     id: "hc-when",

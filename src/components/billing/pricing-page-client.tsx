@@ -47,11 +47,11 @@ export function PricingPageClient() {
           >
             {t("pricing.label")}
           </p>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl">
+          <h2 className="mt-2 text-3xl font-bold tracking-tight text-zinc-50 sm:text-4xl">
             {t("pricing.title")}
           </h2>
-          <p className="mt-4 text-base leading-relaxed text-zinc-600">{t("pricing.subtitle")}</p>
-          <p className="mt-2 text-sm leading-relaxed text-emerald-800">
+          <p className="mt-4 text-base leading-relaxed text-zinc-200">{t("pricing.subtitle")}</p>
+          <p className="mt-2 text-sm leading-relaxed text-emerald-300">
             {t("pricing.yearlySeo" as never, { percent: SUBSCRIPTION_YEARLY_SAVINGS_PERCENT })}
           </p>
         </header>

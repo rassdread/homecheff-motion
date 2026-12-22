@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { StudioCookiePreferences } from "@/components/layout/studio-cookie-preferences";
 import { buildPageMetadata } from "@/lib/seo/site-metadata";
+import { PublicReadablePage } from "@/components/seo/public-readable-page";
 
 export const metadata: Metadata = {
   ...buildPageMetadata({
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
 
 export default function StudioCookiesPage() {
   return (
-    <main className="mx-auto max-w-3xl px-6 py-12 text-zinc-800">
+    <PublicReadablePage>
       <h1 className="text-3xl font-semibold text-zinc-900">Cookies — HomeCheff Studio</h1>
       <section className="mt-8 space-y-3 text-sm leading-relaxed">
         <h2 className="text-xl font-semibold">Noodzakelijk</h2>
@@ -30,6 +31,6 @@ export default function StudioCookiesPage() {
         <Link href="/privacy" className="underline">Privacy</Link>
         <Link href="/terms" className="underline">Voorwaarden</Link>
       </nav>
-    </main>
+    </PublicReadablePage>
   );
 }

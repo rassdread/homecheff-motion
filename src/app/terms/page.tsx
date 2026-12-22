@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { buildPageMetadata } from "@/lib/seo/site-metadata";
+import { PublicReadablePage } from "@/components/seo/public-readable-page";
 
 export const metadata: Metadata = {
   ...buildPageMetadata({
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
 
 export default function StudioTermsPage() {
   return (
-    <main className="mx-auto max-w-3xl px-6 py-12 text-zinc-800">
+    <PublicReadablePage>
       <h1 className="text-3xl font-semibold text-zinc-900">Voorwaarden — HomeCheff Studio</h1>
       <p className="mt-4 text-sm leading-relaxed">
         HomeCheff Studio is onderdeel van het HomeCheff-ecosysteem van Arrias Beheer B.V.
@@ -57,6 +58,6 @@ export default function StudioTermsPage() {
         <Link href="/cookies" className="underline">Cookies</Link>
         <Link href="/abonnementen" className="underline">Abonnementen</Link>
       </nav>
-    </main>
+    </PublicReadablePage>
   );
 }

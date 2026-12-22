@@ -15048,7 +15048,7 @@ export const nl = {
   "faq.q.ai-every-op": "Gebruikt Studio AI voor elke bewerking?",
   "faq.a.ai-every-op": "Nee. Lokale/gratis rendering, bewerken, uploads en sommige exports kunnen zonder betaalde AI-generatie. Betaalde generatie wordt gerekend wanneer een factureerbare leveranciersactie wordt gereserveerd of verbruikt.",
   "faq.q.ai-fail": "Wat gebeurt er als AI-generatie mislukt?",
-  "faq.a.ai-fail": "De meeste mislukte jobs worden automatisch terugbetaald wanneer Studio een mislukte generatie markeert (failed_generation_refund). Als het werk al was gestart vóór annuleren, kunnen sommige credits toch zijn gebruikt. Controleer Facturatie voor het grootboek.",
+  "faq.a.ai-fail": "De meeste mislukte jobs worden automatisch terugbetaald wanneer Studio een mislukte generatie markeert. Als het werk al was gestart vóór annuleren, kunnen sommige credits toch zijn gebruikt. Controleer Facturatie voor het overzicht.",
   "faq.q.hc-when": "Wanneer worden HC / Studio-credits verbruikt?",
   "faq.a.hc-when": "Credits worden gereserveerd of afgeschreven wanneer je een factureerbare generatie of andere geprijsde actie uit de live prijscatalogus start — niet alleen door de editor te openen.",
   "faq.q.hc-fail": "Wat gebeurt er met credits als de leverancier faalt?",

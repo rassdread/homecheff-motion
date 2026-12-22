@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { publicMonthlyHcCopy, studioPlanEntitlements, STUDIO_INCLUDED_LOCAL_FEATURES, STUDIO_PAID_AI_FEATURES } from "@/lib/studio-plan-entitlements";
 import { quoteProduction } from "@/lib/studio-commercial-quote";
+import { PublicReadablePage } from "@/components/seo/public-readable-page";
 
 export const metadata: Metadata = {
   title: { absolute: "Abonnementen | HomeCheff Studio" },
@@ -58,7 +59,7 @@ export default function SubscriptionsPage() {
     sfx: false,
   });
   return (
-    <main className="mx-auto max-w-5xl px-6 py-12 text-zinc-800">
+    <PublicReadablePage className="mx-auto max-w-5xl px-6 py-12 text-zinc-800">
       <h1 className="text-3xl font-semibold text-zinc-900">Abonnementen en rechten</h1>
       <p className="mt-3 text-sm leading-relaxed text-zinc-600">
         HomeCheff Studio is de CREATE-laag van HomeCheff. Gratis werk gebruikt bestaand materiaal.
@@ -140,6 +141,6 @@ export default function SubscriptionsPage() {
         {" · "}
         <Link href="/studio/app" className="underline">Open Studio</Link>
       </p>
-    </main>
+    </PublicReadablePage>
   );
 }

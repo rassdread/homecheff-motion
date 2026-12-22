@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { buildPageMetadata } from "@/lib/seo/site-metadata";
+import { PublicReadablePage } from "@/components/seo/public-readable-page";
 
 export const metadata: Metadata = {
   ...buildPageMetadata({
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
 
 export default function StudioPrivacyPage() {
   return (
-    <main className="mx-auto max-w-3xl px-6 py-12 text-zinc-800">
+    <PublicReadablePage>
       <h1 className="text-3xl font-semibold text-zinc-900">Privacy — HomeCheff Studio</h1>
       <p className="mt-4 text-sm leading-relaxed text-zinc-600">
         HomeCheff Studio is de CREATE-laag van het HomeCheff-ecosysteem, uitgevoerd onder het merk HomeCheff door{" "}
@@ -36,6 +37,6 @@ export default function StudioPrivacyPage() {
         <Link href="/cookies" className="underline">Cookies</Link>
         <Link href="/ai-disclosure" className="underline">AI-toelichting</Link>
       </nav>
-    </main>
+    </PublicReadablePage>
   );
 }
