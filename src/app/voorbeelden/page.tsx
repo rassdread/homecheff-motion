@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicReadablePage } from "@/components/seo/public-readable-page";
+import { buildPageMetadata } from "@/lib/seo/site-metadata";
 
-export const metadata: Metadata = {
-  title: { absolute: "Voorbeelden | HomeCheff Studio" },
+export const metadata: Metadata = buildPageMetadata({
+  title: "Voorbeelden",
   description: "Openbare voorbeelden van HomeCheff Studio. Privéproducties blijven privé tot rechten en vrijgave zijn vastgesteld.",
-  alternates: {
-    canonical: "/voorbeelden",
-    languages: { "x-default": "/voorbeelden", nl: "/voorbeelden", "nl-NL": "/voorbeelden", en: "/voorbeelden" },
-  },
-};
+  path: "/voorbeelden",
+  locale: "nl",
+});
 
 const PREPARED = [
   { title: "Alles uit eigen tuin", status: "Voorbereid. Nog niet openbaar vrijgegeven." },

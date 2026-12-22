@@ -16,6 +16,8 @@ test("studio pages ask for a session and the login page stays open", () => {
   assert.equal(studioPageNeedsSession("/login"), false);
   assert.equal(studioPageNeedsSession("/signup"), false);
   assert.equal(studioPageNeedsSession("/studio/photo-video"), false);
+  assert.equal(studioPageNeedsSession("/animate/instant"), false);
+  assert.equal(studioPageNeedsSession("/animate/instant/progress"), true);
   assert.equal(studioPageNeedsSession("/"), false);
   assert.equal(adminPageNeedsSession("/admin"), true);
   assert.equal(adminPageNeedsSession("/admin/preset-prices"), true);

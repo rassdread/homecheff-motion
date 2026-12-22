@@ -8,15 +8,18 @@ import { buildPageMetadata } from "@/lib/seo/site-metadata";
 const seo = PUBLIC_PAGE_SEO.studio;
 
 export const metadata = buildPageMetadata({
-  title: seo.title,
-  description: seo.description,
+  title: "AI-storyboard en productiestudio",
+  description:
+    "Plan campagnes in AI-storyboards met herbruikbare personages, stem, ondertiteling en publicatie. HomeCheff Studio is de CREATE-laag van het HomeCheff-ecosysteem.",
   path: seo.path,
+  locale: "nl",
 });
 
 const STUDIO_SCHEMA = buildSoftwareApplicationJsonLd({
   path: seo.path,
   name: "HomeCheff Studio",
-  description: seo.description,
+  description:
+    "Plan campagnes in AI-storyboards met herbruikbare personages, stem, ondertiteling en publicatie. HomeCheff Studio is de CREATE-laag van het HomeCheff-ecosysteem.",
   featureList: [
     "AI storyboard and scene planning",
     "Reusable character and world library",

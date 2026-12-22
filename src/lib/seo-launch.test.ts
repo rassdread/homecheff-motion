@@ -68,7 +68,7 @@ describe("SEO launch readiness", () => {
 
   it("studio and motion layouts include enhanced SoftwareApplication schema", () => {
     assert.match(read("src/app/studio/layout.tsx"), /buildSoftwareApplicationJsonLd/);
-    assert.match(read("src/app/animate/instant/layout.tsx"), /buildMotionVideoObjectJsonLd/);
+    assert.doesNotMatch(read("src/app/animate/instant/layout.tsx"), /buildMotionVideoObjectJsonLd/);
     assert.match(read("src/app/animate/instant/layout.tsx"), /buildSoftwareApplicationJsonLd/);
   });
 
@@ -183,13 +183,14 @@ describe("SEO launch readiness", () => {
       "src/app/projects/layout.tsx",
       "src/app/studio/layout.tsx",
       "src/app/animate/instant/layout.tsx",
-      "src/app/pricing/layout.tsx",
       "src/app/signup/layout.tsx",
     ]) {
       const source = read(layout);
       assert.match(source, /PUBLIC_PAGE_SEO/);
       assert.match(source, /buildPageMetadata/);
     }
+    assert.match(read("src/app/pricing/layout.tsx"), /buildPageMetadata/);
+    assert.match(read("src/app/pricing/layout.tsx"), /locale: "nl"/);
   });
 
   it("how-it-works, why-studio and public examples have their own canonical metadata", () => {
@@ -206,6 +207,10 @@ describe("SEO launch readiness", () => {
     assert.match(read("src/app/faq/page.tsx"), /PublicReadablePage/);
     assert.match(read("src/app/terms/page.tsx"), /PublicReadablePage/);
     assert.match(read("src/app/pricing/page.tsx"), /bg-zinc-50/);
+    assert.match(read("src/app/pricing/page.tsx"), /locale: "nl"/);
+    assert.match(read("src/app/pricing/layout.tsx"), /pricingFaqSchema/);
+    assert.match(read("src/app/ai-video-maken/page.tsx"), /buildPageMetadata/);
+    assert.match(read("src/lib/identity/return-path.ts"), /\/animate\/instant/);
     assert.doesNotMatch(read("src/app/pricing/page.tsx"), /Dit blok staat in de pagina zelf/);
     assert.doesNotMatch(read("src/lib/studio-public-faq.ts"), /failed_generation_refund/);
   });

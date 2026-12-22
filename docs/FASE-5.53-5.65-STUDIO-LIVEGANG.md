@@ -6,13 +6,14 @@ Beschermde producties zijn niet opnieuw gerenderd, niet van stem, mix, muziek, l
 
 ## Productie na livegang
 
-- Frontend: `https://studio.homecheff.eu`, Vercel `dpl_HDkhGArCcUbGP6TN1Fg72UzGupTN`
-- Git / frontend-SHA van de laatste code-release: `5ab7916d77a7922bf244a5f3e8ff7f6de2799d4e`
-- Worker: `https://homecheff-motion.onrender.com`, `sourceCommitSha` `5ab7916d77a7922bf244a5f3e8ff7f6de2799d4e`
+- Frontend: `https://studio.homecheff.eu`, Vercel `dpl_CJNM5aXwxZvvzr5kyvvejEHS4cVh`
+- Git / frontend-SHA van de laatste code-release: `43f28ff00cb720b7b497880bf510d836dd5ca57e`
+- Worker: `https://homecheff-motion.onrender.com`, `sourceCommitSha` `43f28ff00cb720b7b497880bf510d836dd5ca57e`
+- Worker deploy: `dep-dclbjjss728c73epbm0g`
 - Worker health/video: ok, ffmpeg met drawtext, subtitles en ass
 - Worker vision: object detector READY
-- Rollback frontend: vorige live deployment van `4613164c` / `dpl_Dk7K7PF26uzHfmPDQqJNUjU6yXhW`
-- Rollback worker: `4613164c` of `266b6884`
+- Rollback frontend: `a7ab1a3b` / `dpl_AJuLVaBbrFi1oXCYnFt5DuFzzZFY`, of eerder `5ab7916d` / `dpl_HDkhGArCcUbGP6TN1Fg72UzGupTN`
+- Rollback worker: `5ab7916d` of `266b6884`
 
 Een functie die alleen in code staat is niet als LIVE_VERIFIED gerapporteerd.
 
@@ -30,6 +31,9 @@ Een functie die alleen in code staat is niet als LIVE_VERIFIED gerapporteerd.
 - Login en admin achter noindex; anonieme `/admin` gaat naar login
 - Canonical, hreflang en titels zonder dubbele merknaam op de gecontroleerde kernpagina’s
 - `/make-ai-video` heeft `lang=en`
+- `/hoe-het-werkt`, `/hoe-werkt-studio` en `/studio/examples` hebben een eigen canonical
+- Publieke leespagina’s hebben leesbaar contrast op de donkere site-achtergrond
+- FAQ noemt geen interne code `failed_generation_refund` meer
 
 ## Wat dicht blijft
 
@@ -54,8 +58,8 @@ Full-, mobile- en HQ-bestanden van 5.52 gaven HTTP 200. Er is geen Steve-browser
 
 - prisma validate/generate: PASS
 - lint: 0 errors, 588 warnings
-- typecheck: PASS
-- tests: 5866/5866
+- typecheck: PASS via productiebuild
+- tests: 5873/5873 na de extra SEO-herstelronde; live SHA volgt na deploy
 - productiebuild: PASS
 - extra providerkost deze ronde: 0
 - extra HC deze ronde: 0

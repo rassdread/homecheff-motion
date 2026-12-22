@@ -111,9 +111,9 @@ export function buildPricingProductJsonLd() {
   return {
     "@context": "https://schema.org",
     "@type": "Product",
-    name: "HomeCheff Studio Credits",
+    name: "HomeCheff Studio HC-pakketten",
     description:
-      "Transparent AI video production credits for storyboards, motion, voice, and publishing. Subscriptions and credit packs available.",
+      "Losse HC-pakketten voor HomeCheff Studio. Nieuwe abonnementen blijven dicht zolang de live Stripe-prijs niet gelijk is aan de catalogus. Maandelijkse HC wordt nog niet automatisch bijgeschreven.",
     brand: {
       "@type": "Brand",
       name: PARENT_ORG_NAME,
@@ -122,8 +122,8 @@ export function buildPricingProductJsonLd() {
     offers: {
       "@type": "AggregateOffer",
       priceCurrency: "EUR",
-      lowPrice: "0",
-      highPrice: "79",
+      lowPrice: "4.99",
+      highPrice: "49.99",
       offerCount: 4,
       url: absoluteUrl("/pricing"),
       availability: "https://schema.org/InStock",
@@ -269,7 +269,7 @@ export function buildFaqPageJsonLd(faqs: Array<{ question: string; answer: strin
   };
 }
 
-/** Pricing FAQ — English canonical strings for schema (must match live plan SSOT). */
+/** Pricing FAQ — English strings kept for tests and English locale. */
 export const PRICING_FAQ_SCHEMA: Array<{ question: string; answer: string }> = [
   {
     question: "Do credits expire?",
@@ -279,7 +279,7 @@ export const PRICING_FAQ_SCHEMA: Array<{ question: string; answer: string }> = [
   {
     question: "What does a subscription include?",
     answer:
-      "Subscriptions add storage and plan benefits. Live prices: Creator €15, Pro €29 and Studio €79 per month. Catalog HC amounts are 900, 1,800 and 5,000. Automatic monthly grants are not active.",
+      "Subscriptions add storage and plan benefits. Catalog prices: Creator €15, Pro €29 and Studio €79 per month. Catalog HC amounts are 900, 1,800 and 5,000. Automatic monthly grants are not active. New subscription checkout stays closed while live Stripe prices differ from the catalog.",
   },
   {
     question: "What happens if I cancel my subscription?",
@@ -301,6 +301,41 @@ export const PRICING_FAQ_SCHEMA: Array<{ question: string; answer: string }> = [
       "Monthly billing renews each month and you can cancel anytime (at period end). Yearly billing is paid once per year at a lower effective cost than twelve monthly payments.",
   },
 ];
+
+export const PRICING_FAQ_SCHEMA_NL: Array<{ question: string; answer: string }> = [
+  {
+    question: "Verlopen credits?",
+    answer:
+      "Gekochte credits verlopen standaard niet. Bonuscredits uit campagnes kunnen eigen regels hebben. Die zie je bij het toepassen van een code.",
+  },
+  {
+    question: "Wat zit er in een abonnement?",
+    answer:
+      "Creator, Pro en Studio geven opslag en planvoordelen. De catalogus noemt 900 / 1.800 / 5.000 HC per maand. Die aantallen worden niet automatisch bijgeschreven zolang de maandelijkse toekenning uit staat. Nieuwe abonnementen blijven dicht zolang de live Stripe-prijs niet gelijk is aan de catalogus. HC-pakketten blijven beschikbaar.",
+  },
+  {
+    question: "Wat gebeurt er als ik mijn abonnement opzeg?",
+    answer:
+      "Je houdt elk credit dat al op je account staat. Planvoordelen stoppen, maar je saldo blijft beschikbaar als prepaid tegoed.",
+  },
+  {
+    question: "Kan ik credits kopen zonder abonnement?",
+    answer: "Ja. HC-pakketten werken op elk plan, ook gratis. Abonnees betalen minder per pakket.",
+  },
+  {
+    question: "Waar zie ik mijn saldo en bonnen?",
+    answer: "Log in en open Facturatie & credits in je account voor saldo, transactiegeschiedenis en abonnementsbeheer.",
+  },
+  {
+    question: "Wat is het verschil tussen maandelijks en jaarlijks?",
+    answer:
+      "Maandelijks betaal je per maand en kun je elk moment opzeggen. Jaarlijks betaal je één keer per jaar tegen een lagere prijs. Dezelfde planvoordelen gelden in beide gevallen.",
+  },
+];
+
+export function pricingFaqSchema(locale: "nl" | "en"): Array<{ question: string; answer: string }> {
+  return locale === "en" ? PRICING_FAQ_SCHEMA : PRICING_FAQ_SCHEMA_NL;
+}
 
 export function buildHelpArticleJsonLd(input: {
   title: string;

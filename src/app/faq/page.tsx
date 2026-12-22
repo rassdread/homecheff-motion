@@ -28,6 +28,11 @@ export async function generateMetadata(): Promise<Metadata> {
       url: "https://studio.homecheff.eu/faq",
       locale: locale === "nl" ? "nl_NL" : "en_GB",
     },
+    twitter: {
+      card: "summary",
+      title,
+      description,
+    },
   };
 }
 

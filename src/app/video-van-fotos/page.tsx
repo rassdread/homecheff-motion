@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import { StudioTopicLanding } from "@/components/seo/studio-topic-landing";
+import { buildPageMetadata } from "@/lib/seo/site-metadata";
 
-export const metadata: Metadata = {
-  title: { absolute: "Video maken van foto’s | HomeCheff Studio" },
+export const metadata: Metadata = buildPageMetadata({
+  title: "Video maken van foto’s",
   description: "Maak een video van eigen foto’s met tekst en muziek. Nieuwe AI-beweging is optioneel en kost HC.",
-  alternates: {
-    canonical: "/video-van-fotos",
-    languages: { nl: "/video-van-fotos", "x-default": "/video-van-fotos" },
-  },
-};
+  path: "/video-van-fotos",
+  locale: "nl",
+});
 
 export default function VideoVanFotosPage() {
   return (

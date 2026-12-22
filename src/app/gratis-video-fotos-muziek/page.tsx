@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import { StudioTopicLanding } from "@/components/seo/studio-topic-landing";
+import { buildPageMetadata } from "@/lib/seo/site-metadata";
 
-export const metadata: Metadata = {
-  title: { absolute: "Gratis video met foto’s en muziek | HomeCheff Studio" },
+export const metadata: Metadata = buildPageMetadata({
+  title: "Gratis video met foto’s en muziek",
   description: "Maak een eenvoudige video met eigen foto’s, tekst en toegestane muziek zonder nieuwe AI-generatie. Opslag en export blijven begrensd.",
-  alternates: {
-    canonical: "/gratis-video-fotos-muziek",
-    languages: { nl: "/gratis-video-fotos-muziek", "x-default": "/gratis-video-fotos-muziek" },
-  },
-};
+  path: "/gratis-video-fotos-muziek",
+  locale: "nl",
+});
 
 export default function GratisVideoFotosMuziekPage() {
   return (

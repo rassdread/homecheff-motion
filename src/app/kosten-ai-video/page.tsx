@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import { StudioTopicLanding } from "@/components/seo/studio-topic-landing";
+import { buildPageMetadata } from "@/lib/seo/site-metadata";
 
-export const metadata: Metadata = {
-  title: { absolute: "Kosten AI-video maken | HomeCheff Studio" },
+export const metadata: Metadata = buildPageMetadata({
+  title: "Kosten AI-video maken",
   description: "Wat een AI-video in HomeCheff Studio kost: lokale bewerkingen, HC voor nieuwe generatie, en waarom een indicatie geen eindfactuur is.",
-  alternates: {
-    canonical: "/kosten-ai-video",
-    languages: { nl: "/kosten-ai-video", "x-default": "/kosten-ai-video" },
-  },
-};
+  path: "/kosten-ai-video",
+  locale: "nl",
+});
 
 export default function KostenAiVideoPage() {
   return (

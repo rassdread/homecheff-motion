@@ -24,7 +24,8 @@ describe("authenticated Studio 2 entry", () => {
     assert.equal(isStudioWorkspacePath("/studio/examples"), false);
     assert.equal(isStudioWorkspacePath("/library"), false);
     assert.equal(isStudioWorkspacePath("/pricing"), false);
-    assert.equal(studioPageNeedsSession("/animate/instant"), true);
+    assert.equal(studioPageNeedsSession("/animate/instant"), false);
+    assert.equal(studioPageNeedsSession("/animate/instant/progress"), true);
     assert.equal(studioPageNeedsSession("/motion"), true);
     assert.equal(studioPageNeedsSession("/motion/examples"), false);
     assert.equal(studioPageNeedsSession("/studio/photo-video"), false);

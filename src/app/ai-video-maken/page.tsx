@@ -1,12 +1,21 @@
 import type { Metadata } from "next";
 import { StudioTopicLanding } from "@/components/seo/studio-topic-landing";
+import { buildPageMetadata } from "@/lib/seo/site-metadata";
 
 export const metadata: Metadata = {
-  title: { absolute: "AI-video maken | HomeCheff Studio" },
-  description: "Maak een AI-video van eigen foto’s, tekst en muziek. Lokale bewerkingen blijven zonder nieuwe AI-generatie. Nieuwe AI-beelden en beweging kosten HC.",
+  ...buildPageMetadata({
+    title: "AI-video maken",
+    description: "Maak een AI-video van eigen foto’s, tekst en muziek. Lokale bewerkingen blijven zonder nieuwe AI-generatie. Nieuwe AI-beelden en beweging kosten HC.",
+    path: "/ai-video-maken",
+    locale: "nl",
+  }),
   alternates: {
-    canonical: "/ai-video-maken",
-    languages: { nl: "/ai-video-maken", en: "/make-ai-video", "x-default": "/ai-video-maken" },
+    canonical: "https://studio.homecheff.eu/ai-video-maken",
+    languages: {
+      nl: "https://studio.homecheff.eu/ai-video-maken",
+      en: "https://studio.homecheff.eu/make-ai-video",
+      "x-default": "https://studio.homecheff.eu/ai-video-maken",
+    },
   },
 };
 

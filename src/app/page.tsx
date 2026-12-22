@@ -30,6 +30,11 @@ export async function generateMetadata(): Promise<Metadata> {
       description: t("seo.home.description"),
       locale: locale === "nl" ? "nl_NL" : "en_GB",
     },
+    twitter: {
+      card: "summary",
+      title: t("seo.home.title"),
+      description: t("seo.home.description"),
+    },
   };
 }
 

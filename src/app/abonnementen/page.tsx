@@ -3,15 +3,14 @@ import Link from "next/link";
 import { publicMonthlyHcCopy, studioPlanEntitlements, STUDIO_INCLUDED_LOCAL_FEATURES, STUDIO_PAID_AI_FEATURES } from "@/lib/studio-plan-entitlements";
 import { quoteProduction } from "@/lib/studio-commercial-quote";
 import { PublicReadablePage } from "@/components/seo/public-readable-page";
+import { buildPageMetadata } from "@/lib/seo/site-metadata";
 
-export const metadata: Metadata = {
-  title: { absolute: "Abonnementen | HomeCheff Studio" },
+export const metadata: Metadata = buildPageMetadata({
+  title: "Abonnementen",
   description: "Wat HomeCheff Studio gratis doet, wat in een abonnement zit en welke AI-handelingen HC kosten.",
-  alternates: {
-    canonical: "/abonnementen",
-    languages: { "x-default": "/abonnementen", nl: "/abonnementen", "nl-NL": "/abonnementen", en: "/abonnementen" },
-  },
-};
+  path: "/abonnementen",
+  locale: "nl",
+});
 
 const EXAMPLES = [
   {

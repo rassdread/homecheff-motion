@@ -2,16 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PricingPageClient } from "@/components/billing/pricing-page-client";
 import { publicMonthlyHcCopy, studioHcPacks, studioPlanEntitlements, STUDIO_INCLUDED_LOCAL_FEATURES, STUDIO_PAID_AI_FEATURES } from "@/lib/studio-plan-entitlements";
+import { buildPageMetadata } from "@/lib/seo/site-metadata";
 
-export const metadata: Metadata = {
-  title: { absolute: "Prijzen | HomeCheff Studio" },
+export const metadata: Metadata = buildPageMetadata({
+  title: "Prijzen",
   description:
     "HomeCheff Studio prijzen: Creator €15, Pro €29 en Studio €79 per maand, plus losse HC-pakketten. Maandelijkse HC uit de catalogus wordt nog niet automatisch bijgeschreven.",
-  alternates: {
-    canonical: "/pricing",
-    languages: { "x-default": "/pricing", nl: "/pricing", "nl-NL": "/pricing", en: "/pricing" },
-  },
-};
+  path: "/pricing",
+  locale: "nl",
+});
 
 export default function PricingPage() {
   const plans = studioPlanEntitlements();

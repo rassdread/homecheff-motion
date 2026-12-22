@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { PRICING_FAQ_SCHEMA } from "@/lib/seo/structured-data";
+import { PRICING_FAQ_SCHEMA, PRICING_FAQ_SCHEMA_NL } from "@/lib/seo/structured-data";
 import { STUDIO_PLANS } from "@/server/studio-account/studio-plan-config";
 import { STUDIO_PUBLIC_FAQ, STUDIO_FAQ_REQUIRED_IDS } from "@/lib/studio-public-faq";
 import { PHOTO_VIDEO_CATALOG_TRACKS } from "@/lib/photo-video/music-catalog";
@@ -98,6 +98,8 @@ describe("Studio final legal closeout", () => {
     assert.equal(STUDIO_PLANS.creator.monthlyCredits, 0);
     const blob = PRICING_FAQ_SCHEMA.map((x) => x.answer).join(" ").toLowerCase();
     assert.ok(!blob.includes("subscriptions add monthly credits"));
+    const dutch = PRICING_FAQ_SCHEMA_NL.map((x) => x.answer).join(" ").toLowerCase();
+    assert.ok(dutch.includes("niet automatisch bijgeschreven"));
   });
 
   it("terms describe Free Music without Content ID guarantees", () => {
