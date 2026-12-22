@@ -230,6 +230,11 @@ export function SubscriptionPlanCards({
                     {t("pricing.monthlyHcGrant" as never, { hc: plan.monthlyHcGrant.toLocaleString(locale) })}
                   </p>
                   <p className={`text-xs ${theme === "dark" ? "text-white/50" : "text-zinc-500"}`}>
+                    {locale.startsWith("nl")
+                      ? "Catalogusbedrag. Automatische maandelijkse bijschrijving is nog niet actief."
+                      : "Catalog amount. Automatic monthly grant is not active yet."}
+                  </p>
+                  <p className={`text-xs ${theme === "dark" ? "text-white/50" : "text-zinc-500"}`}>
                     {plan.monthlyHcGrant >= 5000
                       ? locale.startsWith("nl")
                         ? "Richtlijn: ≈11 Motion-renders of ≈160 scènebeelden / maand"

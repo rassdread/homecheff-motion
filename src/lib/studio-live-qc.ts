@@ -18,9 +18,14 @@ import { commercialQc, type CommercialQcInput } from "@/lib/studio-commercial-qc
 import {
   commercialSentenceQc,
   finalMp4AudioQc,
+  mixSeamQc,
   musicContinuityQc,
+  musicDiscontinuityQc,
+  musicRestartQc,
+  suddenVolumeChangeQc,
   type CommercialSentenceCheck,
   type LoudnessSample,
+  type MusicFingerprintSample,
   type MusicWindow,
 } from "@/lib/studio-audio-qc";
 
@@ -247,6 +252,9 @@ export function finalExportQc(input: {
   measuredExportAudio?: boolean;
   musicSamples?: LoudnessSample[] | null;
   expectedMusicWindows?: MusicWindow[] | null;
+  spliceTimes?: number[] | null;
+  musicFingerprints?: MusicFingerprintSample[] | null;
+  mixSeams?: Array<{ time: number; beforeDb: number; afterDb: number; gapMs: number }> | null;
   commercialSentences?: CommercialSentenceCheck[] | null;
   clickCount?: number | null;
   unintendedSilenceCount?: number | null;
@@ -305,6 +313,20 @@ export function finalExportQc(input: {
     verdict: musicFinding.verdict === "PASS" ? "needs_human" : musicFinding.verdict === "FAIL" ? "fail" : "needs_human",
     note: musicFinding.note,
   });
+  const extraAudio = [
+    musicDiscontinuityQc({ samples: input.musicSamples, spliceTimes: input.spliceTimes }),
+    suddenVolumeChangeQc({ samples: input.musicSamples }),
+    musicRestartQc({ fingerprints: input.musicFingerprints }),
+    mixSeamQc({ samples: input.musicSamples, seamTimes: input.spliceTimes }),
+  ];
+  for (const finding of extraAudio) {
+    finish.push({
+      id: finding.id,
+      stage: "final_export",
+      verdict: finding.verdict === "PASS" ? "needs_human" : finding.verdict === "FAIL" ? "fail" : "needs_human",
+      note: finding.note,
+    });
+  }
   const sentenceFindings = commercialSentenceQc({ sentences: input.commercialSentences });
   for (const finding of sentenceFindings) {
     finish.push({
@@ -318,6 +340,7 @@ export function finalExportQc(input: {
     measuredExport: input.measuredExportAudio === true,
     music: musicFinding,
     sentences: sentenceFindings,
+    extra: extraAudio,
     clickCount: input.clickCount,
     unintendedSilenceCount: input.unintendedSilenceCount,
     voiceOverlapCount: input.voiceOverlapCount,

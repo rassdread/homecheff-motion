@@ -82,7 +82,7 @@ export async function POST(request: Request) {
       title: typeof body.title === "string" ? body.title : null,
       stopBeforeMotion: true,
       regenFreedom: resolveRegenFreedom({
-        mode: body.regenMode === "smart_repair" || body.regenMode === "extended_qc" || body.regenMode === "review_myself"
+        mode: body.regenMode === "smart_repair" || body.regenMode === "auto_repair" || body.regenMode === "extended_qc" || body.regenMode === "review_myself"
           ? body.regenMode
           : "review_myself",
       }),

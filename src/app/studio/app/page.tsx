@@ -199,7 +199,7 @@ function subscribeRegenFreedom(onStoreChange: () => void) {
 
 function readRegenFreedom(): RegenFreedomMode {
   const stored = window.localStorage.getItem("studio-regen-freedom");
-  if (stored === "smart_repair" || stored === "extended_qc" || stored === "review_myself") return stored;
+  if (stored === "smart_repair" || stored === "auto_repair" || stored === "extended_qc" || stored === "review_myself") return stored;
   return "review_myself";
 }
 
@@ -379,6 +379,15 @@ export default function StudioHomePage() {
   }, []);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const presetId = params.get("preset");
+    if (presetId) {
+      const card = studioPresetCards().find((item) => item.id === presetId);
+      if (card) {
+        queueMicrotask(() => setNotice(en
+          ? `Preset ${card.title} is ready. Upload the requested files here. Paid production still needs a cost confirmation.`
+          : `Preset ${card.title} staat klaar. Upload hier de gevraagde bestanden. Betaalde productie vraagt eerst een kostenbevestiging.`));
+      }
+    }
     const person = params.get("personage");
     if (person && params.get("act") === "aanpassen") {
       queueMicrotask(() => setNotice(en ? `You are changing ${person}. The others stay as they are.` : `Je past ${person} aan. De anderen blijven zoals ze zijn.`));
@@ -698,8 +707,9 @@ export default function StudioHomePage() {
         <legend>{en ? "Automatic quality repair" : "Automatisch kwaliteitsherstel"}</legend>
         {([
           ["review_myself", en ? "I check myself" : "Zelf controleren"],
-          ["smart_repair", en ? "Smart repair" : "Slim herstellen"],
-          ["extended_qc", en ? "Extended quality control" : "Uitgebreide kwaliteitscontrole"],
+          ["smart_repair", en ? "Check automatically" : "Automatisch controleren"],
+          ["auto_repair", en ? "Repair within budget" : "Automatisch herstellen"],
+          ["extended_qc", en ? "Extended production direction" : "Uitgebreide productieregie"],
         ] as Array<[RegenFreedomMode, string]>).map(([mode, label]) => (
           <label key={mode} style={{ display: "block", marginTop: 6 }}>
             <input
@@ -1361,6 +1371,8 @@ export default function StudioHomePage() {
                   <label>{en ? "Logo" : "Logo"}<input value={draft.logo} onChange={(event) => rememberDraft({ ...draft, logo: event.target.value })} /></label>
                   <label>{en ? "Website" : "Website"}<input value={draft.website} onChange={(event) => rememberDraft({ ...draft, website: event.target.value, endCard: event.target.value })} /></label>
                   <label>{en ? "End card" : "Eindkaart"}<input value={draft.endCard} onChange={(event) => rememberDraft({ ...draft, endCard: event.target.value })} /></label>
+                  <label><input type="checkbox" checked={draft.followCta} onChange={(event) => rememberDraft({ ...draft, followCta: event.target.checked })} /> {en ? "Show follow line on the end card" : "Volgoproep op de eindkaart"}</label>
+                  <label>{en ? "Follow line" : "Volgtekst"}<input value={draft.followCtaText} onChange={(event) => rememberDraft({ ...draft, followCtaText: event.target.value })} /></label>
                   <fieldset>
                     <legend>{en ? "HomeCheff Studio branding" : "HomeCheff Studio-branding"}</legend>
                     <label><input type="radio" name="studio-branding" checked={draft.studioCredit} onChange={() => rememberDraft({ ...draft, studioCredit: true })} /> {en ? "With subtle top-left credit" : "Met subtiele vermelding linksboven"}</label>

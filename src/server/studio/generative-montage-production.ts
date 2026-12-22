@@ -24,6 +24,8 @@ import { probeVideoSegment } from "@/server/instant-premium/segment-transition";
 import { getResolvedFfprobePathSync } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { resolveFfmpegForTextOverlay, runFfmpegCapture } from "@/lib/video-ffmpeg-capability";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
+import { selectBestStillFrame } from "@/lib/studio-still-frame-qc";
+import sharp from "sharp";
 
 const PORTRAIT_W = 1080;
 const PORTRAIT_H = 1920;
@@ -326,6 +328,27 @@ async function ensureStereoPicture(ffmpeg: string, source: string, dest: string)
   if (result.code !== 0) throw new Error("PICTURE_AUDIO_NORMALIZE_FAILED");
 }
 
+async function stillBlurScore(file: string): Promise<number> {
+  const { data, info } = await sharp(file).greyscale().raw().toBuffer({ resolveWithObject: true });
+  const width = info.width;
+  const height = info.height;
+  let sum = 0;
+  let sumSq = 0;
+  let count = 0;
+  for (let y = 1; y < height - 1; y += 2) {
+    for (let x = 1; x < width - 1; x += 2) {
+      const i = y * width + x;
+      const lap = (data[i - 1] ?? 0) + (data[i + 1] ?? 0) + (data[i - width] ?? 0) + (data[i + width] ?? 0) - 4 * (data[i] ?? 0);
+      sum += lap;
+      sumSq += lap * lap;
+      count += 1;
+    }
+  }
+  if (!count) return 0;
+  const mean = sum / count;
+  return sumSq / count - mean * mean;
+}
+
 /** ffmpeg 5.1 input -sseof plus one image frame encodes 0 bytes. Seek after -i, and write a numbered frame. */
 async function writeHoldFrame(input: {
   ffmpeg: string;
@@ -367,25 +390,47 @@ async function freezeFrame(input: {
   if (input.at === "end") {
     const probed = await probeVideoSegment(input.source);
     const duration = probed?.durationSec ?? 0;
-    if (duration > 0.08) seeks.unshift(duration - 0.08);
+    if (duration > 0.08) {
+      for (const offset of [0.08, 0.16, 0.24, 0.32, 0.4]) {
+        if (duration > offset) seeks.push(duration - offset);
+      }
+    }
   }
   let detail = "";
   let wrote = false;
+  const nearby: Array<{ timeSeconds: number; blurScore: number; path: string }> = [];
   for (const seekSeconds of seeks) {
+    const candidateStem = `${stem}-cand-${String(seekSeconds ?? 0).replace(".", "_")}`;
+    const candidate = path.join(input.workDir, `${candidateStem}-001.png`);
+    const candidatePattern = path.join(input.workDir, `${candidateStem}-%03d.png`);
     const result = await writeHoldFrame({
       ffmpeg: input.ffmpeg,
       source: input.source,
-      pattern,
-      frame,
+      pattern: candidatePattern,
+      frame: candidate,
       seekSeconds,
     });
-    if (result.ok) {
-      wrote = true;
-      break;
+    if (!result.ok) {
+      detail = result.detail;
+      continue;
     }
-    detail = result.detail;
+    wrote = true;
+    nearby.push({
+      timeSeconds: seekSeconds ?? 0,
+      blurScore: await stillBlurScore(candidate),
+      path: candidate,
+    });
   }
   if (!wrote) throw new Error(detail ? `HOLD_FRAME_FAILED ${detail}` : "HOLD_FRAME_FAILED");
+  const ranked = [...nearby].sort((left, right) => right.blurScore - left.blurScore);
+  const selection = selectBestStillFrame(nearby.map((item) => ({
+    timeSeconds: item.timeSeconds,
+    blurScore: item.blurScore,
+    motionBlur: item.blurScore < 40,
+  })));
+  const chosen = ranked[0];
+  if (chosen) await copyFile(chosen.path, frame);
+  void selection;
   const seconds = input.seconds.toFixed(3);
   const clip = await runFfmpegCapture(
     input.ffmpeg,

@@ -27,7 +27,7 @@ export function buildStudioAudioMixFilterComplex(params: {
 }): { filterComplex: string; outputLabel: string; discreteInputCount: number } {
   const dur = Math.max(0.5, params.plan.totalDurationSeconds);
   // Worker FFmpeg 5.1 does not align mono speech with stereo music inside amix.
-  const matchChannels = "aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo";
+  const matchChannels = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo";
   const fi = Math.max(0, params.plan.musicFadeInSeconds);
   const fo = Math.max(0, params.plan.musicFadeOutSeconds);
   const fadeOutStart = Math.max(0, dur - fo);
@@ -94,7 +94,7 @@ export function buildStudioAudioMixFilterComplex(params: {
 
   if (labels.length === 0) {
     return {
-      filterComplex: "anullsrc=r=44100:cl=stereo,atrim=0:0.1[aout]",
+      filterComplex: "anullsrc=r=48000:cl=stereo,atrim=0:0.1[aout]",
       outputLabel: "[aout]",
       discreteInputCount: 0,
     };

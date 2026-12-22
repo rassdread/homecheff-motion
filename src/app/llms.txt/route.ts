@@ -34,7 +34,7 @@ Arrias Beheer B.V. (KvK 80532829)
 ## What Studio does
 HomeCheff Studio helps people make promotional images and videos from their own photos, products, characters and ideas. Customers can upload their own material, reuse earlier work, edit existing text and subtitles, and download finished files.
 
-The free Basic assistant answers guided questions and never starts a paid generation by itself. The paid AI Studio assistant stays off until a paid subscription and a separately approved chat budget exist. Public prices on /pricing are Creator €15, Pro €29 and Studio €79 per month. Catalog HC amounts of 900, 1,800 and 5,000 are shown there. Automatic monthly grants are not confirmed while the server plan record keeps monthlyCredits at 0.
+The free Basic assistant answers guided questions and never starts a paid generation by itself. The paid AI Studio assistant stays off until a paid subscription and a separately approved chat budget exist. Public catalog prices on /pricing are Creator €15, Pro €29 and Studio €79 per month. Catalog HC amounts of 900, 1,800 and 5,000 are shown there. Automatic monthly HC grants are not active. New subscription checkout stays closed while the live Stripe Price amounts still differ from that catalog.
 
 HomeCheff is the local marketplace. HomeCheff Studio makes the content. HomeCheff Growth is the growth and promotion layer.
 
@@ -46,6 +46,9 @@ Published prices stay the prices already shown on the pricing page. Proposed new
 
 ## Public pages
 - Pricing: https://studio.homecheff.eu/pricing
+- Subscriptions: https://studio.homecheff.eu/abonnementen
+- Make an AI video: https://studio.homecheff.eu/ai-video-maken
+- Examples: https://studio.homecheff.eu/voorbeelden
 - Privacy: https://studio.homecheff.eu/privacy
 - Terms: https://studio.homecheff.eu/terms
 - AI disclosure: https://studio.homecheff.eu/ai-disclosure

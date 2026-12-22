@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/i18n/client";
 import { customerPlanLabel } from "@/lib/studio-2-customer-status";
-import { OFFICIAL_SUBSCRIPTION_MONTHLY_EUR } from "@/lib/studio-subscription-prices";
-import { OFFICIAL_PLAN_STORAGE_GB } from "@/lib/studio-subscription-storage";
+import { publicMonthlyHcCopy, studioPlanEntitlements } from "@/lib/studio-plan-entitlements";
 
 export default function SubscriptionPage() {
   const [locale] = useLocale();
@@ -28,11 +27,14 @@ export default function SubscriptionPage() {
       <h1>{locale === "en" ? "My subscription" : "Mijn abonnement"}</h1>
       <p>{locale === "en" ? "Current plan" : "Huidig plan"}: {plan === "Onbekend" && !status ? (locale === "en" ? "Unknown" : "Onbekend") : customerPlanLabel(plan, status, locale)}</p>
       <div className="s2-stack">
-        <div className="s2-row"><span>Creator</span><span>€{OFFICIAL_SUBSCRIPTION_MONTHLY_EUR.creator} · {OFFICIAL_PLAN_STORAGE_GB.creator} GB</span></div>
-        <div className="s2-row"><span>Pro</span><span>€{OFFICIAL_SUBSCRIPTION_MONTHLY_EUR.pro} · {OFFICIAL_PLAN_STORAGE_GB.pro} GB</span></div>
-        <div className="s2-row"><span>Studio</span><span>€{OFFICIAL_SUBSCRIPTION_MONTHLY_EUR.studio} · {OFFICIAL_PLAN_STORAGE_GB.studio} GB</span></div>
+        {studioPlanEntitlements().filter((row) => row.id !== "free").map((row) => (
+          <div className="s2-row" key={row.id}>
+            <span>{row.id}</span>
+            <span>€{row.monthlyPriceEur} · {row.storageGb} GB · {publicMonthlyHcCopy(row, locale === "en" ? "en" : "nl")}</span>
+          </div>
+        ))}
       </div>
-      <p className="s2-muted">{locale === "en" ? "These are the monthly prices. This page does not start a payment." : "Dit zijn de maandprijzen. Op deze pagina start geen betaling."}</p>
+      <p className="s2-muted">{locale === "en" ? "These catalog prices stay unpublished as a new Stripe charge until the live Price IDs match. This page does not start a payment." : "Deze catalogusprijzen worden pas als nieuwe Stripe-afschrijving gebruikt wanneer de live Price IDs overeenkomen. Op deze pagina start geen betaling."}</p>
       <p className="s2-muted"><Link href="/pricing">{locale === "en" ? "Pricing" : "Prijzen"}</Link></p>
     </main>
   );

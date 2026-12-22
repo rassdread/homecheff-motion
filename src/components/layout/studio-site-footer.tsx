@@ -24,6 +24,15 @@ export function StudioSiteFooter() {
           <Link href="/pricing" className="underline-offset-2 hover:underline">
             {t("nav.pricing")}
           </Link>
+          <Link href="/abonnementen" className="underline-offset-2 hover:underline">
+            Abonnementen
+          </Link>
+          <Link href="/voorbeelden" className="underline-offset-2 hover:underline">
+            Voorbeelden
+          </Link>
+          <Link href="/ai-video-maken" className="underline-offset-2 hover:underline">
+            AI-video maken
+          </Link>
           <Link href="/faq" className="underline-offset-2 hover:underline">
             {t("footer.faq")}
           </Link>

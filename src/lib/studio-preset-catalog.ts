@@ -69,7 +69,7 @@ export function studioPresetCards(): StudioPresetCard[] {
     title: preset.title,
     description: preset.shortDescription,
     group: groupOf(preset.category, preset.id),
-    href: `/studio/creative?preset=${encodeURIComponent(preset.id)}&group=${groupOf(preset.category, preset.id)}`,
+    href: `/studio/app/templates/${encodeURIComponent(preset.id)}`,
     previewUrl: presetPreviewForGroup(groupOf(preset.category, preset.id)),
     requiredUploads: preset.requiredInputs.map((item) => customerUploadLabel(String(item))),
     optionalUploads: preset.optionalInputs.map((item) => customerUploadLabel(String(item))),

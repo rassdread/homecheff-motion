@@ -123,8 +123,8 @@ export function buildPricingProductJsonLd() {
       "@type": "AggregateOffer",
       priceCurrency: "EUR",
       lowPrice: "0",
-      highPrice: "999",
-      offerCount: 3,
+      highPrice: "79",
+      offerCount: 4,
       url: absoluteUrl("/pricing"),
       availability: "https://schema.org/InStock",
     },
@@ -274,12 +274,12 @@ export const PRICING_FAQ_SCHEMA: Array<{ question: string; answer: string }> = [
   {
     question: "Do credits expire?",
     answer:
-      "Purchased credit packs do not expire while your account is active. Current Studio subscription plans do not grant a monthly credit allotment — credits come from packs (subscribers get pack discounts).",
+      "Purchased credit packs do not expire while your account is active. The catalog lists monthly HC for paid plans. Automatic monthly HC is not credited until that grant is switched on.",
   },
   {
     question: "What does a subscription include?",
     answer:
-      "Subscriptions add storage and lower per-action costs on credit packs. Live plans: Creator, Pro, and Studio. Monthly credit grants on subscriptions are currently 0 in the Studio plan SSOT.",
+      "Subscriptions add storage and plan benefits. Live prices: Creator €15, Pro €29 and Studio €79 per month. Catalog HC amounts are 900, 1,800 and 5,000. Automatic monthly grants are not active.",
   },
   {
     question: "What happens if I cancel my subscription?",

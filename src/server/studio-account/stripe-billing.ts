@@ -135,6 +135,22 @@ export async function createSubscriptionCheckout(input: {
   const stripe = getStripeClient();
   const stripeInterval = billingInterval === "yearly" ? "year" : "month";
 
+  if (priceId && (input.planId === "creator" || input.planId === "pro" || input.planId === "studio")) {
+    const { stripeAmountMatchesPublishedCatalog, SUBSCRIPTION_CHECKOUT_PRICE_MISMATCH } = await import(
+      "@/lib/studio-subscription-checkout-guard"
+    );
+    const stripePrice = await stripe.prices.retrieve(priceId);
+    if (!stripeAmountMatchesPublishedCatalog({
+      plan: input.planId,
+      interval: billingInterval,
+      stripeUnitAmount: stripePrice.unit_amount,
+    })) {
+      return {
+        error: `${SUBSCRIPTION_CHECKOUT_PRICE_MISMATCH}: de getoonde catalogusprijs komt niet overeen met de actieve Stripe-prijs. Nieuwe abonnementen blijven dicht tot de eigenaar de tarieven gelijkzet.`,
+      };
+    }
+  }
+
   const useStripePromo = Boolean(stripePromotionCodeId && priceId);
   const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = useStripePromo
     ? [{ price: priceId!, quantity: 1 }]
@@ -573,11 +589,30 @@ async function handleInvoicePaid(invoice: Stripe.Invoice): Promise<void> {
   });
   if (!account) return;
 
-  // Phase 4: subscriptions grant benefits (discount, storage, features) — not monthly credits.
+  // Subscriptions currently grant plan benefits. Monthly HC stays off until the grant flag is on
+  // and a central-wallet grant path is approved. invoice.paid remains idempotent.
   await prisma.studioAccount.update({
     where: { userId: account.userId },
     data: { billingStatus: "active" },
   });
+  const { decideSubscriptionHcGrant } = await import("@/lib/studio-subscription-hc-grant");
+  const plan = (account.studioPlan === "creator" || account.studioPlan === "pro" || account.studioPlan === "studio")
+    ? account.studioPlan
+    : "free";
+  const grant = decideSubscriptionHcGrant({
+    plan,
+    invoiceId: invoice.id,
+    billingReason: invoice.billing_reason,
+  });
+  if (grant.grantHc > 0) {
+    // Central HcWallet is the spend authority. This repo has no approved monthly grant endpoint,
+    // so a positive decision is recorded as blocked instead of minting a second wallet balance.
+    console.warn("SUBSCRIPTION_HC_GRANT_BLOCKED_CENTRAL_PATH", {
+      userId: account.userId,
+      invoiceId: invoice.id,
+      grantHc: grant.grantHc,
+    });
+  }
 
   // S.8E — Record commercial subscription cash (creditsDelta 0; does not mint wallet credits).
   const amountPaidCents =

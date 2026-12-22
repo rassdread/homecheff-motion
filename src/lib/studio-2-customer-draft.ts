@@ -28,6 +28,8 @@ export type CustomerDraft = {
   endCard: string;
   logo: string;
   studioCredit: boolean;
+  followCta: boolean;
+  followCtaText: string;
   lastTextTarget: TextTarget | null;
   baselineSpoken: string;
   baselineSubtitle: string;
@@ -59,6 +61,8 @@ export function emptyDraft(projectId: string | null = null, versionId: string | 
     endCard: "",
     logo: "",
     studioCredit: true,
+    followCta: false,
+    followCtaText: "Volg ons voor meer afleveringen!",
     lastTextTarget: null,
     baselineSpoken: "",
     baselineSubtitle: "",
@@ -103,6 +107,8 @@ export function parseDraft(raw: string | null, projectId: string | null, version
       endCard: typeof parsed.endCard === "string" ? parsed.endCard : "",
       logo: typeof parsed.logo === "string" ? parsed.logo : "",
       studioCredit: typeof parsed.studioCredit === "boolean" ? parsed.studioCredit : true,
+      followCta: typeof parsed.followCta === "boolean" ? parsed.followCta : blank.followCta,
+      followCtaText: typeof parsed.followCtaText === "string" && parsed.followCtaText.trim() ? parsed.followCtaText : blank.followCtaText,
       lastTextTarget: parsed.lastTextTarget === "spoken" || parsed.lastTextTarget === "subtitle" || parsed.lastTextTarget === "onscreen" ? parsed.lastTextTarget : null,
       baselineSpoken: typeof parsed.baselineSpoken === "string" ? parsed.baselineSpoken : "",
       baselineSubtitle: typeof parsed.baselineSubtitle === "string" ? parsed.baselineSubtitle : "",

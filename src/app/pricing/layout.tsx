@@ -11,7 +11,7 @@ import { buildPageMetadata } from "@/lib/seo/site-metadata";
 const seo = PUBLIC_PAGE_SEO.pricing;
 
 export const metadata = buildPageMetadata({
-  title: seo.title,
+  title: "Prijzen",
   description: seo.description,
   path: seo.path,
 });

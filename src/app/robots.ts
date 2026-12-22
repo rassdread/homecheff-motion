@@ -10,7 +10,9 @@ const DISALLOW = [
   "/library/",
   "/projects/",
   "/signup/",
+  "/login/",
   "/studio/app/",
+  "/studio/creative",
 ] as const;
 
 /** AI / search discovery crawlers verified as relevant for GEO/AEO — do not invent names. */

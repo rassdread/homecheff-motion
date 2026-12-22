@@ -1,7 +1,8 @@
 /**
  * Canonical Studio public FAQ — Production-aligned.
  * Free Music: curated CC0 catalog (Quick Video) when feature flag enabled.
- * monthlyCredits = 0 on live plans; Studio affiliate explanation at /affiliate (pack residual payout ON).
+ * Catalog HC is published. Automatic monthly grants stay off until separately approved.
+ * Studio affiliate explanation at /affiliate (pack residual payout ON).
  */
 
 export type StudioFaqItem = {
@@ -54,7 +55,7 @@ export const STUDIO_PUBLIC_FAQ: StudioFaqItem[] = [
     question: "Who owns original uploaded content?",
     answer:
       "You remain responsible for your original uploads. HomeCheff does not claim unnecessary ownership of your originals. HomeCheff needs a limited licence to store, process and render content to run the service.",
-    legalSource: "/privacy · AI_IP_COUNSEL_REVIEW_REQUIRED for edge cases",
+    legalSource: "/privacy",
   },
   {
     id: "upload-rights",
@@ -73,7 +74,7 @@ export const STUDIO_PUBLIC_FAQ: StudioFaqItem[] = [
     question: "Can Studio output be used commercially?",
     answer:
       "You may use your projects commercially only if you have the necessary rights in all inputs and the final composition, and if your use complies with law and third-party rights. HomeCheff does not guarantee that AI-assisted output is free of third-party rights in every jurisdiction.",
-    legalSource: "/terms · AI_IP_COUNSEL_REVIEW_REQUIRED",
+    legalSource: "/terms",
   },
   {
     id: "ai-limits",
@@ -122,20 +123,20 @@ export const STUDIO_PUBLIC_FAQ: StudioFaqItem[] = [
     id: "plans",
     question: "What are Creator / Pro / Studio plans?",
     answer:
-      "Paid subscriptions: Creator €15/mo (900 HC), Pro €29/mo (1,800 HC), Studio €79/mo (5,000 HC). See Pricing for VAT-inclusive NL B2C presentation.",
-    legalSource: "studio-nl-b2c-catalog",
+      "Paid subscriptions: Creator €15/mo, Pro €29/mo, Studio €79/mo. The published catalog lists 900, 1,800 and 5,000 HC per month. Automatic monthly HC is not credited until that grant is switched on. See Pricing.",
+    legalSource: "/pricing",
   },
   {
     id: "plan-hc",
     question: "How much HC does each plan provide each month?",
     answer:
-      "Creator includes 900 HC/month, Pro 1,800 HC/month, and Studio 5,000 HC/month under the certified NL B2C catalog. HC is granted via central billing on each paid invoice.",
+      "The published catalog lists Creator 900 HC/month, Pro 1,800 HC/month and Studio 5,000 HC/month. Those amounts are not automatically credited while the monthly grant remains off. Credit packs still add HC after purchase.",
   },
   {
     id: "hc-accumulate",
     question: "Do credits accumulate?",
     answer:
-      "Purchased packs remain while your account is active per Billing help. There is no monthly subscription allotment to roll over under the current plan SSOT.",
+      "Purchased packs remain while your account is active. Subscriptions currently add storage and plan benefits. A monthly HC allotment is published in the catalog and is not credited until the grant is switched on.",
   },
   {
     id: "hc-expire",
@@ -223,9 +224,9 @@ export const STUDIO_PUBLIC_FAQ: StudioFaqItem[] = [
   },
   {
     id: "free-local",
-    question: "What does FREE_LOCAL mean?",
+    question: "Which edits stay free of a new paid generation?",
     answer:
-      "Some Studio paths (including Quick Video export) can run local/free rendering without paid provider generation. Paid AI/provider actions still consume credits when used.",
+      "Changing existing text, subtitles, music volume or scene order can run locally without a new paid provider generation. New AI images, animation, voice or music still use credits.",
   },
   {
     id: "affiliate",

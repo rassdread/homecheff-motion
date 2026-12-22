@@ -65,14 +65,18 @@ export function planChatDirectorTurn(input: {
   const intent = classifyChatDirectorIntent(input.message);
   const clothing = parseCustomerClothingInstruction(input.message);
   if (intent === "new_idea") {
-    const business = input.knownBusiness || (/kraam|winkel|bedrijf/.test(folded(input.message)) ? "je bedrijf" : null);
+    const business = input.knownBusiness
+      || (/restaurant/.test(folded(input.message)) ? "je restaurant" : null)
+      || (/kraam|winkel|bedrijf/.test(folded(input.message)) ? "je bedrijf" : null);
     const self = input.knownSelfAppearance || /zelf voorkom|ik zelf/.test(folded(input.message));
     return {
       intent,
       summaryNl: business
         ? `Je wilt een video voor ${business}${self ? ", waarin jij zelf de hoofdrol speelt" : ""}.`
         : "Je wilt een nieuwe video. Ik vat het plan kort samen.",
-      followUpQuestion: /muziek|reggae|kerst/.test(folded(input.message))
+      followUpQuestion: /vijf foto|5 foto|eigen foto/.test(folded(input.message))
+        ? "Kun je de foto’s hier uploaden? Daarna toon ik de samenvatting en de kosten voordat er iets betaalds start."
+        : /muziek|reggae|kerst/.test(folded(input.message))
         ? "Wil je dat de muziek rustig, extra tropisch of juist grappig en energiek klinkt?"
         : "Wil je een realistische video of een animatie?",
       choices: /muziek|reggae|kerst/.test(folded(input.message))

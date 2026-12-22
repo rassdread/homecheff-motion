@@ -25,6 +25,7 @@ export type SeriesFinishProfile = {
   layers: SeriesFinishLayer[];
   commercialCards: Array<{ id: "market" | "studio"; lines: string[] }>;
   endCard: { lines: string[]; logo: true };
+  followCta: { enabled: boolean; lead: string; text: string; seconds: 4 };
   badgePermanent: true;
 };
 
@@ -49,9 +50,10 @@ export const SERIES_FINISH_V73: SeriesFinishProfile = {
   ],
   commercialCards: [
     { id: "market", lines: ["Zelf gekookt, gemaakt of gekweekt?", "Ontdek en verkoop op HomeCheff", "homecheff.eu"] },
-    { id: "studio", lines: ["Ook zo'n video maken?", "HomeCheff Studio", "studio.homecheff.eu"] },
+    { id: "studio", lines: ["En deze video?", "Die maak je zelf met HomeCheff Studio", "homecheff.eu"] },
   ],
   endCard: { lines: ["HomeCheff", "homecheff.eu"], logo: true },
+  followCta: { enabled: true, lead: "Benieuwd naar onze andere avonturen?", text: "Volg ons voor meer afleveringen!", seconds: 4 },
   badgePermanent: true,
 };
 

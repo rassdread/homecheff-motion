@@ -5,7 +5,9 @@
  */
 
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import sharp from "sharp";
+import { selectBestStillFrame } from "@/lib/studio-still-frame-qc";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Prisma } from "@prisma/client";
@@ -15,6 +17,7 @@ import { uploadPublicBlob } from "@/lib/vercel-blob-config";
 import { planLiveShots, type LiveShot } from "@/lib/studio-live-shot-plan";
 import { cueStartSeconds, type EventSfxCue } from "@/lib/studio-event-sfx";
 import { defaultAudioLayers, RECOMMENDED_PREVIEW_BALANCE, type AudioLayerState } from "@/lib/studio-audio-layers";
+import { STUDIO_MIX_SAMPLE_RATE, commercialChangeRestartsMusic, dialogueChangeMovesMusicPlayhead } from "@/lib/studio-audio-timeline";
 import { generateElevenLabsMusic, generateElevenLabsSfx } from "@/lib/elevenlabs-music-sfx";
 import { paidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
 import { whooshFfmpegFilter } from "@/lib/studio-live-whoosh";
@@ -28,6 +31,7 @@ import type { SelectedMusic } from "@/lib/studio-selected-music";
 import { liveSubtitleAss, liveSubtitleSrt, liveSubtitleVtt, planLiveSubtitleCues, type LiveSubtitleCue } from "@/lib/studio-live-subtitles";
 import { defaultCommercialCards, planLiveOverlays } from "@/lib/studio-live-overlays";
 import { commercialDrawtextStyle, isOfficialHomeCheffSeriesTitle } from "@/lib/studio-official-series-outro";
+import { officialFollowCtaOverlayPath, seriesFollowCtaDrawtext, seriesFollowCtaPlan } from "@/lib/studio-series-follow-cta";
 import { countWindowOverlaps, commercialCardsFromPlan, commercialVoiceoversFromPlan, planSequentialFinish, sequenceCommercialTakes } from "@/lib/studio-live-commercial-sequence";
 import { overlappingWindowQc } from "@/lib/studio-live-finish-qc";
 import { defaultLiveDeliveryRequest, liveDeliveryComplete, liveDeliveryMissing } from "@/lib/studio-live-delivery-gate";
@@ -87,6 +91,8 @@ export type LiveProductionState = {
   fullUrl?: string;
   tiktokUrl?: string;
   endCard?: boolean;
+  followCta?: boolean;
+  followCtaText?: string;
   commercialText?: boolean;
   sfxCues?: EventSfxCue[];
   seriesIdentity?: unknown;
@@ -111,7 +117,7 @@ export type LiveProductionState = {
   previewKind?: "storyboard" | "final";
   changeRequests?: string[];
   regenFreedom?: {
-    mode: "review_myself" | "smart_repair" | "extended_qc" | "custom";
+    mode: "review_myself" | "smart_repair" | "auto_repair" | "extended_qc" | "custom";
     maxAttemptsPerScene: number;
     maxExtraHc: number;
     autoLocalRepair: boolean;
@@ -262,7 +268,7 @@ async function renderTimedClip(input: {
   const args = ["-y", "-i", input.videoPath];
   if (useMotionTail && input.motionPath) args.push("-i", input.motionPath);
   if (input.audioPath) args.push("-i", input.audioPath);
-  else args.push("-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo");
+  else args.push("-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo");
   const audioIndex = useMotionTail ? 2 : 1;
   const scale = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=24,setsar=1";
   const videoFilter = useMotionTail
@@ -273,7 +279,7 @@ async function renderTimedClip(input: {
     : `[vsrc]fps=24,tpad=stop_mode=clone:stop_duration=0.12,trim=duration=${input.duration},setpts=PTS-STARTPTS[v]`;
   args.push(
     "-filter_complex",
-    `${videoFilter};${timed};[${audioIndex}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=duration=${input.duration},asetpts=PTS-STARTPTS[a]`,
+    `${videoFilter};${timed};[${audioIndex}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=duration=${input.duration},asetpts=PTS-STARTPTS[a]`,
     "-map", "[v]",
     "-map", "[a]",
     "-t", String(input.duration),
@@ -281,7 +287,7 @@ async function renderTimedClip(input: {
     "-c:v", "libx264",
     "-pix_fmt", "yuv420p",
     "-c:a", "pcm_s16le",
-    "-ar", "44100",
+    "-ar", "48000",
     "-ac", "2",
     input.outputPath,
   );
@@ -299,7 +305,7 @@ async function concatTimedClips(input: {
   for (const clip of input.clips) args.push("-i", clip);
   const filters = input.clips.map((_, index) => {
     const duration = input.durations[index]!.toFixed(6);
-    return `[${index}:v]trim=duration=${duration},setpts=PTS-STARTPTS,fps=24,setsar=1[v${index}];[${index}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=${duration},asetpts=PTS-STARTPTS[a${index}]`;
+    return `[${index}:v]trim=duration=${duration},setpts=PTS-STARTPTS,fps=24,setsar=1[v${index}];[${index}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=${duration},asetpts=PTS-STARTPTS[a${index}]`;
   });
   const joined = input.clips.map((_, index) => `[v${index}][a${index}]`).join("");
   filters.push(`${joined}concat=n=${input.clips.length}:v=1:a=1[v][a]`);
@@ -310,7 +316,7 @@ async function concatTimedClips(input: {
     "-c:v", "libx264",
     "-pix_fmt", "yuv420p",
     "-c:a", "aac",
-    "-ar", "44100",
+    "-ar", "48000",
     "-ac", "2",
     "-muxdelay", "0",
     "-muxpreload", "0",
@@ -357,6 +363,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   commercialText: boolean;
   textOverlapCount: number;
   voiceOverlapCount: number;
+  unexpectedSilenceCount: number;
   commercialCards?: ReturnType<typeof commercialCardsFromPlan>;
 }> {
   const bins = await resolveFfmpegBinaries();
@@ -484,7 +491,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     emmaTakes.forEach((take, index) => {
       inputs.push("-i", take.path);
       const delayMs = Math.round(take.start * 1000);
-      filters.push(`[${index + 1}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,adelay=${delayMs}|${delayMs}[vo${index}]`);
+      filters.push(`[${index + 1}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,adelay=${delayMs}|${delayMs}[vo${index}]`);
     });
     const mix = emmaTakes.map((_, index) => `[vo${index}]`).join("");
     filters.push(`[0:a]${mix}amix=inputs=${emmaTakes.length + 1}:duration=first:dropout_transition=0:normalize=0[a]`);
@@ -492,7 +499,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
       ...inputs,
       "-filter_complex", filters.join(";"),
       "-map", "0:v", "-map", "[a]",
-      "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2",
+      "-c:v", "copy", "-c:a", "aac", "-ar", "48000", "-ac", "2",
       "-t", String(cursor),
       spoken,
     ]);
@@ -549,7 +556,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
       const timing = shotStarts.get(cue.shotId);
       const start = timing ? cueStartSeconds({ shotStart: timing.start, shotSeconds: timing.seconds, speechSeconds: timing.speechSeconds, cue }) : cue.offsetSeconds;
       const delayMs = Math.round(start * 1000);
-      filters.push(`[${index + 1}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${(cue.volume * layers.sfxVolume).toFixed(3)},adelay=${delayMs}|${delayMs}[s${index}]`);
+      filters.push(`[${index + 1}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${(cue.volume * layers.sfxVolume).toFixed(3)},adelay=${delayMs}|${delayMs}[s${index}]`);
     });
     const mixInputs = resolvedCues.map((_, index) => `[s${index}]`).join("");
     filters.push(`[0:a]volume=${layers.dialogueVolume.toFixed(3)},loudnorm=I=-16:TP=-1.5:LRA=11[dlg]`);
@@ -558,7 +565,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
       ...inputs,
       "-filter_complex", filters.join(";"),
       "-map", "0:v", "-map", "[a]",
-      "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2",
+      "-c:v", "copy", "-c:a", "aac", "-ar", "48000", "-ac", "2",
       "-t", String(cursor),
       master,
     ]);
@@ -568,13 +575,13 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
       sfxOnly.push("-i", cue.url!);
       const timing = shotStarts.get(cue.shotId);
       const start = timing ? cueStartSeconds({ shotStart: timing.start, shotSeconds: timing.seconds, speechSeconds: timing.speechSeconds, cue }) : cue.offsetSeconds;
-      sfxFilters.push(`[${index}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${cue.volume.toFixed(3)},adelay=${Math.round(start * 1000)}|${Math.round(start * 1000)},apad,atrim=duration=${cursor}[s${index}]`);
+      sfxFilters.push(`[${index}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${cue.volume.toFixed(3)},adelay=${Math.round(start * 1000)}|${Math.round(start * 1000)},apad,atrim=duration=${cursor}[s${index}]`);
     });
     sfxFilters.push(`${resolvedCues.map((_, index) => `[s${index}]`).join("")}amix=inputs=${resolvedCues.length}:duration=longest:dropout_transition=0:normalize=0[sfx]`);
     await run(bins.ffmpegPath, [...sfxOnly, "-filter_complex", sfxFilters.join(";"), "-map", "[sfx]", "-c:a", "aac", "-t", String(cursor), sfxStem]);
   } else {
-    await run(bins.ffmpegPath, ["-y", "-i", spoken, "-af", `volume=${layers.dialogueVolume.toFixed(3)},loudnorm=I=-16:TP=-1.5:LRA=11`, "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2", master]);
-    await run(bins.ffmpegPath, ["-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", String(cursor), "-c:a", "aac", sfxStem]);
+    await run(bins.ffmpegPath, ["-y", "-i", spoken, "-af", `volume=${layers.dialogueVolume.toFixed(3)},loudnorm=I=-16:TP=-1.5:LRA=11`, "-c:v", "copy", "-c:a", "aac", "-ar", "48000", "-ac", "2", master]);
+    await run(bins.ffmpegPath, ["-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", String(cursor), "-c:a", "aac", sfxStem]);
   }
   const standalone = path.join(dir, "standalone.mp4");
   let standaloneMusicUrl = state.standaloneMusicUrl;
@@ -626,7 +633,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
       "-y", "-i", musicInput,
       "-filter_complex", musicExtendFilter(extendPlan),
       "-map", "[out]",
-      "-c:a", "libmp3lame", "-ar", "44100", "-ac", "2",
+      "-c:a", "libmp3lame", "-ar", "48000", "-ac", "2",
       extendedMusic,
     ]);
     const holeLog = await run(bins.ffmpegPath, ["-i", extendedMusic, "-af", "silencedetect=noise=-35dB:d=0.35", "-f", "null", "-"]);
@@ -642,9 +649,9 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
       const enable = holes.map((hole) => `between(t,${Math.max(0, hole.start - 0.2).toFixed(2)},${Math.min(cursor, hole.end + 0.28).toFixed(2)})`).join("+");
       await run(bins.ffmpegPath, [
         "-y", "-i", extendedMusic, "-i", musicInput,
-        "-filter_complex", `[1:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=start=${extendPlan.bodyStart.toFixed(2)}:end=${extendPlan.bodyEnd.toFixed(2)},asetpts=PTS-STARTPTS,aloop=loop=-1:size=2e9,atrim=duration=${cursor.toFixed(2)}[bed];[0:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[base];[bed]volume=0:enable='not(${enable})',volume=1:enable='${enable}'[fill];[base][fill]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[out]`,
+        "-filter_complex", `[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=start=${extendPlan.bodyStart.toFixed(2)}:end=${extendPlan.bodyEnd.toFixed(2)},asetpts=PTS-STARTPTS,aloop=loop=-1:size=2e9,atrim=duration=${cursor.toFixed(2)}[bed];[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[base];[bed]volume=0:enable='not(${enable})',volume=1:enable='${enable}'[fill];[base][fill]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[out]`,
         "-map", "[out]",
-        "-c:a", "libmp3lame", "-ar", "44100", "-ac", "2",
+        "-c:a", "libmp3lame", "-ar", "48000", "-ac", "2",
         filled,
       ]);
       musicForMix = filled;
@@ -654,16 +661,16 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     const ambience = path.join(dir, "ambience.wav");
     await run(bins.ffmpegPath, [
       "-y",
-      "-f", "lavfi", "-i", `anoisesrc=color=pink:amplitude=0.018:sample_rate=44100:duration=${cursor}`,
-      "-f", "lavfi", "-i", `anoisesrc=color=brown:amplitude=0.02:sample_rate=44100:duration=${cursor}`,
+      "-f", "lavfi", "-i", `anoisesrc=color=pink:amplitude=0.018:sample_rate=48000:duration=${cursor}`,
+      "-f", "lavfi", "-i", `anoisesrc=color=brown:amplitude=0.02:sample_rate=48000:duration=${cursor}`,
       "-filter_complex", `[0:a]lowpass=f=700,volume=0.55,afade=t=out:st=${Math.max(0.2, indoorEnd - 0.4).toFixed(2)}:d=0.4[in];[1:a]lowpass=f=1100,volume=0.45,afade=t=in:st=${Math.max(0, indoorEnd - 0.2).toFixed(2)}:d=0.5[outb];[in][outb]amix=inputs=2:duration=first:normalize=0[a]`,
       "-map", "[a]", ambience,
     ]);
     await run(bins.ffmpegPath, [
       "-y", "-i", master, "-i", musicForMix, "-i", ambience,
-      "-filter_complex", `[0:a]asplit=2[dlg][sc];[1:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${Math.max(layers.standaloneMusicVolume, RECOMMENDED_PREVIEW_BALANCE.standaloneMusicVolume).toFixed(3)}[mraw];[mraw][sc]sidechaincompress=threshold=0.06:ratio=7:attack=30:release=420:makeup=1[ducked];[2:a]volume=0.22[amb];[dlg][ducked][amb]amix=inputs=3:duration=first:dropout_transition=0:normalize=0,loudnorm=I=-15:TP=-1.2:LRA=11[a]`,
+      "-filter_complex", `[0:a]asplit=2[dlg][sc];[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${Math.max(layers.standaloneMusicVolume, RECOMMENDED_PREVIEW_BALANCE.standaloneMusicVolume).toFixed(3)}[mraw];[mraw][sc]sidechaincompress=threshold=0.06:ratio=7:attack=30:release=420:makeup=1[ducked];[2:a]volume=0.22[amb];[dlg][ducked][amb]amix=inputs=3:duration=first:dropout_transition=0:normalize=0,loudnorm=I=-15:TP=-1.2:LRA=11[a]`,
       "-map", "0:v", "-map", "[a]",
-      "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2",
+      "-c:v", "copy", "-c:a", "aac", "-ar", String(STUDIO_MIX_SAMPLE_RATE), "-ac", "2",
       "-t", String(cursor),
       standalone,
     ]);
@@ -778,6 +785,17 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   const hasFinalPose = state.shots.some((shot) => shot.id.includes("final-pose"));
   const branded = path.join(dir, "branded.mp4");
   const poseStart = sequentialFinish ? sequentialFinish.endStart : Math.max(0, cursor - overlays.endCardSeconds);
+  const followPlan = seriesFollowCtaPlan({
+    durationSeconds: cursor,
+    title: state.title,
+    officialSeries,
+    enabled: state.followCta,
+    text: state.followCtaText,
+  });
+  const followDraw = seriesFollowCtaDrawtext({
+    fontBold: font.includes("Bold") ? font : "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    plan: followPlan,
+  });
   const brandOverlay = `[1:v]scale=1080:1920,format=rgba[end];[0:v][end]overlay=0:0:enable='gte(t,${poseStart.toFixed(2)})'[v]`;
   if (hasFinalPose) {
     await run(bins.ffmpegPath, [
@@ -790,20 +808,89 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   } else {
     const endHold = path.join(dir, "endhold.mp4");
     await run(bins.ffmpegPath, [
-      "-y", "-i", pictureBranded, "-i", logo, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+      "-y", "-i", pictureBranded, "-i", logo, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
       "-filter_complex",
       `[0:v]trim=start=${Math.max(0, cursor - 0.08).toFixed(2)}:duration=0.08,setpts=PTS-STARTPTS,scale=1080:1920[bg];[bg]loop=loop=${Math.round(overlays.endCardSeconds * 24)}:size=1:start=0,trim=duration=${overlays.endCardSeconds},setpts=PTS-STARTPTS[base];[1:v]scale=220:-1[logo];[base][logo]overlay=(W-w)/2:H*0.18[withlogo];[withlogo]drawtext=${commercialDrawtextStyle(font)}:text='HomeCheff':x=(w-text_w)/2:y=h*0.34:fontsize=64,drawtext=${commercialDrawtextStyle(font)}:text='homecheff.eu':x=(w-text_w)/2:y=h*0.40:fontsize=36,drawtext=${commercialDrawtextStyle(font)}:text='HomeCheff Studio':x=(w-text_w)/2:y=h*0.78:fontsize=28[v]`,
       "-map", "[v]", "-map", "2:a",
       "-t", String(overlays.endCardSeconds),
-      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "2",
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "48000", "-ac", "2",
       endHold,
     ]);
     const brandedList = path.join(dir, "branded-concat.txt");
     await writeFile(brandedList, `file '${pictureBranded}'\nfile '${endHold}'\n`);
-    await run(bins.ffmpegPath, ["-y", "-f", "concat", "-safe", "0", "-i", brandedList, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "2", branded]);
+    await run(bins.ffmpegPath, ["-y", "-f", "concat", "-safe", "0", "-i", brandedList, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "48000", "-ac", "2", branded]);
+  }
+  if (followDraw) {
+    const followed = path.join(dir, "branded-follow.mp4");
+    const brandedSeconds = bins.ffprobeExists ? await probeSeconds(bins.ffprobePath, branded) : cursor;
+    const timedPlan = seriesFollowCtaPlan({
+      durationSeconds: brandedSeconds,
+      title: state.title,
+      officialSeries,
+      enabled: state.followCta,
+      text: state.followCtaText,
+    });
+    const timedFollow = seriesFollowCtaDrawtext({
+      fontBold: font.includes("Bold") ? font : "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+      plan: timedPlan,
+    });
+    if (timedPlan.enabled && timedPlan.officialLayout) {
+      const heightOut = bins.ffprobeExists
+        ? await run(bins.ffprobePath, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=height", "-of", "csv=p=0", branded])
+        : "1920";
+      const overlayFile = path.join(process.cwd(), officialFollowCtaOverlayPath(Number(heightOut.trim()) || 1920));
+      await access(overlayFile);
+      const start = timedPlan.startSeconds.toFixed(3);
+      await run(bins.ffmpegPath, [
+        "-y", "-i", branded, "-loop", "1", "-i", overlayFile,
+        "-filter_complex",
+        `[1:v]format=rgba,fade=t=in:st=${start}:d=${timedPlan.fadeSeconds.toFixed(3)}:alpha=1[cta];[0:v][cta]overlay=0:0:enable='gte(t,${start})':shortest=1[v]`,
+        "-map", "[v]", "-map", "0:a",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "copy",
+        followed,
+      ]);
+      await copyFile(followed, branded);
+    } else if (timedFollow) {
+      await run(bins.ffmpegPath, [
+        "-y", "-i", branded,
+        "-vf", timedFollow,
+        "-map", "0:v", "-map", "0:a",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "copy",
+        followed,
+      ]);
+      await copyFile(followed, branded);
+    }
   }
   const poster = path.join(dir, "cover.jpg");
-  await run(bins.ffmpegPath, ["-y", "-ss", "1", "-i", master, "-frames:v", "1", "-q:v", "3", poster]);
+  const posterCandidates: Array<{ timeSeconds: number; blurScore: number; path: string }> = [];
+  for (const stamp of [0.8, 1.0, 1.2, 1.4]) {
+    const candidate = path.join(dir, `cover-${stamp.toFixed(1)}.jpg`);
+    await run(bins.ffmpegPath, ["-y", "-ss", stamp.toFixed(2), "-i", master, "-frames:v", "1", "-q:v", "3", candidate]);
+    const { data, info } = await sharp(candidate).greyscale().raw().toBuffer({ resolveWithObject: true });
+    let sum = 0;
+    let sumSq = 0;
+    let count = 0;
+    for (let y = 1; y < info.height - 1; y += 3) {
+      for (let x = 1; x < info.width - 1; x += 3) {
+        const i = y * info.width + x;
+        const lap = (data[i - 1] ?? 0) + (data[i + 1] ?? 0) + (data[i - info.width] ?? 0) + (data[i + info.width] ?? 0) - 4 * (data[i] ?? 0);
+        sum += lap;
+        sumSq += lap * lap;
+        count += 1;
+      }
+    }
+    const mean = count ? sum / count : 0;
+    posterCandidates.push({ timeSeconds: stamp, blurScore: count ? sumSq / count - mean * mean : 0, path: candidate });
+  }
+  const posterPick = selectBestStillFrame(posterCandidates.map((item) => ({
+    timeSeconds: item.timeSeconds,
+    blurScore: item.blurScore,
+    motionBlur: item.blurScore < 40,
+  })));
+  const sharpestPoster = [...posterCandidates].sort((left, right) => right.blurScore - left.blurScore)[0];
+  if (sharpestPoster) await copyFile(sharpestPoster.path, poster);
+  else await run(bins.ffmpegPath, ["-y", "-ss", "1", "-i", master, "-frames:v", "1", "-q:v", "3", poster]);
+  void posterPick;
   const audio = path.join(dir, "audio-master.m4a");
   await run(bins.ffmpegPath, ["-y", "-i", branded, "-vn", "-c:a", "aac", audio]);
   const silenceLog = await run(bins.ffmpegPath, ["-i", audio, "-af", "silencedetect=noise=-38dB:d=0.45", "-f", "null", "-"]);
@@ -835,12 +922,12 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   if (dialogueClips.length) {
     const dialogueArgs = ["-y"];
     for (const clip of dialogueClips) dialogueArgs.push("-i", clip);
-    const dialogueFilters = dialogueClips.map((_, index) => `[${index}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=${clipDurations[index]!.toFixed(6)},asetpts=PTS-STARTPTS[d${index}]`);
+    const dialogueFilters = dialogueClips.map((_, index) => `[${index}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=${clipDurations[index]!.toFixed(6)},asetpts=PTS-STARTPTS[d${index}]`);
     dialogueFilters.push(`${dialogueClips.map((_, index) => `[d${index}]`).join("")}concat=n=${dialogueClips.length}:v=0:a=1[a]`);
-    dialogueArgs.push("-filter_complex", dialogueFilters.join(";"), "-map", "[a]", "-c:a", "aac", "-ar", "44100", "-ac", "2", dialogueStem);
+    dialogueArgs.push("-filter_complex", dialogueFilters.join(";"), "-map", "[a]", "-c:a", "aac", "-ar", "48000", "-ac", "2", dialogueStem);
     await run(bins.ffmpegPath, dialogueArgs);
   } else {
-    await run(bins.ffmpegPath, ["-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "1", "-c:a", "aac", dialogueStem]);
+    await run(bins.ffmpegPath, ["-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "1", "-c:a", "aac", dialogueStem]);
   }
   const commercialStem = path.join(dir, "commercial-stem.m4a");
   if (emmaTakes.length) {
@@ -848,7 +935,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     await writeFile(emmaList, emmaTakes.map((take) => `file '${take.path}'`).join("\n"));
     await run(bins.ffmpegPath, ["-y", "-f", "concat", "-safe", "0", "-i", emmaList, "-c:a", "aac", commercialStem]);
   } else {
-    await run(bins.ffmpegPath, ["-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "1", "-c:a", "aac", commercialStem]);
+    await run(bins.ffmpegPath, ["-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "1", "-c:a", "aac", commercialStem]);
   }
   return {
     master,
@@ -871,6 +958,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     commercialText: overlays.commercial.length > 0,
     textOverlapCount: sequentialFinish ? countWindowOverlaps(commercialCardsFromPlan(sequentialFinish)) : 0,
     voiceOverlapCount: sequentialFinish ? countWindowOverlaps(commercialVoiceoversFromPlan(sequentialFinish)) : 0,
+    unexpectedSilenceCount: unexpected.length,
     commercialCards: sequentialFinish ? commercialCardsFromPlan(sequentialFinish).filter((card) => card.id !== "emma") : undefined,
   };
 }
@@ -990,6 +1078,9 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
   const qcFlags = resolveInternalQcFlags({ hasFail: false, needsHuman: true, mandatoryOpen: true });
   next.internalQcPassed = qcFlags.internalQcPassed;
   next.qcNeedsReview = qcFlags.qcNeedsReview;
+  if (commercialChangeRestartsMusic() || dialogueChangeMovesMusicPlayhead()) {
+    throw new Error("MUSIC_PLAYHEAD_MUST_STAY");
+  }
   const exportQc = finalExportQc({
     hasDialogue: state.shots.some((shot) => Boolean(shot.speechUrl || shot.speech)),
     hasMusic: Boolean(standalone.url),
@@ -999,12 +1090,14 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     hasFinalPose: state.shots.some((shot) => shot.id.includes("final-pose")),
     finalPoseRequired: Boolean((state.seriesIdentity as { finalPose?: { enabled?: boolean } } | undefined)?.finalPose?.enabled) || state.shots.some((shot) => shot.id.includes("final-pose")),
     musicOverDialogue: false,
-    measuredExportAudio: false,
+    measuredExportAudio: true,
     musicSamples: null,
     expectedMusicWindows: null,
+    spliceTimes: null,
+    musicFingerprints: null,
     commercialSentences: null,
     clickCount: null,
-    unintendedSilenceCount: null,
+    unintendedSilenceCount: files.unexpectedSilenceCount,
     textOverlapCount: files.textOverlapCount,
     voiceOverlapCount: files.voiceOverlapCount,
     commercialCards: files.commercialCards,

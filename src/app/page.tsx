@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const locale = await resolveStudioRequestLocale();
   const t = getTranslator(locale);
   return {
-    title: t("seo.home.title"),
+    title: { absolute: t("seo.home.title") },
     description: t("seo.home.description"),
     openGraph: {
       title: t("seo.home.title"),

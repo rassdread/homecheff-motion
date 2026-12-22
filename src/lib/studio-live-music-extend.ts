@@ -68,16 +68,16 @@ export function planStandaloneMusicExtension(input: {
 
 export function musicExtendFilter(plan: MusicExtendPlan): string {
   if (!plan.needed || !plan.allowed) {
-    return `[0:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=duration=${plan.targetSeconds.toFixed(2)},afade=t=out:st=${Math.max(0.4, plan.targetSeconds - plan.fadeOutSeconds).toFixed(2)}:d=${plan.fadeOutSeconds.toFixed(2)}[out]`;
+    return `[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=duration=${plan.targetSeconds.toFixed(2)},afade=t=out:st=${Math.max(0.4, plan.targetSeconds - plan.fadeOutSeconds).toFixed(2)}:d=${plan.fadeOutSeconds.toFixed(2)}[out]`;
   }
   const body = Math.max(4, plan.bodyEnd - plan.bodyStart);
   const extra = Math.max(0, plan.targetSeconds - plan.sourceSeconds);
   const loops = Math.max(1, Math.ceil((extra + plan.crossfadeSeconds) / Math.max(1, body - plan.crossfadeSeconds)));
   const parts = [
-    `[0:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=${plan.sourceSeconds.toFixed(2)},asetpts=PTS-STARTPTS[head]`,
+    `[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=${plan.sourceSeconds.toFixed(2)},asetpts=PTS-STARTPTS[head]`,
   ];
   for (let index = 0; index < loops; index += 1) {
-    parts.push(`[0:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=start=${plan.bodyStart.toFixed(2)}:end=${plan.bodyEnd.toFixed(2)},asetpts=PTS-STARTPTS[b${index}]`);
+    parts.push(`[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=start=${plan.bodyStart.toFixed(2)}:end=${plan.bodyEnd.toFixed(2)},asetpts=PTS-STARTPTS[b${index}]`);
   }
   let last = "head";
   for (let index = 0; index < loops; index += 1) {

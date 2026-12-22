@@ -1,0 +1,71 @@
+id,name,category,uploads,generatedImages,reusedImages,scenes,durationSeconds,animationSeconds,lipsyncShots,voiceCharacters,music,baseUsd,realisticUsd,conservativeUsd,realisticEurEcb,advisedHc,indicativeEur,marginAtReferencePack,marginAtStudioGrant,active,fxDate
+goal_celebration,"Doelpunt vieren",sports,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+stadium_entrance,"Stadionopkomst",sports,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+championship_celebration,"Kampioen vieren",sports,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+basketball_dunk_celebration,"Dunk vieren",sports,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+snowboard_jump,"Snowboard sprong",sports,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+skateboard_trick,"Skate trick",sports,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+cycling_finish,"Wielren finish",sports,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+moonwalk,"Moonwalk",dance,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+stage_performance,"Podium optreden",dance,1,5,0,5,20,20,1,80,library,1.1724,1.4174,1.5849,1.3238,287,5.7328,0.6751,0.5889,false,2026-12-21
+fashion_runway,"Catwalk lopen",dance,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+fans_recognize_me,"Fans herkennen mij",comedy,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+red_carpet_moment,"Rode loper moment",comedy,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+street_interview,"Straatinterview",comedy,1,5,0,5,20,20,2,80,library,1.2724,1.5274,1.7099,1.4265,308,6.1538,0.6737,0.5872,false,2026-12-21
+beach_comedy_scene,"Strand comedy scene",comedy,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+hero_entrance,"Hero entrance",adventure,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+sports_car_arrival,"Uit sportwagen stappen",adventure,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+mountain_summit,"Bergtop bereiken",adventure,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+city_sprint,"Sprint door de stad",adventure,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+score_goal,"Zelf scoren",sports,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+free_kick,"Vrije trap",sports,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+penalty_kick,"Penalty nemen",sports,1,5,0,5,20,20,0,0,library,1.066,1.301,1.4535,1.2151,265,5.2873,0.677,0.5913,false,2026-12-21
+goalkeeper_save,"Keeper redding",sports,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+team_celebration,"Teamviering",sports,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+high_five,"High five",sports,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+handshake,"Hand geven",business,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+group_photo,"Groepsfoto",social,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+award_ceremony,"Award ceremony",comedy,1,5,0,5,20,20,1,80,library,1.1524,1.3974,1.5649,1.3051,283,5.6563,0.6751,0.589,false,2026-12-21
+press_conference,"Persconferentie",business,1,5,0,5,20,20,1,80,library,1.1524,1.3974,1.5649,1.3051,283,5.6563,0.6751,0.589,false,2026-12-21
+podcast_clip,"Podcast clip",social,1,5,0,5,20,20,1,80,library,1.1524,1.3974,1.5649,1.3051,283,5.6563,0.6751,0.589,false,2026-12-21
+concert_moment,"Concert moment",dance,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+cooking_tutorial,"Kookshow",lifestyle,1,5,0,5,20,20,1,80,library,1.1524,1.3974,1.5649,1.3051,283,5.6563,0.6751,0.589,false,2026-12-21
+restaurant_service,"Restaurant service",lifestyle,1,5,0,5,20,20,1,80,library,1.1524,1.3974,1.5649,1.3051,283,5.6563,0.6751,0.589,false,2026-12-21
+gardening_activity,"Tuinieren",lifestyle,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+market_vendor,"Marktkraam",lifestyle,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+shopping_trip,"Shopping trip",lifestyle,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+walking_city,"Door de stad lopen",lifestyle,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+influencer_reel,"Influencer reel",social,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+vlog_intro,"Vlog intro",social,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+creator_intro,"Creator intro",social,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+product_unboxing,"Product uitpakken",business,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+product_launch,"Product launch",business,1,5,0,5,20,20,1,80,library,1.1524,1.3974,1.5649,1.3051,283,5.6563,0.6751,0.589,false,2026-12-21
+product_showcase,"Product showcase",business,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+brand_reveal,"Brand reveal",business,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+business_presentation,"Presentatie",business,1,5,0,5,20,20,1,80,library,1.1524,1.3974,1.5649,1.3051,283,5.6563,0.6751,0.589,false,2026-12-21
+startup_pitch,"Startup pitch",business,1,5,0,5,20,20,1,80,library,1.1524,1.3974,1.5649,1.3051,283,5.6563,0.6751,0.589,false,2026-12-21
+conference_speaker,"Conference speaker",business,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+networking_event,"Networking event",business,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+mascot_introduction,"Mascotte introductie",mascots,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+mascot_greeting,"Mascotte begroeting",mascots,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+mascot_celebration,"Mascotte viering",mascots,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+mascot_presentation,"Mascotte presentatie",mascots,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+mascot_commercial,"Mascotte commercial",mascots,1,5,0,5,20,20,1,80,library,1.1524,1.3974,1.5649,1.3051,283,5.6563,0.6751,0.589,false,2026-12-21
+superhero_landing,"Superheld landing",adventure,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+festival_appearance,"Festival optreden",adventure,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+travel_vlog,"Reisvlog",adventure,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+airport_arrival,"Luchthaven aankomst",adventure,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+luxury_entrance,"Luxe entree",adventure,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+photoshoot,"Fotoshoot",social,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+wedding_entrance,"Bruiloft entree",social,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+birthday_celebration,"Verjaardag vieren",social,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+graduation_moment,"Diploma-uitreiking",social,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+fitness_workout,"Fitness workout",sports,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+running_challenge,"Hardloop challenge",sports,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+boxing_entrance,"Boks entree",sports,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+training_montage,"Training montage",sports,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+dance_challenge,"Dans challenge",dance,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+tiktok_trend,"TikTok trend",social,1,5,0,5,20,20,0,0,library,1.046,1.281,1.4335,1.1964,261,5.2108,0.6771,0.5914,false,2026-12-21
+business-product-ad,"Productreclame",business,2,0,2,1,15,0,0,0,library,0.036,0.036,0.036,0.0336,23,0.4459,0.897,0.8697,false,2026-12-21
+business-location,"Bedrijfslocatie",business,2,0,2,1,15,0,0,0,library,0.036,0.036,0.036,0.0336,23,0.4459,0.897,0.8697,false,2026-12-21
+business-series-guest,"Jouw bedrijf in de serie",business,2,0,0,0,0,0,0,0,none,0,0,0,0.0000,0,0,0,0,false,2026-12-21

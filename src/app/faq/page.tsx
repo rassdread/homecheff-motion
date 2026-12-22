@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const title = t("faq.meta.title");
   const description = t("faq.meta.description");
   return {
-    title,
+    title: title.includes("HomeCheff Studio") ? { absolute: title } : title,
     description,
     robots: { index: true, follow: true },
     alternates: { canonical: "/faq" },
@@ -53,11 +53,6 @@ export default async function StudioFaqPage() {
           <section key={item.id} id={item.id} className="scroll-mt-24">
             <h2 className="text-lg font-semibold text-zinc-900">{t(faqKey(item.id, "q"))}</h2>
             <p className="mt-2 text-sm leading-relaxed whitespace-pre-line">{t(faqKey(item.id, "a"))}</p>
-            {item.legalSource ? (
-              <p className="mt-2 text-xs text-zinc-500">
-                {t("faq.source")}: {item.legalSource}
-              </p>
-            ) : null}
           </section>
         ))}
       </div>

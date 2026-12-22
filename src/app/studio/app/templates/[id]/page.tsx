@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
-import { quoteMotion1080p } from "@/lib/studio-2-customer-prices";
+import { quoteAllPresets } from "@/lib/studio-commercial-quote";
 
 type StoredTemplate = {
   title?: string;
@@ -27,7 +27,19 @@ export default function PresetTemplatePage() {
   const [uploads, setUploads] = useState<Array<{ field: string; assetId: string; fileName: string }>>([]);
   const [saved, setSaved] = useState(false);
   const [note, setNote] = useState("");
-  const quote = quoteMotion1080p(8);
+  const quote = quoteAllPresets().find((row) => row.id === params.id);
+  const [balance, setBalance] = useState<number | null>(null);
+
+  useEffect(() => {
+    void fetch("/api/me/studio-account?view=summary", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const body = await response.json() as { wallet?: { balance?: number }; account?: { credits?: number } };
+        const next = body.wallet?.balance ?? body.account?.credits;
+        if (typeof next === "number") setBalance(next);
+      })
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     const raw = window.localStorage.getItem(storageKey);
@@ -73,7 +85,7 @@ export default function PresetTemplatePage() {
     <main>
       <h1>{preset.title}</h1>
       <p>{preset.description}</p>
-      <p>Deze template is ingevuld. Er start geen betaalde render.</p>
+      <p>Deze template is geopend met de gekozen preset. Vul de uploads in. Er start geen betaalde render.</p>
       <label className="s2-field">Titel<input value={title} onChange={(event) => setTitle(event.target.value)} /></label>
       <h2>Verplichte uploads</h2>
       {preset.requiredUploads.length === 0 ? <p>Geen verplichte upload voor deze template.</p> : preset.requiredUploads.map((item) => (
@@ -92,14 +104,19 @@ export default function PresetTemplatePage() {
           ))}
         </ul>
       ) : null}
-      <p>Geschatte kosten: ${quote.providerUsd.toFixed(2)} · {quote.technicalHc} HC</p>
+      <p>Inbegrepen: lokale tekst, volgorde en bestaande muziek. Nieuwe AI-onderdelen kosten HC.</p>
+      <p>Prijsvoorstel, nog niet actief als tarief: {quote ? `${quote.advisedHc} HC · circa €${quote.indicativeEur.toFixed(2)}` : "onbekend"}.</p>
+      <p>Bandbreedte providerkosten: {quote ? `$${quote.realisticUsd.toFixed(2)} realistisch tot $${quote.conservativeUsd.toFixed(2)} conservatief` : "onbekend"}.</p>
+      <p>Beschikbaar saldo: {balance == null ? "onbekend tot je bent ingelogd" : `${balance} HC`}.</p>
+      <p>Verwacht resterend saldo: {balance == null || !quote ? "onbekend" : `${Math.max(0, balance - quote.advisedHc)} HC bij dit voorstel`}.</p>
+      <p>Bij een mislukte generatie wordt doorgaans teruggeboekt wanneer Studio de taak als mislukt markeert. Een onbekende providerstatus start geen tweede betaalde poging.</p>
       <p>
         <button type="button" onClick={() => { window.localStorage.setItem(storageKey, JSON.stringify({ title, businessName, files, uploads })); setSaved(true); }}>Opslaan</button>
       </p>
       {saved ? <p>Template is lokaal opgeslagen en kan opnieuw worden geopend.</p> : null}
       {note ? <p>{note}</p> : null}
-      <p><button type="button" disabled>Productie starten</button></p>
-      <p><Link className="s2-primary" href="/studio/app">Verder in de Studio-chat</Link></p>
+      <p><Link className="s2-primary" href={`/studio/app?preset=${encodeURIComponent(preset.id)}`}>Verder in de Studio-chat</Link></p>
+      <p>Productie start pas na een zichtbare kostenbevestiging in de chat.</p>
     </main>
   );
 }

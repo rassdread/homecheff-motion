@@ -45,14 +45,14 @@ export async function assembleSpeechMix(projectId: string, records: LineRecord[]
   const dir = path.join(process.cwd(), ".local-media", "speech", projectId);
   await mkdir(dir, { recursive: true });
   const silence = path.join(dir, "gap.mp3");
-  run(["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "1", "-q:a", "9", silence]);
+  run(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "1", "-q:a", "9", silence]);
   const inputs: string[] = [];
   const filters: string[] = [];
   let cursor = 0;
   lines.forEach((line, index) => {
     inputs.push("-i", line.file!);
     const gap = index === lines.length - 1 ? 0 : GAP[line.lineId] ?? 0.28;
-    filters.push(`[${index}:a]aresample=44100,aformat=channel_layouts=stereo,adelay=${Math.round(cursor * 1000)}|${Math.round(cursor * 1000)}[s${index}]`);
+    filters.push(`[${index}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.round(cursor * 1000)}|${Math.round(cursor * 1000)}[s${index}]`);
     cursor += (line.durationSeconds ?? 0) + gap;
   });
   const mix = lines.map((_, index) => `[s${index}]`).join("");
@@ -92,15 +92,15 @@ export async function assembleSpeechMix(projectId: string, records: LineRecord[]
   ];
   const speechInputs = lines.flatMap((line) => ["-i", line.file!]);
   const bedFilters = [
-    `[0:a]aresample=44100,aformat=channel_layouts=stereo,volume=0.42,afade=t=out:st=${Math.max(0, comeEnd - 1).toFixed(2)}:d=1[garden]`,
-    `[1:a]aresample=44100,aformat=channel_layouts=stereo,volume=0.2,afade=t=out:st=${Math.max(0, twentyStart - 0.2).toFixed(2)}:d=0.35[musicA]`,
-    `[1:a]aresample=44100,aformat=channel_layouts=stereo,volume=0.16,adelay=${Math.round(closeStart * 1000)}|${Math.round(closeStart * 1000)},afade=t=out:st=${Math.max(0.2, end - closeStart - 0.8).toFixed(2)}:d=0.8[musicB]`,
-    `[2:a]aresample=44100,aformat=channel_layouts=stereo,volume=0.38,afade=t=out:st=4.2:d=0.6[water]`,
-    `[3:a]aresample=44100,aformat=channel_layouts=stereo,volume=0.22,afade=t=in:st=0:d=2.2,afade=t=out:st=5:d=0.6[heelsA]`,
-    `[3:a]aresample=44100,aformat=channel_layouts=stereo,volume=0.4,adelay=${Math.round(((placed.find((line) => line.lineId === "come")?.start ?? 20) + 0.4) * 1000)}|${Math.round(((placed.find((line) => line.lineId === "come")?.start ?? 20) + 0.4) * 1000)},afade=t=out:st=2:d=0.4[heelsB]`,
-    `[4:a]aresample=44100,aformat=channel_layouts=stereo,volume=0.5,adelay=${Math.round(Math.max(0, comeEnd - 0.8) * 1000)}|${Math.round(Math.max(0, comeEnd - 0.8) * 1000)}[door]`,
+    `[0:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.42,afade=t=out:st=${Math.max(0, comeEnd - 1).toFixed(2)}:d=1[garden]`,
+    `[1:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.2,afade=t=out:st=${Math.max(0, twentyStart - 0.2).toFixed(2)}:d=0.35[musicA]`,
+    `[1:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.16,adelay=${Math.round(closeStart * 1000)}|${Math.round(closeStart * 1000)},afade=t=out:st=${Math.max(0.2, end - closeStart - 0.8).toFixed(2)}:d=0.8[musicB]`,
+    `[2:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.38,afade=t=out:st=4.2:d=0.6[water]`,
+    `[3:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.22,afade=t=in:st=0:d=2.2,afade=t=out:st=5:d=0.6[heelsA]`,
+    `[3:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.4,adelay=${Math.round(((placed.find((line) => line.lineId === "come")?.start ?? 20) + 0.4) * 1000)}|${Math.round(((placed.find((line) => line.lineId === "come")?.start ?? 20) + 0.4) * 1000)},afade=t=out:st=2:d=0.4[heelsB]`,
+    `[4:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.5,adelay=${Math.round(Math.max(0, comeEnd - 0.8) * 1000)}|${Math.round(Math.max(0, comeEnd - 0.8) * 1000)}[door]`,
   ];
-  const speechFilters = placed.map((line, index) => `[${5 + index}:a]aresample=44100,aformat=channel_layouts=stereo,volume=1,adelay=${Math.round(line.start * 1000)}|${Math.round(line.start * 1000)}[v${index}]`);
+  const speechFilters = placed.map((line, index) => `[${5 + index}:a]aresample=48000,aformat=channel_layouts=stereo,volume=1,adelay=${Math.round(line.start * 1000)}|${Math.round(line.start * 1000)}[v${index}]`);
   const names = ["[garden]", "[musicA]", "[musicB]", "[water]", "[heelsA]", "[heelsB]", "[door]", ...placed.map((_, index) => `[v${index}]`)];
   const complete = path.join(dir, "complete.mp3");
   run([
@@ -159,7 +159,7 @@ export async function assembleSpeechMix(projectId: string, records: LineRecord[]
       containsMusic: false,
       containsEffects: false,
       duration: probeDuration(dialogue),
-      sampleRate: 44100,
+      sampleRate: 48000,
       timelineVersion: "speech-preview",
       checksum: await checksum(dialogue),
       generationMethod: "local-speech-concat",
@@ -176,7 +176,7 @@ export async function assembleSpeechMix(projectId: string, records: LineRecord[]
       containsMusic: false,
       containsEffects: true,
       duration: probeDuration(effectsClean),
-      sampleRate: 44100,
+      sampleRate: 48000,
       timelineVersion: "speech-preview",
       checksum: await checksum(effectsClean),
       generationMethod: "local-effects-mix-speech-free",
@@ -193,7 +193,7 @@ export async function assembleSpeechMix(projectId: string, records: LineRecord[]
       containsMusic: true,
       containsEffects: true,
       duration: probeDuration(complete),
-      sampleRate: 44100,
+      sampleRate: 48000,
       timelineVersion: "speech-preview",
       checksum: await checksum(complete),
       generationMethod: "local-master-mix",

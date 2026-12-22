@@ -11,6 +11,7 @@ import {
   readStudioAffiliateRefFromSearch,
   readStudioCompanyTrackFromSearch,
 } from "@/lib/affiliate/studio-affiliate-referral";
+import { readStudioCookieConsent } from "@/components/layout/studio-cookie-banner";
 
 function writeCookie(name: string, value: string, maxAge = STUDIO_AFFILIATE_REF_MAX_AGE_SEC) {
   const secure = typeof window !== "undefined" && window.location.protocol === "https:" ? "; Secure" : "";
@@ -41,6 +42,7 @@ export function StudioAffiliateReferralBinder() {
   const bindAttempted = useRef(false);
 
   useEffect(() => {
+    if (readStudioCookieConsent() !== "optional") return;
     const companySlug = readStudioCompanyTrackFromSearch(searchParams.toString());
     if (companySlug && !hasCompanyTrackCookie()) {
       const payload = btoa(unescape(encodeURIComponent(JSON.stringify({ slug: companySlug }))))

@@ -21,6 +21,7 @@ export const SEO_NOINDEX_PATH_PREFIXES = [
   "/library",
   "/projects",
   "/signup",
+  "/login",
   "/studio/app",
 ] as const;
 
@@ -82,16 +83,13 @@ export function buildPageMetadata(input: {
   const locale = input.locale ?? "en";
   const languages: Record<string, string> = {
     "x-default": url,
+    nl: url,
+    "nl-NL": url,
+    en: url,
   };
-  if (locale === "nl") {
-    languages["nl-NL"] = url;
-    languages.en = absoluteUrl("/guides");
-  } else {
-    languages.en = url;
-  }
 
   return {
-    title: `${input.title} | ${SITE_NAME}`,
+    title: input.title.includes(SITE_NAME) ? input.title : `${input.title} | ${SITE_NAME}`,
     description: input.description,
     alternates: { canonical: url, languages },
     icons: homeCheffSiteIcons(),
@@ -193,6 +191,13 @@ export const SEO_SITEMAP_PATHS = [
   "/terms",
   "/cookies",
   "/ai-disclosure",
+  "/abonnementen",
+  "/voorbeelden",
+  "/ai-video-maken",
+  "/make-ai-video",
+  "/video-van-fotos",
+  "/kosten-ai-video",
+  "/gratis-video-fotos-muziek",
   ...HELP_SITEMAP_PATHS,
   ...SEO_CONTENT_PATHS,
 ] as const;

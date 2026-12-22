@@ -7,6 +7,7 @@ import type { Locale } from "@/i18n";
 import { StudioSessionIdentityGuard } from "@/components/identity/studio-session-identity-guard";
 import { StudioAffiliateReferralBinder } from "@/components/affiliate/studio-affiliate-referral-binder";
 import { StudioUtmCapture } from "@/components/acquisition/studio-utm-capture";
+import { StudioCookieBanner } from "@/components/layout/studio-cookie-banner";
 
 type AppShellProps = {
   children: ReactNode;
@@ -27,6 +28,7 @@ export function AppShell({ children, locale }: AppShellProps) {
         <div className="flex min-w-0 w-full flex-col overflow-visible">
           <AppShellChrome>{children}</AppShellChrome>
         </div>
+        <StudioCookieBanner />
       </div>
     </StudioSessionIdentityGuard>
     </LocaleSeedProvider>

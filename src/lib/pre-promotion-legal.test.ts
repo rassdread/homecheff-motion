@@ -104,6 +104,6 @@ describe("Studio final legal closeout", () => {
     const terms = readFileSync(join(root, "src/app/terms/page.tsx"), "utf8");
     assert.match(terms, /Free Music|CC0/i);
     assert.ok(!/catalog is currently\s*<strong>empty<\/strong>/i.test(terms));
-    assert.match(terms, /AI_IP_COUNSEL_REVIEW_REQUIRED/);
+    assert.doesNotMatch(terms, /AI_IP_COUNSEL_REVIEW_REQUIRED|LEGAL_REVIEW_RECOMMENDED|monthlyCredits/);
   });
 });

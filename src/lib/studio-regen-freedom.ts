@@ -3,7 +3,7 @@
  * Server-side caps stay in force. A new take never deletes a better previous version.
  */
 
-export type RegenFreedomMode = "review_myself" | "smart_repair" | "extended_qc" | "custom";
+export type RegenFreedomMode = "review_myself" | "smart_repair" | "auto_repair" | "extended_qc" | "custom";
 
 export type RegenFreedomSettings = {
   mode: RegenFreedomMode;
@@ -25,6 +25,13 @@ export const REGEN_FREEDOM_PRESETS: Record<Exclude<RegenFreedomMode, "custom">, 
     mode: "smart_repair",
     maxAttemptsPerScene: 1,
     maxExtraHc: 40,
+    autoLocalRepair: true,
+    paidRepairNeedsApproval: true,
+  },
+  auto_repair: {
+    mode: "auto_repair",
+    maxAttemptsPerScene: 2,
+    maxExtraHc: 80,
     autoLocalRepair: true,
     paidRepairNeedsApproval: false,
   },

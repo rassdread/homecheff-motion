@@ -113,6 +113,7 @@ describe("SEO launch readiness", () => {
       "src/app/library/layout.tsx",
       "src/app/projects/layout.tsx",
       "src/app/signup/layout.tsx",
+      "src/app/login/layout.tsx",
       "src/app/studio/app/layout.tsx",
     ]) {
       const source = read(file);
@@ -126,6 +127,7 @@ describe("SEO launch readiness", () => {
       "/library",
       "/projects",
       "/signup",
+      "/login",
       "/studio/app",
     ]);
   });
