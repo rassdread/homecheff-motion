@@ -8,6 +8,18 @@ import type { EventSfxCue } from "@/lib/studio-event-sfx";
 
 export type AudioLayerId = "dialogue" | "sfx" | "music_preview" | "music_standalone" | "commercial";
 
+export type ProductionAudioLayer =
+  | "dialogue"
+  | "character"
+  | "narration"
+  | "commercial"
+  | "music"
+  | "sfx"
+  | "ambience"
+  | "master";
+
+export type ProductionAudioStems = Record<ProductionAudioLayer, string | null>;
+
 export type AudioLayerState = {
   dialogueVolume: number;
   sfxVolume: number;
@@ -58,6 +70,26 @@ export function previewVolumeAppliesOnlyInStudio(source: MusicSourceKind): boole
 
 export function pictureRegenForAudioLayerChange(): false {
   return false;
+}
+
+/** Replacing one spoken layer must leave music, effects and ambience untouched. */
+export function replaceDialogueKeepingLayers(input: {
+  changedLayer: "dialogue" | "character" | "narration" | "commercial";
+  nextStem: string;
+  layers: ProductionAudioStems;
+}): ProductionAudioStems {
+  return {
+    ...input.layers,
+    [input.changedLayer]: input.nextStem,
+    music: input.layers.music,
+    sfx: input.layers.sfx,
+    ambience: input.layers.ambience,
+    master: null,
+  };
+}
+
+export function dialogueReplacementKeepsBed(before: ProductionAudioStems, after: ProductionAudioStems): boolean {
+  return before.music === after.music && before.sfx === after.sfx && before.ambience === after.ambience;
 }
 
 export function tiktokPreviewMayBakeIntoMp4(source: MusicSourceKind): boolean {

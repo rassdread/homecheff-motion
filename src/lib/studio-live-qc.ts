@@ -15,6 +15,14 @@ import {
   shortFaceMotionQc,
 } from "@/lib/studio-live-finish-qc";
 import { commercialQc, type CommercialQcInput } from "@/lib/studio-commercial-qc";
+import {
+  commercialSentenceQc,
+  finalMp4AudioQc,
+  musicContinuityQc,
+  type CommercialSentenceCheck,
+  type LoudnessSample,
+  type MusicWindow,
+} from "@/lib/studio-audio-qc";
 
 export type QcVerdict = "pass" | "fail" | "uncertain" | "needs_human" | "not_run";
 
@@ -236,6 +244,12 @@ export function finalExportQc(input: {
   brandLetterHeights?: number[];
   faceMotionSeconds?: number | null;
   commercial?: CommercialQcInput;
+  measuredExportAudio?: boolean;
+  musicSamples?: LoudnessSample[] | null;
+  expectedMusicWindows?: MusicWindow[] | null;
+  commercialSentences?: CommercialSentenceCheck[] | null;
+  clickCount?: number | null;
+  unintendedSilenceCount?: number | null;
 }): QcFinding[] {
   const finish: QcFinding[] = [];
   if (input.textOverlapCount != null) {
@@ -281,6 +295,39 @@ export function finalExportQc(input: {
       note: finding.note,
     });
   }
+  const musicFinding = musicContinuityQc({
+    samples: input.musicSamples,
+    expectedMusicWindows: input.expectedMusicWindows,
+  });
+  finish.push({
+    id: musicFinding.id,
+    stage: "final_export",
+    verdict: musicFinding.verdict === "PASS" ? "needs_human" : musicFinding.verdict === "FAIL" ? "fail" : "needs_human",
+    note: musicFinding.note,
+  });
+  const sentenceFindings = commercialSentenceQc({ sentences: input.commercialSentences });
+  for (const finding of sentenceFindings) {
+    finish.push({
+      id: finding.id,
+      stage: "final_export",
+      verdict: finding.verdict === "PASS" ? "needs_human" : finding.verdict === "FAIL" ? "fail" : "needs_human",
+      note: finding.note,
+    });
+  }
+  const exportAudio = finalMp4AudioQc({
+    measuredExport: input.measuredExportAudio === true,
+    music: musicFinding,
+    sentences: sentenceFindings,
+    clickCount: input.clickCount,
+    unintendedSilenceCount: input.unintendedSilenceCount,
+    voiceOverlapCount: input.voiceOverlapCount,
+  });
+  finish.push({
+    id: exportAudio.id,
+    stage: "final_export",
+    verdict: exportAudio.verdict === "PASS" ? "needs_human" : exportAudio.verdict === "FAIL" ? "fail" : "needs_human",
+    note: exportAudio.note,
+  });
   if (input.commercial) {
     for (const finding of commercialQc(input.commercial)) {
       finish.push({
@@ -293,7 +340,7 @@ export function finalExportQc(input: {
   }
   return [
     { id: "dialogue", stage: "final_export", verdict: input.hasDialogue ? "pass" : "fail", note: "Gesproken tekst moet in de eindmix zitten." },
-    { id: "music", stage: "final_export", verdict: input.hasMusic ? "pass" : "fail", note: "Achtergrondmuziek mag niet ontbreken." },
+    { id: "music", stage: "final_export", verdict: input.hasMusic ? "needs_human" : "fail", note: "Aanwezige muziekbestanden zijn geen bewijs dat de muziek in de export doorloopt." },
     { id: "music-balance", stage: "final_export", verdict: input.musicOverDialogue ? "fail" : "uncertain", note: "Verstaanbaarheid blijft een luistertest." },
     { id: "subtitles", stage: "final_export", verdict: input.hasSubtitles ? "pass" : "fail", note: "Gevraagde ondertiteling moet zichtbaar zijn." },
     { id: "branding", stage: "final_export", verdict: input.hasBranding ? "pass" : "fail", note: "Geselecteerde branding moet zichtbaar zijn." },
