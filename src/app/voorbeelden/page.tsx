@@ -4,7 +4,10 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: { absolute: "Voorbeelden | HomeCheff Studio" },
   description: "Openbare voorbeelden van HomeCheff Studio. Privéproducties blijven privé tot rechten en vrijgave zijn vastgesteld.",
-  alternates: { canonical: "/voorbeelden" },
+  alternates: {
+    canonical: "/voorbeelden",
+    languages: { "x-default": "/voorbeelden", nl: "/voorbeelden", "nl-NL": "/voorbeelden", en: "/voorbeelden" },
+  },
 };
 
 const PREPARED = [

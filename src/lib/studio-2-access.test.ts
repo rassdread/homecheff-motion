@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  adminPageNeedsSession,
   mediaDocumentWatchPath,
   studioAccessProblem,
   studioLoginHref,
@@ -16,6 +17,9 @@ test("studio pages ask for a session and the login page stays open", () => {
   assert.equal(studioPageNeedsSession("/signup"), false);
   assert.equal(studioPageNeedsSession("/studio/photo-video"), false);
   assert.equal(studioPageNeedsSession("/"), false);
+  assert.equal(adminPageNeedsSession("/admin"), true);
+  assert.equal(adminPageNeedsSession("/admin/preset-prices"), true);
+  assert.equal(adminPageNeedsSession("/pricing"), false);
 });
 
 test("the file address is kept for the return after login", () => {

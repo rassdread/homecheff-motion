@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { buildPageMetadata } from "@/lib/seo/site-metadata";
 
 export const metadata: Metadata = {
-  title: { absolute: "Privacy | HomeCheff Studio" },
-  description: "Hoe HomeCheff Studio account-, project-, media- en factuurgegevens verwerkt.",
+  ...buildPageMetadata({
+    title: "Privacy",
+    description: "Hoe HomeCheff Studio account-, project-, media- en factuurgegevens verwerkt.",
+    path: "/privacy",
+    locale: "nl",
+  }),
   robots: { index: true, follow: true },
 };
 

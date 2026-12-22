@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { isAllowedApiOrigin } from "@/lib/allowed-api-origins";
 import { HOMECHEFF_BRAND_ICON_PATHS } from "@/lib/homecheff-brand-icon";
 import { logAuthCheck } from "@/server/auth/auth-check-log";
-import { localOwnerReviewPageAllowed, signedInStudioDestination, studioLoginHref, studioPageNeedsSession } from "@/lib/studio-2-access";
+import { adminPageNeedsSession, localOwnerReviewPageAllowed, signedInStudioDestination, studioLoginHref, studioPageNeedsSession } from "@/lib/studio-2-access";
 import { AUTH_COOKIE_NAMES } from "@/server/auth/cookie-names";
 import {
   countryFromRequestHeaders,
@@ -171,7 +171,7 @@ export function proxy(request: NextRequest) {
       vercel: process.env.VERCEL,
       render: process.env.RENDER,
     });
-    if (!sessionExists && !localResearch && !localReview && studioPageNeedsSession(pathname, request.nextUrl.search)) {
+    if (!sessionExists && !localResearch && !localReview && (studioPageNeedsSession(pathname, request.nextUrl.search) || adminPageNeedsSession(pathname))) {
       const login = NextResponse.redirect(new URL(studioLoginHref(`${pathname}${request.nextUrl.search}`), request.url));
       return login;
     }

@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { buildPageMetadata } from "@/lib/seo/site-metadata";
 
 export const metadata: Metadata = {
-  title: { absolute: "Voorwaarden | HomeCheff Studio" },
-  description: "Studio gebruikt de abonnements- en HC-voorwaarden van het HomeCheff-ecosysteem.",
+  ...buildPageMetadata({
+    title: "Voorwaarden",
+    description: "Studio gebruikt de abonnements- en HC-voorwaarden van het HomeCheff-ecosysteem.",
+    path: "/terms",
+    locale: "nl",
+  }),
   robots: { index: true, follow: true },
 };
 

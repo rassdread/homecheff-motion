@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { StudioCookiePreferences } from "@/components/layout/studio-cookie-preferences";
+import { buildPageMetadata } from "@/lib/seo/site-metadata";
 
 export const metadata: Metadata = {
-  title: { absolute: "Cookies | HomeCheff Studio" },
-  description: "Noodzakelijke sessiecookies en optionele attributie op HomeCheff Studio.",
+  ...buildPageMetadata({
+    title: "Cookies",
+    description: "Noodzakelijke sessiecookies en optionele attributie op HomeCheff Studio.",
+    path: "/cookies",
+    locale: "nl",
+  }),
   robots: { index: true, follow: true },
 };
 

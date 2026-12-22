@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { buildPageMetadata } from "@/lib/seo/site-metadata";
 
 export const metadata: Metadata = {
-  title: { absolute: "AI-toelichting | HomeCheff Studio" },
-  description: "Hoe HomeCheff Studio AI gebruikt voor beeld, video, stem en muziek.",
+  ...buildPageMetadata({
+    title: "AI-toelichting",
+    description: "Hoe HomeCheff Studio AI gebruikt voor beeld, video, stem en muziek.",
+    path: "/ai-disclosure",
+    locale: "nl",
+  }),
   robots: { index: true, follow: true },
 };
 

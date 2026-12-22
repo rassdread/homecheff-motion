@@ -4,7 +4,10 @@ import { StudioTopicLanding } from "@/components/seo/studio-topic-landing";
 export const metadata: Metadata = {
   title: { absolute: "Gratis video met foto’s en muziek | HomeCheff Studio" },
   description: "Maak een eenvoudige video met eigen foto’s, tekst en toegestane muziek zonder nieuwe AI-generatie. Opslag en export blijven begrensd.",
-  alternates: { canonical: "/gratis-video-fotos-muziek" },
+  alternates: {
+    canonical: "/gratis-video-fotos-muziek",
+    languages: { nl: "/gratis-video-fotos-muziek", "x-default": "/gratis-video-fotos-muziek" },
+  },
 };
 
 export default function GratisVideoFotosMuziekPage() {

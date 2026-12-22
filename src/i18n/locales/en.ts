@@ -14986,9 +14986,9 @@ export const en: LocaleSchema = {
   "seo.home.description":
     "HomeCheff Studio is the CREATE layer of HomeCheff — make promotional images, video and content for products, services and businesses. Part of the HomeCheff ecosystem alongside Marketplace and Growth.",
   "faq.meta.title": "FAQ | HomeCheff Studio",
-  "faq.meta.description": "Plain-language Studio FAQ: plans, credits, AI limits, music, cancellation and support — aligned with Production.",
+  "faq.meta.description": "Answers about HomeCheff Studio plans, credits, AI limits, music, cancellation and support.",
   "faq.title": "FAQ — HomeCheff Studio",
-  "faq.intro": "Answers match current Production behaviour. They do not create new commercial rights. See",
+  "faq.intro": "These answers describe how HomeCheff Studio currently works. They do not create new commercial rights. See",
   "faq.terms": "Terms",
   "faq.privacy": "Privacy",
   "faq.help": "Help",

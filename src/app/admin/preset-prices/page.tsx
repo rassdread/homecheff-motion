@@ -1,6 +1,12 @@
 import { quoteAllPresets, subscriptionYields } from "@/lib/studio-commercial-quote";
+import { getAuthenticatedUser } from "@/server/auth/session";
+import { canAccessAdmin } from "@/server/auth/permissions";
 
-export default function AdminPresetPricesPage() {
+export default async function AdminPresetPricesPage() {
+  const user = await getAuthenticatedUser();
+  if (!user || !canAccessAdmin(user)) {
+    return null;
+  }
   const rows = quoteAllPresets();
   const yields = subscriptionYields();
   return (

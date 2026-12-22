@@ -16,6 +16,15 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: { absolute: t("seo.home.title") },
     description: t("seo.home.description"),
+    alternates: {
+      canonical: "https://studio.homecheff.eu/",
+      languages: {
+        "x-default": "https://studio.homecheff.eu/",
+        nl: "https://studio.homecheff.eu/",
+        "nl-NL": "https://studio.homecheff.eu/",
+        en: "https://studio.homecheff.eu/",
+      },
+    },
     openGraph: {
       title: t("seo.home.title"),
       description: t("seo.home.description"),

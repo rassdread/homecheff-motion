@@ -4,7 +4,10 @@ import { StudioTopicLanding } from "@/components/seo/studio-topic-landing";
 export const metadata: Metadata = {
   title: { absolute: "Video maken van foto’s | HomeCheff Studio" },
   description: "Maak een video van eigen foto’s met tekst en muziek. Nieuwe AI-beweging is optioneel en kost HC.",
-  alternates: { canonical: "/video-van-fotos" },
+  alternates: {
+    canonical: "/video-van-fotos",
+    languages: { nl: "/video-van-fotos", "x-default": "/video-van-fotos" },
+  },
 };
 
 export default function VideoVanFotosPage() {

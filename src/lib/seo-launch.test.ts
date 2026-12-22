@@ -90,6 +90,14 @@ describe("SEO launch readiness", () => {
     });
     assert.ok(nl.alternates?.languages?.["nl-NL"]);
     assert.ok(nl.alternates?.languages?.en);
+    assert.deepEqual(nl.title, { absolute: "Test NL | HomeCheff Studio" });
+  });
+
+  it("admin layout does not serialize forbidden children", () => {
+    const layout = read("src/app/admin/layout.tsx");
+    assert.match(layout, /AdminLayoutChrome forbidden>\{null\}/);
+    assert.match(read("src/proxy.ts"), /adminPageNeedsSession/);
+    assert.match(read("src/app/admin/preset-prices/page.tsx"), /canAccessAdmin/);
   });
 
   it("motion marketing URL is wizard-first Motion Hub", () => {

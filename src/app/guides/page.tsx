@@ -5,7 +5,7 @@ import { buildPageMetadata } from "@/lib/seo/site-metadata";
 const PATH = "/guides";
 
 export const metadata = buildPageMetadata({
-  title: "Creator Guides",
+  title: "Gidsen voor creators",
   description:
     "Gidsen voor creators: tekeningen animeren, eigen cartoon, anime, filmstudio, regisseur worden en meer met HomeCheff Studio.",
   path: PATH,

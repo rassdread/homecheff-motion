@@ -88,8 +88,10 @@ export function buildPageMetadata(input: {
     en: url,
   };
 
+  const fullTitle = input.title.includes(SITE_NAME) ? input.title : `${input.title} | ${SITE_NAME}`;
+
   return {
-    title: input.title.includes(SITE_NAME) ? input.title : `${input.title} | ${SITE_NAME}`,
+    title: { absolute: fullTitle },
     description: input.description,
     alternates: { canonical: url, languages },
     icons: homeCheffSiteIcons(),
@@ -121,6 +123,12 @@ export const ROOT_SITE_METADATA: Metadata = {
   description: DEFAULT_DESCRIPTION,
   alternates: {
     canonical: absoluteUrl("/"),
+    languages: {
+      "x-default": absoluteUrl("/"),
+      nl: absoluteUrl("/"),
+      "nl-NL": absoluteUrl("/"),
+      en: absoluteUrl("/"),
+    },
   },
   icons: homeCheffSiteIcons(),
   manifest: HOMECHEFF_BRAND_ICON_PATHS.webManifest,

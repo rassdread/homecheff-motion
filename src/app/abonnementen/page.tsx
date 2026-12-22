@@ -4,9 +4,12 @@ import { publicMonthlyHcCopy, studioPlanEntitlements, STUDIO_INCLUDED_LOCAL_FEAT
 import { quoteProduction } from "@/lib/studio-commercial-quote";
 
 export const metadata: Metadata = {
-  title: "Abonnementen",
+  title: { absolute: "Abonnementen | HomeCheff Studio" },
   description: "Wat HomeCheff Studio gratis doet, wat in een abonnement zit en welke AI-handelingen HC kosten.",
-  alternates: { canonical: "/abonnementen" },
+  alternates: {
+    canonical: "/abonnementen",
+    languages: { "x-default": "/abonnementen", nl: "/abonnementen", "nl-NL": "/abonnementen", en: "/abonnementen" },
+  },
 };
 
 const EXAMPLES = [

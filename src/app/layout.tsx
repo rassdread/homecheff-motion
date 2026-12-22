@@ -11,6 +11,7 @@ import {
 } from "@/lib/seo/structured-data";
 import { ROOT_SITE_METADATA } from "@/lib/seo/site-metadata";
 import { resolveStudioRequestLocale } from "@/i18n/request-locale";
+import { headers } from "next/headers";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -28,6 +29,10 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = ROOT_SITE_METADATA;
 
 async function resolveHtmlLang(): Promise<"nl" | "en"> {
+  const pathname = (await headers()).get("x-hc-pathname") ?? "";
+  if (pathname === "/make-ai-video" || pathname.startsWith("/make-ai-video/")) {
+    return "en";
+  }
   return resolveStudioRequestLocale();
 }
 

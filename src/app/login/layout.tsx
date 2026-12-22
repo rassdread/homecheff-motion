@@ -4,6 +4,7 @@ import { buildNoIndexMetadata } from "@/lib/seo/site-metadata";
 export const metadata: Metadata = {
   ...buildNoIndexMetadata(),
   title: { absolute: "Inloggen | HomeCheff Studio" },
+  alternates: { canonical: "/login" },
 };
 
 export default function LoginLayout({ children }: { children: React.ReactNode }) {

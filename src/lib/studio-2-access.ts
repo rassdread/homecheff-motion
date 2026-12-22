@@ -23,6 +23,12 @@ export function studioPageNeedsSession(pathname: string, search = ""): boolean {
   return true;
 }
 
+/** Admin HTML must not render for anonymous visitors, including RSC payloads. */
+export function adminPageNeedsSession(pathname: string): boolean {
+  const path = pathname.split("?")[0] || "/";
+  return path === "/admin" || path.startsWith("/admin/");
+}
+
 function hostName(value: string | null | undefined): string {
   return (value ?? "").split(",")[0]?.trim().split(":")[0]?.toLowerCase() ?? "";
 }

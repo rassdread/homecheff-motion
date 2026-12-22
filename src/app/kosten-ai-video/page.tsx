@@ -4,7 +4,10 @@ import { StudioTopicLanding } from "@/components/seo/studio-topic-landing";
 export const metadata: Metadata = {
   title: { absolute: "Kosten AI-video maken | HomeCheff Studio" },
   description: "Wat een AI-video in HomeCheff Studio kost: lokale bewerkingen, HC voor nieuwe generatie, en waarom een indicatie geen eindfactuur is.",
-  alternates: { canonical: "/kosten-ai-video" },
+  alternates: {
+    canonical: "/kosten-ai-video",
+    languages: { nl: "/kosten-ai-video", "x-default": "/kosten-ai-video" },
+  },
 };
 
 export default function KostenAiVideoPage() {

@@ -15003,9 +15003,9 @@ export const nl = {
   "seo.home.description":
     "HomeCheff Studio is de CREATE-laag van HomeCheff — maak promotiebeelden, video en content voor producten, diensten en bedrijven. Onderdeel van het HomeCheff-ecosysteem, naast Marketplace en Growth.",
   "faq.meta.title": "FAQ | HomeCheff Studio",
-  "faq.meta.description": "FAQ in gewone taal over plannen, credits, AI-limieten, muziek, opzeggen en support — in lijn met Production.",
+  "faq.meta.description": "Antwoorden over plannen, credits, AI-limieten, muziek, opzeggen en support bij HomeCheff Studio.",
   "faq.title": "FAQ — HomeCheff Studio",
-  "faq.intro": "Antwoorden volgen het huidige Production-gedrag. Ze creëren geen nieuwe commerciële rechten. Zie",
+  "faq.intro": "Deze antwoorden beschrijven hoe HomeCheff Studio nu werkt. Ze geven geen nieuwe commerciële rechten. Zie",
   "faq.terms": "Voorwaarden",
   "faq.privacy": "Privacy",
   "faq.help": "Help",

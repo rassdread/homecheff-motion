@@ -17,7 +17,10 @@ export async function generateMetadata(): Promise<Metadata> {
     title: title.includes("HomeCheff Studio") ? { absolute: title } : title,
     description,
     robots: { index: true, follow: true },
-    alternates: { canonical: "/faq" },
+    alternates: {
+      canonical: "/faq",
+      languages: { "x-default": "/faq", nl: "/faq", "nl-NL": "/faq", en: "/faq" },
+    },
     openGraph: {
       title,
       description,

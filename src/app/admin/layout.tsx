@@ -12,6 +12,7 @@ export const metadata: Metadata = {
     path: "/admin",
   }),
   ...buildNoIndexMetadata(),
+  title: { absolute: "Admin | HomeCheff Studio" },
 };
 
 export default async function AdminLayout({
@@ -24,7 +25,7 @@ export default async function AdminLayout({
     await redirectUnauthenticatedPrivate("/admin");
   }
   if (!canAccessAdmin(user!)) {
-    return <AdminLayoutChrome forbidden>{children}</AdminLayoutChrome>;
+    return <AdminLayoutChrome forbidden>{null}</AdminLayoutChrome>;
   }
 
   return <AdminLayoutChrome>{children}</AdminLayoutChrome>;
