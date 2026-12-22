@@ -127,8 +127,11 @@ describe("studio pricing catalog", () => {
 
   it("pricing page renders CreditPricingCatalog", () => {
     const page = readFileSync(join(ROOT, "src/app/pricing/page.tsx"), "utf8");
-    assert.match(page, /CreditPricingCatalog/);
-    assert.match(page, /pricing\.catalog\.sectionTitle/);
+    const client = readFileSync(join(ROOT, "src/components/billing/pricing-page-client.tsx"), "utf8");
+    assert.match(page, /public-price-facts/);
+    assert.match(page, /PricingPageClient/);
+    assert.match(client, /CreditPricingCatalog/);
+    assert.match(client, /pricing\.catalog\.sectionTitle/);
   });
 
   it("admin pricing panel route exists", () => {

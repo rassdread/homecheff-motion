@@ -34,7 +34,9 @@ Arrias Beheer B.V. (KvK 80532829)
 ## What Studio does
 HomeCheff Studio helps people make promotional images and videos from their own photos, products, characters and ideas. Customers can upload their own material, reuse earlier work, edit existing text and subtitles, and download finished files.
 
-The free Basic assistant answers guided questions and never starts a paid generation by itself. The paid AI Studio assistant stays off until a paid subscription and a separately approved chat budget exist.
+The free Basic assistant answers guided questions and never starts a paid generation by itself. The paid AI Studio assistant stays off until a paid subscription and a separately approved chat budget exist. Public prices on /pricing are Creator €15, Pro €29 and Studio €79 per month. Catalog HC amounts of 900, 1,800 and 5,000 are shown there. Automatic monthly grants are not confirmed while the server plan record keeps monthlyCredits at 0.
+
+HomeCheff is the local marketplace. HomeCheff Studio makes the content. HomeCheff Growth is the growth and promotion layer.
 
 Automatic quality checks can mark a result PASS, FAIL, UNCERTAIN or NEEDS_HUMAN_REVIEW. Uncertain results are never treated as an automatic pass. Customers choose how much automatic repair is allowed. A confirmed cost maximum is meant to be enforced before extra paid retries.
 

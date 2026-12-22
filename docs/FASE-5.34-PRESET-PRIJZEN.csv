@@ -1,0 +1,71 @@
+id,naam,categorie,doelgroep,uploads,gegenereerde_afbeeldingen,hergebruikte_afbeeldingen,scenes,duur_seconden,animatie_seconden,lipsync,voice_tekens,muziek,sfx,qc,basis_usd,realistisch_usd,conservatief_usd,advies_hc,indicatief_eur,marge_pakket_1000,marge_studio_grant,besparing_hergebruik_usd,abonnement,verlies_op_studio_grant,actief
+goal_celebration,"Doelpunt vieren",sports,"Sporters en supporters",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+stadium_entrance,"Stadionopkomst",sports,"Sporters en supporters",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+championship_celebration,"Kampioen vieren",sports,"Sporters en supporters",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+basketball_dunk_celebration,"Dunk vieren",sports,"Sporters en supporters",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+snowboard_jump,"Snowboard sprong",sports,"Sporters en supporters",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+skateboard_trick,"Skate trick",sports,"Sporters en supporters",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+cycling_finish,"Wielren finish",sports,"Sporters en supporters",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+moonwalk,"Moonwalk",dance,"Performers",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+stage_performance,"Podium optreden",dance,"Performers",1,5,0,5,20,20,1,80,library,ja,5,1.1724,1.4174,1.5849,287,5.7328,0.6751,0.5889,0,none,nee,nee
+fashion_runway,"Catwalk lopen",dance,"Performers",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+fans_recognize_me,"Fans herkennen mij",comedy,"Makers van korte humor",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+red_carpet_moment,"Rode loper moment",comedy,"Makers van korte humor",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+street_interview,"Straatinterview",comedy,"Makers van korte humor",1,5,0,5,20,20,2,80,library,ja,5,1.2724,1.5274,1.7099,308,6.1538,0.6737,0.5872,0,none,nee,nee
+beach_comedy_scene,"Strand comedy scene",comedy,"Makers van korte humor",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+hero_entrance,"Hero entrance",adventure,"Makers van korte social video",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+sports_car_arrival,"Uit sportwagen stappen",adventure,"Makers van korte social video",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+mountain_summit,"Bergtop bereiken",adventure,"Makers van korte social video",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+city_sprint,"Sprint door de stad",adventure,"Makers van korte social video",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+score_goal,"Zelf scoren",sports,"Sporters en supporters",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+free_kick,"Vrije trap",sports,"Sporters en supporters",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+penalty_kick,"Penalty nemen",sports,"Sporters en supporters",1,5,0,5,20,20,0,0,library,ja,5,1.066,1.301,1.4535,265,5.2873,0.677,0.5913,0,none,nee,nee
+goalkeeper_save,"Keeper redding",sports,"Sporters en supporters",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+team_celebration,"Teamviering",sports,"Sporters en supporters",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+high_five,"High five",sports,"Sporters en supporters",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+handshake,"Hand geven",business,"Ondernemers",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+group_photo,"Groepsfoto",social,"Makers van korte social video",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+award_ceremony,"Award ceremony",comedy,"Makers van korte humor",1,5,0,5,20,20,1,80,library,nee,5,1.1524,1.3974,1.5649,283,5.6563,0.6751,0.589,0,none,nee,nee
+press_conference,"Persconferentie",business,"Ondernemers",1,5,0,5,20,20,1,80,library,nee,5,1.1524,1.3974,1.5649,283,5.6563,0.6751,0.589,0,none,nee,nee
+podcast_clip,"Podcast clip",social,"Makers van korte social video",1,5,0,5,20,20,1,80,library,nee,5,1.1524,1.3974,1.5649,283,5.6563,0.6751,0.589,0,none,nee,nee
+concert_moment,"Concert moment",dance,"Performers",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+cooking_tutorial,"Kookshow",lifestyle,"Makers van korte social video",1,5,0,5,20,20,1,80,library,nee,5,1.1524,1.3974,1.5649,283,5.6563,0.6751,0.589,0,none,nee,nee
+restaurant_service,"Restaurant service",lifestyle,"Makers van korte social video",1,5,0,5,20,20,1,80,library,nee,5,1.1524,1.3974,1.5649,283,5.6563,0.6751,0.589,0,none,nee,nee
+gardening_activity,"Tuinieren",lifestyle,"Makers van korte social video",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+market_vendor,"Marktkraam",lifestyle,"Makers van korte social video",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+shopping_trip,"Shopping trip",lifestyle,"Makers van korte social video",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+walking_city,"Door de stad lopen",lifestyle,"Makers van korte social video",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+influencer_reel,"Influencer reel",social,"Makers van korte social video",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+vlog_intro,"Vlog intro",social,"Makers van korte social video",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+creator_intro,"Creator intro",social,"Makers van korte social video",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+product_unboxing,"Product uitpakken",business,"Ondernemers",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+product_launch,"Product launch",business,"Ondernemers",1,5,0,5,20,20,1,80,library,nee,5,1.1524,1.3974,1.5649,283,5.6563,0.6751,0.589,0,none,nee,nee
+product_showcase,"Product showcase",business,"Ondernemers",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+brand_reveal,"Brand reveal",business,"Ondernemers",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+business_presentation,"Presentatie",business,"Ondernemers",1,5,0,5,20,20,1,80,library,nee,5,1.1524,1.3974,1.5649,283,5.6563,0.6751,0.589,0,none,nee,nee
+startup_pitch,"Startup pitch",business,"Ondernemers",1,5,0,5,20,20,1,80,library,nee,5,1.1524,1.3974,1.5649,283,5.6563,0.6751,0.589,0,none,nee,nee
+conference_speaker,"Conference speaker",business,"Ondernemers",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+networking_event,"Networking event",business,"Ondernemers",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+mascot_introduction,"Mascotte introductie",mascots,"Merken met een mascotte",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+mascot_greeting,"Mascotte begroeting",mascots,"Merken met een mascotte",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+mascot_celebration,"Mascotte viering",mascots,"Merken met een mascotte",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+mascot_presentation,"Mascotte presentatie",mascots,"Merken met een mascotte",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+mascot_commercial,"Mascotte commercial",mascots,"Merken met een mascotte",1,5,0,5,20,20,1,80,library,nee,5,1.1524,1.3974,1.5649,283,5.6563,0.6751,0.589,0,none,nee,nee
+superhero_landing,"Superheld landing",adventure,"Makers van korte social video",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+festival_appearance,"Festival optreden",adventure,"Makers van korte social video",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+travel_vlog,"Reisvlog",adventure,"Makers van korte social video",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+airport_arrival,"Luchthaven aankomst",adventure,"Makers van korte social video",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+luxury_entrance,"Luxe entree",adventure,"Makers van korte social video",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+photoshoot,"Fotoshoot",social,"Makers van korte social video",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+wedding_entrance,"Bruiloft entree",social,"Makers van korte social video",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+birthday_celebration,"Verjaardag vieren",social,"Makers van korte social video",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+graduation_moment,"Diploma-uitreiking",social,"Makers van korte social video",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+fitness_workout,"Fitness workout",sports,"Sporters en supporters",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+running_challenge,"Hardloop challenge",sports,"Sporters en supporters",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+boxing_entrance,"Boks entree",sports,"Sporters en supporters",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+training_montage,"Training montage",sports,"Sporters en supporters",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+dance_challenge,"Dans challenge",dance,"Performers",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+tiktok_trend,"TikTok trend",social,"Makers van korte social video",1,5,0,5,20,20,0,0,library,nee,5,1.046,1.281,1.4335,261,5.2108,0.6771,0.5914,0,none,nee,nee
+business-product-ad,"Productreclame",business,"Lokale ondernemers",2,0,2,1,15,0,0,0,library,nee,1,0.036,0.036,0.036,23,0.4459,0.897,0.8697,0.15,creator,nee,nee
+business-location,"Bedrijfslocatie",business,"Lokale ondernemers",2,0,2,1,15,0,0,0,library,nee,1,0.036,0.036,0.036,23,0.4459,0.897,0.8697,0.15,creator,nee,nee
+business-series-guest,"Jouw bedrijf in de serie",business,"Ondernemers, nog niet publiek",2,0,0,0,0,0,0,0,none,nee,0,0,0,0,0,0,0,0,0,studio,nee,nee

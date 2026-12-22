@@ -21,3 +21,10 @@ export function qcAutoPassAllowed(verdicts: LiveQcVerdict[]): boolean {
 export function qcBlocksAutomaticPass(verdict: LiveQcVerdict): boolean {
   return verdict !== "pass";
 }
+
+/** Customer-facing label. Anything other than a clear pass or fail waits for a person. */
+export function customerQcStatus(verdict: LiveQcVerdict): "PASS" | "FAIL" | "NEEDS_REVIEW" {
+  if (verdict === "pass") return "PASS";
+  if (verdict === "fail") return "FAIL";
+  return "NEEDS_REVIEW";
+}

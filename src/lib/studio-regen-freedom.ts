@@ -49,6 +49,34 @@ export function resolveRegenFreedom(input: Partial<RegenFreedomSettings> | null 
   };
 }
 
+export function reserveRepairHc(input: {
+  settings: RegenFreedomSettings;
+  attemptsUsed: number;
+  projectAttemptsUsed: number;
+  maxProjectAttempts: number;
+  capturedHc: number;
+  reservedHc: number;
+  requestedHc: number;
+  confirmedMaxHc: number;
+  uncertain: boolean;
+}): { allowed: boolean; reason: string; nextReservedHc: number } {
+  const settings = resolveRegenFreedom(input.settings);
+  const cap = Math.min(settings.maxExtraHc, input.confirmedMaxHc);
+  if (input.uncertain || settings.maxAttemptsPerScene <= 0 || cap <= 0) {
+    return { allowed: false, reason: "NEEDS_REVIEW", nextReservedHc: input.reservedHc };
+  }
+  if (input.attemptsUsed >= settings.maxAttemptsPerScene || input.projectAttemptsUsed >= input.maxProjectAttempts) {
+    return { allowed: false, reason: "Het maximum aantal herstelpogingen is bereikt.", nextReservedHc: input.reservedHc };
+  }
+  if (input.requestedHc <= 0) {
+    return { allowed: false, reason: "Er is geen betaald herstelbedrag gereserveerd.", nextReservedHc: input.reservedHc };
+  }
+  if (input.capturedHc + input.reservedHc + input.requestedHc > cap) {
+    return { allowed: false, reason: "Het bevestigde kostenmaximum is bereikt.", nextReservedHc: input.reservedHc };
+  }
+  return { allowed: true, reason: "Reservering blijft binnen het bevestigde maximum.", nextReservedHc: input.reservedHc + input.requestedHc };
+}
+
 export function paidRepairAllowed(input: {
   settings: RegenFreedomSettings;
   attemptsUsed: number;

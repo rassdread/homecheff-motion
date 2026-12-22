@@ -116,6 +116,9 @@ export type LiveProductionState = {
     autoLocalRepair: boolean;
     paidRepairNeedsApproval: boolean;
   };
+  repairHcReserved?: number;
+  repairHcCaptured?: number;
+  repairAttemptsProject?: number;
 };
 
 export function readLiveProductionState(raw: unknown): LiveProductionState | null {

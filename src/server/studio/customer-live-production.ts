@@ -28,7 +28,7 @@ import { mayStartMotionForCustomer } from "@/lib/studio-live-approval";
 import { visualQcBlocksApproval } from "@/lib/studio-live-visual-qc";
 import { carryStandaloneMusic, musicFingerprint, musicWishFromMessages } from "@/lib/studio-music-intent";
 import { planLocalFirstRepair, planTargetedRepair, repairBudgetExceeded } from "@/lib/studio-live-repair";
-import { paidRepairAllowed, resolveRegenFreedom, type RegenFreedomSettings } from "@/lib/studio-regen-freedom";
+import { paidRepairAllowed, reserveRepairHc, resolveRegenFreedom, type RegenFreedomSettings } from "@/lib/studio-regen-freedom";
 import { loadOrSeedSeriesLibrary } from "@/server/studio/live-series-store";
 import { seriesAppliesToEpisode } from "@/lib/studio-series-library";
 import { publishStudioNotification } from "@/server/studio/live-notification-store";
@@ -877,15 +877,36 @@ export async function advanceLiveProduction(input: {
           });
           return progress(project.id, state, 0);
         }
+        const freedom = resolveRegenFreedom(state.regenFreedom);
+        const uncertain = visual.some((finding) => finding.verdict !== "pass" && finding.verdict !== "fail");
+        const repairSpend = (state.repairHcCaptured ?? 0) + (state.repairHcReserved ?? 0);
+        const freedomGate = paidRepairAllowed({
+          settings: freedom,
+          attemptsUsed: Math.max(0, attempts - 1),
+          extraHcUsed: repairSpend,
+          confirmedMaxHc: freedom.maxExtraHc,
+        });
+        const reservedRepair = reserveRepairHc({
+          settings: freedom,
+          attemptsUsed: Math.max(0, attempts - 1),
+          projectAttemptsUsed: state.repairAttemptsProject ?? 0,
+          maxProjectAttempts: Math.max(freedom.maxAttemptsPerScene, freedom.maxAttemptsPerScene * Math.max(1, state.shots.length)),
+          capturedHc: state.repairHcCaptured ?? 0,
+          reservedHc: state.repairHcReserved ?? 0,
+          requestedHc: repair.pictureRegen ? 12 : 0,
+          confirmedMaxHc: freedom.maxExtraHc,
+          uncertain,
+        });
         const customerRepair = state.mode === "customer"
-          ? paidRepairAllowed({
-            settings: resolveRegenFreedom(state.regenFreedom),
-            attemptsUsed: Math.max(0, attempts - 1),
-            extraHcUsed: state.hcConsumed,
-            confirmedMaxHc: resolveRegenFreedom(state.regenFreedom).maxExtraHc,
-          })
-          : { allowed: !repairBudgetExceeded({ attempts, creditsUsed: 0 }), reason: "owner-internal" };
+          ? {
+            allowed: freedomGate.allowed && reservedRepair.allowed,
+            reason: freedomGate.allowed ? reservedRepair.reason : freedomGate.reason,
+            nextReservedHc: reservedRepair.nextReservedHc,
+          }
+          : { allowed: !repairBudgetExceeded({ attempts, creditsUsed: 0 }) && !uncertain, reason: uncertain ? "NEEDS_REVIEW" : "owner-internal", nextReservedHc: state.repairHcReserved ?? 0 };
         if (repair.pictureRegen && customerRepair.allowed) {
+          state.repairHcReserved = customerRepair.nextReservedHc;
+          state.repairAttemptsProject = (state.repairAttemptsProject ?? 0) + 1;
           shot.plateUrl = undefined;
           state.providers.push({ provider: "internal", model: "targeted-repair", purpose: "internal-repair", shotId: shot.id, estimatedUsd: 0, actualUsd: 0, result: "retry", reused: false });
           await saveState(project.id, state);

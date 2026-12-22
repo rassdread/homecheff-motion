@@ -69,9 +69,12 @@ export default function StudioTermsPage() {
         <h2 className="text-xl font-semibold">Studio product notes (Production)</h2>
         <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed">
           <li>
-            Certified NL B2C subscription prices: Creator €15 / Pro €29 / Studio €79 per month
-            (VAT-inclusive presentation on Pricing), with monthly HC grants of 900 / 1,800 / 5,000
-            respectively. Prepaid credit packs remain available separately.
+            The pricing page shows Creator €15, Pro €29 and Studio €79 per month, and catalog
+            amounts of 900, 1,800 and 5,000 HC. The server plan record still stores monthlyCredits
+            as 0, so those amounts are not confirmed as an automatic grant to existing accounts.
+            Indicative production prices, background checks and a confirmed repair maximum are
+            explained before a paid job. A confirmed maximum is not a waiver of statutory consumer
+            rights. <span className="text-amber-900">LEGAL_REVIEW_REQUIRED</span>
           </li>
           <li>
             Failed generations are typically refunded automatically when the product marks a failed
@@ -84,8 +87,7 @@ export default function StudioTermsPage() {
             audio.
           </li>
           <li>
-            Affiliate creatives in Studio are creative templates — Studio does not currently host a
-            Studio hosts an affiliate explanation at{" "}
+            Affiliate creatives in Studio are creative templates. Studio hosts an affiliate explanation at{" "}
             <a href="/affiliate" className="underline">
               /affiliate
             </a>

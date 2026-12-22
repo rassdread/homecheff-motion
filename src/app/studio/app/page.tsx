@@ -638,8 +638,8 @@ export default function StudioHomePage() {
       </p>
       <p className="s2-muted">
         {en
-          ? "The AI Studio assistant stays off until a paid subscription and a separately approved chat budget are active. A chat message never starts a paid video, image, or animation."
-          : "De AI-Studioassistent blijft uit tot een betaald abonnement en een apart goedgekeurd chatbudget actief zijn. Een chatbericht start nooit een betaalde video, afbeelding of animatie."}
+          ? "The AI Studio assistant stays off until a paid subscription and a separately approved chat budget are active. Included now: the Basic assistant, with no paid AI call. Proposal after a separate approval, not active yet: Creator 20, Pro 80 and Studio 200 conversations a month. A chat message never starts a paid video, image, or animation."
+          : "De AI-Studioassistent blijft uit tot een betaald abonnement en een apart goedgekeurd chatbudget actief zijn. Nu inbegrepen: de Basisassistent, zonder betaalde AI-aanroep. Voorstel na aparte goedkeuring, nog niet actief: Creator 20, Pro 80 en Studio 200 gesprekken per maand. Een chatbericht start nooit een betaalde video, afbeelding of animatie."}
         {" "}
         <Link href="/studio/app/account/subscription">{en ? "View subscription" : "Abonnement bekijken"}</Link>
       </p>
