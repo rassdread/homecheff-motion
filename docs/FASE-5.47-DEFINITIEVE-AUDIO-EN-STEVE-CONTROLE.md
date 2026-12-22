@@ -21,6 +21,8 @@ Whisper is gebruikt als hulpmiddel. Bij Denzel-lijnen is Whisper onbetrouwbaar; 
 
 Oorzaak van de muziekdropout, gemeten en in de montagecode teruggezien: `scripts/fase515c-assemble-ep12.py` verving bij elke Rasta-zin zowel beeld als audio door droge Denzel-spraak. In de oude export zakte het aandeel stille frames onder -40 dB in die vensters naar 0,20–0,27, terwijl de oorspronkelijke prefix daar 0,00–0,03 bleef. Na herstel: opening 0,01, grown 0,06, tomatoes 0,04, broer 0,02. Er is geen aanwijzing dat oude Donovan-spraak terugkwam. De tomatoes-bron correleert 0,859 met de gemonteerde zin; Whisper maakte van die bron zelf al een andere zin.
 
+De gedownloade mobiele MP4 is in de browser afgespeeld: duur 38,442 s, doorspoelen na 5 s, commercial rond 33 s, terugspoelen. Whisper op die download hoorde de productzin en de Studiozin.
+
 ## AFLEVERING 2 — ONDER DE LAMPEN
 
 - Volledige film: https://it3xt8um5uqzpebe.public.blob.vercel-storage.com/studio/cmsnergcy0000ih04f3fl6ljp/live/cmxuxflfu0005dhqq9e16he5i/fase547-ep2-full.mp4
@@ -37,6 +39,8 @@ Oorzaak van de muziekdropout, gemeten en in de montagecode teruggezien: `scripts
 Productcontrole 22 december 2026: de vier getoonde Wioleta-pagina’s gaven schema.org `InStock`. Er is geen algemene voorraadgarantie in de film gezet.
 
 De versie zonder muziek haalt de muziek alleen uit de nieuwe commercial. Het verhaal tot 36,20 s bevat de goedgekeurde muziek nog in de bestaande mix.
+
+De gedownloade mobiele MP4 is in de browser afgespeeld: duur 45,717 s, productbeeld met Wioleta-credit rond 37,8 s, Studio-eindkaart, terugspoelen. Whisper op die download hoorde de productzin en de Studiozin.
 
 ## AFLEVERING 3 — O DENNENBOOM
 
@@ -55,16 +59,18 @@ De tussenkaart “Ook zo’n video maken? / HomeCheff Studio” is blijven staan
 
 De versie zonder muziek haalt de muziek alleen uit de nieuwe commercial. Het verhaal daarvoor houdt de bestaande mix.
 
+De gedownloade mobiele MP4 is in de browser afgespeeld: duur 44,586 s, marktplaatstekst rond 33,6 s, terugspoelen. Whisper op die download hoorde de bezorgzin, de marktplaatszin en de Studiozin.
+
 ## Emma-opnames
 
-Stem-ID `9HBoEQ8LqyvVZFYDodnr`, model `eleven_v4`. Vier nieuwe opnames, 231 tekens.
+Stem-ID `9HBoEQ8LqyvVZFYDodnr`, model `eleven_v4`. Vier nieuwe opnames.
 
 - Geschatte kosten vooraf: $0,01848 bij $0,08 per 1000 tekens.
 - Conservatief geboekt: $0,01848.
 - Providerheader `character-cost`: $0,00736.
 - Plafond: $0,10. Geen Vidu, geen nieuwe muziek, geen HC-afschrijving.
 
-De nieuwe Studio-opname is 4,16 s. Tussen “En deze video?” en de tweede zin zit een stille pauze zonder klikpiek. De geïsoleerde tweede zin begint volgens Whisper met “Die”.
+De nieuwe Studio-opname is 4,16 s. Tussen “En deze video?” en de tweede zin zit een stille pauze zonder klikpiek. De geïsoleerde tweede zin, vanaf 1,40 s, begint volgens Whisper met “Die”.
 
 ## Structurele controle
 
@@ -73,18 +79,29 @@ De nieuwe Studio-opname is 4,16 s. Tussen “En deze video?” en de tweede zin 
 - Een Studiozin alleen keurt een ontbrekende productzin niet goed.
 - Een niet-gemeten export blijft `NEEDS_REVIEW`.
 - De live montage geeft deze metingen nog niet zelf door; ontbrekende metingen worden daarom geen automatische PASS.
+- De productieworker draait commit `266b6884`, dezelfde functionele code als de frontend.
 
 ## Steve en downloads
 
 Nieuwe standaardversies, bestaande projecten, geen duplicaten:
 
-- Aflevering 1: admin v3, Steve v3
-- Aflevering 2: admin v6, Steve v6
-- Aflevering 3: admin v28, Steve v7
+- Aflevering 1: admin v3, Steve v3. Historie: v1 en v2 blijven staan.
+- Aflevering 2: admin v6, Steve v6. Historie: v1 tot en met v5 blijven staan.
+- Aflevering 3: admin v28, Steve v7. Historie: Steve v1 tot en met v6 blijven staan.
 
-Publieke blobs: `video/mp4`, HTTP 206 op `Range: bytes=0-1023`. De mobiele ep2-download is opgehaald en is H.264/AAC, 45,708 s.
+Publieke blobs: `video/mp4`, `content-disposition` met bestandsnaam, HTTP 206 op `Range: bytes=0-1023`. De drie mobiele downloads zijn opgehaald, zijn H.264/AAC, en zijn in de browser afgespeeld, doorgespoeld en teruggespoeld.
 
 De media-route zonder cookie gaf 401. De Steve-projectpagina stuurde door naar login. Ingelogd afspelen en downloaden in het Steve-account is niet uitgevoerd.
+
+## Productie
+
+Functionele commit: `266b68847631ce32524b33e96662c7939047a467`.
+
+- Frontend: `https://studio.homecheff.eu` serveert `dpl_5PpDpqbXehyssxeJENmXntfdMaAh`.
+- Worker: `https://homecheff-motion.onrender.com` meldt `sourceCommitSha` `266b68847631ce32524b33e96662c7939047a467`.
+- Worker-deploy: `dep-dcl510m1egvs73cjejvg`, handmatig, 3m 24s, health/video ok met ffmpeg, drawtext, subtitles en ass.
+- Rollback: vorige frontend `dpl_598cPJfzY8GzZnoEktFLihBoAEQB` / `607a8108`; vorige worker `18a032d5828afc0dfce4d26ea74a233f30be02c3`.
+- Productie-smoke zonder betaalde generatie: login 200, startpagina 200, Studio en de drie Steve-projecten 307 naar login, media zonder cookie 401.
 
 ## Meetresultaten
 
@@ -143,10 +160,10 @@ TOTAL_TESTS_PASSED: 5834
 TOTAL_TESTS_FAILED: 0
 TYPECHECK_STATUS: PASS
 BUILD_STATUS: PASS
-PRODUCTION_DEPLOYMENT_STATUS: UNVERIFIED
-PRODUCTION_WORKER_STATUS: PARTIAL
-ACTIVE_FRONTEND_SHA: pending
-ACTIVE_WORKER_SHA: 18a032d5828afc0dfce4d26ea74a233f30be02c3
+PRODUCTION_DEPLOYMENT_STATUS: PASS
+PRODUCTION_WORKER_STATUS: PASS
+ACTIVE_FRONTEND_SHA: 266b68847631ce32524b33e96662c7939047a467
+ACTIVE_WORKER_SHA: 266b68847631ce32524b33e96662c7939047a467
 
 EPISODE_1_READY_FOR_OWNER_REVIEW: PASS
 EPISODE_2_READY_FOR_OWNER_REVIEW: PASS
@@ -155,10 +172,10 @@ EPISODE_3_READY_FOR_OWNER_REVIEW: PASS
 Toelichting bij PARTIAL en UNVERIFIED:
 
 - Eindkaarten: ep1 en ep2 en de ep3-eindkaart gebruiken dezelfde Studio-opbouw. De ep3-tussenkaart wijkt nog af.
-- Structurele pipeline: de laagregel en de QC-functies staan in de code. De productieworker draait die code pas na een workerdeploy.
+- Structurele pipeline: de laagregel en de QC-functies staan live op frontend en worker. De live montage meet de geëxporteerde MP4 nog niet zelf; ontbrekende metingen blijven `NEEDS_REVIEW`.
 - Steve-downloads: database en publieke blobs zijn gezet. Het ingelogde Steve-scherm is niet geopend.
-- Mobiel afspelen: de mobiele bestanden zijn gedownload en technisch gelezen. Ze zijn niet in een telefoonbrowser afgespeeld.
-- Privémedia: nieuwe bestanden staan als bestaande publieke productieblobs, net als de vorige serieversies. Er zijn geen extra permanente privélinks gemaakt.
-- Worker vóór deze deploy: `18a032d5828afc0dfce4d26ea74a233f30be02c3`. Er is geen Render-sleutel in de omgeving gevonden.
+- Mobiel afspelen: de mobiele bestanden zijn gedownload, technisch gelezen en in de browser afgespeeld. Ze zijn niet in een telefoonbrowser afgespeeld.
+- Privémedia: nieuwe bestanden staan als bestaande publieke productieblobs, net als de vorige serieversies. Er zijn geen extra permanente privélinks gemaakt. De accountgebonden media-route eist login.
+- Muziekcontinuïteit en commercialvolledigheid steunen op RMS, Whisper, bronvergelijking en beeldcontrole. De eigenaar moet de films nog zelf beluisteren.
 
 Geen sociale publicatie. De eigenaar beoordeelt en publiceert zelf.
