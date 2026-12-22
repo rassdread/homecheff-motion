@@ -70,7 +70,8 @@ function bboxFromAlphaMask(
 export async function segmentForegroundForPosterMotion(
   input: SegmentForegroundInput
 ): Promise<PosterMotionLayersSnapshot> {
-  const res = await fetch(input.sourceUrl, { cache: "no-store" });
+  const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
+  const res = await fetchStudioBlob(input.sourceUrl);
   if (!res.ok) {
     throw new Error(`Could not fetch image for segmentation (${res.status}).`);
   }

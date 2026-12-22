@@ -16,7 +16,8 @@ export async function downloadLanguageExportVideoToFile(
     await fs.copyFile(abs, dest);
     return;
   }
-  const res = await fetch(trimmed, { signal: AbortSignal.timeout(120_000) });
+  const { downloadStudioMedia } = await import("@/lib/vercel-blob-config");
+  const res = await downloadStudioMedia(trimmed, 120_000);
   if (!res.ok) {
     throw new Error(`Could not download source video (${res.status}).`);
   }

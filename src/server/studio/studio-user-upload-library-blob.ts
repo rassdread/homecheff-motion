@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { list } from "@vercel/blob";
-import { getBlobReadWriteToken, resolvePublicBlobUrlByPathname } from "@/lib/vercel-blob-config";
+import { fetchStudioBlob, getBlobReadWriteToken, getPrivateBlobReadWriteToken, resolvePublicBlobUrlByPathname } from "@/lib/vercel-blob-config";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import type {
   UserLibraryUploadAssetType,
@@ -58,7 +58,7 @@ async function readManifestDocument(ownerId: string): Promise<UserLibraryUploadM
     return { version: 1, ownerId, updatedAt: new Date().toISOString(), uploads: [] };
   }
   try {
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetchStudioBlob(url);
     if (!res.ok) {
       return { version: 1, ownerId, updatedAt: new Date().toISOString(), uploads: [] };
     }
@@ -77,29 +77,38 @@ async function readManifestDocument(ownerId: string): Promise<UserLibraryUploadM
   }
 }
 
-async function listDurableUploadRecords(ownerId: string): Promise<UserLibraryUploadRecord[]> {
-  const token = getBlobReadWriteToken();
-  if (!token) return [];
-  const prefix = `studio/${ownerId}/user-uploads/records/`;
+async function listDurableUploadRecordsForToken(
+  ownerId: string,
+  token: string,
+  prefix: string
+): Promise<UserLibraryUploadRecord[]> {
   const found: UserLibraryUploadRecord[] = [];
   let cursor: string | undefined;
-  try {
-    do {
-      const page = await list({ token, prefix, cursor, limit: MAX_UPLOADS });
-      for (const blob of page.blobs) {
-        const res = await fetch(`${blob.url}${blob.url.includes("?") ? "&" : "?"}fresh=${blob.uploadedAt.getTime()}`, {
-          cache: "no-store",
-        });
-        if (!res.ok) continue;
-        const record = (await res.json()) as UserLibraryUploadRecord;
-        if (record?.ownerId === ownerId && record.storageKey?.trim() && record.id) {
-          found.push(record);
-        }
+  do {
+    const page = await list({ token, prefix, cursor, limit: MAX_UPLOADS });
+    for (const blob of page.blobs) {
+      const res = await fetchStudioBlob(blob.url);
+      if (!res.ok) continue;
+      const record = (await res.json()) as UserLibraryUploadRecord;
+      if (record?.ownerId === ownerId && record.storageKey?.trim() && record.id) {
+        found.push(record);
       }
-      cursor = page.hasMore ? page.cursor : undefined;
-    } while (cursor);
-  } catch {
-    return found;
+    }
+    cursor = page.hasMore ? page.cursor : undefined;
+  } while (cursor);
+  return found;
+}
+
+async function listDurableUploadRecords(ownerId: string): Promise<UserLibraryUploadRecord[]> {
+  const prefix = `studio/${ownerId}/user-uploads/records/`;
+  const found: UserLibraryUploadRecord[] = [];
+  for (const token of [getPrivateBlobReadWriteToken(), getBlobReadWriteToken()]) {
+    if (!token) continue;
+    try {
+      found.push(...(await listDurableUploadRecordsForToken(ownerId, token, prefix)));
+    } catch {
+      // Keep historical public records readable if one store listing fails.
+    }
   }
   return found;
 }

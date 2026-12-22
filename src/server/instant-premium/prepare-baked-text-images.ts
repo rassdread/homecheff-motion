@@ -103,7 +103,8 @@ function sanitizeConfirmedBlocks(
 }
 
 async function imageDimensionsFromUrl(sourceUrl: string): Promise<{ width: number; height: number }> {
-  const res = await fetch(sourceUrl, { cache: "no-store" });
+  const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
+  const res = await fetchStudioBlob(sourceUrl);
   if (!res.ok) {
     return { width: 720, height: 1280 };
   }
@@ -190,7 +191,8 @@ export async function prepareInstantImagesWithBakedTextProtection(
           useAggressiveNeutralize
         );
         try {
-          const res = await fetch(sourceUrl, { cache: "no-store" });
+          const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
+  const res = await fetchStudioBlob(sourceUrl);
           const sourceBuffer = res.ok ? Buffer.from(await res.arrayBuffer()) : null;
           if (sourceBuffer) {
             const enriched = await enrichBakedTextBlocksFromImage(sourceBuffer, maskableBlocks, {

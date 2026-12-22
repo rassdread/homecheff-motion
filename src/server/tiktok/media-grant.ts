@@ -4,7 +4,7 @@ import { get, put } from "@vercel/blob";
 import { prisma } from "@/lib/prisma";
 import { hashMediaToken, randomToken } from "@/lib/tiktok/crypto";
 import { readTikTokConfig, tiktokPublicMediaOrigin, tiktokPublicMediaUrlReady } from "@/lib/tiktok/config";
-import { getBlobReadWriteToken, isBlobTokenConfigured } from "@/lib/vercel-blob-config";
+import { getPrivateBlobReadWriteToken, isPrivateBlobConfigured } from "@/lib/vercel-blob-config";
 
 const GRANT_TTL_MS = 2 * 60 * 60 * 1000;
 
@@ -33,7 +33,7 @@ export async function createTikTokMediaGrant(input: {
   let storageKey = input.filePath;
 
   if (shouldUseBlob()) {
-    if (!isBlobTokenConfigured()) {
+    if (!isPrivateBlobConfigured()) {
       throw new Error("blob_token_missing");
     }
     const pathname = `tiktok-exports/${environment}/${input.userId}/${token}.mp4`;
@@ -42,7 +42,7 @@ export async function createTikTokMediaGrant(input: {
       contentType: "video/mp4",
       addRandomSuffix: false,
       allowOverwrite: true,
-      token: getBlobReadWriteToken() ?? undefined,
+      token: getPrivateBlobReadWriteToken() ?? undefined,
       cacheControlMaxAge: 60,
     });
     storageKind = "blob";
@@ -88,7 +88,7 @@ export async function openTikTokMediaStream(grant: { storageKind: string; storag
   if (grant.storageKind === "blob") {
     const result = await get(grant.storageKey, {
       access: "private",
-      token: getBlobReadWriteToken() ?? undefined,
+      token: getPrivateBlobReadWriteToken() ?? undefined,
       useCache: false,
     });
     if (!result || result.statusCode !== 200 || !result.stream) return null;

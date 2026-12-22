@@ -8,16 +8,39 @@ Live staat een banner. Noodzakelijke sessiecookies blijven. Optionele campagneco
 
 ## Media
 
-Nieuwe exportuploads gaan nog via de bestaande publieke blob-put. Een auth-route bestaat voor uitlezen. Anonieme `/api/studio/private-media` gaf 401. Oude publieke privéblobs zijn niet verwijderd. Er is geen migratie uitgevoerd, omdat dat bestaande productielinks kan breken.
+Er is een aparte private store `homecheff-studio-private`. Nieuwe klantmedia hoort daar standaard naartoe. Ontbreekt de private token, dan faalt de upload. De bestaande publieke store blijft voor openbare assets. Historische privéblobs op de publieke store zijn nog niet gemigreerd.
 
-De 5.52-bestanden van de drie afleveringen bleven bereikbaar via hun bestaande blob-URL’s. Die URL’s zijn niet in de sitemap of op `/voorbeelden` gezet.
+Klanttoegang hoort via geauthenticeerde routes te lopen:
 
-Robots.txt en noindex zijn geen toegangsbeveiliging. Anonieme `/admin` en `/admin/preset-prices` gaan live naar login.
+- `/api/studio/private-media`
+- `/api/studio/creative-production/media`
+- `/api/studio/owned-media`
+- `/api/studio/library/media/[assetId]`
+
+Anonieme aanroep van de bestaande live routes gaf 401. `/api/studio/owned-media` staat in deze fase in code en is nog niet als live geverifieerd.
+
+Oude publieke privéblobs zijn niet verwijderd en niet gemigreerd. Een historische blob van een beschermde aflevering bleef anoniem bereikbaar. Robots.txt en noindex zijn geen toegangsbeveiliging.
+
+De drie afleveringen staan niet in de sitemap of op `/voorbeelden`.
+
+Onbekende media wordt niet als openbaar behandeld.
+
+## Accountisolatie
+
+Klantprojectlookup is eigenaar-only. Een project-ID, media-ID of blob-URL is geen bewijs van eigendom. Admin-cross-account hoort alleen via expliciete adminroutes.
+
+Accountisolatie is niet opnieuw met een Steve-login bewezen.
 
 ## Providers
 
 Een betaalde generatie kan materiaal naar de provider sturen die voor die handeling nodig is. Exacte bewaartermijnen per provider zijn in deze ronde niet opnieuw uit de contracten gehaald.
 
+Workers gebruiken een gedeeld geheim. Downloads weigeren lokale en private hosts. Tokens horen niet in frontendbundles of rapporten.
+
+## Migratie
+
+Zie `docs/STUDIO-PRIVATE-MEDIA-MIGRATION-PLAN.md`. Geen historische intrekking zonder eigenaarsgoedkeuring.
+
 ## Tests
 
-Geen toegang tot gegevens van andere echte klanten. Accountisolatie is niet opnieuw met een Steve-login bewezen. De database toonde wel dat de drie Steve-projecten nog bestaan met versies 8, 11 en 11.
+Nieuwe securitytests dekken classificatie, URL-vervanging, SSRF-weigering, HEAD-routes, private-default uploads en de read-only dry-run. Live Steve-acceptatie blijft open zolang geen geautoriseerde sessie beschikbaar is.

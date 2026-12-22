@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { put } from "@vercel/blob";
 import { randomUUID } from "node:crypto";
 import { requireActiveUser } from "@/server/auth/permissions";
-import { getBlobReadWriteToken } from "@/lib/vercel-blob-config";
+import { isPrivateBlobConfigured, uploadCustomerMediaBlob } from "@/lib/vercel-blob-config";
 import { buildPersistedAsset } from "@/lib/studio-orchestrator-asset-persist";
 import { commitUserStorage, releaseUserStorage, reserveUserStorage } from "@/server/studio-account/studio-storage-enforcement";
 import type { HcPersistedProductionAssetKind } from "@/types/studio-video-production";
@@ -23,8 +22,7 @@ export async function POST(request: Request) {
     return user;
   }
 
-  const token = getBlobReadWriteToken();
-  if (!token) {
+  if (!isPrivateBlobConfigured()) {
     return NextResponse.json({ error: "Storage not configured" }, { status: 503 });
   }
 
@@ -47,10 +45,11 @@ export async function POST(request: Request) {
   const buffer = Buffer.from(await file.arrayBuffer());
   let blob;
   try {
-    blob = await put(path, buffer, {
-      access: "public",
-      token,
-      contentType: file.type || undefined,
+    blob = await uploadCustomerMediaBlob({
+      pathname: path,
+      body: buffer,
+      contentType: file.type || "application/octet-stream",
+      context: { uploadTarget: path, provider: "studio-orchestrator-upload" },
     });
   } catch (error) {
     await releaseUserStorage(user.id, storageHold.reservationId);

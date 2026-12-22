@@ -1,12 +1,10 @@
-import { getBlobReadWriteToken } from "@/lib/vercel-blob-config";
-import { put } from "@vercel/blob";
+import { isPrivateBlobConfigured, uploadCustomerMediaBlob } from "@/lib/vercel-blob-config";
 import { NextResponse } from "next/server";
 import sharp from "sharp";
 import {
   buildImageUploadErrorBody,
   classifyImageUploadFailure,
   createImageUploadRequestId,
-  isBlobTokenConfigured,
   logInstantImages,
   logInstantImagesError,
 } from "@/lib/instant-image-upload-errors";
@@ -48,12 +46,12 @@ export async function POST(request: Request) {
       return user;
     }
 
-    if (!isBlobTokenConfigured()) {
+    if (!isPrivateBlobConfigured()) {
       return uploadErrorResponse(
         requestId,
         "BLOB_UPLOAD_FAILED",
         503,
-        "BLOB_READ_WRITE_TOKEN is not configured."
+        "PRIVATE_BLOB_READ_WRITE_TOKEN is not configured."
       );
     }
 
@@ -146,25 +144,26 @@ export async function POST(request: Request) {
 
     logInstantImages("blob-upload-start", requestId, { workingPath, thumbPath });
 
-    const blobToken = getBlobReadWriteToken()!;
     const [workingBlob, thumbBlob] = await Promise.all([
-      put(workingPath, workingProcessed.buffer, {
-        access: "public",
+      uploadCustomerMediaBlob({
+        pathname: workingPath,
+        body: workingProcessed.buffer,
         contentType: "image/jpeg",
         addRandomSuffix: false,
-        token: blobToken,
+        context: { uploadTarget: workingPath, provider: "instant-image-upload", requestId },
       }),
-      put(thumbPath, thumbProcessed.buffer, {
-        access: "public",
+      uploadCustomerMediaBlob({
+        pathname: thumbPath,
+        body: thumbProcessed.buffer,
         contentType: "image/jpeg",
         addRandomSuffix: false,
-        token: blobToken,
+        context: { uploadTarget: thumbPath, provider: "instant-image-upload", requestId },
       }),
     ]);
 
     logInstantImages("blob-upload-complete", requestId, {
-      workingUrl: workingBlob.url,
-      thumbUrl: thumbBlob.url,
+      workingPath: workingBlob.pathname,
+      thumbPath: thumbBlob.pathname,
     });
 
     const response: UploadImageResponse = {

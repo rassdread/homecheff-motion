@@ -32,7 +32,8 @@ async function materializeAsset(source: string, dest: string): Promise<string> {
     await fs.access(source);
     return source;
   }
-  const response = await fetch(source);
+  const { downloadStudioMedia } = await import("@/lib/vercel-blob-config");
+  const response = await downloadStudioMedia(source);
   if (!response.ok) {
     throw new Error(`asset_download_failed_${response.status}`);
   }

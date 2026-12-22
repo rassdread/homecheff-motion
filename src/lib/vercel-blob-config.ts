@@ -16,6 +16,15 @@ export type ExportBlobUploadContext = {
   provider: string;
 };
 
+export type BlobUploadParams = {
+  pathname: string;
+  body: Buffer | Uint8Array | Blob | ArrayBuffer | string;
+  contentType: string;
+  addRandomSuffix?: boolean;
+  allowOverwrite?: boolean;
+  context: ExportBlobUploadContext;
+};
+
 export class ExportBlobUploadError extends Error {
   readonly code: ExportBlobUploadCode;
   readonly projectId?: string;
@@ -45,8 +54,16 @@ export function getBlobReadWriteToken(): string | null {
   return process.env.BLOB_READ_WRITE_TOKEN?.trim() || null;
 }
 
+export function getPrivateBlobReadWriteToken(): string | null {
+  return process.env.PRIVATE_BLOB_READ_WRITE_TOKEN?.trim() || null;
+}
+
 export function isBlobTokenConfigured(): boolean {
   return Boolean(getBlobReadWriteToken());
+}
+
+export function isPrivateBlobConfigured(): boolean {
+  return Boolean(getPrivateBlobReadWriteToken());
 }
 
 /** Safe startup log — never prints token value. */
@@ -54,6 +71,7 @@ export function logBlobConfigStatus(service: string): void {
   console.info("[blob-config]", {
     service,
     "token-present": isBlobTokenConfigured(),
+    "private-token-present": isPrivateBlobConfigured(),
   });
 }
 
@@ -65,6 +83,7 @@ export function isBlobAccessDeniedError(error: unknown): boolean {
     lower.includes("valid token") ||
     lower.includes("no token found") ||
     lower.includes("blob_read_write_token") ||
+    lower.includes("private_blob_read_write_token") ||
     lower.includes("unauthorized") ||
     (lower.includes("vercel blob") &&
       (lower.includes("denied") || lower.includes("token") || lower.includes("auth")))
@@ -75,7 +94,7 @@ export function classifyExportBlobFailure(error: unknown): ExportBlobUploadCode 
   if (error instanceof ExportBlobUploadError) {
     return error.code;
   }
-  if (!isBlobTokenConfigured() || isBlobAccessDeniedError(error)) {
+  if (!isPrivateBlobConfigured() || isBlobAccessDeniedError(error)) {
     return "EXPORT_UPLOAD_AUTH_FAILED";
   }
   return "EXPORT_UPLOAD_FAILED";
@@ -83,7 +102,7 @@ export function classifyExportBlobFailure(error: unknown): ExportBlobUploadCode 
 
 export function exportBlobErrorMessage(code: ExportBlobUploadCode): string {
   if (code === "EXPORT_UPLOAD_AUTH_FAILED") {
-    return "Final video upload failed: blob storage is not authorized. Check BLOB_READ_WRITE_TOKEN on the render worker.";
+    return "Final video upload failed: blob storage is not authorized. Check PRIVATE_BLOB_READ_WRITE_TOKEN on the render worker.";
   }
   return "Final video upload failed.";
 }
@@ -106,39 +125,32 @@ export function logExportBlobUploadFailure(
     requestId,
     uploadTarget: context.uploadTarget,
     provider: context.provider,
-    tokenPresent: isBlobTokenConfigured(),
+    tokenPresent: isPrivateBlobConfigured(),
     logMessage: logMessage.slice(0, 300),
   });
 }
 
-export async function uploadPublicBlob(params: {
-  pathname: string;
-  body: Buffer | Uint8Array | Blob | ArrayBuffer | string;
-  contentType: string;
-  addRandomSuffix?: boolean;
-  allowOverwrite?: boolean;
-  context: ExportBlobUploadContext;
-}): Promise<{ url: string; pathname: string }> {
-  const token = getBlobReadWriteToken();
+function putBodyOf(body: BlobUploadParams["body"]): Buffer | Blob | ArrayBuffer {
+  if (typeof body === "string") return Buffer.from(body, "utf8");
+  if (Buffer.isBuffer(body)) return body;
+  if (body instanceof Uint8Array) return Buffer.from(body);
+  return body;
+}
+
+async function putWithAccess(
+  params: BlobUploadParams,
+  access: "public" | "private",
+  token: string | null
+): Promise<{ url: string; pathname: string }> {
   if (!token) {
     throw new ExportBlobUploadError({
       code: "EXPORT_UPLOAD_AUTH_FAILED",
       ...params.context,
     });
   }
-
-  const putBody =
-    typeof params.body === "string"
-      ? Buffer.from(params.body, "utf8")
-      : Buffer.isBuffer(params.body)
-        ? params.body
-        : params.body instanceof Uint8Array
-          ? Buffer.from(params.body)
-          : params.body;
-
   try {
-    const blob = await put(params.pathname, putBody, {
-      access: "public",
+    const blob = await put(params.pathname, putBodyOf(params.body), {
+      access,
       contentType: params.contentType,
       addRandomSuffix: params.addRandomSuffix ?? false,
       allowOverwrite: params.allowOverwrite ?? false,
@@ -157,9 +169,32 @@ export async function uploadPublicBlob(params: {
   }
 }
 
+/** Public store only. Never used as a fallback for private customer media. */
+export async function uploadPublicBlob(params: BlobUploadParams): Promise<{ url: string; pathname: string }> {
+  return putWithAccess(params, "public", getBlobReadWriteToken());
+}
+
+/** Private customer media. Fails closed when the private store token is missing. */
+export async function uploadPrivateBlob(params: BlobUploadParams): Promise<{ url: string; pathname: string }> {
+  return putWithAccess(params, "private", getPrivateBlobReadWriteToken());
+}
+
+export async function uploadCustomerMediaBlob(params: BlobUploadParams): Promise<{ url: string; pathname: string }> {
+  return uploadPrivateBlob(params);
+}
+
 export function isPrivateBlobUrl(url: string): boolean {
   try {
     return new URL(url).host.includes(".private.blob.vercel-storage.com");
+  } catch {
+    return false;
+  }
+}
+
+export function isPublicBlobUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host.endsWith(".public.blob.vercel-storage.com") || host.endsWith(".blob.vercel-storage.com");
   } catch {
     return false;
   }
@@ -169,27 +204,47 @@ export async function fetchStudioBlob(url: string, range?: string | null): Promi
   if (!isPrivateBlobUrl(url)) {
     return fetch(url, { headers: range ? { range } : undefined });
   }
-  const token = getBlobReadWriteToken();
+  const token = getPrivateBlobReadWriteToken();
   if (!token) return new Response(null, { status: 401 });
-  const got = await get(url, {
-    access: "private",
-    token,
-    headers: range ? { range } : undefined,
-  });
-  if (!got || got.statusCode === 304 || !got.stream) return new Response(null, { status: got?.statusCode ?? 404 });
-  const headers = new Headers();
-  got.headers.forEach((value, key) => headers.set(key, value));
-  return new Response(got.stream, { status: 200, headers });
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  if (range) headers.range = range;
+  return fetch(url, { headers });
 }
 
-export async function resolvePublicBlobUrlByPathname(pathname: string): Promise<string | null> {
-  const token = getBlobReadWriteToken();
-  if (!token) {
-    return null;
+export async function downloadStudioMedia(url: string, timeoutMs = 120_000): Promise<Response> {
+  if (!isPrivateBlobUrl(url)) {
+    return fetch(url, { redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
   }
+  const token = getPrivateBlobReadWriteToken();
+  if (!token) return new Response(null, { status: 401 });
+  return fetch(url, {
+    redirect: "error",
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+async function headPathname(pathname: string, token: string | null): Promise<string | null> {
+  if (!token) return null;
   try {
     const meta = await head(pathname, { token });
     return meta.url?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function resolvePublicBlobUrlByPathname(pathname: string): Promise<string | null> {
+  const privateUrl = await headPathname(pathname, getPrivateBlobReadWriteToken());
+  if (privateUrl) return privateUrl;
+  return headPathname(pathname, getBlobReadWriteToken());
+}
+
+export async function readStudioBlobJson(url: string): Promise<unknown | null> {
+  try {
+    const response = await fetchStudioBlob(url);
+    if (!response.ok) return null;
+    return await response.json();
   } catch {
     return null;
   }

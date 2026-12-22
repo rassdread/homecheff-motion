@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { resolvePrintSettings, printDimensionsPixels } from "@/lib/editor-print-export";
 import { resolveProductionOutputSpec } from "@/lib/production-output-profiles";
 import { renderEditorCompositionPng } from "@/server/editor/render-editor-composition";
-import { isBlobTokenConfigured } from "@/lib/vercel-blob-config";
+import { downloadStudioMedia, isPrivateBlobConfigured } from "@/lib/vercel-blob-config";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import type { EditorCanvasDocument } from "@/types/homecheff-visual-editor";
 
@@ -18,7 +18,7 @@ export type EditorRenderedFile = {
 };
 
 async function fetchImageBuffer(imageUrl: string): Promise<Buffer> {
-  const res = await fetch(imageUrl);
+  const res = await downloadStudioMedia(imageUrl);
   if (!res.ok) {
     throw new Error(`Failed to fetch source image (${res.status})`);
   }
@@ -34,8 +34,8 @@ async function uploadRendered(
   contentType: string,
   extension: string
 ): Promise<EditorRenderedFile> {
-  if (!isBlobTokenConfigured()) {
-    throw new Error("BLOB_READ_WRITE_TOKEN is not configured.");
+  if (!isPrivateBlobConfigured()) {
+    throw new Error("PRIVATE_BLOB_READ_WRITE_TOKEN is not configured.");
   }
   const uploaded = await persistQuotaCheckedBlob(ownerId, {
     pathname: `editor/exports/${sessionId}/${label}.${extension}`,

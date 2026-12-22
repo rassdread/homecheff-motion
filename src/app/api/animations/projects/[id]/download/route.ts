@@ -72,11 +72,12 @@ export async function GET(request: Request, context: RouteContext) {
   let upstream: Response;
   try {
     const range = request.headers.get("range");
-    upstream = await fetch(resolved.sourceUrl, {
-      signal: AbortSignal.timeout(120_000),
-      redirect: "follow",
-      headers: range ? { range } : undefined,
-    });
+    const { isSafeRemoteMediaUrl } = await import("@/lib/studio-media-classification");
+    if (!isSafeRemoteMediaUrl(resolved.sourceUrl)) {
+      return NextResponse.json({ error: "Video not available for download." }, { status: 404 });
+    }
+    const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
+    upstream = await fetchStudioBlob(resolved.sourceUrl, range);
   } catch {
     return NextResponse.json({ error: "Could not fetch video from storage." }, { status: 502 });
   }

@@ -272,7 +272,8 @@ async function musicBedForLoop(ffmpeg: string, source: string, dest: string): Pr
 
 async function materialize(source: string, dest: string): Promise<void> {
   if (source.startsWith("http")) {
-    const response = await fetch(source);
+    const { downloadStudioMedia } = await import("@/lib/vercel-blob-config");
+    const response = await downloadStudioMedia(source);
     if (!response.ok) throw new Error("ASSET_UNAVAILABLE");
     await writeFile(dest, Buffer.from(await response.arrayBuffer()));
     return;

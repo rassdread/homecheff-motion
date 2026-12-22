@@ -25,6 +25,7 @@ const MERGE_WORKER_API_KEY = process.env.MERGE_WORKER_API_KEY?.trim();
 const MOTION_WORKER_SECRET = process.env.MOTION_WORKER_SECRET?.trim();
 const FFMPEG_PATH = process.env.FFMPEG_PATH?.trim() || "ffmpeg";
 const BLOB_TOKEN = process.env.BLOB_READ_WRITE_TOKEN?.trim();
+const PRIVATE_BLOB_TOKEN = process.env.PRIVATE_BLOB_READ_WRITE_TOKEN?.trim();
 
 /** Tune with `src/lib/media-export-constants.ts` (final merge only, not Vidu segments). */
 const FINAL_MERGE_CRF = "25";
@@ -145,14 +146,34 @@ async function concatAndEncodeFinalMergedVideo(
   }
 }
 
+function isSafeWorkerMediaUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:") return false;
+    const host = url.hostname.toLowerCase();
+    if (host === "localhost" || host.endsWith(".local") || host === "metadata.google.internal") return false;
+    if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(":")) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function downloadToFile(url: string, dest: string): Promise<void> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+  if (!isSafeWorkerMediaUrl(url)) {
+    throw new Error("Download failed: media URL is not allowed");
+  }
+  const headers: Record<string, string> = {};
+  if (PRIVATE_BLOB_TOKEN && url.includes(".private.blob.vercel-storage.com")) {
+    headers.Authorization = `Bearer ${PRIVATE_BLOB_TOKEN}`;
+  }
+  const res = await fetch(url, { signal: AbortSignal.timeout(120_000), redirect: "error", headers });
   if (!res.ok) {
-    throw new Error(`Download failed HTTP ${res.status} for ${url}`);
+    throw new Error(`Download failed HTTP ${res.status}`);
   }
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length === 0) {
-    throw new Error(`Empty body for ${url}`);
+    throw new Error("Empty body for media download");
   }
   await fs.writeFile(dest, buf);
 }
@@ -340,18 +361,20 @@ async function runMergeJob(jobId: string): Promise<void> {
         jobId,
         projectId: job.projectId,
         exportId: job.exportId,
-        mode: BLOB_TOKEN ? "vercel_blob" : "local_disk",
+        mode: PRIVATE_BLOB_TOKEN ? "vercel_private_blob" : BLOB_TOKEN ? "blocked_public_fallback" : "local_disk",
       });
 
       let publicUrl: string;
-      if (BLOB_TOKEN) {
+      if (PRIVATE_BLOB_TOKEN) {
         const fileBuffer = await fs.readFile(localOut);
         const blob = await put(`animations/merge/${jobId}/${outName}`, fileBuffer, {
-          access: "public",
+          access: "private",
           contentType: "video/mp4",
-          token: BLOB_TOKEN,
+          token: PRIVATE_BLOB_TOKEN,
         });
         publicUrl = blob.url;
+      } else if (BLOB_TOKEN) {
+        throw new Error("Private blob storage is required for merge uploads");
       } else {
         await fs.mkdir(outputsDir, { recursive: true });
         const diskName = `${jobId}-${outName}`;
@@ -574,6 +597,7 @@ app.listen(port, "0.0.0.0", () => {
   console.info("[blob-config]", {
     service: "ffmpeg-merge-worker",
     "token-present": Boolean(BLOB_TOKEN),
+    "private-token-present": Boolean(PRIVATE_BLOB_TOKEN),
   });
   console.log("[merge-worker] listening", { port });
   console.log(`[merge-worker] Public URL base (for output links): ${WORKER_PUBLIC_URL}`);

@@ -47,20 +47,25 @@ export type AnimationProjectForViewer = AnimationProjectWithMedia & {
   owner?: { email: string };
 };
 
-/** Owner always; admin may load any project by id (for gallery detail). */
+/** Customer routes load only the viewer's own project. Admin cross-account reads stay on admin routes. */
 export async function getAnimationProjectByIdForViewer(
   id: string,
   viewer: { id: string; role: string }
 ): Promise<AnimationProjectForViewer | null> {
-  if (viewer.role === "admin") {
-    return prisma.animationProject.findUnique({
-      where: { id },
-      include: {
-        ...animationProjectWithMediaInclude,
-        owner: { select: { email: true } },
-      },
-    });
-  }
+  void viewer.role;
   return getAnimationProjectByIdForOwner(id, viewer.id);
+}
+
+/** Explicit admin read. Do not call this from customer playback or download routes. */
+export async function getAnimationProjectByIdForAdmin(
+  id: string
+): Promise<AnimationProjectForViewer | null> {
+  return prisma.animationProject.findUnique({
+    where: { id },
+    include: {
+      ...animationProjectWithMediaInclude,
+      owner: { select: { email: true } },
+    },
+  });
 }
 

@@ -7,7 +7,7 @@ import {
   readVideoRepairAudit,
 } from "@/lib/instant-video-repair";
 import { isVideoRenderWorkerMode } from "@/lib/video-render-mode";
-import { isBlobTokenConfigured } from "@/lib/vercel-blob-config";
+import { isPrivateBlobConfigured } from "@/lib/vercel-blob-config";
 import { pollProjectJobs } from "@/server/animation-jobs/service";
 import { reconcileVideoRepairState } from "@/server/instant-premium/reconcile-video-repair";
 import {
@@ -376,7 +376,7 @@ export async function startInstantVideoRepair(
     };
   }
 
-  if (isBlobTokenConfigured()) {
+  if (isPrivateBlobConfigured()) {
     const uploadOnly = await retryUploadLocalMergedFinalVideo(projectId);
     if (uploadOnly.ok && uploadOnly.finalUrl) {
       await markRepairCompleted(projectId);

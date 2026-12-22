@@ -24,7 +24,8 @@ type VisionResponse = {
 
 async function fetchImageBase64(url: string): Promise<{ base64: string; width: number; height: number }> {
   const sharp = (await import("sharp")).default;
-  const res = await fetch(url, { cache: "no-store" });
+  const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
+  const res = await fetchStudioBlob(url);
   if (!res.ok) {
     throw new Error(`Could not fetch image for OCR (${res.status}).`);
   }

@@ -1,6 +1,7 @@
 import {
   resolvePublicBlobUrlByPathname,
-  uploadPublicBlob,
+  fetchStudioBlob,
+  uploadCustomerMediaBlob,
 } from "@/lib/vercel-blob-config";
 import {
   buildVoicePreviewTextHash,
@@ -26,7 +27,7 @@ export async function readVoicePreviewCacheManifest(): Promise<VoicePreviewCache
     return { version: 1, updatedAt: new Date().toISOString(), entries: {} };
   }
   try {
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetchStudioBlob(url);
     if (!res.ok) {
       return { version: 1, updatedAt: new Date().toISOString(), entries: {} };
     }
@@ -45,7 +46,7 @@ export async function readVoicePreviewCacheManifest(): Promise<VoicePreviewCache
 }
 
 async function writeVoicePreviewCacheManifest(manifest: VoicePreviewCacheManifest): Promise<void> {
-  await uploadPublicBlob({
+  await uploadCustomerMediaBlob({
     pathname: VOICE_PREVIEW_CACHE_MANIFEST_PATH,
     body: Buffer.from(JSON.stringify(manifest), "utf8"),
     contentType: "application/json",
@@ -121,7 +122,7 @@ export async function storeVoicePreviewCache(params: {
   const blobPathname = voicePreviewBlobPathname(params.voiceId, textHash);
   const contentType = params.contentType?.trim() || "audio/mpeg";
 
-  const uploaded = await uploadPublicBlob({
+  const uploaded = await uploadCustomerMediaBlob({
     pathname: blobPathname,
     body: params.audioBuffer,
     contentType,

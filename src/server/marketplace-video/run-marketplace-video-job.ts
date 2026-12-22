@@ -2,7 +2,7 @@ import { createWriteStream } from "node:fs";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { uploadPublicBlob } from "../../lib/vercel-blob-config";
+import { downloadStudioMedia, uploadCustomerMediaBlob } from "../../lib/vercel-blob-config";
 import {
   MARKETPLACE_VIDEO_NAMESPACE,
   isMarketplaceJobId,
@@ -30,7 +30,9 @@ export type MarketplaceCallbackBody = {
 async function downloadSource(url: string, destination: string): Promise<{ ok: true; bytes: number } | { ok: false; code: MarketplaceVideoFailureCode }> {
   let response: Response;
   try {
-    response = await fetch(url);
+    const { isAllowedMarketplaceSourceUrl } = await import("@/server/marketplace-video/marketplace-video-job");
+    if (!isAllowedMarketplaceSourceUrl(url)) return { ok: false, code: "SOURCE_MISSING" };
+    response = await downloadStudioMedia(url);
   } catch {
     return { ok: false, code: "SOURCE_MISSING" };
   }
@@ -88,7 +90,7 @@ export async function executeMarketplaceVideoJob(input: {
     });
     if (!processed.ok) return processed;
     try {
-      const video = await uploadPublicBlob({
+      const video = await uploadCustomerMediaBlob({
         pathname: `marketplace-video/${input.jobId}/canonical.mp4`,
         body: await readFile(processed.outputPath),
         contentType: "video/mp4",
@@ -99,7 +101,7 @@ export async function executeMarketplaceVideoJob(input: {
           requestId: input.jobId,
         },
       });
-      const poster = await uploadPublicBlob({
+      const poster = await uploadCustomerMediaBlob({
         pathname: `marketplace-video/${input.jobId}/poster.jpg`,
         body: await readFile(processed.posterPath),
         contentType: "image/jpeg",

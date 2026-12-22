@@ -75,7 +75,8 @@ async function downloadPatchToWorkdir(
   workDir: string,
   index: number
 ): Promise<string> {
-  const res = await fetch(patch.patchUrl, { signal: AbortSignal.timeout(60_000) });
+  const { downloadStudioMedia } = await import("@/lib/vercel-blob-config");
+  const res = await downloadStudioMedia(patch.patchUrl, 60_000);
   if (!res.ok) {
     throw new Error(`Failed to download text patch ${patch.id} (${res.status}).`);
   }

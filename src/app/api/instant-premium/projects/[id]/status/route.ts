@@ -5,6 +5,7 @@ import { requireActiveUser } from "@/server/auth/permissions";
 import { getAnimationProjectByIdForViewer } from "@/server/animation-projects/queries";
 import { getInstantPremiumStatus } from "@/server/instant-premium/status-service";
 import type { InstantPremiumStatusApiResponse } from "@/types/animation-api";
+import { ownedMediaReplacements, sanitizeCustomerMediaPayload } from "@/lib/studio-media-classification";
 
 /** Allow in-request worker merge handoff (~20–25s) when segments become finalization-eligible. */
 export const maxDuration = 300;
@@ -77,7 +78,10 @@ export async function GET(_: Request, context: RouteContext) {
       availability: "ok",
       ...status,
     };
-    return NextResponse.json(body, { status: 200 });
+    return NextResponse.json(
+      sanitizeCustomerMediaPayload(body, ownedMediaReplacements(ownedProject)),
+      { status: 200 },
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not load Instant Premium status.";
     const notFound = /not found/i.test(message);

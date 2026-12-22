@@ -515,6 +515,18 @@ export async function createInstantPremiumAnimationProject(
   if (!validated.ok) {
     return { ok: false, error: validated.error, status: validated.status };
   }
+  const { resolveCustomerSuppliedMediaUrl } = await import("@/server/studio/owned-media");
+  for (const image of validated.data.images) {
+    const previewUrl = await resolveCustomerSuppliedMediaUrl(ownerId, image.previewUrl);
+    const workingImageUrl = image.workingImageUrl
+      ? await resolveCustomerSuppliedMediaUrl(ownerId, image.workingImageUrl)
+      : previewUrl;
+    if (!previewUrl || !workingImageUrl) {
+      return { ok: false, error: `Invalid image URL for ${image.fileName}. Re-upload the image.`, status: 400 };
+    }
+    image.previewUrl = previewUrl;
+    if (image.workingImageUrl) image.workingImageUrl = workingImageUrl;
+  }
 
   const renderingGuard = await guardInstantPremiumVideoRendering(validated.data);
   if (!renderingGuard.ok) {

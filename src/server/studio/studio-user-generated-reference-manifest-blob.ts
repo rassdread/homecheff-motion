@@ -1,4 +1,4 @@
-import { resolvePublicBlobUrlByPathname } from "@/lib/vercel-blob-config";
+import { fetchStudioBlob, resolvePublicBlobUrlByPathname } from "@/lib/vercel-blob-config";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import type {
   UserGeneratedReferenceManifest,
@@ -18,7 +18,7 @@ export async function readUserGeneratedReferenceManifest(
     return { version: 1, ownerId, updatedAt: new Date().toISOString(), references: [] };
   }
   try {
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetchStudioBlob(url);
     if (!res.ok) {
       return { version: 1, ownerId, updatedAt: new Date().toISOString(), references: [] };
     }

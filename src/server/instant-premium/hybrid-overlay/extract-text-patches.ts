@@ -122,7 +122,8 @@ export async function extractTextPatchesFromUrl(params: {
   ownerId: string;
   imageOrder: number;
 }): Promise<ImageTextPatchesSnapshot> {
-  const res = await fetch(params.sourceUrl, { cache: "no-store" });
+  const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
+  const res = await fetchStudioBlob(params.sourceUrl);
   if (!res.ok) {
     throw new Error(`Could not download image for patch extraction (${res.status}).`);
   }

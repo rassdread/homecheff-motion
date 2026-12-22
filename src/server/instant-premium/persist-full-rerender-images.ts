@@ -165,8 +165,27 @@ export async function persistFullRerenderImagesForProject(
     };
   }
 
-  const seenIds = new Set<string>();
+  const { resolveCustomerSuppliedMediaUrl } = await import("@/server/studio/owned-media");
+  const resolvedSequence: FullRerenderImageSequenceInput[] = [];
   for (const entry of sequence) {
+    const previewUrl = await resolveCustomerSuppliedMediaUrl(project.ownerId, entry.previewUrl);
+    const workingImageUrl = await resolveCustomerSuppliedMediaUrl(project.ownerId, entry.workingImageUrl);
+    const thumbnailUrl = entry.thumbnailUrl
+      ? await resolveCustomerSuppliedMediaUrl(project.ownerId, entry.thumbnailUrl)
+      : undefined;
+    if (!previewUrl || !workingImageUrl || (entry.thumbnailUrl && !thumbnailUrl)) {
+      return { ok: false, error: "Invalid preview URL.", status: 400 };
+    }
+    resolvedSequence.push({
+      ...entry,
+      previewUrl,
+      workingImageUrl,
+      thumbnailUrl: thumbnailUrl ?? undefined,
+    });
+  }
+
+  const seenIds = new Set<string>();
+  for (const entry of resolvedSequence) {
     const validationError = validateSequenceEntry(entry);
     if (validationError) {
       return { ok: false, error: validationError, status: 400 };
@@ -188,7 +207,7 @@ export async function persistFullRerenderImagesForProject(
 
   await prisma.$transaction(async (tx) => {
     const keptIds = new Set(
-      sequence.map((row) => row.imageId).filter((id): id is string => Boolean(id?.trim()))
+      resolvedSequence.map((row) => row.imageId).filter((id): id is string => Boolean(id?.trim()))
     );
     const toRemove = project.images.filter((img) => !keptIds.has(img.id));
     if (toRemove.length > 0) {
@@ -198,8 +217,8 @@ export async function persistFullRerenderImagesForProject(
       });
     }
 
-    for (let order = 0; order < sequence.length; order += 1) {
-      const entry = sequence[order]!;
+    for (let order = 0; order < resolvedSequence.length; order += 1) {
+      const entry = resolvedSequence[order]!;
       if (entry.imageId) {
         await tx.animationImage.update({
           where: { id: entry.imageId },

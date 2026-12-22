@@ -5,6 +5,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import {
   isBlobTokenConfigured,
+  isPrivateBlobConfigured,
   resolvePublicBlobUrlByPathname,
 } from "@/lib/vercel-blob-config";
 import { probeProviderBlobMetadata } from "@/server/instant-premium/canonical-provider-video";
@@ -179,12 +180,12 @@ function urlsAlreadySynced(params: {
 export async function syncFinalVideoArtifactsFromBlob(
   projectId: string
 ): Promise<SyncFinalVideoArtifactsResult> {
-  if (!isBlobTokenConfigured()) {
+  if (!isPrivateBlobConfigured() && !isBlobTokenConfigured()) {
     return {
       ok: false,
       action: "blob_token_missing",
       projectId,
-      message: "BLOB_READ_WRITE_TOKEN is not configured.",
+      message: "PRIVATE_BLOB_READ_WRITE_TOKEN is not configured.",
     };
   }
 

@@ -39,8 +39,32 @@ export async function GET(request: Request, context: Ctx) {
     return NextResponse.json(recipe);
   }
   const asset = await getLibraryAssetForOwner(assetId, user.id);
-  if (!asset || asset.backingStore !== "local_media") {
+  if (!asset) {
     return NextResponse.json({ error: "Not found.", code: "not_found" }, { status: 404 });
+  }
+  if (asset.backingStore !== "local_media") {
+    const stored = asset.downloadUrl?.trim() || asset.previewUrl?.trim() || "";
+    const { isSafeRemoteMediaUrl } = await import("@/lib/studio-media-classification");
+    const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
+    if (!stored || !isSafeRemoteMediaUrl(stored)) {
+      return NextResponse.json({ error: "Not found.", code: "not_found" }, { status: 404 });
+    }
+    const download = new URL(request.url).searchParams.get("download") === "1";
+    const upstream = await fetchStudioBlob(stored, request.headers.get("range"));
+    if ((!upstream.ok && upstream.status !== 206) || !upstream.body) {
+      return NextResponse.json({ error: "Not found.", code: "not_found" }, { status: 404 });
+    }
+    const headers = new Headers({
+      "Content-Type": upstream.headers.get("content-type") || asset.mimeType || "application/octet-stream",
+      "Cache-Control": "private, no-store",
+      "Accept-Ranges": "bytes",
+      "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${(asset.title || "bestand").replace(/[\r\n"]/g, "").slice(0, 80)}"`,
+    });
+    const length = upstream.headers.get("content-length");
+    const contentRange = upstream.headers.get("content-range");
+    if (length) headers.set("Content-Length", length);
+    if (contentRange) headers.set("Content-Range", contentRange);
+    return new NextResponse(upstream.body, { status: upstream.status === 206 ? 206 : 200, headers });
   }
   const file = resolveStoredMediaFile(asset.storageKey, user.id);
   if (!file) return NextResponse.json({ error: "Not found.", code: "not_found" }, { status: 404 });
@@ -68,6 +92,13 @@ export async function GET(request: Request, context: Ctx) {
   }
   headers.set("Content-Length", String(bytes.length));
   return new NextResponse(new Uint8Array(bytes), { headers });
+}
+
+export async function HEAD(request: Request, context: Ctx) {
+  const headers = new Headers(request.headers);
+  headers.set("range", "bytes=0-0");
+  const response = await GET(new Request(request.url, { method: "GET", headers }), context);
+  return new NextResponse(null, { status: response.status, headers: response.headers });
 }
 
 export async function POST(request: Request, context: Ctx) {

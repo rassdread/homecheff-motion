@@ -22,7 +22,7 @@ export function submitExportAttachForm(action: string, token: string): void {
 export async function uploadPhotoVideoExportBlob(file: File, signal?: AbortSignal): Promise<string> {
   const { upload } = await import("@vercel/blob/client");
   const result = await upload(`px4a-export/${Date.now()}/${file.name}`, file, {
-    access: "public",
+    access: "private",
     handleUploadUrl: "/api/photo-video/export-upload",
     contentType: file.type || "video/mp4",
     multipart: file.size > 4 * 1024 * 1024,

@@ -183,6 +183,21 @@ export async function POST(request: Request) {
     );
   }
 
+  const { resolveCustomerSuppliedMediaUrl } = await import("@/server/studio/owned-media");
+  for (const image of images) {
+    const resolved = await resolveCustomerSuppliedMediaUrl(user.id, image.previewUrl);
+    if (!resolved) {
+      return NextResponse.json(
+        {
+          error: "Each image must include fileName and previewUrl.",
+          code: "PRESET_INVALID",
+        } satisfies CreateAnimationProjectErrorBody,
+        { status: 400 }
+      );
+    }
+    image.previewUrl = resolved;
+  }
+
   const transitionCount = images.length - 1;
   const rawAdvanced = payload.advancedSettings;
   const advancedEnabled = isAdvancedEnabledPayload(rawAdvanced);

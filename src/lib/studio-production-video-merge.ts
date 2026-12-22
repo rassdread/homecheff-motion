@@ -33,7 +33,8 @@ export async function mergeProductionVideoSegments(params: {
       const url = urls[i]!;
       const localPath = path.join(params.tmpDir, `segment-${i}.mp4`);
       if (url.startsWith("http://") || url.startsWith("https://")) {
-        const res = await fetch(url);
+        const { downloadStudioMedia } = await import("@/lib/vercel-blob-config");
+        const res = await downloadStudioMedia(url);
         if (!res.ok) {
           return { ok: false, error: `Failed to fetch segment ${i + 1}` };
         }

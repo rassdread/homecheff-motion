@@ -176,7 +176,8 @@ export async function produceEntranceClip(): Promise<Record<string, unknown>> {
     return { ok: false, code: "STILL_RUNNING", sent: true, retry: false, providerRequests: 1, taskId };
   }
   const videoFile = path.join(clipRoot, "entrance.mp4");
-  await writeFile(videoFile, Buffer.from(await (await fetch(videoUrl)).arrayBuffer()));
+  const { downloadStudioMedia } = await import("@/lib/vercel-blob-config");
+  await writeFile(videoFile, Buffer.from(await (await downloadStudioMedia(videoUrl)).arrayBuffer()));
   const probe = spawnSync("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", videoFile], { encoding: "utf8" });
   const parsed = JSON.parse(probe.stdout || "{}") as { streams?: Array<{ codec_type?: string; width?: number; height?: number; duration?: string }>; format?: { duration?: string } };
   const video = parsed.streams?.find((stream) => stream.codec_type === "video");

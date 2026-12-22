@@ -6,6 +6,17 @@ import { normalizeGalleryRebuildMeta } from "@/server/animation-projects/gallery
 import { resolveProjectDisplayStatus } from "@/lib/project-display-status";
 import { resolveProjectDisplayTitle } from "@/lib/project-display-title";
 import type { AnimationProjectListItem } from "@/types/animation-api";
+import { customerOwnedMediaUrl, isBlobStorageUrl } from "@/lib/studio-media-classification";
+
+function customerGalleryUrl(
+  projectId: string,
+  value: string | null,
+  kind: "thumb" | "export-latest" | "previous" | "transition-first",
+): string | null {
+  if (!value) return null;
+  if (isBlobStorageUrl(value)) return customerOwnedMediaUrl({ projectId, kind, id: projectId });
+  return value;
+}
 
 export type GalleryListPrismaRow = {
   id: string;
@@ -149,14 +160,14 @@ function mapPrismaRowToAnimationProjectListItemInner(
       ? {
           status: displayStatus === "completed" ? "completed" : latest.status,
           progress: latest.progress,
-          outputVideoUrl: resolvedExportUrl,
+          outputVideoUrl: customerGalleryUrl(row.id, resolvedExportUrl, "export-latest"),
           errorMessage: latest.errorMessage,
         }
       : null,
-    previousFinalVideoUrl: resolvedPreviousFinalUrl,
-    thumbnailUrl: thumb,
-    thumbnailFallbackUrl: thumb,
-    firstTransitionVideoUrl,
+    previousFinalVideoUrl: customerGalleryUrl(row.id, resolvedPreviousFinalUrl, "previous"),
+    thumbnailUrl: customerGalleryUrl(row.id, thumb, "thumb"),
+    thumbnailFallbackUrl: customerGalleryUrl(row.id, thumb, "thumb"),
+    firstTransitionVideoUrl: customerGalleryUrl(row.id, firstTransitionVideoUrl, "transition-first"),
     allTransitionsCompleted,
     ownerEmail:
       options.includeOwnerEmail && row.owner?.email ? row.owner.email : undefined,

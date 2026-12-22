@@ -26,7 +26,10 @@ async function downloadToFile(url: string, dest: string): Promise<void> {
     await fs.writeFile(dest, Buffer.from(match[1], "base64"));
     return;
   }
-  const res = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+  const { isSafeRemoteMediaUrl } = await import("@/lib/studio-media-classification");
+  if (!isSafeRemoteMediaUrl(url)) throw new Error("Media URL is not allowed");
+  const { downloadStudioMedia } = await import("@/lib/vercel-blob-config");
+  const res = await downloadStudioMedia(url, 120_000);
   if (!res.ok) {
     throw new Error(`Could not download media (${res.status})`);
   }

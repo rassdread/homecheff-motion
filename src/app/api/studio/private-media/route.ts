@@ -4,6 +4,11 @@ import { decideMediaAccess } from "@/lib/studio-private-media";
 import { prisma } from "@/lib/prisma";
 import { assetMediaResponse, mediaResponse } from "@/app/api/studio/creative-production/route";
 
+export async function HEAD(request: Request) {
+  const response = await GET(request);
+  return new Response(null, { status: response.status, headers: response.headers });
+}
+
 export async function GET(request: Request) {
   const user = await requireActiveUser();
   if (user instanceof NextResponse) return user;

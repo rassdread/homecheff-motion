@@ -28,8 +28,8 @@ export async function GET(request: Request, context: RouteContext) {
   if (!isInstantLikeProject(project)) {
     return NextResponse.json({ error: "Wrong project type." }, { status: 409 });
   }
-  if (project.ownerId !== user.id && user.role !== "admin") {
-    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  if (project.ownerId !== user.id) {
+    return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
 
   const url = new URL(request.url);
@@ -40,5 +40,18 @@ export async function GET(request: Request, context: RouteContext) {
   const diff =
     compareA && compareB ? await compareRenderVersions(id, compareA, compareB) : undefined;
 
-  return NextResponse.json({ versions, diff });
+  const loaded = await prisma.animationProject.findFirst({
+    where: { id, ownerId: user.id },
+    include: {
+      images: true,
+      transitions: true,
+      exports: true,
+      languageExports: true,
+      renderVersions: true,
+    },
+  });
+  const { ownedMediaReplacements, sanitizeCustomerMediaPayload } = await import("@/lib/studio-media-classification");
+  return NextResponse.json(
+    sanitizeCustomerMediaPayload({ versions, diff }, ownedMediaReplacements(loaded ?? { id })),
+  );
 }

@@ -18,7 +18,8 @@ export async function resolveVisionDetectTempPath(
 
   const imageUrl = input.imageUrl?.trim();
   if (imageUrl) {
-    const res = await fetch(imageUrl, { cache: "no-store" });
+    const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
+    const res = await fetchStudioBlob(imageUrl);
     if (!res.ok) {
       throw new Error(`Could not fetch image (${res.status}).`);
     }

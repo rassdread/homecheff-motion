@@ -22,3 +22,10 @@ export async function GET(request: Request) {
   if (asset) return assetMediaResponse(request, projectId, version, asset, user.id);
   return mediaResponse(request, projectId, version, user.id);
 }
+
+export async function HEAD(request: Request) {
+  const headers = new Headers(request.headers);
+  headers.set("range", "bytes=0-0");
+  const response = await GET(new Request(request.url, { method: "GET", headers }));
+  return new NextResponse(null, { status: response.status, headers: response.headers });
+}

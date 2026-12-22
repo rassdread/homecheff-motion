@@ -1,4 +1,4 @@
-import { resolvePublicBlobUrlByPathname } from "@/lib/vercel-blob-config";
+import { fetchStudioBlob, resolvePublicBlobUrlByPathname } from "@/lib/vercel-blob-config";
 import { persistProjectQuotaBlob } from "@/server/studio-account/studio-storage-enforcement";
 
 export function segmentBlobPathname(projectId: string, segmentOrder: number): string {
@@ -7,7 +7,10 @@ export function segmentBlobPathname(projectId: string, segmentOrder: number): st
 
 export function isBlobSegmentUrl(url: string | null | undefined): boolean {
   const trimmed = url?.trim() ?? "";
-  return trimmed.includes(".public.blob.vercel-storage.com/motion/segments/");
+  return (
+    trimmed.includes(".public.blob.vercel-storage.com/motion/segments/") ||
+    trimmed.includes(".private.blob.vercel-storage.com/motion/segments/")
+  );
 }
 
 export async function urlIsReachableVideo(url: string): Promise<boolean> {
@@ -16,19 +19,12 @@ export async function urlIsReachableVideo(url: string): Promise<boolean> {
     return false;
   }
   try {
-    const response = await fetch(trimmed, {
-      method: "HEAD",
-      signal: AbortSignal.timeout(20_000),
-    });
+    const response = await fetchStudioBlob(trimmed);
     if (response.ok) {
       return true;
     }
     if (response.status === 405 || response.status === 403) {
-      const ranged = await fetch(trimmed, {
-        method: "GET",
-        headers: { Range: "bytes=0-0" },
-        signal: AbortSignal.timeout(20_000),
-      });
+      const ranged = await fetchStudioBlob(trimmed, "bytes=0-0");
       return ranged.ok || ranged.status === 206;
     }
     return false;
@@ -70,7 +66,8 @@ export async function persistSegmentVideoToBlob(
     return existingBlob;
   }
 
-  const response = await fetch(trimmed, { signal: AbortSignal.timeout(120_000) });
+  const { downloadStudioMedia } = await import("@/lib/vercel-blob-config");
+  const response = await downloadStudioMedia(trimmed, 120_000);
   if (!response.ok) {
     throw new Error(`Could not download segment URL ${trimmed} (HTTP ${response.status})`);
   }

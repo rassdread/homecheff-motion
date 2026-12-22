@@ -13,7 +13,7 @@ import path from "node:path";
 import type { Prisma } from "@prisma/client";
 import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { prisma } from "@/lib/prisma";
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { downloadStudioMedia, uploadCustomerMediaBlob } from "@/lib/vercel-blob-config";
 import { planLiveShots, type LiveShot } from "@/lib/studio-live-shot-plan";
 import { cueStartSeconds, type EventSfxCue } from "@/lib/studio-event-sfx";
 import { defaultAudioLayers, RECOMMENDED_PREVIEW_BALANCE, type AudioLayerState } from "@/lib/studio-audio-layers";
@@ -162,7 +162,9 @@ async function download(url: string): Promise<Buffer> {
   if (url.startsWith("/") || url.startsWith("file:")) {
     return readFile(url.replace(/^file:\/\//, ""));
   }
-  const res = await fetch(url);
+  const { isSafeRemoteMediaUrl } = await import("@/lib/studio-media-classification");
+  if (!isSafeRemoteMediaUrl(url)) throw new Error("MEDIA_DOWNLOAD_FAILED");
+  const res = await downloadStudioMedia(url);
   if (!res.ok) throw new Error("MEDIA_DOWNLOAD_FAILED");
   return Buffer.from(await res.arrayBuffer());
 }
@@ -1004,7 +1006,7 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     return snapshot;
   });
   const prefix = unusedExportPrefix(versionNumber, existingUrls);
-  const upload = async (name: string, body: Buffer | string, contentType: string) => uploadPublicBlob({
+  const upload = async (name: string, body: Buffer | string, contentType: string) => uploadCustomerMediaBlob({
     pathname: `studio/${project.ownerId}/live/${project.id}/${prefix}${name}`,
     body,
     contentType,

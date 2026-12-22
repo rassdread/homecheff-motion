@@ -68,7 +68,7 @@ export async function POST(request: Request, context: RouteContext) {
   if (!projectRow) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
-  if (user.role !== "admin" && projectRow.ownerId !== user.id) {
+  if (projectRow.ownerId !== user.id) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
 

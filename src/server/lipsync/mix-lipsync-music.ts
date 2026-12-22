@@ -28,10 +28,8 @@ export type MixLipsyncMusicResult =
   | { ok: false; code: string; message: string };
 
 async function fetchToFile(url: string, dest: string): Promise<void> {
-  const res = await fetch(url, {
-    redirect: "follow",
-    signal: AbortSignal.timeout(180_000),
-  });
+  const { downloadStudioMedia } = await import("@/lib/vercel-blob-config");
+  const res = await downloadStudioMedia(url, 180_000);
   if (!res.ok) {
     throw new Error(`Failed to fetch media (${res.status})`);
   }

@@ -52,7 +52,7 @@ import { seriesIdentityFromLibrary, wantsSameCharacters, wantsSameFinish } from 
 import { customerProgressText } from "@/lib/studio-live-customer-progress";
 import { actingForLine } from "@/lib/studio-live-acting";
 import { getVideoWorkerBaseUrl, getVideoWorkerSecret } from "@/lib/video-render-mode";
-import { uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { downloadStudioMedia, uploadCustomerMediaBlob } from "@/lib/vercel-blob-config";
 import { buildViduImageToVideoRequestBody } from "@/lib/vidu-image-to-video-request";
 import {
   finishLiveMontage,
@@ -121,14 +121,16 @@ function viduUrl(json: Record<string, unknown>): string | null {
 }
 
 async function download(url: string): Promise<Buffer> {
-  const res = await fetch(url);
+  const { isSafeRemoteMediaUrl } = await import("@/lib/studio-media-classification");
+  if (!isSafeRemoteMediaUrl(url)) throw new Error("MEDIA_DOWNLOAD_FAILED");
+  const res = await downloadStudioMedia(url);
   if (!res.ok) throw new Error("MEDIA_DOWNLOAD_FAILED");
   return Buffer.from(await res.arrayBuffer());
 }
 
 async function persistRemote(url: string, pathname: string, contentType: string): Promise<string> {
   if (url.includes("blob.vercel-storage.com")) return url;
-  const uploaded = await uploadPublicBlob({
+  const uploaded = await uploadCustomerMediaBlob({
     pathname,
     body: await download(url),
     contentType,
@@ -162,7 +164,7 @@ async function speakerFaceRef(input: {
     width: Math.min(crop.width, width - crop.left),
     height: Math.min(crop.height, height - crop.top),
   }).jpeg({ quality: 90 }).toBuffer();
-  const uploaded = await uploadPublicBlob({
+  const uploaded = await uploadCustomerMediaBlob({
     pathname: `studio/${input.ownerId}/live/${input.projectId}/${input.shotId}-face.jpg`,
     body: cropped,
     contentType: "image/jpeg",
@@ -195,7 +197,7 @@ async function padSpeechForLipsync(input: {
       child.on("error", reject);
       child.on("close", (code) => (code === 0 ? resolve() : reject(new Error("LIPSYNC_PAD_FAILED"))));
     });
-    const uploaded = await uploadPublicBlob({
+    const uploaded = await uploadCustomerMediaBlob({
       pathname: `studio/${input.ownerId}/live/${input.projectId}/${input.shotId}-speech-padded.wav`,
       body: await readFile(dest),
       contentType: "audio/wav",
@@ -799,7 +801,7 @@ export async function advanceLiveProduction(input: {
       if (!paidGate.paidRequestAllowed) throw new Error(`PRE_GENERATION_QC_BLOCKED:${paidGate.blockers.join(",")}`);
       const plate = await makePlate({ prompt: shot.prompt, refs: plateRefs });
       const bytes = plate.bytes;
-      const uploaded = await uploadPublicBlob({
+      const uploaded = await uploadCustomerMediaBlob({
         pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-plate.png`,
         body: bytes,
         contentType: "image/png",
@@ -949,7 +951,7 @@ export async function advanceLiveProduction(input: {
         return progress(project.id, state, 0);
       }
       const audio = await speak(acting?.spokenText ?? shot.speech, shot.speaker, input.email);
-      const uploaded = await uploadPublicBlob({
+      const uploaded = await uploadCustomerMediaBlob({
         pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-speech.mp3`,
         body: audio,
         contentType: "audio/mpeg",

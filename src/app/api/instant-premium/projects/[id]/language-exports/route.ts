@@ -108,7 +108,8 @@ export async function GET(_request: Request, context: RouteContext) {
 
   const exports = await listVideoLanguageExports(projectId);
   const latestExport = project.exports.find((e) => e.outputVideoUrl?.trim());
-  return NextResponse.json({
+  const { ownedMediaReplacements, sanitizeCustomerMediaPayload } = await import("@/lib/studio-media-classification");
+  return NextResponse.json(sanitizeCustomerMediaPayload({
     ok: true,
     cleanVideoUrl: project.instantCleanFinalVideoUrl?.trim() || null,
     finalVideoUrl: latestExport?.outputVideoUrl?.trim() || null,
@@ -117,7 +118,7 @@ export async function GET(_request: Request, context: RouteContext) {
     usesStoryOverlay: projectUsesStoryOverlay(project),
     instantSceneTexts: project.instantSceneTexts ?? null,
     exports: exports.map(mapExportRow),
-  });
+  }, ownedMediaReplacements(project)));
 }
 
 export async function POST(request: Request, context: RouteContext) {

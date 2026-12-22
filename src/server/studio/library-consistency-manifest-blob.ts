@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { resolvePublicBlobUrlByPathname } from "@/lib/vercel-blob-config";
+import { fetchStudioBlob, resolvePublicBlobUrlByPathname } from "@/lib/vercel-blob-config";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import type {
   LibraryConsistencyManifest,
@@ -52,7 +52,7 @@ export async function readLibraryConsistencyManifest(
     return empty;
   }
   try {
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetchStudioBlob(url);
     if (!res.ok) {
       const empty = emptyManifest(ownerId);
       manifestCache.set(ownerId, { at: Date.now(), data: empty });

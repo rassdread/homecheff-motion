@@ -101,7 +101,8 @@ async function sourceBytes(ownerId: string, referenceUrl: string): Promise<{ byt
     return { bytes, contentType: asset.mimeType || "image/png" };
   }
   if (!referenceUrl.startsWith("https://")) return null;
-  const response = await fetch(referenceUrl, { signal: AbortSignal.timeout(8000) });
+  const { downloadStudioMedia } = await import("@/lib/vercel-blob-config");
+  const response = await downloadStudioMedia(referenceUrl, 8000);
   if (!response.ok) return null;
   const contentType = response.headers.get("content-type")?.split(";")[0]?.trim() || "";
   if (!contentType.startsWith("image/")) return null;

@@ -100,6 +100,12 @@ export async function POST(request: Request, context: RouteContext) {
       { status: 400 }
     );
   }
+  if (outputVideoUrl) {
+    const { isSafeRemoteMediaUrl } = await import("@/lib/studio-media-classification");
+    if (!isSafeRemoteMediaUrl(outputVideoUrl)) {
+      return NextResponse.json({ error: "outputVideoUrl is not allowed" }, { status: 400 });
+    }
+  }
 
   if (statusRaw === "completed") {
     await prisma.animationExport.update({

@@ -13,6 +13,7 @@ import type { Prisma } from "@prisma/client";
 import { VideoToolsMissingError } from "@/lib/ffmpeg/ffmpeg-binary-errors";
 import { requireFfmpegPath, requireFfprobePath } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { runFfmpegCapture } from "@/lib/video-ffmpeg-capability";
+import { downloadStudioMedia } from "@/lib/vercel-blob-config";
 import { prisma } from "@/lib/prisma";
 import { APPROVED_CHARACTER_VOICES, CHEFF_CHARACTER_ID, RASTA_CHARACTER_ID } from "@/lib/studio-approved-character-voices";
 import { directedDialoguePreview } from "@/lib/studio-directed-comedy";
@@ -566,7 +567,7 @@ export async function advanceDialogueMotion(input: { user: SessionUser; projectI
     await saveJob(input.projectId, running);
     return { ok: true as const, job: publicJob(running) };
   }
-  const video = await fetch(url);
+  const video = await downloadStudioMedia(url);
   const body = Buffer.from(await video.arrayBuffer());
   const stored = await persistQuotaCheckedBlob(input.user.id, {
     pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-dialogue-motion.mp4`,
@@ -658,7 +659,7 @@ export async function advanceProofMotion(input: { user: SessionUser; projectId: 
     await saveJob(input.projectId, running);
     return { ok: true as const, job: publicJob(running) };
   }
-  const video = await fetch(url);
+  const video = await downloadStudioMedia(url);
   const body = Buffer.from(await video.arrayBuffer());
   const stored = await persistQuotaCheckedBlob(input.user.id, {
     pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-dialogue-proof-motion.mp4`,
@@ -749,7 +750,7 @@ async function faceStill(
   if (!sliceUrl) return null;
   const dir = await mkdtemp(path.join(tmpdir(), "hc-face-"));
   try {
-    const response = await fetch(sliceUrl);
+    const response = await downloadStudioMedia(sliceUrl);
     if (!response.ok) return null;
     const source = Buffer.from(await response.arrayBuffer());
     const videoPath = path.join(dir, "slice.mp4");
@@ -871,7 +872,7 @@ export async function advanceDialogueLipsync(input: { user: SessionUser; project
       next.passes = { ...next.passes, [speaker]: { ...pass, credits } };
       continue;
     }
-    const video = await fetch(url);
+    const video = await downloadStudioMedia(url);
     const body = Buffer.from(await video.arrayBuffer());
     const stored = await persistQuotaCheckedBlob(input.user.id, {
       pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-dialogue-lipsync-${speaker}.mp4`,
@@ -1109,7 +1110,7 @@ export async function advanceProofLipsync(input: { user: SessionUser; projectId:
       next.proofPasses = { ...next.proofPasses, [speaker]: { ...pass, credits } };
       continue;
     }
-    const video = await fetch(url);
+    const video = await downloadStudioMedia(url);
     const body = Buffer.from(await video.arrayBuffer());
     const stored = await persistQuotaCheckedBlob(input.user.id, {
       pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-dialogue-proof-lipsync-${speaker}.mp4`,
@@ -1255,7 +1256,7 @@ export async function advanceIsolatedCheffLipsync(input: { user: SessionUser; pr
     await saveJob(input.projectId, next);
     return { ok: true as const, pending: true, job: publicJob(next) };
   }
-  const video = await fetch(url);
+  const video = await downloadStudioMedia(url);
   const body = Buffer.from(await video.arrayBuffer());
   const stored = await persistQuotaCheckedBlob(input.user.id, {
     pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-dialogue-cheff-isolate-lipsync.mp4`,
@@ -1359,7 +1360,7 @@ export async function storeCheffCompare(input: { user: SessionUser; projectId: s
 const SYNC3_FREE_CAP = 3;
 
 async function saveRemoteFile(url: string, file: string) {
-  const response = await fetch(url);
+  const response = await downloadStudioMedia(url);
   if (!response.ok) return false;
   await writeFile(file, Buffer.from(await response.arrayBuffer()));
   return true;
@@ -1547,7 +1548,7 @@ export async function advanceSync3Proof(input: { user: SessionUser; projectId: s
     await saveJob(input.projectId, next);
     return { ok: true as const, job: publicJob(next) };
   }
-  const video = await fetch(read.data.outputUrl);
+  const video = await downloadStudioMedia(read.data.outputUrl);
   if (!video.ok) return { ok: false as const, status: 502, code: "SYNC3_OUTPUT_UNREADABLE" };
   const stored = await persistQuotaCheckedBlob(input.user.id, {
     pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-sync3-lipsync.mp4`,
@@ -1706,7 +1707,7 @@ export async function startSync3BoxProof(input: { user: SessionUser; projectId: 
     }
   }
   if (!boxes || !controlUrl) {
-    const video = await fetch(videoUrl);
+    const video = await downloadStudioMedia(videoUrl);
     if (!video.ok) return { ok: false as const, status: 502, code: "SYNC3_SOURCE_UNREADABLE", account: account.data };
     const bytes = Buffer.from(await video.arrayBuffer());
     const geometry = mp4VideoGeometry(bytes);
@@ -1811,7 +1812,7 @@ export async function advanceSync3BoxProof(input: { user: SessionUser; projectId
     await saveJob(input.projectId, next);
     return { ok: true as const, job: publicJob(next) };
   }
-  const video = await fetch(read.data.outputUrl);
+  const video = await downloadStudioMedia(read.data.outputUrl);
   if (!video.ok) return { ok: false as const, status: 502, code: "SYNC3_OUTPUT_UNREADABLE" };
   const stored = await persistQuotaCheckedBlob(input.user.id, {
     pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-sync3-box-lipsync.mp4`,
@@ -2026,7 +2027,7 @@ export async function extractDialogueFaceFrames(input: {
 }
 
 async function downloadTo(url: string, dest: string): Promise<void> {
-  const response = await fetch(url);
+  const response = await downloadStudioMedia(url);
   if (!response.ok) throw new Error("MEDIA_UNREADABLE");
   await writeFile(dest, Buffer.from(await response.arrayBuffer()));
 }

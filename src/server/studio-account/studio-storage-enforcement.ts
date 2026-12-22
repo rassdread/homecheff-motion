@@ -9,7 +9,7 @@ import {
   type StorageByteRecord,
   type StorageQuotaDecision,
 } from "@/lib/studio-storage-quota";
-import { getBlobReadWriteToken, uploadPublicBlob } from "@/lib/vercel-blob-config";
+import { getBlobReadWriteToken, getPrivateBlobReadWriteToken, uploadCustomerMediaBlob } from "@/lib/vercel-blob-config";
 import { head } from "@vercel/blob";
 import { readUserUploadLibraryManifest } from "@/server/studio/studio-user-upload-library-blob";
 
@@ -45,25 +45,31 @@ async function measureAuthorizedBlob(urlOrKey: string): Promise<{
   blob: "bytes" | "absent" | "unknown";
   blobBytes: number | null;
 }> {
-  const token = getBlobReadWriteToken();
-  if (!token) return { blob: "unknown", blobBytes: null };
-  try {
-    const meta = await head(urlOrKey, { token });
-    return meta.size > 0
-      ? { blob: "bytes", blobBytes: meta.size }
-      : { blob: "unknown", blobBytes: null };
-  } catch (error) {
-    const message = error instanceof Error ? error.message.toLowerCase() : "";
-    if (
-      message.includes("not found") ||
-      message.includes("404") ||
-      message.includes("does not exist") ||
-      message.includes("store not found")
-    ) {
-      return { blob: "absent", blobBytes: null };
+  const tokens = [getPrivateBlobReadWriteToken(), getBlobReadWriteToken()].filter(
+    (token): token is string => Boolean(token)
+  );
+  if (!tokens.length) return { blob: "unknown", blobBytes: null };
+  let sawAbsent = false;
+  for (const token of tokens) {
+    try {
+      const meta = await head(urlOrKey, { token });
+      return meta.size > 0
+        ? { blob: "bytes", blobBytes: meta.size }
+        : { blob: "unknown", blobBytes: null };
+    } catch (error) {
+      const message = error instanceof Error ? error.message.toLowerCase() : "";
+      if (
+        message.includes("not found") ||
+        message.includes("404") ||
+        message.includes("does not exist") ||
+        message.includes("store not found")
+      ) {
+        sawAbsent = true;
+        continue;
+      }
     }
-    return { blob: "unknown", blobBytes: null };
   }
+  return sawAbsent ? { blob: "absent", blobBytes: null } : { blob: "unknown", blobBytes: null };
 }
 
 async function measurePublicBytes(url: string): Promise<MeasuredBytes> {
@@ -372,13 +378,13 @@ function byteLengthOf(body: Buffer | Uint8Array | Blob | ArrayBuffer | string): 
 /** Reserve the real byte size, store, then commit. A failed reserve stores nothing. */
 export async function persistQuotaCheckedBlob(
   userId: string,
-  params: Parameters<typeof uploadPublicBlob>[0]
+  params: Parameters<typeof uploadCustomerMediaBlob>[0]
 ): Promise<{ url: string; pathname: string }> {
   const bytes = byteLengthOf(params.body);
   const hold = await reserveUserStorage(userId, bytes);
   if (!hold.ok) throw new StorageQuotaExceededError();
   try {
-    const uploaded = await uploadPublicBlob(params);
+    const uploaded = await uploadCustomerMediaBlob(params);
     await commitUserStorage({
       userId,
       reservationId: hold.reservationId,
@@ -395,7 +401,7 @@ export async function persistQuotaCheckedBlob(
 /** Project media is charged to the project owner. Missing owner stores nothing. */
 export async function persistProjectQuotaBlob(
   projectId: string,
-  params: Parameters<typeof uploadPublicBlob>[0]
+  params: Parameters<typeof uploadCustomerMediaBlob>[0]
 ): Promise<{ url: string; pathname: string }> {
   const project = await prisma.animationProject.findUnique({
     where: { id: projectId },

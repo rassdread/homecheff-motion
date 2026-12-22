@@ -135,7 +135,8 @@ export async function maskAndUploadBakedTextSafeImage(
     useAggressiveNeutralize?: boolean;
   }
 ): Promise<MaskBakedTextImageResult> {
-  const res = await fetch(input.sourceUrl, { cache: "no-store" });
+  const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
+  const res = await fetchStudioBlob(input.sourceUrl);
   if (!res.ok) {
     throw new Error(`Could not download source image for text masking (${res.status}).`);
   }

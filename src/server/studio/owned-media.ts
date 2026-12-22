@@ -1,0 +1,134 @@
+import { prisma } from "@/lib/prisma";
+import { fetchStudioBlob } from "@/lib/vercel-blob-config";
+import { isBlobStorageUrl, isCustomerMediaPath, isSafeRemoteMediaUrl } from "@/lib/studio-media-classification";
+
+export type OwnedMediaKind =
+  | "image"
+  | "transition"
+  | "render"
+  | "render-clean"
+  | "export"
+  | "language"
+  | "previous"
+  | "clean"
+  | "thumb"
+  | "export-latest"
+  | "transition-first";
+
+function https(value: string | null | undefined): string | null {
+  const trimmed = value?.trim() ?? "";
+  return trimmed.startsWith("https://") ? trimmed : null;
+}
+
+export async function resolveOwnedMediaUrl(input: {
+  ownerId: string;
+  projectId: string;
+  kind: string;
+  id: string;
+}): Promise<string | null> {
+  const project = await prisma.animationProject.findFirst({
+    where: { id: input.projectId, ownerId: input.ownerId },
+    select: {
+      id: true,
+      instantPreviousFinalVideoUrl: true,
+      instantCleanFinalVideoUrl: true,
+      images: { select: { id: true, previewUrl: true }, orderBy: { order: "asc" } },
+      transitions: { select: { id: true, outputVideoUrl: true, status: true }, orderBy: { order: "asc" } },
+      exports: { select: { id: true, outputVideoUrl: true }, orderBy: { createdAt: "desc" } },
+      languageExports: { select: { id: true, outputVideoUrl: true, sourceFinalVideoUrl: true, sourceCleanVideoUrl: true } },
+      renderVersions: { select: { id: true, renderVersionNumber: true, finalVideoUrl: true, cleanVideoUrl: true } },
+    },
+  });
+  if (!project) return null;
+  if (input.kind === "image") return https(project.images.find((row) => row.id === input.id)?.previewUrl);
+  if (input.kind === "transition") return https(project.transitions.find((row) => row.id === input.id)?.outputVideoUrl);
+  if (input.kind === "export") return https(project.exports.find((row) => row.id === input.id)?.outputVideoUrl);
+  if (input.kind === "previous") return https(project.instantPreviousFinalVideoUrl);
+  if (input.kind === "clean") return https(project.instantCleanFinalVideoUrl);
+  if (input.kind === "thumb") return https(project.images[0]?.previewUrl);
+  if (input.kind === "export-latest") return https(project.exports[0]?.outputVideoUrl);
+  if (input.kind === "transition-first") {
+    return https(project.transitions.find((row) => row.outputVideoUrl)?.outputVideoUrl);
+  }
+  if (input.kind === "language") {
+    const row = project.languageExports.find((item) => item.id === input.id);
+    return https(row?.outputVideoUrl) ?? https(row?.sourceFinalVideoUrl) ?? https(row?.sourceCleanVideoUrl);
+  }
+  if (input.kind === "render" || input.kind === "render-clean") {
+    const version = Number(input.id);
+    const row = project.renderVersions.find((item) => item.renderVersionNumber === version || item.id === input.id);
+    return input.kind === "render-clean" ? https(row?.cleanVideoUrl) : https(row?.finalVideoUrl);
+  }
+  return null;
+}
+
+export async function resolveCustomerSuppliedMediaUrl(ownerId: string, value: string): Promise<string | null> {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (isCustomerMediaPath(trimmed)) {
+    const url = new URL(trimmed, "https://studio.homecheff.eu");
+    if (url.pathname === "/api/studio/owned-media") {
+      return resolveOwnedMediaUrl({
+        ownerId,
+        projectId: url.searchParams.get("projectId")?.trim() ?? "",
+        kind: url.searchParams.get("kind")?.trim() ?? "",
+        id: url.searchParams.get("id")?.trim() ?? "",
+      });
+    }
+    if (url.pathname.startsWith("/api/studio/library/media/")) {
+      const assetId = decodeURIComponent(url.pathname.slice("/api/studio/library/media/".length));
+      const asset = await prisma.studioLibraryAsset.findFirst({
+        where: { id: assetId, ownerId, deletedAt: null },
+        select: { previewUrl: true, downloadUrl: true },
+      });
+      return https(asset?.downloadUrl) ?? https(asset?.previewUrl);
+    }
+    return null;
+  }
+  if (!isSafeRemoteMediaUrl(trimmed)) return null;
+  const ownedImage = await prisma.animationImage.findFirst({
+    where: { previewUrl: trimmed, project: { ownerId } },
+    select: { previewUrl: true },
+  });
+  if (ownedImage?.previewUrl) return ownedImage.previewUrl;
+  const ownedLibrary = await prisma.studioLibraryAsset.findFirst({
+    where: {
+      ownerId,
+      deletedAt: null,
+      OR: [{ previewUrl: trimmed }, { downloadUrl: trimmed }],
+    },
+    select: { previewUrl: true },
+  });
+  if (ownedLibrary) return trimmed;
+  if (isBlobStorageUrl(trimmed)) return null;
+  return trimmed;
+}
+
+export async function streamOwnedMedia(input: {
+  ownerId: string;
+  projectId: string;
+  kind: string;
+  id: string;
+  range?: string | null;
+  download?: boolean;
+}): Promise<Response> {
+  const stored = await resolveOwnedMediaUrl(input);
+  if (!stored || !isSafeRemoteMediaUrl(stored)) {
+    return Response.json({ error: "Dit bestand is niet beschikbaar." }, { status: 404 });
+  }
+  const upstream = await fetchStudioBlob(stored, input.range);
+  if ((!upstream.ok && upstream.status !== 206) || !upstream.body) {
+    return Response.json({ error: "Dit bestand is niet beschikbaar." }, { status: 404 });
+  }
+  const headers = new Headers({
+    "Content-Type": upstream.headers.get("content-type") || "application/octet-stream",
+    "Cache-Control": "private, no-store",
+    "Accept-Ranges": "bytes",
+    "Content-Disposition": input.download ? "attachment" : "inline",
+  });
+  const length = upstream.headers.get("content-length");
+  const contentRange = upstream.headers.get("content-range");
+  if (length) headers.set("Content-Length", length);
+  if (contentRange) headers.set("Content-Range", contentRange);
+  return new Response(upstream.body, { status: upstream.status === 206 ? 206 : 200, headers });
+}

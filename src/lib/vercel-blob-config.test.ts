@@ -17,13 +17,18 @@ describe("vercel-blob-config", () => {
   });
 
   it("classifies missing token as auth failure", () => {
-    const prev = process.env.BLOB_READ_WRITE_TOKEN;
+    const prevPublic = process.env.BLOB_READ_WRITE_TOKEN;
+    const prevPrivate = process.env.PRIVATE_BLOB_READ_WRITE_TOKEN;
     delete process.env.BLOB_READ_WRITE_TOKEN;
+    delete process.env.PRIVATE_BLOB_READ_WRITE_TOKEN;
     try {
       assert.equal(classifyExportBlobFailure(new Error("anything")), "EXPORT_UPLOAD_AUTH_FAILED");
     } finally {
-      if (prev !== undefined) {
-        process.env.BLOB_READ_WRITE_TOKEN = prev;
+      if (prevPublic !== undefined) {
+        process.env.BLOB_READ_WRITE_TOKEN = prevPublic;
+      }
+      if (prevPrivate !== undefined) {
+        process.env.PRIVATE_BLOB_READ_WRITE_TOKEN = prevPrivate;
       }
     }
   });

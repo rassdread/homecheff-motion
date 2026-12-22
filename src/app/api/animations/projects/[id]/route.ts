@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { discardExportChainForProject } from "@/server/animation-export/service";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { getAnimationProjectByIdForViewer } from "@/server/animation-projects/queries";
+import { ownedMediaReplacements, replaceKnownBlobUrls } from "@/lib/studio-media-classification";
 import {
   backfillRenderVersionsIfNeeded,
   syncCompletedExportsAsRenderVersions,
@@ -377,7 +378,7 @@ export async function GET(request: Request, context: RouteContext) {
       };
     }
   }
-  return NextResponse.json(body, { status: 200 });
+  return NextResponse.json(replaceKnownBlobUrls(body, ownedMediaReplacements(project)), { status: 200 });
 }
 
 export async function PATCH(request: Request, context: RouteContext) {

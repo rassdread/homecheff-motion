@@ -512,7 +512,8 @@ export async function advanceActingProof(input: {
     }
     const url = creationUrl(polled.json);
     if (state === "success" && url) {
-      const video = await fetch(url);
+      const { downloadStudioMedia } = await import("@/lib/vercel-blob-config");
+      const video = await downloadStudioMedia(url);
       const body = Buffer.from(await video.arrayBuffer());
       const stored = await persistQuotaCheckedBlob(input.user.id, {
         pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-cheff-motion.mp4`,
@@ -590,7 +591,8 @@ export async function advanceActingProof(input: {
     await writeTrial(input.projectId, { ...trial, proof });
     return { ok: true, proof };
   }
-  const video = await fetch(url);
+  const { downloadStudioMedia } = await import("@/lib/vercel-blob-config");
+  const video = await downloadStudioMedia(url);
   const body = Buffer.from(await video.arrayBuffer());
   const stored = await persistQuotaCheckedBlob(input.user.id, {
     pathname: `studio/${input.user.id}/comedy/${input.projectId}/trial-cheff-proof.mp4`,

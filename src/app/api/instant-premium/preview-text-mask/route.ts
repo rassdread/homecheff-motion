@@ -60,7 +60,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    const res = await fetch(imageUrl, { cache: "no-store" });
+    const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
+    const res = await fetchStudioBlob(imageUrl);
     if (!res.ok) {
       return NextResponse.json({ error: `Could not fetch image (${res.status}).` }, { status: 400 });
     }

@@ -1,4 +1,4 @@
-import { resolvePublicBlobUrlByPathname } from "@/lib/vercel-blob-config";
+import { fetchStudioBlob, resolvePublicBlobUrlByPathname } from "@/lib/vercel-blob-config";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
 import {
   emptyUserAccountProfile,
@@ -22,7 +22,7 @@ export async function readUserAccountProfile(params: {
     return emptyUserAccountProfile(params.userId, params.email);
   }
   try {
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetchStudioBlob(url);
     if (!res.ok) {
       return emptyUserAccountProfile(params.userId, params.email);
     }

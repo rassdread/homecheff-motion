@@ -89,7 +89,7 @@ export type ProviderVideoStorageLogRow = {
 };
 
 export function isVercelBlobStorageUrl(url: string): boolean {
-  return url.includes(".public.blob.vercel-storage.com/");
+  return url.includes(".public.blob.vercel-storage.com/") || url.includes(".private.blob.vercel-storage.com/");
 }
 
 export function resolveCanonicalOutputVideoUrl(transition: {
@@ -159,11 +159,8 @@ export async function probeProviderBlobMetadata(
     }
   }
   try {
-    const head = await fetch(trimmed, {
-      method: "HEAD",
-      cache: "no-store",
-      signal: AbortSignal.timeout(15_000),
-    });
+    const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
+    const head = await fetchStudioBlob(trimmed);
     if (!head.ok) {
       return { blobExists: false, contentLength: null, mimeType: null };
     }
@@ -297,14 +294,12 @@ export async function downloadCanonicalProviderVideo(params: {
     await fs.copyFile(abs, dest);
   } else if (url.startsWith("http://") || url.startsWith("https://")) {
     const downloadTimeoutMs = resolveSegmentDownloadTimeoutMs(params.segmentCount ?? 3);
-    const response = await fetch(url, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(downloadTimeoutMs),
-    });
+    const { downloadStudioMedia } = await import("@/lib/vercel-blob-config");
+    const response = await downloadStudioMedia(url, downloadTimeoutMs);
     if (!response.ok) {
       throw new ProviderVideoPipelineError(
         SEGMENT_VIDEO_MISSING,
-        `[${params.projectId}] Could not download canonical provider video (${response.status}): ${url}`
+        `[${params.projectId}] Could not download canonical provider video (${response.status}).`
       );
     }
     const buffer = Buffer.from(await response.arrayBuffer());

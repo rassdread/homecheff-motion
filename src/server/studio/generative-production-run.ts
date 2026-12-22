@@ -289,7 +289,8 @@ function lineFor(lines: GenerativeQuoteLine[], id: string): GenerativeQuoteLine 
 }
 
 async function mirrorVideo(ownerId: string, projectId: string, sourceUrl: string, name: string): Promise<string> {
-  const response = await fetch(sourceUrl);
+  const { downloadStudioMedia } = await import("@/lib/vercel-blob-config");
+  const response = await downloadStudioMedia(sourceUrl);
   if (!response.ok) throw new Error("MOTION_MIRROR_FAILED");
   const body = Buffer.from(await response.arrayBuffer());
   const uploaded = await persistQuotaCheckedBlob(ownerId, {

@@ -3,6 +3,15 @@
 import type { StudioCreativeProjectRow } from "@/server/studio-library/creative-project-service";
 import type { StudioLibraryAssetRow } from "@/server/studio-library/library-asset-service";
 import { toSearchableLibraryAsset } from "@/server/studio-library/library-asset-service";
+import { customerLibraryMediaUrl, isBlobStorageUrl } from "@/lib/studio-media-classification";
+
+function customerFacingLibraryUrl(assetId: string, value: string | null | undefined): string | null {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed) return null;
+  if (trimmed.startsWith("/api/studio/library/media/")) return trimmed;
+  if (isBlobStorageUrl(trimmed)) return customerLibraryMediaUrl(assetId);
+  return trimmed;
+}
 
 function customerTechnical(metadata: StudioLibraryAssetRow["metadataJson"]) {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
@@ -60,8 +69,8 @@ export function serializeLibraryAsset(row: StudioLibraryAssetRow) {
     origin: row.origin,
     status: row.status,
     favorite: row.favorite,
-    previewUrl: row.previewUrl || null,
-    downloadUrl: row.downloadUrl || null,
+    previewUrl: customerFacingLibraryUrl(row.id, row.previewUrl),
+    downloadUrl: customerFacingLibraryUrl(row.id, row.downloadUrl),
     storageKey: row.storageKey || null,
     mimeType: row.mimeType || null,
     backingStore: row.backingStore,

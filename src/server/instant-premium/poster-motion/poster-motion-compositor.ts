@@ -97,7 +97,8 @@ function ffmpegBinary(): string {
 }
 
 async function downloadToFile(url: string, dest: string): Promise<void> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+  const { downloadStudioMedia } = await import("@/lib/vercel-blob-config");
+  const res = await downloadStudioMedia(url, 60_000);
   if (!res.ok) {
     throw new Error(`Could not download base image (${res.status}).`);
   }

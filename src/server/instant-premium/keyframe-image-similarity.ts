@@ -14,7 +14,8 @@ const HASH_SIZE = 8;
 
 async function fetchImageBuffer(url: string): Promise<Buffer | null> {
   try {
-    const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(45_000) });
+    const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
+    const res = await fetchStudioBlob(url);
     if (!res.ok) {
       return null;
     }
