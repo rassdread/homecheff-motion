@@ -162,6 +162,13 @@ Toegevoegd of aangescherpt:
 De worker importeert `finishLiveMontage`. Een worker-deploy is nodig voordat nieuwe live montages de aangescherpte QC gebruiken.
 De drie bestaande films zijn lokaal of eerder gepubliceerd en hangen niet van die worker-deploy af.
 
+Live app na push: `https://studio.homecheff.eu` serveert `dpl_Deu9aA2paDcEDUcdrTmYb8Uq8hUM` voor commit `04760f7c`.
+De live chunk `01g_ezzwtk.nt.js` bevat `studio-commercial-settings`.
+De worker is gezond, maar staat nog op `18a032d5828afc0dfce4d26ea74a233f30be02c3`. Er is geen Render-sleutel in deze omgeving, dus de worker is niet opnieuw gedeployed.
+Rollback blijft de vorige Vercel-deploy en de vorige worker-SHA.
+
+Het Steve-project opent zonder sessie de loginpagina. Publiek afspelen van de mobiele MP4 is gedaan: duur 45,714 s, doorspoelen naar 39 s toont het blauwe boompje met Wioleta-vermelding en besteltekst.
+
 ## Kosten
 
 | Post | Bedrag |
@@ -176,8 +183,8 @@ De drie bestaande films zijn lokaal of eerder gepubliceerd en hangen niet van di
 - De gesproken Emma-productzin voor aflevering 2 ontbreekt tot er budget is.
 - Aflevering 1 heeft geen gesproken Emma-commercial.
 - Denzel E is de vastgelegde stem en de snapshot zegt `denzel-e`. Een onafhankelijke oorcontrole van Jamaican Dutch is geen automatische PASS.
-- Ingelogd afspelen, doorspoelen en downloaden op het Steve-account is alleen PASS als die handelingen echt zijn gedaan.
-- Worker-deploy volgt na de codewijziging aan de live montage.
+- Ingelogd afspelen, doorspoelen en downloaden op het Steve-account is niet gedaan: de projectpagina vraagt login.
+- De worker moet nog naar `04760f7c` of later, anders gebruiken nieuwe live montages de oude QC.
 
 ## Status
 
@@ -222,7 +229,7 @@ STALE_COMMERCIAL_REUSE_PREVENTED: PASS
 
 STEVE_ALL_EPISODES_AVAILABLE: PASS
 STEVE_LATEST_VERSIONS_VERIFIED: PASS
-MOBILE_PLAYBACK_VERIFIED: UNVERIFIED
+MOBILE_PLAYBACK_VERIFIED: PARTIAL
 MOBILE_DOWNLOAD_VERIFIED: UNVERIFIED
 
 TOTAL_NEW_PROVIDER_COST: 0
@@ -232,8 +239,8 @@ TOTAL_NEW_HC_CONSUMED: 0
 TOTAL_TESTS_PASSED: 5830
 TOTAL_TESTS_FAILED: 0
 PRODUCTION_BUILD_STATUS: PASS
-PRODUCTION_DEPLOYMENT_STATUS: UNVERIFIED
-PRODUCTION_WORKER_STATUS: UNVERIFIED
+PRODUCTION_DEPLOYMENT_STATUS: PASS
+PRODUCTION_WORKER_STATUS: PARTIAL
 
 EPISODE_1_READY_FOR_FINAL_REVIEW: PASS
 EPISODE_2_READY_FOR_FINAL_REVIEW: PARTIAL
