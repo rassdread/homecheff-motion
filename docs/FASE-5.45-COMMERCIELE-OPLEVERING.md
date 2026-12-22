@@ -164,13 +164,15 @@ Algemene voorwaarden noemen het verschil tussen de getoonde catalogus en `monthl
 De prijzenpagina krijgt een serverzichtbaar blok met Creator, Pro, Studio en de HC-pakketten.
 `llms.txt` noemt de marktplaats, Studio en Growth apart, en de prijzen zonder de grants als vaststaand te presenteren.
 Bestaande gidsen, use-cases en de sitemap zijn niet vervangen door een reeks bijna gelijke landingspagina’s.
-Live HTML van de huidige productie bevatte al “Creator” en een prijs van 15. Het nieuwe blok staat pas live na deploy.
+Op 22 december 2026 is de live HTML van https://studio.homecheff.eu/pricing opgehaald. Daarin staat het serverblok `public-price-facts` met Creator, 15 en 900. De letterlijke tekst “Loading pricing catalog” staat niet in die HTML. `llms.txt` en `/terms` bevatten de nieuwe zinnen over `monthlyCredits`. `robots.txt` en `sitemap.xml` antwoorden 200. Search Console, Bing en Core Web Vitals zijn in deze ronde niet opnieuw gemeten.
 
 ## 18. Livegang
 
 De filmversie is naar de bestaande database en blobopslag geschreven.
-De applicatiecode van deze ronde is pas live na de git-deploy hieronder.
-De worker is niet gewijzigd.
+De applicatiecode staat op `main` als `b6dd04db65ebefc6c7952aa23a07de158337a259`.
+Vercel-productie `dpl_HHwT44kMrP3M94SHEi3Qq8ngjHj8` is Ready en gekoppeld aan https://studio.homecheff.eu.
+De worker is niet gewijzigd en is in deze ronde niet opnieuw gezondheidsgecontroleerd.
+Het vorige rollbackpunt is `9d32ca0d`.
 
 ## 19. Beslissingen voor de eigenaar
 
@@ -249,10 +251,10 @@ STRUCTURED_DATA_VERIFIED: PARTIAL
 TOTAL_TESTS_PASSED: 5822
 TOTAL_TESTS_FAILED: 0
 PRODUCTION_BUILD_STATUS: PASS
-PRODUCTION_DEPLOYMENT_STATUS: pending
+PRODUCTION_DEPLOYMENT_STATUS: PASS
 PRODUCTION_WORKER_STATUS: UNVERIFIED
-COMMIT_SHA: pending
-DEPLOYMENT_ID: pending
+COMMIT_SHA: b6dd04db65ebefc6c7952aa23a07de158337a259
+DEPLOYMENT_ID: dpl_HHwT44kMrP3M94SHEi3Qq8ngjHj8
 
 TOTAL_ADDITIONAL_PROVIDER_COST: 0
 TOTAL_ACTUAL_HC_CONSUMED: 0
