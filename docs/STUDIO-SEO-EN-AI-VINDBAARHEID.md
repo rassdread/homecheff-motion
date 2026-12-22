@@ -20,16 +20,15 @@ Live gecontroleerd op `https://studio.homecheff.eu` zonder login.
 - OAI-SearchBot, GPTBot en Googlebot kregen 200 op de homepage
 - `/voorbeelden` noemt de drie afleveringen zonder video-URL
 
-## Extra herstel in deze ronde, nog niet live tot de volgende deploy
+## Extra herstel, live gecontroleerd op `3deb0739`
 
-- `/pricing` had een Nederlandse titel, maar Engelse Open Graph-tekst en `og:locale=en_US`
-- Landingspagina’s erfden de homepage-Open Graph
-- Homepage-Twitterbeschrijving was Engels terwijl de pagina Nederlands is
-- `/login` had een Engelse metabeschrijving
-- Pricing FAQ-schema was Engels op de Nederlandse pagina
-- Pricing Product-schema noemde abonnementen als beschikbaar
-- `/animate/instant` stond in de sitemap en stuurde anonieme bezoekers naar login
-- Motion-layout gebruikte VideoObject zonder openbare video
+- `/pricing` heeft `og:locale=nl_NL` en Nederlandse Open Graph-tekst
+- `/ai-video-maken`, `/make-ai-video`, `/abonnementen` en `/voorbeelden` hebben een eigen Open Graph-URL
+- Homepage-Twitterbeschrijving is Nederlands
+- `/login` heeft een Nederlandse metabeschrijving en blijft noindex
+- Pricing FAQ-schema is Nederlands; Product-schema noemt HC-pakketten
+- `/animate/instant` geeft 200 zonder login; `/animate/instant/progress` blijft achter login
+- Motion-layout gebruikt geen VideoObject
 
 ## Wat nog niet volledig is
 

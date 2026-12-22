@@ -6,14 +6,14 @@ Beschermde producties zijn niet opnieuw gerenderd, niet van stem, mix, muziek, l
 
 ## Productie na livegang
 
-- Frontend: `https://studio.homecheff.eu`, Vercel `dpl_CJNM5aXwxZvvzr5kyvvejEHS4cVh`
-- Git / frontend-SHA van de laatste code-release: `43f28ff00cb720b7b497880bf510d836dd5ca57e`
-- Worker: `https://homecheff-motion.onrender.com`, `sourceCommitSha` `43f28ff00cb720b7b497880bf510d836dd5ca57e`
-- Worker deploy: `dep-dclbjjss728c73epbm0g`
+- Frontend: `https://studio.homecheff.eu`, Vercel `dpl_6mxrESBf7C3XaaW66wdjukuJkuHf`
+- Git / frontend-SHA van de laatste code-release: `3deb07395ace7101e4078cd48078c31b209c077c`
+- Worker: `https://homecheff-motion.onrender.com`, `sourceCommitSha` `3deb07395ace7101e4078cd48078c31b209c077c`
+- Worker deploy: `dep-dclbril9el5s73etumeg`
 - Worker health/video: ok, ffmpeg met drawtext, subtitles en ass
 - Worker vision: object detector READY
-- Rollback frontend: `a7ab1a3b` / `dpl_AJuLVaBbrFi1oXCYnFt5DuFzzZFY`, of eerder `5ab7916d` / `dpl_HDkhGArCcUbGP6TN1Fg72UzGupTN`
-- Rollback worker: `5ab7916d` of `266b6884`
+- Rollback frontend: `43f28ff0` / `dpl_CJNM5aXwxZvvzr5kyvvejEHS4cVh`
+- Rollback worker: `43f28ff0` / `dep-dclbjjss728c73epbm0g`
 
 Een functie die alleen in code staat is niet als LIVE_VERIFIED gerapporteerd.
 
@@ -34,6 +34,9 @@ Een functie die alleen in code staat is niet als LIVE_VERIFIED gerapporteerd.
 - `/hoe-het-werkt`, `/hoe-werkt-studio` en `/studio/examples` hebben een eigen canonical
 - Publieke leespagina’s hebben leesbaar contrast op de donkere site-achtergrond
 - FAQ noemt geen interne code `failed_generation_refund` meer
+- Prijzen, landings en abonnementen hebben Nederlandse Open Graph-tekst
+- Pricing-schema noemt HC-pakketten, geen beschikbare nieuwe abonnementen
+- `/animate/instant` is zonder login bereikbaar en toont de inlogkaart plus productuitleg
 
 ## Wat dicht blijft
 
@@ -52,14 +55,14 @@ Een functie die alleen in code staat is niet als LIVE_VERIFIED gerapporteerd.
 | Onder de lampen | 11 | 11 |
 | O Dennenboom | 32 | 11 |
 
-Full-, mobile- en HQ-bestanden van 5.52 gaven HTTP 200. Er is geen Steve-browseressie gebruikt.
+Full- en mobile-bestanden van 5.52 gaven HTTP 200. Er is geen Steve-browseressie gebruikt.
 
 ## Lokale kwaliteit van de laatste code-release
 
 - prisma validate/generate: PASS
 - lint: 0 errors, 588 warnings
 - typecheck: PASS via productiebuild
-- tests: 5873/5873 na de extra SEO-herstelronde; live SHA volgt na deploy
+- tests: 5873/5873
 - productiebuild: PASS
 - extra providerkost deze ronde: 0
 - extra HC deze ronde: 0
