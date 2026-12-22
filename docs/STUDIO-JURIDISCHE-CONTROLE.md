@@ -5,7 +5,7 @@ Dit is geen juridisch advies. Materiële contractwijzigingen zijn niet als nieuw
 
 ## Publieke teksten
 
-Lokale pagina’s `/terms`, `/privacy`, `/cookies` en `/ai-disclosure` tonen geen interne codes meer. Ze verwijzen naar Growth- en HomeCheff-voorwaarden. KvK 80532829 stond al op `llms.txt`. Adres en btw-nummer zijn niet verzonnen en niet nieuw toegevoegd.
+Live tonen `/terms`, `/privacy`, `/cookies` en `/ai-disclosure` geen `LEGAL_REVIEW_RECOMMENDED`, `AI_IP_COUNSEL_REVIEW_REQUIRED` of `monthlyCredits`. Ze verwijzen naar Growth- en HomeCheff-voorwaarden. KvK 80532829 stond al op `llms.txt`. Adres en btw-nummer zijn niet verzonnen.
 
 ## Wat de klant moet begrijpen
 
@@ -23,6 +23,7 @@ Lokale pagina’s `/terms`, `/privacy`, `/cookies` en `/ai-disclosure` tonen gee
 - commerciële publicatie van Denzel E en Emma
 - muziekrechten per track
 - bewaartermijnen bij providers
-- of UTM-cookies als noodzakelijk of optioneel moeten gelden; lokaal zijn ze nu optioneel
+- of de huidige cookiebanner voor alle optionele cookies volstaat
+- resterende technische termen in de FAQ
 
 `LEGAL_REVIEW_REMAINING` blijft ja.

@@ -206,6 +206,7 @@ export const SEO_SITEMAP_PATHS = [
   "/video-van-fotos",
   "/kosten-ai-video",
   "/gratis-video-fotos-muziek",
+  "/studio/examples",
   ...HELP_SITEMAP_PATHS,
   ...SEO_CONTENT_PATHS,
 ] as const;

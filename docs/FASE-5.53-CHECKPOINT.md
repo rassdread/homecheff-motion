@@ -6,11 +6,15 @@ Andere checkout `homecheff-motion` staat op `feature/passion-character-masters-p
 
 ## SHA
 
+Dit checkpoint beschrijft de start van 5.53. De livegang daarna staat in `docs/FASE-5.53-5.65-STUDIO-LIVEGANG.md`.
+
+Start-SHA bij inventarisatie:
+
 - Git `main` / `origin/main`: `c7d4a3177e27b08f0c86bad9d1b3f3a4ff21c87a` (fase 5.47).
 - Live frontend: `https://studio.homecheff.eu`, Vercel `dpl_3zZfpVS8ebkrp3cgeriU1xBzgSN8`.
-- Render-worker: `https://homecheff-motion.onrender.com`, `sourceCommitSha` `266b68847631ce32524b33e96662c7939047a467`. Health video: ffmpeg, drawtext, subtitles, ass aanwezig.
+- Render-worker: `https://homecheff-motion.onrender.com`, `sourceCommitSha` `266b68847631ce32524b33e96662c7939047a467`.
 
-Lokale 5.48–5.52-code en media staan niet op `origin/main`. De drie films zelf staan wel in de productiedatabase en blobopslag.
+Lokale 5.48–5.52-code stond toen niet op `origin/main`. De drie films zelf stonden wel in de productiedatabase en blobopslag.
 
 ## Beschermde producties
 

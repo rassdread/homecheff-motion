@@ -11940,6 +11940,11 @@ export const nl = {
   "pricing.carryTitle": "Credits blijven van jou",
   "pricing.carryBody":
     "Gekochte credits blijven van jou. Zolang je abonnement actief is, schuiven credits onbeperkt door. Bij opzegging blijven resterende credits beschikbaar als prepaid tegoed.",
+  "pricing.includedTitle": "Wat blijft inbegrepen zonder nieuwe betaalde generatie",
+  "pricing.includedBody":
+    "Bestaande tekst, ondertiteling, muziekvolume of scènevolgorde wijzigen, of een bestaand bestand downloaden, start geen nieuwe betaalde providergeneratie. Nieuwe AI-beelden, animatie, lipsync, externe voice-over en nieuwe AI-muziek gebruiken nog steeds credits. Een bevestigd kostenmaximum is bedoeld om extra betaalde pogingen te stoppen. De gratis Basisassistent start geen betaald werk. De prijzen op deze pagina zijn de actieve prijzen. Voorgestelde nieuwe tarieven zijn niet actief.",
+  "pricing.howStudioWorks": "Hoe Studio werkt",
+  "pricing.aiDisclosure": "AI-toelichting",
   "pricing.faq.title": "Veelgestelde vragen over prijzen",
   "pricing.faq.q1": "Verlopen credits?",
   "pricing.faq.a1":

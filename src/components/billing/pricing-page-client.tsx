@@ -47,9 +47,9 @@ export function PricingPageClient() {
           >
             {t("pricing.label")}
           </p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl">
+          <h2 className="mt-2 text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl">
             {t("pricing.title")}
-          </h1>
+          </h2>
           <p className="mt-4 text-base leading-relaxed text-zinc-600">{t("pricing.subtitle")}</p>
           <p className="mt-2 text-sm leading-relaxed text-emerald-800">
             {t("pricing.yearlySeo" as never, { percent: SUBSCRIPTION_YEARLY_SAVINGS_PERCENT })}
@@ -68,17 +68,12 @@ export function PricingPageClient() {
         </AppCard>
 
         <AppCard className="mt-6 bg-white p-6 sm:p-8">
-          <h2 className="text-lg font-bold text-zinc-900">What stays included without a new paid generation</h2>
-          <p className="mt-3 text-sm leading-relaxed text-zinc-600">
-            Changing existing text, subtitles, music volume, scene order, or downloading an existing file does not start a new paid provider generation.
-            New AI images, animation, lipsync, external voice-over and new AI music still use credits.
-            A confirmed cost maximum is meant to stop extra paid retries. The free Basic assistant does not start paid work.
-            The prices on this page are the active prices. Proposed new subscription prices are not active.
-          </p>
+          <h2 className="text-lg font-bold text-zinc-900">{t("pricing.includedTitle")}</h2>
+          <p className="mt-3 text-sm leading-relaxed text-zinc-600">{t("pricing.includedBody")}</p>
           <p className="mt-3 text-sm">
-            <Link href="/hoe-werkt-studio" className="font-semibold text-[#006D52] underline">How Studio works</Link>
+            <Link href="/hoe-werkt-studio" className="font-semibold text-[#006D52] underline">{t("pricing.howStudioWorks")}</Link>
             {" · "}
-            <Link href="/ai-disclosure" className="font-semibold text-[#006D52] underline">AI disclosure</Link>
+            <Link href="/ai-disclosure" className="font-semibold text-[#006D52] underline">{t("pricing.aiDisclosure")}</Link>
           </p>
         </AppCard>
 

@@ -11940,6 +11940,11 @@ export const en: LocaleSchema = {
   "pricing.carryTitle": "Credits stay with you",
   "pricing.carryBody":
     "Credits you purchase remain yours. While your subscription is active, credits carry over indefinitely. If you cancel, remaining credits stay available as prepaid credits.",
+  "pricing.includedTitle": "What stays included without a new paid generation",
+  "pricing.includedBody":
+    "Changing existing text, subtitles, music volume, scene order, or downloading an existing file does not start a new paid provider generation. New AI images, animation, lipsync, external voice-over and new AI music still use credits. A confirmed cost maximum is meant to stop extra paid retries. The free Basic assistant does not start paid work. The prices on this page are the active prices. Proposed new rates are not active.",
+  "pricing.howStudioWorks": "How Studio works",
+  "pricing.aiDisclosure": "AI disclosure",
   "pricing.faq.title": "Pricing FAQ",
   "pricing.faq.q1": "Do credits expire?",
   "pricing.faq.a1":

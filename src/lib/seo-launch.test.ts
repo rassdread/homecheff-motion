@@ -192,6 +192,15 @@ describe("SEO launch readiness", () => {
     }
   });
 
+  it("how-it-works, why-studio and public examples have their own canonical metadata", () => {
+    assert.match(read("src/app/hoe-het-werkt/layout.tsx"), /path: "\/hoe-het-werkt"/);
+    assert.match(read("src/app/hoe-werkt-studio/layout.tsx"), /path: "\/hoe-werkt-studio"/);
+    assert.match(read("src/app/studio/examples/layout.tsx"), /path: "\/studio\/examples"/);
+    const pricing = read("src/components/billing/pricing-page-client.tsx");
+    assert.doesNotMatch(pricing, /What stays included without a new paid generation/);
+    assert.match(pricing, /pricing.includedTitle/);
+  });
+
   it("buildPageMetadata includes canonical, Open Graph, and Twitter images", () => {
     const meta = buildPageMetadata({
       title: PUBLIC_PAGE_SEO.motion.title,

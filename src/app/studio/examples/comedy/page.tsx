@@ -1,6 +1,16 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { TryConceptButton } from "@/components/studio-2/try-concept";
 import { MULTI_CHARACTER_PROMO } from "@/lib/studio-film-concept";
+import { buildPageMetadata } from "@/lib/seo/site-metadata";
+
+export const metadata: Metadata = buildPageMetadata({
+  title: "Comedyvoorbeeld",
+  description:
+    "Openbaar comedyconcept van HomeCheff Studio. De voorbeeldfilm zelf is nog niet vrijgegeven.",
+  path: "/studio/examples/comedy",
+  locale: "nl",
+});
 
 export default function ComedyExamplePage() {
   const concept = MULTI_CHARACTER_PROMO;
