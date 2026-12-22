@@ -191,6 +191,7 @@ export function proxy(request: NextRequest) {
     const lang = resolveRequestLocale(request);
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set("x-hc-locale", lang);
+    requestHeaders.set("x-hc-pathname", pathname);
     const response = NextResponse.next({
       request: { headers: requestHeaders },
     });

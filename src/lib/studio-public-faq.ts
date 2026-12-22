@@ -35,7 +35,7 @@ export const STUDIO_PUBLIC_FAQ: StudioFaqItem[] = [
     id: "what-create",
     question: "What can be created?",
     answer:
-      "Depending on live features: photo-to-video / motion projects, scene clips, voice, sound, subtitles/exports and project libraries. Experimental features may appear as labelled tools — only live Production paths are supported.",
+      "Depending on live features: photo-to-video / motion projects, scene clips, voice, sound, subtitles/exports and project libraries. Experimental features may appear as labelled tools — only live supported paths are available.",
   },
   {
     id: "file-types",
@@ -92,7 +92,7 @@ export const STUDIO_PUBLIC_FAQ: StudioFaqItem[] = [
     id: "ai-providers",
     question: "Which AI features/providers are currently live?",
     answer:
-      "Live paths can include video generation (e.g. Vidu where Instant Premium / motion uses it), voice/music generation capabilities where enabled (e.g. ElevenLabs-backed features), and other adapters configured in Production. Exact providers depend on the action you run. See Privacy for the operational provider map.",
+      "Live paths can include video generation (e.g. Vidu where Instant Premium / motion uses it), voice/music generation capabilities where enabled (e.g. ElevenLabs-backed features), and other adapters configured for the live service. Exact providers depend on the action you run. See Privacy for the operational provider map.",
     legalSource: "/privacy",
   },
   {
