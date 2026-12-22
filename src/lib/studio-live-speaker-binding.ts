@@ -1,7 +1,10 @@
 /**
  * Speaker binding for live shots.
  * Face crops follow the visible speaker order, never a hardcoded character name.
+ * Commercial and off-screen voice-over never receive lipsync.
  */
+
+import { isCommercialSpeaker } from "@/lib/studio-homecheff-brand-voice";
 
 export type SpeakerBinding = {
   shotId: string;
@@ -24,8 +27,9 @@ export function bindSpeakers(input: {
   voiceId?: string | null;
 }): SpeakerBinding {
   const speakerVisible = Boolean(input.speaker && input.characters.includes(input.speaker));
-  const voiceOver = Boolean(input.speech) && (input.offScreen || !speakerVisible);
-  const lipsync = Boolean(input.speech) && speakerVisible && !input.offScreen;
+  const commercial = isCommercialSpeaker(input.speaker);
+  const voiceOver = Boolean(input.speech) && (input.offScreen || !speakerVisible || commercial);
+  const lipsync = Boolean(input.speech) && speakerVisible && !input.offScreen && !commercial;
   return {
     shotId: input.shotId,
     visible: input.characters,

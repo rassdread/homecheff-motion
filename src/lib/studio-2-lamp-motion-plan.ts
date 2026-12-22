@@ -38,7 +38,7 @@ const SHOTS: MotionShot[] = [
   { id: "reveal", start: 29.71, end: 31.0, seconds: 2, image: "scene-atelier-products", present: "producten", speaker: "", action: "De boompjes onder de lamp", expression: "", body: "", camera: "tafel", environment: "atelier", mouth: false },
   { id: "bow", start: 31.0, end: 32.18, seconds: 2, image: "scene-bow-detail", present: "paars boompje", speaker: "Rasta", action: "Detail van het strikje", expression: "", body: "", camera: "macro", environment: "productfoto", mouth: false },
   { id: "punch", start: 32.18, end: 34.66, seconds: 3, image: "scene-atelier-group", present: "Sergio", speaker: "Sergio", action: "Sergio schudt zijn hoofd en zegt de punchline", expression: "droog", body: "hoofdschudden, armen over elkaar", camera: "één gezicht", environment: "muziek stil", mouth: true },
-  { id: "brand", start: 36.16, end: 39.2, seconds: 3, image: "scene-atelier-group", present: "Sergio", speaker: "Sergio", action: "Sergio spreekt een deel van de merkzin", expression: "rustig", body: "kort in beeld", camera: "één gezicht", environment: "reggae zacht", mouth: true },
+  { id: "brand", start: 36.16, end: 39.2, seconds: 3, image: "scene-atelier-products", present: "boompjes", speaker: "Emma", action: "Emma spreekt de productzin off-screen over de boompjes", expression: "geen sprekend gezicht", body: "geen persoon in beeld", camera: "product", environment: "reggae zacht", mouth: false },
   { id: "group", start: 44.7, end: 46.19, seconds: 2, image: "scene-group-products", present: "Rasta, CHEFF, DESIGNER, Sergio", speaker: "", action: "Gezamenlijke eindpose", expression: "rustig", body: "groep", camera: "groep", environment: "eindkaart als overlay", mouth: false },
 ];
 

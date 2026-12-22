@@ -33,6 +33,7 @@ import { studioPresetCards } from "@/lib/studio-preset-catalog";
 import { planChatDirectorTurn } from "@/lib/studio-chat-director";
 import { bindStudioOwnerId, chatDraftStorageKey, currentChatDraftScope, draftFromConversation, ensureProductionSessionId, filledTemplateHref } from "@/lib/studio-chat-production-draft";
 import { resolveRegenFreedom, type RegenFreedomMode } from "@/lib/studio-regen-freedom";
+import { commercialProfileForOwner, customerCommercialProfile, HOMECHEFF_SERIES_COMMERCIAL_PROFILE, type CommercialProfile } from "@/lib/studio-commercial-roles";
 
 type Project = {
   id: string;
@@ -207,6 +208,43 @@ function writeRegenFreedom(mode: RegenFreedomMode) {
   window.dispatchEvent(new Event("studio-regen-freedom"));
 }
 
+const COMMERCIAL_SETTINGS_KEY = "studio-commercial-settings";
+
+function readCommercialSettings(ownerEmail: string | null): CommercialProfile {
+  const fallback = commercialProfileForOwner(ownerEmail);
+  try {
+    const raw = window.localStorage.getItem(COMMERCIAL_SETTINGS_KEY);
+    if (!raw) return fallback;
+    const stored = JSON.parse(raw) as Partial<CommercialProfile>;
+    if (fallback.profile === "homecheff-series") {
+      return {
+        ...HOMECHEFF_SERIES_COMMERCIAL_PROFILE,
+        productPromotion: stored.productPromotion ?? true,
+        marketplacePromotion: stored.marketplacePromotion ?? true,
+        studioPromotion: stored.studioPromotion ?? true,
+        commercialText: stored.commercialText ?? null,
+        productUrl: stored.productUrl ?? null,
+      };
+    }
+    return customerCommercialProfile({
+      commercialVoiceId: stored.commercialVoiceId,
+      narratorVoiceId: stored.narratorVoiceId,
+      productPromotion: stored.productPromotion,
+      marketplacePromotion: stored.marketplacePromotion,
+      studioPromotion: stored.studioPromotion,
+      maxCommercialSeconds: stored.maxCommercialSeconds,
+      commercialText: stored.commercialText,
+      productUrl: stored.productUrl,
+    });
+  } catch {
+    return fallback;
+  }
+}
+
+function writeCommercialSettings(profile: CommercialProfile) {
+  window.localStorage.setItem(COMMERCIAL_SETTINGS_KEY, JSON.stringify(profile));
+}
+
 function publishSelection() {
   window.dispatchEvent(new Event("hc-studio-selection"));
 }
@@ -257,6 +295,8 @@ export default function StudioHomePage() {
   const [trendNote, setTrendNote] = useState("");
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const regenMode = useSyncExternalStore(subscribeRegenFreedom, readRegenFreedom, () => "review_myself" as RegenFreedomMode);
+  const [ownerEmail, setOwnerEmail] = useState<string | null>(null);
+  const [commercialSettings, setCommercialSettings] = useState<CommercialProfile>(customerCommercialProfile({}));
   const selection = useSyncExternalStore(subscribeSelection, readStoredSelection, () => null);
   const selectionKey = selection ? `${selection.id}:${selection.versionId ?? ""}` : "none";
   const [draftKeySeen, setDraftKeySeen] = useState("none");
@@ -273,6 +313,17 @@ export default function StudioHomePage() {
     if (voiceRef.current) voiceRef.current.volume = draft.voiceVolume;
     if (musicRef.current) musicRef.current.volume = draft.musicVolume;
   }, [draft.voiceVolume, draft.musicVolume]);
+  useEffect(() => {
+    void fetch("/api/me/account", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const body = (await response.json()) as { email?: string };
+        const email = body.email ?? null;
+        setOwnerEmail(email);
+        setCommercialSettings(readCommercialSettings(email));
+      })
+      .catch(() => undefined);
+  }, []);
 
   function alignStems(action: "play" | "pause" | "seek") {
     const video = videoRef.current;
@@ -666,6 +717,105 @@ export default function StudioHomePage() {
           {en
             ? `Confirmed maximum stays in force. Current choice: ${resolveRegenFreedom({ mode: regenMode }).maxAttemptsPerScene} paid attempts per scene.`
             : `Het bevestigde maximum blijft gelden. Huidige keuze: ${resolveRegenFreedom({ mode: regenMode }).maxAttemptsPerScene} betaalde pogingen per scène.`}
+        </p>
+      </fieldset>
+      <fieldset className="s2-muted" style={{ border: 0, padding: 0, margin: "0 0 16px" }}>
+        <legend>{en ? "Commercial close" : "Commerciële afsluiting"}</legend>
+        <p>
+          {en
+            ? "A commercial voice-over stays off-screen and never gets automatic lipsync. HomeCheff series use Emma for product, marketplace and Studio lines, with Denzel E for Rasta, and a close of at most 10 seconds. Other customers choose their own voice, branding and commercial. HomeCheff characters are not added to customer films."
+            : "Een commerciële voice-over blijft buiten beeld en krijgt nooit automatisch lipsync. De HomeCheff-serie gebruikt Emma voor product, marktplaats en Studio, Denzel E voor Rasta, en een afsluiting van maximaal 10 seconden. Andere klanten kiezen hun eigen stem, huisstijl en commercial. HomeCheff-personages komen niet in klantfilms."}
+        </p>
+        <label style={{ display: "block", marginTop: 8 }}>
+          {en ? "Commercial voice-over" : "Commerciële voice-overstem"}
+          <input
+            value={commercialSettings.commercialVoiceId ?? ""}
+            readOnly={commercialSettings.profile === "homecheff-series"}
+            onChange={(event) => {
+              const next = customerCommercialProfile({ ...commercialSettings, commercialVoiceId: event.target.value });
+              setCommercialSettings(next);
+              writeCommercialSettings(next);
+            }}
+            placeholder={commercialSettings.profile === "homecheff-series" ? "Emma" : (en ? "Your own voice id" : "Eigen stem-id")}
+            style={{ display: "block", width: "100%", marginTop: 4 }}
+          />
+        </label>
+        <label style={{ display: "block", marginTop: 8 }}>
+          {en ? "Narrator voice" : "Vertelstem"}
+          <input
+            value={commercialSettings.narratorVoiceId ?? ""}
+            onChange={(event) => {
+              const next = commercialSettings.profile === "homecheff-series"
+                ? { ...commercialSettings, narratorVoiceId: event.target.value || null }
+                : customerCommercialProfile({ ...commercialSettings, narratorVoiceId: event.target.value });
+              setCommercialSettings(next);
+              writeCommercialSettings(next);
+            }}
+            style={{ display: "block", width: "100%", marginTop: 4 }}
+          />
+        </label>
+        {([
+          ["productPromotion", en ? "Product promotion" : "Productpromotie"],
+          ["marketplacePromotion", en ? "Marketplace promotion" : "Marktplaatspromotie"],
+          ["studioPromotion", en ? "Studio promotion" : "Studio-promotie"],
+        ] as Array<["productPromotion" | "marketplacePromotion" | "studioPromotion", string]>).map(([key, label]) => (
+          <label key={key} style={{ display: "block", marginTop: 6 }}>
+            <input
+              type="checkbox"
+              checked={commercialSettings[key]}
+              onChange={(event) => {
+                const next = { ...commercialSettings, [key]: event.target.checked };
+                setCommercialSettings(next);
+                writeCommercialSettings(next);
+              }}
+            />{" "}
+            {label}
+          </label>
+        ))}
+        <label style={{ display: "block", marginTop: 8 }}>
+          {en ? "Maximum commercial seconds" : "Maximale reclameduur"}
+          <input
+            type="number"
+            min={0}
+            max={commercialSettings.profile === "homecheff-series" ? 10 : 30}
+            value={commercialSettings.maxCommercialSeconds}
+            readOnly={commercialSettings.profile === "homecheff-series"}
+            onChange={(event) => {
+              const next = customerCommercialProfile({ ...commercialSettings, maxCommercialSeconds: Number(event.target.value) });
+              setCommercialSettings(next);
+              writeCommercialSettings(next);
+            }}
+            style={{ display: "block", width: "100%", marginTop: 4 }}
+          />
+        </label>
+        <label style={{ display: "block", marginTop: 8 }}>
+          {en ? "Own commercial text" : "Eigen commerciële tekst"}
+          <input
+            value={commercialSettings.commercialText ?? ""}
+            onChange={(event) => {
+              const next = { ...commercialSettings, commercialText: event.target.value || null };
+              setCommercialSettings(next);
+              writeCommercialSettings(next);
+            }}
+            style={{ display: "block", width: "100%", marginTop: 4 }}
+          />
+        </label>
+        <label style={{ display: "block", marginTop: 8 }}>
+          {en ? "Product link" : "Productlink"}
+          <input
+            value={commercialSettings.productUrl ?? ""}
+            onChange={(event) => {
+              const next = { ...commercialSettings, productUrl: event.target.value || null };
+              setCommercialSettings(next);
+              writeCommercialSettings(next);
+            }}
+            style={{ display: "block", width: "100%", marginTop: 4 }}
+          />
+        </label>
+        <p>
+          {en
+            ? `End card, logo and house style: ${commercialSettings.customEndCard ? "your own" : "HomeCheff series"}. Signed in as ${ownerEmail ?? "guest"}.`
+            : `Eindkaart, logo en huisstijl: ${commercialSettings.customEndCard ? "eigen keuze" : "HomeCheff-serie"}. Ingelogd als ${ownerEmail ?? "gast"}.`}
         </p>
       </fieldset>
       {!selection ? (

@@ -22,7 +22,8 @@ export const LAMP_LINES = [
   { id: "come", speaker: "DESIGNER", text: "Kom… loop maar mee.", motionSeconds: 0 },
   { id: "bow", speaker: "Rasta", text: "Dus als ik er ook zo'n strikje om doe…", motionSeconds: 0 },
   { id: "no", speaker: "Sergio", text: "Nee, broer.", motionSeconds: 3 },
-  { id: "close", speaker: "Sergio", text: "Zelf gekookt, gemaakt of gekweekt? Vind en verkoop het op HomeCheff. Ook zo'n video maken? HomeCheff Studio.", motionSeconds: 3 },
+  { id: "close", speaker: "Emma", text: "Ook zo’n handgemaakt boompje? Bestel ’m gewoon op HomeCheff!", motionSeconds: 0 },
+  { id: "studio-close", speaker: "Emma", text: "En deze video? Die maak je zelf met HomeCheff Studio.", motionSeconds: 0 },
 ] as const;
 
 export function speechSeconds(text: string): number {
@@ -66,15 +67,35 @@ function talkOrders(): LampOrder[] {
     const seconds = billedMotion(spoken, line.motionSeconds);
     const motion = q3Turbo1080Quote(seconds);
     const lipsync = viduLipsyncQuote(seconds);
-    const place = line.id === "bow" || line.id === "no" || line.id === "close" ? "Atelier" : "Tuin";
+    const place = line.id === "bow" || line.id === "no" || line.id === "close" || line.id === "studio-close" ? "Atelier" : "Tuin";
+    if (line.speaker === "Emma") {
+      orders.push({
+        id: `${line.id}-speech`,
+        scene: line.id,
+        purpose: line.text,
+        source: "Emma, commerciële voice-over. Geen lipsync.",
+        character: "Emma",
+        location: place,
+        provider: "elevenlabs",
+        model: "eleven_v4",
+        resolution: "audio",
+        seconds: spoken,
+        unit: "seconde",
+        usd: null,
+        kind: "speech",
+        status: "estimated",
+        reusable: "Alleen opnieuw als de commerciële tekst verandert.",
+        dependsOn: "Goedgekeurde Emma-stem.",
+        approval: "Nieuwe toestemming. Geen lipsync.",
+      });
+      continue;
+    }
     orders.push({
       id: `${line.id}-motion`,
       scene: line.id,
-      purpose: line.id === "close"
-        ? "Ongeveer drie seconden zichtbaar spreken. De rest van de zin loopt als voice-over."
-        : line.id === "no"
-          ? "Hoofdschudden en de korte zin. De hand van DESIGNER blijft uit dit shot."
-          : `Close-up, één mond. ${line.text}`,
+      purpose: line.id === "no"
+        ? "Hoofdschudden en de korte zin. De hand van DESIGNER blijft uit dit shot."
+        : `Close-up, één mond. ${line.text}`,
       source: `${line.speaker}, bestaande plaat. ${SERIES_LOOK_RULE} Hand weg van de mond voordat de zin begint.`,
       character: line.speaker,
       location: place,

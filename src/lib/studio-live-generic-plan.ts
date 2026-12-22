@@ -8,6 +8,7 @@ import type { LiveShot } from "@/lib/studio-live-shot-plan";
 import { clothingPrompt, parseCustomerClothingInstruction, selectOutfit } from "@/lib/studio-live-clothing";
 import { applyLiveConversationDirection } from "@/lib/studio-live-conversation-director";
 import { applyLockedObjectPrompts, inferLockedObjects } from "@/lib/studio-live-object-continuity";
+import { isCommercialSpeaker } from "@/lib/studio-homecheff-brand-voice";
 
 export type GenericPlanCharacter = { id: string; name: string };
 
@@ -45,7 +46,7 @@ export function planGenericLiveShots(input: {
     })).filter((choice): choice is NonNullable<typeof choice> => Boolean(choice)));
     const speakerKnown = parsed.speaker ? known.find((character) => character.name.toLocaleLowerCase("nl") === parsed.speaker!.toLocaleLowerCase("nl")) : null;
     const speakerVisible = Boolean(parsed.speaker && (visible.includes(parsed.speaker) || speakerKnown));
-    const offScreen = !parsed.speaker || /emma|voice-over|commercial/i.test(parsed.speaker);
+    const offScreen = !parsed.speaker || isCommercialSpeaker(parsed.speaker) || /voice-over|commercial/i.test(parsed.speaker);
     const characters = visible.length
       ? visible
       : speakerKnown
@@ -58,7 +59,7 @@ export function planGenericLiveShots(input: {
       speaker: parsed.speaker,
       speech: parsed.speech,
       subtitle: parsed.speech,
-      lipsync: Boolean(parsed.speech) && !offScreen && speakerVisible,
+      lipsync: Boolean(parsed.speech) && !offScreen && speakerVisible && !isCommercialSpeaker(parsed.speaker),
       offScreen,
       characters,
       locationId: outdoor ? `outdoor-${index + 1}` : `scene-location-${index + 1}`,

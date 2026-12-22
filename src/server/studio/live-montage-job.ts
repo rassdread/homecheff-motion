@@ -32,6 +32,7 @@ import { countWindowOverlaps, commercialCardsFromPlan, commercialVoiceoversFromP
 import { overlappingWindowQc } from "@/lib/studio-live-finish-qc";
 import { defaultLiveDeliveryRequest, liveDeliveryComplete, liveDeliveryMissing } from "@/lib/studio-live-delivery-gate";
 import { customerDeliveryAllowed, finalExportQc } from "@/lib/studio-live-qc";
+import { isCommercialSpeaker } from "@/lib/studio-homecheff-brand-voice";
 import { access } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { resolveInternalQcFlags } from "@/lib/studio-production-status";
@@ -1001,6 +1002,21 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     textOverlapCount: files.textOverlapCount,
     voiceOverlapCount: files.voiceOverlapCount,
     commercialCards: files.commercialCards,
+    commercial: {
+      commercialSpeaker: state.shots.find((shot) => isCommercialSpeaker(shot.speaker))?.speaker ?? null,
+      commercialVoiceId: state.shots.find((shot) => isCommercialSpeaker(shot.speaker))?.voiceId ?? null,
+      commercialLipsync: state.shots.some((shot) => isCommercialSpeaker(shot.speaker) && shot.lipsync),
+      visibleCommercialSpeaker: state.shots.some((shot) => isCommercialSpeaker(shot.speaker) && shot.lipsync),
+      commercialSeconds: null,
+      commercialMessageCount: state.shots.filter((shot) => isCommercialSpeaker(shot.speaker)).length,
+      textOverlapCount: files.textOverlapCount ?? null,
+      voiceOverlapCount: files.voiceOverlapCount ?? null,
+      endCardCount: files.endCard ? 1 : 0,
+      previousDuration: null,
+      nextDuration: files.durationSeconds,
+      audioVideoDriftSeconds: null,
+      speakerLipsyncMismatch: null,
+    },
   });
   if (!customerDeliveryAllowed(exportQc)) {
     throw new Error("FINAL_QC_FAILED");

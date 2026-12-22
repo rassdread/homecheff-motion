@@ -22,8 +22,8 @@ test("the earlier three totals add up and are not the order list", () => {
   assert.ok(Math.abs(earlier.extended - 5.13537) < 0.00002);
   const budget = recommendedLampBudget();
   assert.ok(budget.motionRequests > 6);
-  assert.equal(budget.dialogueLines, 10);
-  assert.equal(budget.lipsyncRequests, 10);
+  assert.equal(budget.dialogueLines, 11);
+  assert.equal(budget.lipsyncRequests, 9);
   assert.equal(budget.hcPrice, null);
   assert.ok(budget.totalUsd > earlier.recommended);
   const orders = recommendedLampOrders();

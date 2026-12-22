@@ -14,6 +14,7 @@ import {
   overlappingWindowQc,
   shortFaceMotionQc,
 } from "@/lib/studio-live-finish-qc";
+import { commercialQc, type CommercialQcInput } from "@/lib/studio-commercial-qc";
 
 export type QcVerdict = "pass" | "fail" | "uncertain" | "needs_human" | "not_run";
 
@@ -234,6 +235,7 @@ export function finalExportQc(input: {
   volumeSamples?: Array<{ time: number; db: number }>;
   brandLetterHeights?: number[];
   faceMotionSeconds?: number | null;
+  commercial?: CommercialQcInput;
 }): QcFinding[] {
   const finish: QcFinding[] = [];
   if (input.textOverlapCount != null) {
@@ -278,6 +280,16 @@ export function finalExportQc(input: {
       verdict: finding.verdict === "fail" ? "fail" : finding.verdict === "not_run" ? "not_run" : "needs_human",
       note: finding.note,
     });
+  }
+  if (input.commercial) {
+    for (const finding of commercialQc(input.commercial)) {
+      finish.push({
+        id: finding.id,
+        stage: "final_export",
+        verdict: finding.verdict === "PASS" ? "needs_human" : finding.verdict === "FAIL" ? "fail" : "needs_human",
+        note: finding.verdict === "PASS" ? `${finding.note} Beeld en stem blijven een kijk- en luistercontrole.` : finding.note,
+      });
+    }
   }
   return [
     { id: "dialogue", stage: "final_export", verdict: input.hasDialogue ? "pass" : "fail", note: "Gesproken tekst moet in de eindmix zitten." },

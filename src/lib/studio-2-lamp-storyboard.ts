@@ -52,7 +52,8 @@ export const LAMP_LINES = [
   { speaker: "DESIGNER", text: "Kom… loop maar mee." },
   { speaker: "Rasta", text: "Dus als ik er ook zo'n strikje om doe…" },
   { speaker: "Sergio", text: "Nee, broer." },
-  { speaker: "Sergio", text: "Zelf gekookt, gemaakt of gekweekt? Vind en verkoop het op HomeCheff. Ook zo'n video maken? HomeCheff Studio." },
+  { speaker: "Emma", text: "Ook zo’n handgemaakt boompje? Bestel ’m gewoon op HomeCheff!" },
+  { speaker: "Emma", text: "En deze video? Die maak je zelf met HomeCheff Studio." },
 ] as const;
 
 /** Natural Dutch speech, about 2.2 words a second. Not a sped-up take. */
@@ -76,7 +77,7 @@ export function lampStoryboard(): StoryFrame[] {
     { id: "mee", title: "Loop maar mee", imageUrl: "/api/studio/customer-image-order?result=DESIGNER", imageLabel: "DESIGNER, bestaand beeld", text: "DESIGNER wenkt. Gewone voetstappen naast de hakken. Daarna de deur.", spoken: "Kom… loop maar mee.", who: "DESIGNER, Rasta, CHEFF", place: "Tuin naar atelier", seconds: "27,8–29,7 s", sound: "Hakken, voetstappen, deur" },
     { id: "atelier", title: "De boompjes", imageUrl: "/api/studio/customer-image-order?result=scene-atelier-products", imageLabel: "Atelier met producten", text: "Het paarse boompje staat vooraan. De zwarte en de gouden uitsnede waren niet schoon genoeg en staan er niet in.", spoken: "Dus als ik er ook zo'n strikje om doe…", who: "Rasta", place: "Atelier", seconds: "29,7–32,2 s", sound: "Atelier, licht gerinkel, muziek zachter" },
     { id: "baas", title: "De punchline", imageUrl: "/api/studio/customer-image-order?result=Sergio", imageLabel: "Sergio, bestaand beeld", text: "Sergio staat er al, armen gekruist, en schudt beheerst zijn hoofd.", spoken: "Nee, broer… gaan we níééét doen.", who: "Sergio", place: "Atelier", seconds: "32,2–36,2 s", sound: "Muziek stil, daarna 1,5 s stilte" },
-    { id: "einde", title: "Merkafsluiting en eindpose", imageUrl: "/api/studio/customer-image-order?result=scene-atelier-group", imageLabel: "De vier personages", text: "De eindtekst ligt over dit beeld in de speler en is niet ingebrand.", spoken: "Zelf gekookt, gemaakt of gekweekt?", who: "Alle vier", place: "Atelier", seconds: "36,2–46,2 s", sound: "Reggae onder de stem, daarna iets luider en fade" },
+    { id: "einde", title: "Productcommercial en eindpose", imageUrl: "/api/studio/customer-image-order?result=scene-atelier-group", imageLabel: "De vier personages", text: "Emma spreekt off-screen. Geen zichtbaar personage krijgt lipsync. De eindtekst ligt over het beeld.", spoken: "Ook zo’n handgemaakt boompje? Bestel ’m gewoon op HomeCheff!", who: "Emma", place: "Product en eindpose", seconds: "36,2–45,5 s", sound: "Reggae onder de voice-over, daarna fade" },
   ];
 }
 
