@@ -16,6 +16,10 @@ import {
   useLegacyMotionStripeCheckout as legacyMotionStripeCheckout,
 } from "@/lib/studio-central-billing-flags";
 import { createCentralPackCheckout, createCentralStudioCheckout } from "@/lib/studio-homecheff-hc-fetch";
+import {
+  isNewStudioSubscriptionCheckoutEnabled,
+  SUBSCRIPTION_CHECKOUT_PAUSED,
+} from "@/lib/studio-subscription-checkout-guard";
 import { readStudioUtmFromCookies } from "@/server/acquisition/read-studio-utm-cookie";
 import { upsertStudioAcquisitionFirstTouch } from "@/server/acquisition/studio-acquisition";
 import { ensureStudioAccount } from "@/server/studio-account/ensure-studio-account";
@@ -66,6 +70,16 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: nlGate.message, code: nlGate.code },
         { status: 403 },
+      );
+    }
+
+    if (!isNewStudioSubscriptionCheckoutEnabled()) {
+      return NextResponse.json(
+        {
+          error: "Nieuwe abonnementen blijven dicht tot de eigenaar checkout, catalogusprijs en geleverde HC opnieuw vrijgeeft.",
+          code: SUBSCRIPTION_CHECKOUT_PAUSED,
+        },
+        { status: 503 },
       );
     }
 

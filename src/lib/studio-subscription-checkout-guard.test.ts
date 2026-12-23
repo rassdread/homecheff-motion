@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  isNewStudioSubscriptionCheckoutEnabled,
   publishedSubscriptionAmountCents,
   stripeAmountMatchesPublishedCatalog,
 } from "./studio-subscription-checkout-guard";
@@ -22,4 +23,9 @@ test("legacy Stripe amounts do not match the published catalog", () => {
     interval: "monthly",
     stripeUnitAmount: 1500,
   }), true);
+});
+
+test("new subscription checkout stays closed unless the owner flag is on", () => {
+  assert.equal(isNewStudioSubscriptionCheckoutEnabled({}), false);
+  assert.equal(isNewStudioSubscriptionCheckoutEnabled({ STUDIO_SUBSCRIPTION_CHECKOUT_ENABLED: "1" }), true);
 });

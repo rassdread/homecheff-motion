@@ -39,6 +39,7 @@ type CatalogAcquisition = {
   technicalReady: boolean;
   publicAcquisitionEnabled: boolean;
   paidCheckoutEnabled: boolean;
+  subscriptionCheckoutEnabled?: boolean;
 };
 
 type Props = {
@@ -112,7 +113,7 @@ export function SubscriptionPlanCards({
   }, []);
 
   const showNlB2cTarget = Boolean(acquisition?.technicalReady && nlB2cTarget?.length);
-  const paidCheckoutEnabled = acquisition?.paidCheckoutEnabled === true;
+  const paidCheckoutEnabled = acquisition?.subscriptionCheckoutEnabled === true;
 
   const displayPlans = useMemo(() => {
     const base = plans.length > 0 ? plans : buildFallbackPlans(t);

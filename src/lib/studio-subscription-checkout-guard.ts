@@ -7,6 +7,21 @@ import { STUDIO_NL_TARGET_CATALOG, type StudioNlTargetPlanKey } from "@/lib/stud
 import { subscriptionYearlyPriceEur } from "@/lib/studio-subscription-prices";
 
 export const SUBSCRIPTION_CHECKOUT_PRICE_MISMATCH = "SUBSCRIPTION_CHECKOUT_PRICE_MISMATCH";
+export const SUBSCRIPTION_CHECKOUT_PAUSED = "SUBSCRIPTION_CHECKOUT_PAUSED";
+export const STUDIO_SUBSCRIPTION_CHECKOUT_FLAG = "STUDIO_SUBSCRIPTION_CHECKOUT_ENABLED";
+
+/**
+ * New subscription checkout stays closed until the owner reopens it.
+ * Pack checkout is a separate gate. Public acquisition alone is not enough:
+ * catalog HC is not advertised as delivered, yearly central prices are unproven,
+ * and remaining privacy blockers still prevent paid-customer certification.
+ */
+export function isNewStudioSubscriptionCheckoutEnabled(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const flag = env[STUDIO_SUBSCRIPTION_CHECKOUT_FLAG]?.trim().toLowerCase();
+  return flag === "1" || flag === "true" || flag === "on";
+}
 
 export function publishedSubscriptionAmountCents(
   plan: StudioNlTargetPlanKey,

@@ -57,3 +57,12 @@ test("paid AI chat stays blocked in the director contract", () => {
   const director = readFileSync("src/lib/studio-chat-director.ts", "utf8");
   assert.match(director, /paidGenerationAllowed: false/);
 });
+
+test("new subscription checkout stays separately gated from HC pack checkout", () => {
+  const catalog = readFileSync("src/app/api/billing/catalog/route.ts", "utf8");
+  const cards = readFileSync("src/components/billing/subscription-plan-cards.tsx", "utf8");
+  const checkout = readFileSync("src/app/api/me/studio-credits/checkout/route.ts", "utf8");
+  assert.match(catalog, /subscriptionCheckoutEnabled/);
+  assert.match(cards, /subscriptionCheckoutEnabled === true/);
+  assert.match(checkout, /SUBSCRIPTION_CHECKOUT_PAUSED/);
+});

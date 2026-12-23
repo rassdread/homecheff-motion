@@ -14,6 +14,7 @@ import {
   isCentralStudioPaidCheckoutEnabled,
   isCentralStudioTechnicalReady,
 } from "@/lib/studio-central-billing-flags";
+import { isNewStudioSubscriptionCheckoutEnabled } from "@/lib/studio-subscription-checkout-guard";
 import { computeSubscriptionYearlySavingsPercent } from "@/lib/studio-subscription-billing";
 
 const CUSTOMER_PLAN_KEYS = ["creator", "pro", "studio"] as const;
@@ -31,6 +32,7 @@ export async function GET() {
 
   const technicalReady = isCentralStudioTechnicalReady();
   const publicAcquisition = isCentralStudioPaidCheckoutEnabled();
+  const subscriptionCheckoutEnabled = publicAcquisition && isNewStudioSubscriptionCheckoutEnabled();
 
   const dbBySlug = new Map(dbPlans.map((p) => [p.slug, p]));
 
@@ -82,6 +84,7 @@ export async function GET() {
       publicAcquisitionEnabled: publicAcquisition,
       paidCheckoutEnabled: publicAcquisition,
       packCheckoutEnabled: publicAcquisition,
+      subscriptionCheckoutEnabled,
     },
     nlB2cTarget: technicalReady
       ? Object.values(STUDIO_NL_TARGET_CATALOG).map((p) => ({
@@ -89,7 +92,7 @@ export async function GET() {
           grossConsumerPriceEur: p.grossConsumerPriceEur,
           monthlyHcGrant: p.monthlyHcGrant,
           vatPresentation: "INCLUSIVE_PENDING_ACCOUNTANT",
-          checkoutEnabled: publicAcquisition,
+          checkoutEnabled: subscriptionCheckoutEnabled,
         }))
       : null,
     plans,
