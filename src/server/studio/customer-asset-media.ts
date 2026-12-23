@@ -1,3 +1,4 @@
+import { contentDispositionHeader } from "@/lib/content-disposition";
 import { prisma } from "@/lib/prisma";
 import { fetchStudioBlob, resolvePublicBlobUrlByPathname } from "@/lib/vercel-blob-config";
 import { isBlobStorageUrl } from "@/lib/studio-media-classification";
@@ -43,7 +44,7 @@ export async function streamStoredCustomerMedia(input: {
     "Content-Type": upstream.headers.get("content-type") || "application/octet-stream",
     "Cache-Control": "private, no-store",
     "Accept-Ranges": "bytes",
-    "Content-Disposition": `${input.download ? "attachment" : "inline"}; filename="${(input.filename || "bestand").replace(/[\r\n"]/g, "").slice(0, 80)}"`,
+    "Content-Disposition": contentDispositionHeader(input.download ? "attachment" : "inline", input.filename),
   });
   const length = upstream.headers.get("content-length");
   const contentRange = upstream.headers.get("content-range");

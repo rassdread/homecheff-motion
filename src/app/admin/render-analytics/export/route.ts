@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { contentDispositionHeader } from "@/lib/content-disposition";
 import { requireAdmin } from "@/server/auth/permissions";
 import { getRenderAnalyticsReport } from "@/server/admin/render-analytics";
 import {
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
       status: 200,
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Content-Disposition": contentDispositionHeader("attachment", filename),
       },
     });
   } catch (error) {

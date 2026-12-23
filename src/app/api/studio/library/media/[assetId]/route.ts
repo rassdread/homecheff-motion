@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { NextResponse } from "next/server";
+import { contentDispositionHeader } from "@/lib/content-disposition";
 import { mediaDocumentWatchPath } from "@/lib/studio-2-access";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
@@ -58,7 +59,7 @@ export async function GET(request: Request, context: Ctx) {
       "Content-Type": upstream.headers.get("content-type") || asset.mimeType || "application/octet-stream",
       "Cache-Control": "private, no-store",
       "Accept-Ranges": "bytes",
-      "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${(asset.title || "bestand").replace(/[\r\n"]/g, "").slice(0, 80)}"`,
+      "Content-Disposition": contentDispositionHeader(download ? "attachment" : "inline", asset.title),
     });
     const length = upstream.headers.get("content-length");
     const contentRange = upstream.headers.get("content-range");
@@ -70,12 +71,11 @@ export async function GET(request: Request, context: Ctx) {
   if (!file) return NextResponse.json({ error: "Not found.", code: "not_found" }, { status: 404 });
   const bytes = await readFile(file);
   const download = new URL(request.url).searchParams.get("download") === "1";
-  const name = asset.title.replace(/[\r\n"]/g, "").slice(0, 80) || "bestand";
   const headers = new Headers({
     "Content-Type": asset.mimeType || "application/octet-stream",
     "Cache-Control": "private, no-store",
     "Accept-Ranges": "bytes",
-    "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${name}"`,
+    "Content-Disposition": contentDispositionHeader(download ? "attachment" : "inline", asset.title),
   });
   const match = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("range") ?? "");
   if (match) {

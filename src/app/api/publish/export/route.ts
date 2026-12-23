@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { NextResponse } from "next/server";
+import { contentDispositionHeader } from "@/lib/content-disposition";
 import { requireActiveUser } from "@/server/auth/permissions";
 import {
   mapPublishFormatToActionType,
@@ -90,7 +91,7 @@ export async function POST(request: Request) {
     status: 200,
     headers: {
       "Content-Type": "video/mp4",
-      "Content-Disposition": `attachment; filename="${project.name.replace(/[^a-z0-9-_]+/gi, "-")}-publish.mp4"`,
+      "Content-Disposition": contentDispositionHeader("attachment", `${project.name}-publish.mp4`),
       "X-Publish-Layer-Count": String(result.layerCount),
       "X-Library-Saved": librarySaved ? "1" : "0",
       ...(libraryAssetId ? { "X-Library-Asset-Id": libraryAssetId } : {}),

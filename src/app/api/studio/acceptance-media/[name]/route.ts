@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
+import { contentDispositionHeader } from "@/lib/content-disposition";
 import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 import { resolveAcceptanceMedia } from "@/lib/studio-acceptance-media";
 
@@ -24,7 +25,7 @@ export async function GET(request: Request, context: Ctx) {
     "Content-Type": media.mime,
     "Cache-Control": "private, no-store",
     "Accept-Ranges": "bytes",
-    "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${name}"`,
+    "Content-Disposition": contentDispositionHeader(download ? "attachment" : "inline", name),
   });
   const match = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("range") ?? "");
   if (match) {

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { contentDispositionHeader } from "@/lib/content-disposition";
 import { isUserGeneratedStorageKey } from "@/lib/studio-asset-registry-visibility";
 import { requireActiveUser } from "@/server/auth/permissions";
 
@@ -66,7 +67,7 @@ export async function GET(req: Request) {
     return new Response(buffer, {
       headers: {
         "Content-Type": contentType,
-        "Content-Disposition": `attachment; filename="${filename.replace(/"/g, "")}"`,
+        "Content-Disposition": contentDispositionHeader("attachment", filename),
         "Cache-Control": "private, no-store",
       },
     });

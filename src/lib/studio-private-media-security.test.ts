@@ -69,6 +69,8 @@ test("customer media routes keep HEAD and range support without accepting a clie
   assert.match(library, /export async function HEAD/);
   assert.doesNotMatch(owned, /searchParams\.get\("url"\)/);
   assert.match(library, /getLibraryAssetForOwner/);
+  assert.match(library, /contentDispositionHeader/);
+  assert.doesNotMatch(library, /filename="\$\{/);
 });
 
 test("library serialization hides blob URLs behind the authenticated media route", () => {

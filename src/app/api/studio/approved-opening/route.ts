@@ -3,6 +3,7 @@ import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
+import { contentDispositionHeader } from "@/lib/content-disposition";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { POT_ACCEPT_LABEL, TERRACE_ACCEPT_LABEL } from "@/lib/studio-2-layer-quote";
 import { OPENING_CLIP_LABEL } from "@/lib/studio-2-opening-motion";
@@ -50,7 +51,7 @@ export async function GET(request: Request) {
         "Content-Type": file.endsWith(".wav") ? "audio/wav" : "video/mp4",
         "Cache-Control": "no-store",
         "Accept-Ranges": "bytes",
-        "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${file}"`,
+        "Content-Disposition": contentDispositionHeader(download ? "attachment" : "inline", file),
       });
       const match = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("range") ?? "");
       if (match) {

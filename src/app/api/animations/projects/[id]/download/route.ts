@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { contentDispositionHeader } from "@/lib/content-disposition";
 import { resolveProjectVideoDownload } from "@/server/animation-projects/resolve-video-download";
 import {
   getAnimationProjectById,
@@ -63,7 +64,7 @@ export async function GET(request: Request, context: RouteContext) {
       status: 200,
       headers: {
         "Content-Type": resolved.contentType ?? "text/plain; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${resolved.filename}"`,
+        "Content-Disposition": contentDispositionHeader("attachment", resolved.filename),
         "Cache-Control": "private, no-store",
       },
     });
@@ -97,7 +98,7 @@ export async function GET(request: Request, context: RouteContext) {
     status: upstream.status === 206 ? 206 : 200,
     headers: {
       "Content-Type": contentType,
-      "Content-Disposition": `attachment; filename="${resolved.filename}"`,
+      "Content-Disposition": contentDispositionHeader("attachment", resolved.filename),
       "Accept-Ranges": "bytes",
       ...(contentLength ? { "Content-Length": contentLength } : {}),
       ...(contentRange ? { "Content-Range": contentRange } : {}),
