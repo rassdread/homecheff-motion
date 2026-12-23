@@ -5,6 +5,15 @@ import {
   listLibraryAssetVersions,
 } from "@/server/studio-library/library-asset-service";
 import { serializeLibraryAsset } from "@/server/studio-library/serialize";
+import { customerLibraryMediaUrl, isBlobStorageUrl } from "@/lib/studio-media-classification";
+
+function customerVersionUrl(assetId: string, value: string | null | undefined): string | null {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed) return null;
+  if (trimmed.startsWith("/api/studio/library/media/")) return trimmed;
+  if (isBlobStorageUrl(trimmed)) return customerLibraryMediaUrl(assetId);
+  return trimmed;
+}
 
 type Ctx = { params: Promise<{ assetId: string }> };
 
@@ -22,8 +31,8 @@ export async function GET(_request: Request, context: Ctx) {
       id: v.id,
       versionNumber: v.versionNumber,
       label: v.label,
-      previewUrl: v.previewUrl || null,
-      downloadUrl: v.downloadUrl || null,
+      previewUrl: customerVersionUrl(assetId, v.previewUrl),
+      downloadUrl: customerVersionUrl(assetId, v.downloadUrl),
       promptSummary: v.promptSummary || null,
       createdAt: v.createdAt.toISOString(),
     })),

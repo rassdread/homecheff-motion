@@ -13,7 +13,8 @@ import type { UploadImageResponse } from "@/types/animation-api";
 import type { UserLibraryUploadAssetType } from "@/types/studio-user-upload-library";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { commitUserStorage, releaseUserStorage, reserveUserStorage } from "@/server/studio-account/studio-storage-enforcement";
-import { registerUserLibraryUpload } from "@/server/studio/studio-user-upload-library-blob";
+import { listUserLibraryUploads, registerUserLibraryUpload } from "@/server/studio/studio-user-upload-library-blob";
+import { customerUploadMediaUrl } from "@/lib/studio-media-classification";
 
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
@@ -166,13 +167,6 @@ export async function POST(request: Request) {
       thumbPath: thumbBlob.pathname,
     });
 
-    const response: UploadImageResponse = {
-      workingImageUrl: workingBlob.url,
-      thumbnailUrl: thumbBlob.url,
-      workingStorageKey: workingBlob.pathname,
-      thumbnailStorageKey: thumbBlob.pathname,
-    };
-
     const allowedAssetTypes = new Set<UserLibraryUploadAssetType>([
       "reference_image",
       "source_image",
@@ -189,8 +183,9 @@ export async function POST(request: Request) {
         ? originContextRaw.trim().slice(0, 80)
         : undefined;
 
+    let uploadRecord: Awaited<ReturnType<typeof registerUserLibraryUpload>> | null = null;
     try {
-      await registerUserLibraryUpload({
+      uploadRecord = await registerUserLibraryUpload({
         ownerId: user.id,
         assetType,
         mimeType: "image/jpeg",
@@ -205,7 +200,20 @@ export async function POST(request: Request) {
       logInstantImages("upload-library-register-failed", requestId, {
         message: registerError instanceof Error ? registerError.message : String(registerError),
       });
+      uploadRecord =
+        (await listUserLibraryUploads(user.id)).find((item) => item.storageKey === workingBlob.pathname) ?? null;
     }
+
+    if (!uploadRecord) {
+      return NextResponse.json({ error: "Upload kon niet worden afgeleverd." }, { status: 500 });
+    }
+
+    const response: UploadImageResponse = {
+      workingImageUrl: customerUploadMediaUrl(uploadRecord.id, "image"),
+      thumbnailUrl: customerUploadMediaUrl(uploadRecord.id, "thumb"),
+      workingStorageKey: workingBlob.pathname,
+      thumbnailStorageKey: thumbBlob.pathname,
+    };
 
     await commitUserStorage({
       userId: user.id,

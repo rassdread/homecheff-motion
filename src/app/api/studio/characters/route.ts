@@ -9,6 +9,7 @@ import type {
   StudioCharacterListResponse,
 } from "@/types/studio-api";
 import type { StudioCharacterCreateInput } from "@/lib/studio-character-validation";
+import { customerFacingCharacter } from "@/lib/studio-customer-facing-media";
 
 export async function GET() {
   const user = await requireActiveUser();
@@ -16,7 +17,7 @@ export async function GET() {
     return user;
   }
 
-  const characters = await listStudioCharacters(user);
+  const characters = (await listStudioCharacters(user)).map(customerFacingCharacter);
   const body: StudioCharacterListResponse = { characters };
   return NextResponse.json(body, { status: 200 });
 }
@@ -42,6 +43,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const response: StudioCharacterDetailResponse = { character: result.character };
+  const response: StudioCharacterDetailResponse = { character: customerFacingCharacter(result.character) };
   return NextResponse.json(response, { status: 201 });
 }

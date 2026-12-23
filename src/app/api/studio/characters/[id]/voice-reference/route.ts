@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { linkCharacterVoiceReference } from "@/server/studio/link-character-voice-reference";
+import { customerFacingCharacter } from "@/lib/studio-customer-facing-media";
+import { customerCharacterMediaUrl } from "@/lib/studio-media-classification";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -34,5 +36,14 @@ export async function POST(request: Request, context: RouteContext) {
     );
   }
 
-  return NextResponse.json({ ok: true, ...result.data });
+  return NextResponse.json({
+    ok: true,
+    ...result.data,
+    referenceAudioUrl: customerCharacterMediaUrl({
+      characterId: result.data.characterId,
+      kind: "voice-ref",
+      lang: result.data.language,
+    }),
+    character: customerFacingCharacter(result.data.character),
+  });
 }

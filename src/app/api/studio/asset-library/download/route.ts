@@ -44,6 +44,10 @@ export async function GET(req: Request) {
   if (!imageUrl || !imageUrl.startsWith("https://")) {
     return Response.json({ error: "Invalid url" }, { status: 400 });
   }
+  const { isBlobStorageUrl } = await import("@/lib/studio-media-classification");
+  if (!isBlobStorageUrl(imageUrl)) {
+    return Response.json({ error: "Invalid url" }, { status: 400 });
+  }
 
   const ownedByKey = storageKey ? isUserGeneratedStorageKey(storageKey, viewer.id) : false;
   const ownedByUrl = isAllowedDownloadUrl(imageUrl, viewer.id);
@@ -52,7 +56,8 @@ export async function GET(req: Request) {
   }
 
   try {
-    const res = await fetch(imageUrl, { cache: "no-store" });
+    const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
+    const res = await fetchStudioBlob(imageUrl);
     if (!res.ok) {
       return Response.json({ error: "Download failed" }, { status: 502 });
     }

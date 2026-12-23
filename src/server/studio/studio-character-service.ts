@@ -24,6 +24,7 @@ import {
 import { deleteStudioReferenceBlob } from "@/server/studio/studio-reference-blob";
 import { assertWorldProfileOwnedByViewer } from "@/server/studio/studio-world-profile-service";
 import { parseCharacterVoiceProfilesJson } from "@/lib/studio-character-voice";
+import { persistCustomerMediaText, persistOwnedMediaUrl } from "@/server/studio/persist-customer-media-url";
 import { appendCharacterVoiceHistoryIfChanged } from "@/server/studio/studio-character-voice-history";
 import {
   archivePreviousPrimaryReference,
@@ -249,6 +250,12 @@ export async function createStudioCharacter(
   }
 
   const slug = await resolveUniqueSlug(ownerId, validated.value.name);
+  const storedReferenceUrl = await persistOwnedMediaUrl(ownerId, validated.value.referenceImageUrl);
+  if (!storedReferenceUrl) {
+    return { error: serviceError("INVALID_REFERENCE_URL", "Invalid reference image URL.", 400) };
+  }
+  const storedReferenceNotes = await persistCustomerMediaText(ownerId, validated.value.referenceNotes);
+  const storedAppearanceMemory = await persistCustomerMediaText(ownerId, validated.value.appearanceMemory);
   const primaryReferenceImageId =
     validated.value.primaryReferenceImageId ?? randomUUID();
   const row = await prisma.studioCharacter.create({
@@ -257,18 +264,18 @@ export async function createStudioCharacter(
       name: validated.value.name,
       slug,
       role: validated.value.role,
-      referenceImageUrl: validated.value.referenceImageUrl,
+      referenceImageUrl: storedReferenceUrl,
       referenceStorageKey: validated.value.referenceStorageKey,
       description: validated.value.description,
       personality: validated.value.personality,
-      appearanceMemory: validated.value.appearanceMemory,
+      appearanceMemory: storedAppearanceMemory,
       personalityMemory: validated.value.personalityMemory,
       continuityNotes: validated.value.continuityNotes,
       defaultClothing: validated.value.defaultClothing,
       defaultAccessories: validated.value.defaultAccessories,
       visualKeywords: validated.value.visualKeywords,
       primaryReferenceImageId,
-      referenceNotes: validated.value.referenceNotes,
+      referenceNotes: storedReferenceNotes,
       identityStrength: validated.value.identityStrength,
       continuityStrength: validated.value.continuityStrength,
       worldProfileId: validated.value.worldProfileId,
@@ -329,6 +336,50 @@ export async function updateStudioCharacter(
   }
 
   const patch = validated.value;
+  if (patch.referenceImageUrl) {
+    const storedReferenceUrl = await persistOwnedMediaUrl(existing.ownerId, patch.referenceImageUrl);
+    if (!storedReferenceUrl) {
+      return { error: serviceError("INVALID_REFERENCE_URL", "Invalid reference image URL.", 400) };
+    }
+    patch.referenceImageUrl = storedReferenceUrl;
+  }
+  if (patch.mouthClosedAssetUrl) {
+    const stored = await persistOwnedMediaUrl(existing.ownerId, patch.mouthClosedAssetUrl);
+    if (!stored) return { error: serviceError("INVALID_REFERENCE_URL", "Invalid reference image URL.", 400) };
+    patch.mouthClosedAssetUrl = stored;
+  }
+  if (patch.mouthSmallAssetUrl) {
+    const stored = await persistOwnedMediaUrl(existing.ownerId, patch.mouthSmallAssetUrl);
+    if (!stored) return { error: serviceError("INVALID_REFERENCE_URL", "Invalid reference image URL.", 400) };
+    patch.mouthSmallAssetUrl = stored;
+  }
+  if (patch.mouthMediumAssetUrl) {
+    const stored = await persistOwnedMediaUrl(existing.ownerId, patch.mouthMediumAssetUrl);
+    if (!stored) return { error: serviceError("INVALID_REFERENCE_URL", "Invalid reference image URL.", 400) };
+    patch.mouthMediumAssetUrl = stored;
+  }
+  if (patch.mouthWideAssetUrl) {
+    const stored = await persistOwnedMediaUrl(existing.ownerId, patch.mouthWideAssetUrl);
+    if (!stored) return { error: serviceError("INVALID_REFERENCE_URL", "Invalid reference image URL.", 400) };
+    patch.mouthWideAssetUrl = stored;
+  }
+  if (patch.referenceNotes !== undefined) {
+    patch.referenceNotes = await persistCustomerMediaText(existing.ownerId, patch.referenceNotes);
+  }
+  if (patch.appearanceMemory !== undefined) {
+    patch.appearanceMemory = await persistCustomerMediaText(existing.ownerId, patch.appearanceMemory);
+  }
+  if (patch.voiceProfilesJson) {
+    for (const profile of Object.values(patch.voiceProfilesJson)) {
+      if (profile?.referenceAudioUrl) {
+        const stored = await persistOwnedMediaUrl(existing.ownerId, profile.referenceAudioUrl);
+        if (!stored) {
+          return { error: serviceError("INVALID_REFERENCE_URL", "Invalid reference image URL.", 400) };
+        }
+        profile.referenceAudioUrl = stored;
+      }
+    }
+  }
   if (patch.worldProfileId !== undefined) {
     const worldErr = await assertWorldProfileOwnedByViewer(
       patch.worldProfileId,

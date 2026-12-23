@@ -5,6 +5,8 @@ import { appendCharacterVoiceHistoryIfChanged } from "@/server/studio/studio-cha
 import { mapStudioCharacterToDetail } from "@/server/studio/studio-character-service";
 import type { ServiceError } from "@/server/studio/studio-storyboard-service";
 import { isStudioVoiceExecutionLanguage } from "@/types/studio-voice-execution";
+import { isCustomerMediaPath } from "@/lib/studio-media-classification";
+import { persistOwnedMediaUrl } from "@/server/studio/persist-customer-media-url";
 
 function serviceError(code: string, message: string, httpStatus: number): ServiceError {
   return { code, message, httpStatus };
@@ -36,7 +38,7 @@ export async function linkCharacterVoiceReference(params: {
   { ok: true; data: LinkCharacterVoiceReferenceResult } | { error: ServiceError }
 > {
   const audioUrl = params.audioUrl.trim();
-  if (!audioUrl || !isValidAudioUrl(audioUrl)) {
+  if (!audioUrl || (!isValidAudioUrl(audioUrl) && !isCustomerMediaPath(audioUrl))) {
     return {
       error: serviceError("INVALID_AUDIO_URL", "Provide a valid audio URL.", 400),
     };
@@ -50,6 +52,13 @@ export async function linkCharacterVoiceReference(params: {
     return { error: serviceError("FORBIDDEN", "Forbidden.", 403) };
   }
 
+  const storedAudioUrl = await persistOwnedMediaUrl(existing.ownerId, audioUrl);
+  if (!storedAudioUrl) {
+    return {
+      error: serviceError("INVALID_AUDIO_URL", "Provide a valid audio URL.", 400),
+    };
+  }
+
   const languageRaw = (params.language ?? existing.voiceLanguage ?? "en")
     .trim()
     .toLowerCase()
@@ -59,7 +68,7 @@ export async function linkCharacterVoiceReference(params: {
   const previous = profiles[language] ?? {};
   profiles[language] = {
     ...previous,
-    referenceAudioUrl: audioUrl,
+    referenceAudioUrl: storedAudioUrl,
     referenceAudioLabel: params.label?.trim() || previous.referenceAudioLabel,
   };
 
@@ -80,7 +89,7 @@ export async function linkCharacterVoiceReference(params: {
     data: {
       characterId: row.id,
       language,
-      referenceAudioUrl: audioUrl,
+      referenceAudioUrl: storedAudioUrl,
       character: mapStudioCharacterToDetail(row),
     },
   };

@@ -1,9 +1,14 @@
 import { isStudioLocationCategory, type StudioLocationCategory } from "@/lib/studio-location-categories";
 import { isValidHttpUrl } from "@/lib/is-valid-http-url";
+import { isCustomerMediaPath } from "@/lib/studio-media-classification";
 import {
   parseLocationMemoryFields,
   type StudioLocationMemoryInput,
 } from "@/lib/studio-location-memory-fields";
+
+function isAcceptedReferenceUrl(value: string): boolean {
+  return isValidHttpUrl(value) || isCustomerMediaPath(value);
+}
 
 export const STUDIO_LOCATION_NAME_MAX = 120;
 export const STUDIO_LOCATION_TEXT_MAX = 4000;
@@ -66,7 +71,7 @@ export function validateStudioLocationCreateInput(
       message: "Reference image is required.",
     };
   }
-  if (!isValidHttpUrl(referenceImageUrl)) {
+  if (!isAcceptedReferenceUrl(referenceImageUrl)) {
     return { ok: false, code: "INVALID_REFERENCE_URL", message: "Invalid reference image URL." };
   }
   const memory = parseLocationMemoryFields(raw);
@@ -158,7 +163,7 @@ export function validateStudioLocationUpdateInput(
         message: "Reference image is required.",
       };
     }
-    if (!isValidHttpUrl(referenceImageUrl)) {
+    if (!isAcceptedReferenceUrl(referenceImageUrl)) {
       return { ok: false, code: "INVALID_REFERENCE_URL", message: "Invalid reference image URL." };
     }
     patch.referenceImageUrl = referenceImageUrl;

@@ -4,10 +4,13 @@ import { readFileSync } from "node:fs";
 import {
   classifyMediaUrl,
   customerOwnedMediaUrl,
+  isCustomerMediaPath,
   isSafeRemoteMediaUrl,
   ownedMediaReplacements,
   replaceKnownBlobUrls,
 } from "./studio-media-classification";
+import { customerFacingCharacter } from "./studio-customer-facing-media";
+import { resolvePreviewSrcFromUnknown } from "./instant-wizard-preview-src";
 import { decideMediaAccess } from "./studio-private-media";
 
 test("unknown media is not classified as public", () => {
@@ -72,6 +75,85 @@ test("library serialization hides blob URLs behind the authenticated media route
   const serialize = readFileSync("src/server/studio-library/serialize.ts", "utf8");
   assert.match(serialize, /customerLibraryMediaUrl/);
   assert.match(serialize, /isBlobStorageUrl/);
+});
+
+test("character, library and project customer routes hide blob URLs behind authenticated media", () => {
+  const characters = readFileSync("src/app/api/studio/characters/route.ts", "utf8");
+  const character = readFileSync("src/app/api/studio/characters/[id]/route.ts", "utf8");
+  const characterMedia = readFileSync("src/app/api/studio/characters/[id]/media/route.ts", "utf8");
+  const projects = readFileSync("src/server/studio/studio-project-library.ts", "utf8");
+  assert.match(characters, /customerFacingCharacter/);
+  assert.match(character, /customerFacingCharacter/);
+  assert.match(characterMedia, /requireActiveUser/);
+  assert.match(characterMedia, /export async function HEAD/);
+  assert.doesNotMatch(characterMedia, /searchParams\.get\("url"\)/);
+  assert.match(projects, /customerFacingProjectSummary/);
+});
+
+test("customer media paths stay on authenticated routes and previews can render them", () => {
+  assert.equal(isCustomerMediaPath("/api/studio/characters/abc/media?kind=portrait"), true);
+  assert.equal(isCustomerMediaPath("/api/studio/characters/abc"), false);
+  assert.equal(
+    resolvePreviewSrcFromUnknown("/api/studio/scene-images/img1/media?variant=thumb"),
+    "/api/studio/scene-images/img1/media?variant=thumb",
+  );
+  const facing = customerFacingCharacter({
+    id: "char1",
+    ownerId: "owner",
+    name: "Steve",
+    slug: "steve",
+    role: "human",
+    description: "",
+    personality: "",
+    referenceImageUrl: "https://abc.private.blob.vercel-storage.com/studio/portrait.jpg",
+    isMascot: false,
+    appearanceMemory: "",
+    personalityMemory: "",
+    continuityNotes: "",
+    defaultClothing: "",
+    defaultAccessories: "",
+    visualKeywords: "",
+    primaryReferenceImageId: null,
+    referenceNotes: 'note\n[identity:refs]\n{"version":1,"primarySetAt":null,"supporting":[{"id":"ref-1","role":"face","imageUrl":"https://abc.private.blob.vercel-storage.com/studio/ref.jpg","storageKey":"k","label":"face","uploadedAt":"2026-01-01","status":"active"}],"archive":[]}',
+    identityStrength: "strong",
+    continuityStrength: "strong",
+    worldProfileId: null,
+    worldProfile: null,
+    voiceEnabled: false,
+    voiceProvider: "",
+    voiceProfile: "",
+    voiceLanguage: "nl",
+    voiceGender: "",
+    voiceDescription: "",
+    voiceNotes: "",
+    voiceLock: false,
+    voiceProfilesByLanguage: {},
+    performanceEnabled: false,
+    defaultSmileStrength: 70,
+    defaultBlinkRate: "medium",
+    defaultHeadMovement: "medium",
+    defaultMouthIntensity: "medium",
+    idleAnimationStyle: "none",
+    performanceNotes: "",
+    mouthAnimationEnabled: false,
+    mouthClosedAssetUrl: "",
+    mouthSmallAssetUrl: "",
+    mouthMediumAssetUrl: "",
+    mouthWideAssetUrl: "",
+    createdAt: "",
+    updatedAt: "",
+  } as never);
+  assert.equal(facing.referenceImageUrl, "/api/studio/characters/char1/media?kind=portrait");
+  assert.match(facing.referenceNotes, /\/api\/studio\/characters\/char1\/media\?kind=reference/);
+  assert.doesNotMatch(JSON.stringify(facing), /blob\.vercel-storage/);
+});
+
+test("customer media streams reject arbitrary remote URLs", () => {
+  const stream = readFileSync("src/server/studio/customer-asset-media.ts", "utf8");
+  const owned = readFileSync("src/server/studio/owned-media.ts", "utf8");
+  assert.match(stream, /isBlobStorageUrl/);
+  assert.match(owned, /isBlobStorageUrl/);
+  assert.doesNotMatch(stream, /searchParams\.get\("url"\)/);
 });
 
 test("legacy dry-run stays read-only and does not print URLs", () => {

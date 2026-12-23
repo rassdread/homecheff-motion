@@ -6,6 +6,7 @@ import {
 } from "@/server/studio/studio-storyboard-service";
 import type { StudioSceneDetailResponse } from "@/types/studio-api";
 import type { StudioSceneUpdateInput } from "@/lib/studio-scene-validation";
+import { customerFacingScene } from "@/lib/studio-customer-facing-media";
 
 type RouteContext = { params: Promise<{ id: string; sceneId: string }> };
 
@@ -31,7 +32,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     );
   }
 
-  const response: StudioSceneDetailResponse = { scene: result.scene };
+  const response: StudioSceneDetailResponse = { scene: customerFacingScene(result.scene) };
   return NextResponse.json(response, { status: 200 });
 }
 

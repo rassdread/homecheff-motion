@@ -165,8 +165,15 @@ export async function createStudioLocation(
   }
 
   const slug = await resolveUniqueSlug(ownerId, validated.value.name);
-  const { name, category, referenceImageUrl, referenceStorageKey, description, ...memoryData } =
+  const { persistOwnedMediaUrl } = await import("@/server/studio/persist-customer-media-url");
+  const storedReferenceUrl = await persistOwnedMediaUrl(ownerId, validated.value.referenceImageUrl);
+  if (!storedReferenceUrl) {
+    return { error: serviceError("INVALID_REFERENCE_URL", "Invalid reference image URL.", 400) };
+  }
+  const { name, category, referenceImageUrl: _storedReferenceIgnored, referenceStorageKey, description, ...memoryData } =
     validated.value;
+  void _storedReferenceIgnored;
+  const referenceImageUrl = storedReferenceUrl;
   const row = await prisma.studioLocation.create({
     data: {
       ownerId,
@@ -216,6 +223,14 @@ export async function updateStudioLocation(
   }
 
   const patch = validated.value;
+  if (patch.referenceImageUrl) {
+    const { persistOwnedMediaUrl } = await import("@/server/studio/persist-customer-media-url");
+    const storedReferenceUrl = await persistOwnedMediaUrl(existing.ownerId, patch.referenceImageUrl);
+    if (!storedReferenceUrl) {
+      return { error: serviceError("INVALID_REFERENCE_URL", "Invalid reference image URL.", 400) };
+    }
+    patch.referenceImageUrl = storedReferenceUrl;
+  }
   if (patch.worldProfileId !== undefined) {
     const worldErr = await assertWorldProfileOwnedByViewer(
       patch.worldProfileId,

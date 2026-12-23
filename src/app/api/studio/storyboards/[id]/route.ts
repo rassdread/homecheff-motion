@@ -7,6 +7,7 @@ import {
 } from "@/server/studio/studio-storyboard-service";
 import type { StudioStoryboardDetailResponse } from "@/types/studio-api";
 import type { StudioStoryboardUpdateInput } from "@/lib/studio-storyboard-validation";
+import { customerFacingStoryboard } from "@/lib/studio-customer-facing-media";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -22,7 +23,7 @@ export async function GET(_request: Request, context: RouteContext) {
     return NextResponse.json({ error: "Not found.", code: "NOT_FOUND" }, { status: 404 });
   }
 
-  const body: StudioStoryboardDetailResponse = { storyboard };
+  const body: StudioStoryboardDetailResponse = { storyboard: customerFacingStoryboard(storyboard) };
   return NextResponse.json(body, { status: 200 });
 }
 
@@ -48,7 +49,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     );
   }
 
-  const response: StudioStoryboardDetailResponse = { storyboard: result.storyboard };
+  const response: StudioStoryboardDetailResponse = { storyboard: customerFacingStoryboard(result.storyboard) };
   return NextResponse.json(response, { status: 200 });
 }
 

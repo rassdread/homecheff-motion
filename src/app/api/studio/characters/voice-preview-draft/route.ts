@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { runBilledProviderRoute, withEstimatedCredits } from "@/server/studio-account/studio-billed-route";
 import { generateCharacterVoicePreviewDraft } from "@/server/studio/generate-character-voice-preview";
+import { customerFacingVoicePreviewUrl } from "@/lib/studio-customer-facing-media";
 
 export async function POST(request: Request) {
   const user = await requireActiveUser();
@@ -48,7 +49,7 @@ export async function POST(request: Request) {
         withEstimatedCredits(
           {
             ok: true,
-            audioUrl: result.audioUrl,
+            audioUrl: customerFacingVoicePreviewUrl(result.audioUrl),
             durationSeconds: result.durationSeconds,
             provider: result.provider,
             metadata: result.metadata,

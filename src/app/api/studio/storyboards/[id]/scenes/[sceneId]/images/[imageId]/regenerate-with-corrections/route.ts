@@ -3,6 +3,7 @@ import { requireActiveUser } from "@/server/auth/permissions";
 import { runBilledProviderRoute, withEstimatedCredits } from "@/server/studio-account/studio-billed-route";
 import { regenerateStudioSceneImageWithCorrections } from "@/server/studio/studio-scene-image-service";
 import type { RegenerateWithCorrectionsResponse } from "@/types/studio-correction";
+import { customerFacingSceneImage } from "@/lib/studio-customer-facing-media";
 
 type RouteContext = {
   params: Promise<{ id: string; sceneId: string; imageId: string }>;
@@ -31,7 +32,7 @@ export async function POST(_request: Request, context: RouteContext) {
           { status: result.error.httpStatus }
         );
       }
-      const body: RegenerateWithCorrectionsResponse = result;
+      const body: RegenerateWithCorrectionsResponse = { ...result, image: customerFacingSceneImage(result.image) };
       return NextResponse.json(withEstimatedCredits(body, estimatedCredits), { status: 201 });
     },
   });

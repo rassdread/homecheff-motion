@@ -15,6 +15,7 @@ import {
 } from "@/server/studio-generation/generation-orchestrator";
 import { prisma } from "@/lib/prisma";
 import { isStudioVoiceExecutionLanguage } from "@/types/studio-voice-execution";
+import { customerFacingStoryboardVoiceUrl } from "@/lib/studio-customer-facing-media";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -42,14 +43,19 @@ export async function GET(_request: Request, context: RouteContext) {
     }),
   ]);
   return NextResponse.json({
-    voice,
+    voice: voice
+      ? { ...voice, audioUrl: customerFacingStoryboardVoiceUrl(id, voice.language, voice.audioUrl) }
+      : null,
     subtitle: subtitle
       ? {
           ...subtitle,
           entries: parseSubtitleEntriesJson(subtitle.entriesJson),
         }
       : null,
-    voices: allVoices,
+    voices: allVoices.map((row) => ({
+      ...row,
+      audioUrl: customerFacingStoryboardVoiceUrl(id, row.language, row.audioUrl),
+    })),
   });
 }
 
@@ -125,7 +131,7 @@ export async function POST(request: Request, context: RouteContext) {
         ok: true,
         reused: true,
         voiceId: existing.id,
-        audioUrl: existing.audioUrl,
+        audioUrl: customerFacingStoryboardVoiceUrl(id, frozenLanguage, existing.audioUrl),
         durationSeconds: existing.durationSeconds,
         provider: existing.provider,
         modelId: existing.providerModelId,
@@ -248,7 +254,10 @@ export async function POST(request: Request, context: RouteContext) {
 
       return {
         ok: true as const,
-        result: result.data,
+        result: {
+          ...result.data,
+          audioUrl: customerFacingStoryboardVoiceUrl(id, frozenLanguage, result.data.audioUrl),
+        },
         creditsCharged: billed.billing.captured ? (billed.billing.estimatedCredits ?? 0) : 0,
         outputAssetId: result.data.voiceId,
       };

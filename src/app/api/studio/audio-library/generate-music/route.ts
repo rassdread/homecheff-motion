@@ -5,6 +5,7 @@ import { withEstimatedCredits } from "@/server/studio-account/studio-billed-rout
 import { generateStudioMusicAsset } from "@/server/studio/generate-studio-provider-audio";
 import { listUserAudioLibraryAssets } from "@/server/studio/studio-user-audio-library-blob";
 import { findUserAudioLibraryAsset } from "@/lib/studio-user-audio-library-find";
+import { customerFacingAudioAsset } from "@/lib/studio-customer-facing-media";
 import {
   resolveAudioRouteIdempotencyKey,
   runAudioGenerationJobRoute,
@@ -106,12 +107,12 @@ export async function POST(request: Request) {
       return withEstimatedCredits(
         {
           ok: true,
-          asset: result.asset,
+          asset: customerFacingAudioAsset(result.asset),
           cacheHit: result.cacheHit,
           provider: result.provider,
           providerAssetId: result.providerAssetId,
-          previewUrl: result.asset.audioUrl,
-          audioUrl: result.asset.audioUrl,
+          previewUrl: customerFacingAudioAsset(result.asset).audioUrl,
+          audioUrl: customerFacingAudioAsset(result.asset).audioUrl,
           durationSeconds: result.asset.durationSeconds,
         },
         estimatedCredits
@@ -123,13 +124,14 @@ export async function POST(request: Request) {
       if (!asset) {
         return { assetId: job.outputAssetId };
       }
+      const facing = customerFacingAudioAsset(asset);
       return {
-        asset,
+        asset: facing,
         cacheHit: true,
         provider: "library_replay",
         providerAssetId: asset.id,
-        previewUrl: asset.audioUrl,
-        audioUrl: asset.audioUrl,
+        previewUrl: facing.audioUrl,
+        audioUrl: facing.audioUrl,
         durationSeconds: asset.durationSeconds,
       };
     },

@@ -4,6 +4,7 @@ import { runBilledProviderRoute, withEstimatedCredits } from "@/server/studio-ac
 import { quoteLockedSpeechCharge } from "@/lib/elevenlabs-audio-pricing";
 import { resolveVoiceModelRoute } from "@/lib/studio-voice-model-route";
 import { generateCharacterVoicePreview } from "@/server/studio/generate-character-voice-preview";
+import { customerFacingVoicePreviewUrl } from "@/lib/studio-customer-facing-media";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -86,7 +87,7 @@ export async function POST(request: Request, context: RouteContext) {
         withEstimatedCredits(
           {
             ok: true,
-            audioUrl: result.audioUrl,
+            audioUrl: customerFacingVoicePreviewUrl(result.audioUrl),
             durationSeconds: result.durationSeconds,
             provider: result.provider,
             cacheHit: result.cacheHit,

@@ -9,6 +9,7 @@ import type {
   StudioStoryboardListResponse,
 } from "@/types/studio-api";
 import type { StudioStoryboardCreateInput } from "@/lib/studio-storyboard-validation";
+import { customerFacingStoryboard } from "@/lib/studio-customer-facing-media";
 
 export async function GET() {
   const user = await requireActiveUser();
@@ -42,6 +43,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const response: StudioStoryboardDetailResponse = { storyboard: result.storyboard };
+  const response: StudioStoryboardDetailResponse = { storyboard: customerFacingStoryboard(result.storyboard) };
   return NextResponse.json(response, { status: 201 });
 }

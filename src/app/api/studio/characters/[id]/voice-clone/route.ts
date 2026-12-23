@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { withEstimatedCredits } from "@/server/studio-account/studio-billed-route";
 import { cloneCharacterVoice } from "@/server/studio/clone-character-voice";
+import { customerFacingCharacter, customerFacingVoicePreviewUrl } from "@/lib/studio-customer-facing-media";
 import {
   resolveAudioRouteIdempotencyKey,
   runAudioGenerationJobRoute,
@@ -100,10 +101,15 @@ export async function POST(request: Request, context: RouteContext) {
       if ("error" in result) {
         return { error: result.error.message };
       }
-      return withEstimatedCredits({ ok: true, ...result.data }, estimatedCredits) as unknown as Record<
-        string,
-        unknown
-      >;
+      return withEstimatedCredits(
+        {
+          ok: true,
+          ...result.data,
+          previewAudioUrl: customerFacingVoicePreviewUrl(result.data.previewAudioUrl),
+          character: customerFacingCharacter(result.data.character),
+        },
+        estimatedCredits
+      ) as unknown as Record<string, unknown>;
     },
     mapReplay: async (job) => ({
       characterId,

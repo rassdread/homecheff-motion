@@ -72,8 +72,8 @@ export async function GET(request: Request, context: RouteContext) {
   let upstream: Response;
   try {
     const range = request.headers.get("range");
-    const { isSafeRemoteMediaUrl } = await import("@/lib/studio-media-classification");
-    if (!isSafeRemoteMediaUrl(resolved.sourceUrl)) {
+    const { isBlobStorageUrl } = await import("@/lib/studio-media-classification");
+    if (!isBlobStorageUrl(resolved.sourceUrl)) {
       return NextResponse.json({ error: "Video not available for download." }, { status: 404 });
     }
     const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");

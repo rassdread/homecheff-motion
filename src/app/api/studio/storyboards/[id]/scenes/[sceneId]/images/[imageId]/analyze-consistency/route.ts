@@ -3,6 +3,7 @@ import { requireActiveUser } from "@/server/auth/permissions";
 import { analyzeAndPersistSceneImage } from "@/server/studio/studio-consistency-service";
 import type { SceneConsistencyReport } from "@/types/studio-consistency";
 import type { StudioSceneImageListItem } from "@/types/studio-scene-image";
+import { customerFacingSceneImage } from "@/lib/studio-customer-facing-media";
 
 type RouteContext = {
   params: Promise<{ id: string; sceneId: string; imageId: string }>;
@@ -29,7 +30,7 @@ export async function POST(_request: Request, context: RouteContext) {
   }
 
   const body: StudioSceneConsistencyAnalyzeResponse = {
-    image: result.image,
+    image: customerFacingSceneImage(result.image),
     report: result.report,
   };
   return NextResponse.json(body, { status: 200 });

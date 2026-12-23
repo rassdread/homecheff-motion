@@ -44,9 +44,9 @@ export async function GET(request: Request, context: Ctx) {
   }
   if (asset.backingStore !== "local_media") {
     const stored = asset.downloadUrl?.trim() || asset.previewUrl?.trim() || "";
-    const { isSafeRemoteMediaUrl } = await import("@/lib/studio-media-classification");
+    const { isBlobStorageUrl } = await import("@/lib/studio-media-classification");
     const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
-    if (!stored || !isSafeRemoteMediaUrl(stored)) {
+    if (!stored || !isBlobStorageUrl(stored)) {
       return NextResponse.json({ error: "Not found.", code: "not_found" }, { status: 404 });
     }
     const download = new URL(request.url).searchParams.get("download") === "1";

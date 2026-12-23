@@ -17,6 +17,7 @@ import {
 import { listLibraryConsistencyRecords } from "@/server/studio/library-consistency-manifest-blob";
 import type { LibraryAssetIndexQuery } from "@/lib/library-asset-index";
 import type { LibraryGenerationType, LibrarySourceModule } from "@/types/library-consistency";
+import { customerFacingLibraryConsistencyRecord } from "@/lib/studio-customer-facing-media";
 
 export const runtime = "nodejs";
 
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
   }
 
   const limit = Math.min(body.limit ?? 500, 500);
-  const records = await listLibraryConsistencyRecords(user.id, limit);
+  const records = (await listLibraryConsistencyRecords(user.id, limit)).map(customerFacingLibraryConsistencyRecord);
 
   let scoped = records;
   if (body.tab) {

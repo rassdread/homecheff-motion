@@ -3,6 +3,7 @@ import { requireActiveUser } from "@/server/auth/permissions";
 import { runBilledProviderRoute, withEstimatedCredits } from "@/server/studio-account/studio-billed-route";
 import { improveSceneImageWithApproval } from "@/server/studio/studio-improvement-service";
 import type { ImproveSceneImageResponse } from "@/types/studio-improvement";
+import { customerFacingScene, customerFacingSceneImage } from "@/lib/studio-customer-facing-media";
 
 type RouteContext = { params: Promise<{ id: string; sceneId: string }> };
 
@@ -35,7 +36,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
           { status: result.error.httpStatus }
         );
       }
-      const response: ImproveSceneImageResponse = result;
+      const response: ImproveSceneImageResponse = {
+        ...result,
+        image: customerFacingSceneImage(result.image),
+        scene: customerFacingScene(result.scene),
+      };
       return NextResponse.json(withEstimatedCredits(response, estimatedCredits), { status: 201 });
     },
   });

@@ -3,6 +3,7 @@
  */
 
 import { warnInvalidImageUrl } from "@/lib/instant-cache-diagnostics";
+import { isCustomerMediaPath } from "@/lib/studio-media-classification";
 
 export function isBlockedPreviewLiteral(value: unknown): boolean {
   if (typeof value !== "string") {
@@ -54,10 +55,16 @@ export function isBlobOrObjectUrl(value: unknown): boolean {
 
 /** Prefer resolvePreviewSrc / SafePreviewImage for wizard UI. */
 export function isRenderableImageUrl(value: unknown): boolean {
-  if (typeof value !== "string" || isBlockedPreviewLiteral(value)) {
+  if (typeof value !== "string") {
     return false;
   }
   const trimmed = value.trim();
+  if (isCustomerMediaPath(trimmed)) {
+    return true;
+  }
+  if (isBlockedPreviewLiteral(value)) {
+    return false;
+  }
   return isValidHttpUrl(trimmed) || isValidDataImageUrl(trimmed);
 }
 
@@ -65,7 +72,7 @@ export function resolveRenderableImageSrc(
   ...candidates: Array<unknown>
 ): string | null {
   for (const candidate of candidates) {
-    if (typeof candidate !== "string" || isBlockedPreviewLiteral(candidate)) {
+    if (typeof candidate !== "string") {
       continue;
     }
     const trimmed = candidate.trim();

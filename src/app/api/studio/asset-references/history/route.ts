@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { canAccessAdmin, requireActiveUser } from "@/server/auth/permissions";
 import { listUserGeneratedReferences } from "@/server/studio/list-user-generated-references";
+import { customerFacingGeneratedReference } from "@/lib/studio-customer-facing-media";
 
 export async function GET(req: Request) {
   const viewer = await requireActiveUser();
@@ -21,7 +22,7 @@ export async function GET(req: Request) {
     ok: true,
     data: {
       items: items.map((item) => ({
-        ...item,
+        ...customerFacingGeneratedReference(item),
         costEventId: isAdmin ? item.costEventId : undefined,
         provider: isAdmin ? item.provider : undefined,
         referenceStorageKey: isAdmin ? item.referenceStorageKey : undefined,

@@ -71,7 +71,7 @@ export function serializeLibraryAsset(row: StudioLibraryAssetRow) {
     favorite: row.favorite,
     previewUrl: customerFacingLibraryUrl(row.id, row.previewUrl),
     downloadUrl: customerFacingLibraryUrl(row.id, row.downloadUrl),
-    storageKey: row.storageKey || null,
+    storageKey: customerFacingLibraryUrl(row.id, row.storageKey) || row.storageKey || null,
     mimeType: row.mimeType || null,
     backingStore: row.backingStore,
     sourceKind: row.sourceKind,

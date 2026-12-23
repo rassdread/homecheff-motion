@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { fetchStudioBlob } from "@/lib/vercel-blob-config";
-import { isBlobStorageUrl, isCustomerMediaPath, isSafeRemoteMediaUrl } from "@/lib/studio-media-classification";
+import { isBlobStorageUrl, isCustomerMediaPath } from "@/lib/studio-media-classification";
 
 export type OwnedMediaKind =
   | "image"
@@ -83,9 +83,10 @@ export async function resolveCustomerSuppliedMediaUrl(ownerId: string, value: st
       });
       return https(asset?.downloadUrl) ?? https(asset?.previewUrl);
     }
-    return null;
+    const { resolveCustomerAssetMediaUrl } = await import("@/server/studio/customer-asset-media");
+    return resolveCustomerAssetMediaUrl(ownerId, trimmed);
   }
-  if (!isSafeRemoteMediaUrl(trimmed)) return null;
+  if (!trimmed.startsWith("https://")) return null;
   const ownedImage = await prisma.animationImage.findFirst({
     where: { previewUrl: trimmed, project: { ownerId } },
     select: { previewUrl: true },
@@ -113,7 +114,7 @@ export async function streamOwnedMedia(input: {
   download?: boolean;
 }): Promise<Response> {
   const stored = await resolveOwnedMediaUrl(input);
-  if (!stored || !isSafeRemoteMediaUrl(stored)) {
+  if (!stored || !isBlobStorageUrl(stored)) {
     return Response.json({ error: "Dit bestand is niet beschikbaar." }, { status: 404 });
   }
   const upstream = await fetchStudioBlob(stored, input.range);

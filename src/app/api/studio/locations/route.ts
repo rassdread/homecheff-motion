@@ -9,6 +9,7 @@ import type {
   StudioLocationListResponse,
 } from "@/types/studio-api";
 import type { StudioLocationCreateInput } from "@/lib/studio-location-validation";
+import { customerFacingLocation } from "@/lib/studio-customer-facing-media";
 
 export async function GET() {
   const user = await requireActiveUser();
@@ -16,7 +17,7 @@ export async function GET() {
     return user;
   }
 
-  const locations = await listStudioLocations(user);
+  const locations = (await listStudioLocations(user)).map(customerFacingLocation);
   const body: StudioLocationListResponse = { locations };
   return NextResponse.json(body, { status: 200 });
 }
@@ -42,6 +43,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const response: StudioLocationDetailResponse = { location: result.location };
+  const response: StudioLocationDetailResponse = { location: customerFacingLocation(result.location) };
   return NextResponse.json(response, { status: 201 });
 }

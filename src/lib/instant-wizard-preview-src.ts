@@ -19,6 +19,7 @@ import {
   isValidHttpUrl,
   resolveRemoteImageSrc,
 } from "@/lib/is-valid-http-url";
+import { isCustomerMediaPath } from "@/lib/studio-media-classification";
 
 export type WizardPreviewImageInput = {
   id: string;
@@ -203,6 +204,15 @@ export function resolvePreviewSrc(
     return remote;
   }
 
+  const customerPath = [
+    prefer === "thumbnail" ? image.remoteThumbnailUrl : image.remoteWorkingUrl,
+    image.remoteWorkingUrl,
+    image.remoteThumbnailUrl,
+  ].find((value) => typeof value === "string" && isCustomerMediaPath(value));
+  if (typeof customerPath === "string") {
+    return customerPath.trim();
+  }
+
   return null;
 }
 
@@ -222,7 +232,7 @@ export function hasValidWizardImageSourceFromLocal(image: InstantWizardLocalImag
     return false;
   }
   const remote = image.remoteWorkingUrl ?? image.remoteThumbnailUrl;
-  if (isValidHttpUrl(remote)) {
+  if (isValidHttpUrl(remote) || (typeof remote === "string" && isCustomerMediaPath(remote))) {
     return true;
   }
   if (!hasWizardImageBlobPayload(image)) {
@@ -239,10 +249,16 @@ export function allWizardImagesHaveValidSource(images: InstantWizardLocalImage[]
 }
 
 export function resolvePreviewSrcFromUnknown(value: unknown): string | null {
-  if (typeof value !== "string" || isBlockedPreviewLiteral(value)) {
+  if (typeof value !== "string") {
     return null;
   }
   const trimmed = value.trim();
+  if (isCustomerMediaPath(trimmed)) {
+    return trimmed;
+  }
+  if (isBlockedPreviewLiteral(value)) {
+    return null;
+  }
   if (isValidHttpUrl(trimmed)) {
     return trimmed;
   }

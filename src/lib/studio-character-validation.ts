@@ -1,5 +1,6 @@
 import { isStudioCharacterRole, type StudioCharacterRole } from "@/lib/studio-character-roles";
 import { isValidHttpUrl } from "@/lib/is-valid-http-url";
+import { isCustomerMediaPath } from "@/lib/studio-media-classification";
 import { normalizeStoredVoiceProfile } from "@/lib/studio-voice-profile-ref";
 import { normalizeStudioVoiceProfileId } from "@/lib/studio-voice-profiles";
 import { parseCharacterVoiceProfilesJson } from "@/lib/studio-character-voice";
@@ -17,6 +18,10 @@ import {
   trimMemoryKeywords,
   trimMemoryText,
 } from "@/lib/studio-memory-validation";
+
+function isAcceptedReferenceUrl(value: string): boolean {
+  return isValidHttpUrl(value) || isCustomerMediaPath(value);
+}
 
 export const STUDIO_CHARACTER_NAME_MAX = 120;
 export const STUDIO_CHARACTER_TEXT_MAX = 4000;
@@ -200,7 +205,7 @@ export function validateStudioCharacterCreateInput(
       message: "Reference image is required.",
     };
   }
-  if (!isValidHttpUrl(referenceImageUrl)) {
+  if (!isAcceptedReferenceUrl(referenceImageUrl)) {
     return { ok: false, code: "INVALID_REFERENCE_URL", message: "Invalid reference image URL." };
   }
   const memory = parseCharacterMemoryFields(raw);
@@ -268,6 +273,11 @@ export function validateStudioCharacterUpdateInput(
   defaultMouthIntensity?: string;
   idleAnimationStyle?: string;
   performanceNotes?: string;
+  mouthAnimationEnabled?: boolean;
+  mouthClosedAssetUrl?: string;
+  mouthSmallAssetUrl?: string;
+  mouthMediumAssetUrl?: string;
+  mouthWideAssetUrl?: string;
 }> {
   const patch: {
     name?: string;
@@ -303,6 +313,11 @@ export function validateStudioCharacterUpdateInput(
     defaultMouthIntensity?: string;
     idleAnimationStyle?: string;
     performanceNotes?: string;
+    mouthAnimationEnabled?: boolean;
+    mouthClosedAssetUrl?: string;
+    mouthSmallAssetUrl?: string;
+    mouthMediumAssetUrl?: string;
+    mouthWideAssetUrl?: string;
   } = {};
 
   if (raw.name !== undefined) {
@@ -349,7 +364,7 @@ export function validateStudioCharacterUpdateInput(
         message: "Reference image is required.",
       };
     }
-    if (!isValidHttpUrl(referenceImageUrl)) {
+    if (!isAcceptedReferenceUrl(referenceImageUrl)) {
       return { ok: false, code: "INVALID_REFERENCE_URL", message: "Invalid reference image URL." };
     }
     patch.referenceImageUrl = referenceImageUrl;

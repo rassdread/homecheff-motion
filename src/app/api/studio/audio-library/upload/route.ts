@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { uploadOwnerAudioLibraryAsset } from "@/server/studio/studio-user-audio-library-service";
 import type { UserAudioLibraryAssetKind } from "@/types/studio-user-audio-library";
+import { customerFacingAudioAsset } from "@/lib/studio-customer-facing-media";
 
 export async function POST(request: Request) {
   const user = await requireActiveUser();
@@ -53,5 +54,5 @@ export async function POST(request: Request) {
     );
   }
 
-  return NextResponse.json({ ok: true, asset: result.asset });
+  return NextResponse.json({ ok: true, asset: customerFacingAudioAsset(result.asset) });
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { setPreferredStudioSceneImage } from "@/server/studio/studio-scene-image-service";
 import type { StudioSceneDetailResponse } from "@/types/studio-api";
+import { customerFacingScene } from "@/lib/studio-customer-facing-media";
 
 type RouteContext = { params: Promise<{ id: string; sceneId: string; imageId: string }> };
 
@@ -20,6 +21,6 @@ export async function POST(_request: Request, context: RouteContext) {
     );
   }
 
-  const body: StudioSceneDetailResponse = { scene: result.scene };
+  const body: StudioSceneDetailResponse = { scene: customerFacingScene(result.scene) };
   return NextResponse.json(body, { status: 200 });
 }

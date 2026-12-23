@@ -22,6 +22,7 @@ import {
   type StudioProjectLibraryResponse,
   type StudioProjectSummary,
 } from "@/types/studio-project-summary";
+import { customerFacingProjectSummary } from "@/lib/studio-customer-facing-media";
 
 const DEFAULT_LIMIT = 40;
 const MAX_LIMIT = 80;
@@ -45,26 +46,29 @@ function sceneHasStory(s: {
 function pickThumbnail(
   scenes: Array<{
     selectedSceneImageId: string | null;
-    selectedSceneImage: { imageUrl: string; thumbnailUrl: string } | null;
-    sceneImages: Array<{ imageUrl: string; thumbnailUrl: string; status: string }>;
+    selectedSceneImage: { id: string; imageUrl: string; thumbnailUrl: string } | null;
+    sceneImages: Array<{ id: string; imageUrl: string; thumbnailUrl: string; status: string }>;
     order: number;
   }>
-): string | null {
+): { url: string | null; imageId: string | null } {
   const ordered = [...scenes].sort((a, b) => a.order - b.order);
   for (const scene of ordered) {
     const selected = scene.selectedSceneImage;
     if (selected) {
       const u = selected.thumbnailUrl?.trim() || selected.imageUrl?.trim();
-      if (u) return u;
+      if (u) return { url: u, imageId: selected.id };
     }
     const completed = scene.sceneImages.find(
       (i) => i.status === "completed" && (i.thumbnailUrl?.trim() || i.imageUrl?.trim())
     );
     if (completed) {
-      return completed.thumbnailUrl?.trim() || completed.imageUrl?.trim() || null;
+      return {
+        url: completed.thumbnailUrl?.trim() || completed.imageUrl?.trim() || null,
+        imageId: completed.id,
+      };
     }
   }
-  return null;
+  return { url: null, imageId: null };
 }
 
 export async function listStudioProjectsForUser(
@@ -167,9 +171,9 @@ export async function listStudioProjectsForUser(
       action: string | null;
       description: string | null;
       selectedSceneImageId: string | null;
-      selectedSceneImage: { imageUrl: string; thumbnailUrl: string } | null;
+      selectedSceneImage: { id: string; imageUrl: string; thumbnailUrl: string } | null;
       order: number;
-      sceneImages: Array<{ imageUrl: string; thumbnailUrl: string; status: string }>;
+      sceneImages: Array<{ id: string; imageUrl: string; thumbnailUrl: string; status: string }>;
     }>
   >();
 
@@ -184,13 +188,13 @@ export async function listStudioProjectsForUser(
           description: true,
           selectedSceneImageId: true,
           selectedSceneImage: {
-            select: { imageUrl: true, thumbnailUrl: true },
+            select: { id: true, imageUrl: true, thumbnailUrl: true },
           },
           order: true,
           sceneImages: {
             take: 2,
             orderBy: { createdAt: "desc" },
-            select: { imageUrl: true, thumbnailUrl: true, status: true },
+            select: { id: true, imageUrl: true, thumbnailUrl: true, status: true },
           },
         },
       });
@@ -227,6 +231,7 @@ export async function listStudioProjectsForUser(
 
   for (const sb of storyboards) {
     const scenes = scenesBySb.get(sb.id) ?? [];
+    const thumbnail = pickThumbnail(scenes);
     const sceneCount = scenes.length;
     const scenesWithStory = scenes.filter(sceneHasStory).length;
     const scenesWithVisual = scenes.filter(
@@ -281,7 +286,7 @@ export async function listStudioProjectsForUser(
     const versionCount = primary?._count.renderVersions ?? 0;
     const languageCount = primary?._count.languageExports ?? 0;
 
-    projects.push({
+    projects.push(customerFacingProjectSummary({
       version: STUDIO_PROJECT_SUMMARY_VERSION,
       id: `storyboard:${sb.id}`,
       sourceType: "storyboard",
@@ -292,7 +297,7 @@ export async function listStudioProjectsForUser(
         sceneCount,
       }),
       status: statusResult.status,
-      thumbnailUrl: pickThumbnail(scenes),
+      thumbnailUrl: thumbnail.url,
       latestResultUrl: resultUrl,
       lastEditedAt: sb.updatedAt.toISOString(),
       createdAt: sb.createdAt.toISOString(),
@@ -321,7 +326,7 @@ export async function listStudioProjectsForUser(
       returnUrl: s2c?.returnUrl ?? null,
       localOnly: false,
       secondaryWarningKey: statusResult.secondaryWarningKey,
-    });
+    }, { motionProjectId: primary?.id ?? null, sceneImageId: thumbnail.imageId }));
   }
 
   for (const row of orphanMotion) {
@@ -350,7 +355,7 @@ export async function listStudioProjectsForUser(
       row.title?.trim() ||
       "";
 
-    projects.push({
+    projects.push(customerFacingProjectSummary({
       version: STUDIO_PROJECT_SUMMARY_VERSION,
       id: `motion:${row.id}`,
       sourceType: "motion",
@@ -388,7 +393,7 @@ export async function listStudioProjectsForUser(
       returnUrl: null,
       localOnly: false,
       secondaryWarningKey: statusResult.secondaryWarningKey,
-    });
+    }, { motionProjectId: row.id }));
   }
 
   projects.sort(compareStudioProjectSummariesByRecency);

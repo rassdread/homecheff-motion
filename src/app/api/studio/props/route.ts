@@ -3,6 +3,7 @@ import { requireActiveUser } from "@/server/auth/permissions";
 import { createStudioProp, listStudioProps } from "@/server/studio/studio-prop-service";
 import type { StudioPropDetailResponse, StudioPropListResponse } from "@/types/studio-api";
 import type { StudioPropCreateInput } from "@/lib/studio-prop-validation";
+import { customerFacingProp } from "@/lib/studio-customer-facing-media";
 
 export async function GET() {
   const user = await requireActiveUser();
@@ -10,7 +11,7 @@ export async function GET() {
     return user;
   }
 
-  const props = await listStudioProps(user);
+  const props = (await listStudioProps(user)).map(customerFacingProp);
   const body: StudioPropListResponse = { props };
   return NextResponse.json(body, { status: 200 });
 }
@@ -36,6 +37,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const response: StudioPropDetailResponse = { prop: result.prop };
+  const response: StudioPropDetailResponse = { prop: customerFacingProp(result.prop) };
   return NextResponse.json(response, { status: 201 });
 }

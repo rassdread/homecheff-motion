@@ -98,14 +98,119 @@ export function customerLibraryMediaUrl(assetId: string): string {
   return `/api/studio/library/media/${encodeURIComponent(assetId)}`;
 }
 
+export type CustomerCharacterMediaKind =
+  | "portrait"
+  | "mouth-closed"
+  | "mouth-small"
+  | "mouth-medium"
+  | "mouth-wide"
+  | "voice-ref"
+  | "reference"
+  | "look";
+
+export function customerCharacterMediaUrl(input: {
+  characterId: string;
+  kind: CustomerCharacterMediaKind;
+  lang?: string;
+  refId?: string;
+}): string {
+  const params = new URLSearchParams({ kind: input.kind });
+  if (input.kind === "voice-ref" && input.lang) params.set("lang", input.lang);
+  if ((input.kind === "reference" || input.kind === "look") && input.refId) {
+    params.set("refId", input.refId);
+  }
+  return `/api/studio/characters/${encodeURIComponent(input.characterId)}/media?${params.toString()}`;
+}
+
+export function customerUploadMediaUrl(uploadId: string, variant: "image" | "thumb" = "image"): string {
+  const params = new URLSearchParams({ variant });
+  return `/api/studio/uploads/${encodeURIComponent(uploadId)}/media?${params.toString()}`;
+}
+
+export function customerAudioLibraryMediaUrl(assetId: string): string {
+  return `/api/studio/audio-library/${encodeURIComponent(assetId)}/media`;
+}
+
+export function customerGeneratedReferenceMediaUrl(
+  generationId: string,
+  variant: "image" | "thumb" = "image",
+): string {
+  const params = new URLSearchParams({ variant });
+  return `/api/studio/generated-references/${encodeURIComponent(generationId)}/media?${params.toString()}`;
+}
+
+export function customerVoicePreviewMediaUrl(voiceId: string, textHash: string): string {
+  const params = new URLSearchParams({ voiceId, hash: textHash });
+  return `/api/studio/voice-preview/media?${params.toString()}`;
+}
+
+export function customerVoicePreviewMediaUrlFromStored(stored: string | null | undefined): string | null {
+  const value = stored?.trim() ?? "";
+  if (!value || !isBlobStorageUrl(value)) return stored ?? null;
+  try {
+    const path = decodeURIComponent(new URL(value).pathname);
+    const match = /\/studio\/voice-previews\/([^/]+)\/([^/]+)\.mp3$/i.exec(path);
+    if (!match?.[1] || !match[2]) return null;
+    return customerVoicePreviewMediaUrl(match[1], match[2].replace(/\.mp3$/i, ""));
+  } catch {
+    return null;
+  }
+}
+
+export function customerLocationMediaUrl(locationId: string): string {
+  return `/api/studio/locations/${encodeURIComponent(locationId)}/media`;
+}
+
+export function customerPropMediaUrl(propId: string): string {
+  return `/api/studio/props/${encodeURIComponent(propId)}/media`;
+}
+
+export function customerSceneImageMediaUrl(imageId: string, variant: "image" | "thumb" = "image"): string {
+  const params = new URLSearchParams({ variant });
+  return `/api/studio/scene-images/${encodeURIComponent(imageId)}/media?${params.toString()}`;
+}
+
+export function customerStoryboardVoiceMediaUrl(storyboardId: string, language: string): string {
+  const params = new URLSearchParams({ language });
+  return `/api/studio/storyboards/${encodeURIComponent(storyboardId)}/voice/media?${params.toString()}`;
+}
+
+export function customerFacingStoredUrl(stored: string | null | undefined, replacement: string): string | null {
+  const value = stored?.trim() ?? "";
+  if (!value) return stored ?? null;
+  if (isBlobStorageUrl(value)) return replacement;
+  return value;
+}
+
 export function isCustomerMediaPath(value: string): boolean {
   const trimmed = value.trim();
-  return (
-    trimmed.startsWith("/api/studio/owned-media?") ||
-    trimmed.startsWith("/api/studio/library/media/") ||
-    trimmed.startsWith("/api/studio/creative-production/media?") ||
-    trimmed.startsWith("/api/studio/private-media?")
-  );
+  if (!trimmed.startsWith("/api/studio/")) return false;
+  try {
+    const url = new URL(trimmed, "https://studio.homecheff.eu");
+    const path = url.pathname;
+    return (
+      path === "/api/studio/owned-media" ||
+      path.startsWith("/api/studio/library/media/") ||
+      path === "/api/studio/creative-production/media" ||
+      path === "/api/studio/private-media" ||
+      path === "/api/studio/voice-preview/media" ||
+      /^\/api\/studio\/characters\/[^/]+\/media$/.test(path) ||
+      /^\/api\/studio\/characters\/[^/]+\/voice-preview\/media$/.test(path) ||
+      /^\/api\/studio\/locations\/[^/]+\/media$/.test(path) ||
+      /^\/api\/studio\/props\/[^/]+\/media$/.test(path) ||
+      /^\/api\/studio\/scene-images\/[^/]+\/media$/.test(path) ||
+      /^\/api\/studio\/storyboards\/[^/]+\/voice\/media$/.test(path) ||
+      /^\/api\/studio\/uploads\/[^/]+\/media$/.test(path) ||
+      /^\/api\/studio\/audio-library\/[^/]+\/media$/.test(path) ||
+      /^\/api\/studio\/generated-references\/[^/]+\/media$/.test(path)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function isStoredStudioMediaUrl(value: string): boolean {
+  return isBlobStorageUrl(value);
 }
 
 export function sanitizeCustomerMediaPayload(value: unknown, replacements: Map<string, string>): unknown {

@@ -9,6 +9,7 @@ import { getCharacterStoryUsage } from "@/server/studio/studio-character-story-u
 import { buildCharacterHealthView } from "@/lib/studio-character-health";
 import type { StudioCharacterDetailResponse } from "@/types/studio-api";
 import type { StudioCharacterUpdateInput } from "@/lib/studio-character-validation";
+import { customerFacingCharacter } from "@/lib/studio-customer-facing-media";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -32,7 +33,7 @@ export async function GET(_: Request, context: RouteContext) {
     storyUsage,
   });
 
-  const body: StudioCharacterDetailResponse = { character, storyUsage, health };
+  const body: StudioCharacterDetailResponse = { character: customerFacingCharacter(character), storyUsage, health };
   return NextResponse.json(body, { status: 200 });
 }
 
@@ -58,7 +59,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     );
   }
 
-  const response: StudioCharacterDetailResponse = { character: result.character };
+  const response: StudioCharacterDetailResponse = { character: customerFacingCharacter(result.character) };
   return NextResponse.json(response, { status: 200 });
 }
 

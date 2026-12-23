@@ -1,6 +1,11 @@
 import { isStudioPropCategory, type StudioPropCategory } from "@/lib/studio-prop-categories";
 import { isValidHttpUrl } from "@/lib/is-valid-http-url";
+import { isCustomerMediaPath } from "@/lib/studio-media-classification";
 import { parsePropMemoryFields, type StudioPropMemoryInput } from "@/lib/studio-prop-memory-fields";
+
+function isAcceptedReferenceUrl(value: string): boolean {
+  return isValidHttpUrl(value) || isCustomerMediaPath(value);
+}
 
 export const STUDIO_PROP_NAME_MAX = 120;
 export const STUDIO_PROP_TEXT_MAX = 4000;
@@ -62,7 +67,7 @@ export function validateStudioPropCreateInput(
       message: "Reference image is required.",
     };
   }
-  if (!isValidHttpUrl(referenceImageUrl)) {
+  if (!isAcceptedReferenceUrl(referenceImageUrl)) {
     return { ok: false, code: "INVALID_REFERENCE_URL", message: "Invalid reference image URL." };
   }
   const memory = parsePropMemoryFields(raw);
@@ -151,7 +156,7 @@ export function validateStudioPropUpdateInput(
         message: "Reference image is required.",
       };
     }
-    if (!isValidHttpUrl(referenceImageUrl)) {
+    if (!isAcceptedReferenceUrl(referenceImageUrl)) {
       return { ok: false, code: "INVALID_REFERENCE_URL", message: "Invalid reference image URL." };
     }
     patch.referenceImageUrl = referenceImageUrl;

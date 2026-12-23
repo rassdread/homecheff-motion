@@ -7,6 +7,7 @@ import {
 } from "@/server/studio/studio-prop-service";
 import type { StudioPropDetailResponse } from "@/types/studio-api";
 import type { StudioPropUpdateInput } from "@/lib/studio-prop-validation";
+import { customerFacingProp } from "@/lib/studio-customer-facing-media";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -24,7 +25,7 @@ export async function GET(_: Request, context: RouteContext) {
     return NextResponse.json({ error: "Prop not found.", code: "NOT_FOUND" }, { status: 404 });
   }
 
-  const body: StudioPropDetailResponse = { prop };
+  const body: StudioPropDetailResponse = { prop: customerFacingProp(prop) };
   return NextResponse.json(body, { status: 200 });
 }
 
@@ -50,7 +51,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     );
   }
 
-  const response: StudioPropDetailResponse = { prop: result.prop };
+  const response: StudioPropDetailResponse = { prop: customerFacingProp(result.prop) };
   return NextResponse.json(response, { status: 200 });
 }
 

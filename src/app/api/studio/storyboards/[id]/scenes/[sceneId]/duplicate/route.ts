@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { duplicateStudioScene } from "@/server/studio/studio-storyboard-service";
 import type { StudioSceneDetailResponse } from "@/types/studio-api";
+import { customerFacingScene } from "@/lib/studio-customer-facing-media";
 
 type RouteContext = { params: Promise<{ id: string; sceneId: string }> };
 
@@ -20,6 +21,6 @@ export async function POST(_request: Request, context: RouteContext) {
     );
   }
 
-  const response: StudioSceneDetailResponse = { scene: result.scene };
+  const response: StudioSceneDetailResponse = { scene: customerFacingScene(result.scene) };
   return NextResponse.json(response, { status: 201 });
 }

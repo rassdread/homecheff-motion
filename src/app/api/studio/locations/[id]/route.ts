@@ -7,6 +7,7 @@ import {
 } from "@/server/studio/studio-location-service";
 import type { StudioLocationDetailResponse } from "@/types/studio-api";
 import type { StudioLocationUpdateInput } from "@/lib/studio-location-validation";
+import { customerFacingLocation } from "@/lib/studio-customer-facing-media";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -24,7 +25,7 @@ export async function GET(_: Request, context: RouteContext) {
     return NextResponse.json({ error: "Location not found.", code: "NOT_FOUND" }, { status: 404 });
   }
 
-  const body: StudioLocationDetailResponse = { location };
+  const body: StudioLocationDetailResponse = { location: customerFacingLocation(location) };
   return NextResponse.json(body, { status: 200 });
 }
 
@@ -50,7 +51,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     );
   }
 
-  const response: StudioLocationDetailResponse = { location: result.location };
+  const response: StudioLocationDetailResponse = { location: customerFacingLocation(result.location) };
   return NextResponse.json(response, { status: 200 });
 }
 

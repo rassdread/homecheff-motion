@@ -15,6 +15,7 @@ import type {
   StudioSceneImageDetailResponse,
   StudioSceneImageListResponse,
 } from "@/types/studio-api";
+import { customerFacingSceneImage } from "@/lib/studio-customer-facing-media";
 
 type RouteContext = { params: Promise<{ id: string; sceneId: string }> };
 
@@ -33,7 +34,7 @@ export async function GET(_request: Request, context: RouteContext) {
     );
   }
 
-  const body: StudioSceneImageListResponse = { images: result.images };
+  const body: StudioSceneImageListResponse = { images: result.images.map(customerFacingSceneImage) };
   return NextResponse.json(body, { status: 200 });
 }
 
@@ -181,7 +182,7 @@ export async function POST(request: Request, context: RouteContext) {
   const body: StudioSceneImageDetailResponse & {
     generationJob: ReturnType<typeof toStudioGenerationUiContract>;
   } = {
-    image: run.result.image,
+    image: customerFacingSceneImage(run.result.image),
     generationJob: toStudioGenerationUiContract(run.job),
   };
   return NextResponse.json(body, { status: 201 });
