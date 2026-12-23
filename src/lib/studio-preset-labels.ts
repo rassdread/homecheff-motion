@@ -12,6 +12,14 @@ const LABELS: Record<string, string> = {
   logo: "Bedrijfslogo",
   music: "Eigen muziek",
   voice: "Stem of voice-over",
+  background: "Achtergrondfoto",
+  stadium_background: "Stadionfoto",
+  microphone: "Microfoonfoto",
+  reporter: "Foto van de reporter",
+  skateboard: "Skateboardfoto",
+  snowboard: "Snowboardfoto",
+  sports_car: "Sportwagenfoto",
+  trophy: "Bekerfoto",
 };
 
 export function customerUploadLabel(value: string): string {

@@ -3,32 +3,27 @@
 import Link from "next/link";
 import { LibraryExperience } from "@/components/studio-2/library-view";
 
+const LINKS = [
+  { href: "/studio/app/projects", label: "Producties" },
+  { href: "/studio/app/series", label: "Series" },
+  { href: "/studio/app/episodes", label: "Afleveringen" },
+  { href: "/studio/app/library/personages", label: "Personages" },
+  { href: "/studio/app/library/audio", label: "Stemmen" },
+  { href: "/studio/app/library/muziek", label: "Muziek" },
+  { href: "/studio/app/library/media", label: "Afbeeldingen" },
+  { href: "/studio/app/wardrobe", label: "Kledingkast" },
+  { href: "/studio/app/downloads", label: "Downloads" },
+  { href: "/studio/app/versions", label: "Versies" },
+] as const;
+
 export default function LibraryPage() {
   return (
     <>
-      <p style={{ padding: "12px 16px 0" }}>
-        <Link href="/studio/app/projects">Mijn producties</Link>
-        {" · "}
-        <Link href="/studio/app/series">Mijn series</Link>
-        {" · "}
-        <Link href="/studio/app/episodes">Mijn afleveringen</Link>
-        {" · "}
-        <Link href="/studio/app/library/personages">Mijn personages</Link>
-        {" · "}
-        <Link href="/studio/app/library/audio">Mijn stemmen</Link>
-        {" · "}
-        <Link href="/studio/app/library/muziek">Mijn muziek</Link>
-        {" · "}
-        <Link href="/studio/app/library/media">Mijn afbeeldingen</Link>
-        {" · "}
-        <Link href="/studio/app/wardrobe">Mijn kledingkast</Link>
-        {" · "}
-        <Link href="/studio/app/downloads">Mijn downloads</Link>
-        {" · "}
-        <Link href="/studio/app/versions">Mijn versies</Link>
-        {" · "}
-        <Link href="/studio/app/library/muziek">Muziek beluisteren en kiezen</Link>
-      </p>
+      <nav className="s2-lib-nav" aria-label="Bibliotheekonderdelen">
+        {LINKS.map((item) => (
+          <Link key={item.href} href={item.href}>{item.label}</Link>
+        ))}
+      </nav>
       <LibraryExperience />
     </>
   );

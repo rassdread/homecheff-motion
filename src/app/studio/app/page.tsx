@@ -689,10 +689,10 @@ export default function StudioHomePage() {
     <main className={selection?.videoUrl ? "s2-home s2-split" : "s2-home"}>
       <div className="s2-desk" id="studio-chat">
       <h1>{selection ? (en ? "What do you want to change?" : "Wat wil je aanpassen?") : (en ? "What do you want to make?" : "Wat wil je maken?")}</h1>
-      <p className="s2-muted">
+      <p className="s2-lead s2-muted">
         {en
-          ? "Describe your idea. You can attach media, characters, products, or a brand. A chat message never starts a paid production."
-          : "Beschrijf je idee. Je kunt media, personages, producten of een merk toevoegen. Een chatbericht start nooit een betaalde productie."}
+          ? "Describe your idea. A chat message never starts a paid production."
+          : "Beschrijf je idee. Een chatbericht start nooit een betaalde productie."}
       </p>
       {selection ? (
       <details className="s2-advanced">
@@ -824,23 +824,6 @@ export default function StudioHomePage() {
       </fieldset>
       </details>
       ) : null}
-      {!selection ? (
-        <section>
-          <div className="s2-preset-strip" aria-label={en ? "Presets" : "Presets"}>
-            {studioPresetCards().slice(0, 12).map((preset) => (
-              <Link key={preset.id} className="s2-preset-card" href={preset.href}>
-                {preset.previewUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={preset.previewUrl} alt="" width={168} height={96} style={{ width: "100%", height: 96, objectFit: "cover", borderRadius: 12, marginBottom: 8 }} />
-                ) : null}
-                <strong>{preset.title}</strong>
-                <div className="s2-muted">{preset.description}</div>
-              </Link>
-            ))}
-          </div>
-          <p><Link href="/studio/app/presets?group=all">{en ? "See all presets" : "Bekijk alle presets"}</Link></p>
-        </section>
-      ) : null}
       {selectedMusic && !selection ? <p>{musicCardPrompt(selectedMusic, en ? "en" : "nl")}</p> : null}
       {selectedMusic ? (
         <StudioMusicCard
@@ -880,7 +863,7 @@ export default function StudioHomePage() {
         </div>
       ) : null}
       <form
-        className="s2-field"
+        className="s2-field s2-composer"
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
@@ -1169,8 +1152,7 @@ export default function StudioHomePage() {
             event.preventDefault();
             addFiles(files);
           }}
-          placeholder={selection ? (en ? "What do you want to change?" : "Wat wil je aanpassen?") : (en ? "What do you want to make?" : "Wat wil je maken?")}
-          style={{ minHeight: 88, border: "1px solid var(--line)", borderRadius: 16, padding: 12, background: "var(--surface)" }}
+          placeholder={selection ? (en ? "What do you want to change?" : "Wat wil je aanpassen?") : (en ? "Describe your idea" : "Beschrijf je idee")}
         />
         <div className="s2-actions">
           <button className="s2-quiet" type="button" onClick={() => setRoleMenu(true)}>+ {en ? "Add" : "Toevoegen"}</button>
@@ -1201,7 +1183,25 @@ export default function StudioHomePage() {
           ))}
         </div>
       ) : null}
-      <p><Link href="/studio/app/library/muziek">{en ? "Music library" : "Muziekbibliotheek"}</Link></p>
+      {!selection ? (
+        <section>
+          <div className="s2-section-head">
+            <h2>{en ? "Start from a preset" : "Start met een preset"}</h2>
+            <Link href="/studio/app/presets?group=all">{en ? "See all presets" : "Bekijk alle presets"}</Link>
+          </div>
+          <div className="s2-preset-strip" aria-label={en ? "Presets" : "Presets"}>
+            {studioPresetCards().slice(0, 12).map((preset) => (
+              <Link key={preset.id} className="s2-preset-card" href={preset.href}>
+                {preset.previewUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img className="s2-preset-thumb" src={preset.previewUrl} alt="" width={168} height={96} />
+                ) : null}
+                <strong>{preset.title}</strong>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
       {tiktokAllowed && tiktokChatTracks.length > 0 ? (
         <div className="s2-stack">
           {tiktokChatTracks.map((track) => {
@@ -1256,7 +1256,7 @@ export default function StudioHomePage() {
         </div>
       ) : null}
       </div>
-      <div className="s2-stage">
+      <div className="s2-home-stage">
       {draft.timecode != null ? (
         <button type="button" className="s2-quiet" onClick={() => rememberDraft({ ...draft, timecode: null, timecodeEnd: null })}>
           {en ? "From" : "Vanaf"} {formatClock(draft.timecode)}{draft.timecodeEnd != null ? `–${formatClock(draft.timecodeEnd)}` : ""} ×
@@ -1332,7 +1332,6 @@ export default function StudioHomePage() {
         }}>{en ? `Use ${formatClock(pausedAt)}` : `Gebruik ${formatClock(pausedAt)}`}</button>
       ) : null}
       </div>
-      <p><Link href="/studio/app/beoordeling">{en ? "Compare the characters" : "Bekijk de personages naast elkaar"}</Link></p>
       <details className="s2-manual">
         <summary>{en ? "Edit manually" : "Handmatig aanpassen"}</summary>
         {MANUAL_GROUPS.map((group) => (
@@ -1446,48 +1445,53 @@ export default function StudioHomePage() {
         {tiktokAllowed ? <Link className="s2-tile" href="/studio/app/tiktok/music">{en ? "TikTok music" : "TikTok-muziek"}</Link> : null}
       </div>
       {trendNote ? <p>{trendNote}</p> : null}
-      <p>
-        <button type="button" className="s2-quiet" onClick={() => {
-          void fetch("/api/studio/music-concept", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ episode3: true, music: selectedMusic?.title === "A Very Reggae Christmas" ? selectedMusic : null }),
-          }).then(async (response) => {
-            const body = (await response.json()) as { ok?: boolean; projectId?: string; storyboardUrl?: string; concept?: { music?: SelectedMusic } };
-            if (body.concept?.music) {
-              rememberSelectedMusic(body.concept.music);
-              setSelectedMusic(body.concept.music);
-            }
-            if (body.projectId) rememberMusicConceptId(body.projectId);
-            if (body.ok && body.storyboardUrl) router.push(body.storyboardUrl);
-          });
-        }}>{en ? "Prepare O DENNENBOOM concept" : "Bereid concept O DENNENBOOM voor"}</button>
-      </p>
-      <div className="s2-stack">
-        <p className="s2-muted">{en ? "Other music sources" : "Andere muziekbronnen"}</p>
-        <Link className="s2-quiet" href="/studio/app/library">{en ? "Studio music library" : "Studio-muziekbibliotheek"}</Link>
-        <label className="s2-field">
-          <span>{en ? "Own music upload" : "Eigen muziekupload"}</span>
-          <input type="file" accept="audio/*" onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (!file) return;
-            const previewUrl = URL.createObjectURL(file);
-            const audio = new Audio(previewUrl);
-            audio.addEventListener("loadedmetadata", () => {
-              const music = selectedMusicFromLibrary({
-                title: file.name.replace(/\.[^.]+$/, ""),
-                artist: en ? "Own upload" : "Eigen upload",
-                durationSeconds: Number.isFinite(audio.duration) ? Math.round(audio.duration) : null,
-                previewUrl,
-                libraryAssetId: `upload:${file.name}`,
-                source: "own_upload",
-              });
-              rememberSelectedMusic(music);
-              setSelectedMusic(music);
+      <details className="s2-more">
+        <summary>{en ? "More in Studio" : "Meer in Studio"}</summary>
+        <p><Link href="/studio/app/beoordeling">{en ? "Compare the characters" : "Bekijk de personages naast elkaar"}</Link></p>
+        <p><Link href="/studio/app/library/muziek">{en ? "Music library" : "Muziekbibliotheek"}</Link></p>
+        <p>
+          <button type="button" className="s2-quiet" onClick={() => {
+            void fetch("/api/studio/music-concept", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ episode3: true, music: selectedMusic?.title === "A Very Reggae Christmas" ? selectedMusic : null }),
+            }).then(async (response) => {
+              const body = (await response.json()) as { ok?: boolean; projectId?: string; storyboardUrl?: string; concept?: { music?: SelectedMusic } };
+              if (body.concept?.music) {
+                rememberSelectedMusic(body.concept.music);
+                setSelectedMusic(body.concept.music);
+              }
+              if (body.projectId) rememberMusicConceptId(body.projectId);
+              if (body.ok && body.storyboardUrl) router.push(body.storyboardUrl);
             });
-          }} />
-        </label>
-      </div>
+          }}>{en ? "Prepare O DENNENBOOM concept" : "Bereid concept O DENNENBOOM voor"}</button>
+        </p>
+        <div className="s2-stack">
+          <p className="s2-muted">{en ? "Other music sources" : "Andere muziekbronnen"}</p>
+          <Link className="s2-quiet" href="/studio/app/library">{en ? "Studio music library" : "Studio-muziekbibliotheek"}</Link>
+          <label className="s2-field">
+            <span>{en ? "Own music upload" : "Eigen muziekupload"}</span>
+            <input type="file" accept="audio/*" onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              const previewUrl = URL.createObjectURL(file);
+              const audio = new Audio(previewUrl);
+              audio.addEventListener("loadedmetadata", () => {
+                const music = selectedMusicFromLibrary({
+                  title: file.name.replace(/\.[^.]+$/, ""),
+                  artist: en ? "Own upload" : "Eigen upload",
+                  durationSeconds: Number.isFinite(audio.duration) ? Math.round(audio.duration) : null,
+                  previewUrl,
+                  libraryAssetId: `upload:${file.name}`,
+                  source: "own_upload",
+                });
+                rememberSelectedMusic(music);
+                setSelectedMusic(music);
+              });
+            }} />
+          </label>
+        </div>
+      </details>
       <h2>{en ? "Your videos" : "Jouw video’s"}</h2>
       {projects == null ? <p>{en ? "Loading projects…" : "Projecten laden…"}</p> : null}
       {projects?.length === 0 ? <p className="s2-muted">{en ? "No video yet. Start with Fun." : "Nog geen video. Begin met Fun."}</p> : null}

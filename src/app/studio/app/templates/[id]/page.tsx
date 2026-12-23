@@ -82,41 +82,47 @@ export default function PresetTemplatePage() {
     );
   }
   return (
-    <main>
+    <main className="s2-template">
+      {preset.previewUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img className="s2-template-preview" src={preset.previewUrl} alt="" />
+      ) : null}
       <h1>{preset.title}</h1>
-      <p>{preset.description}</p>
-      <p>Deze template is geopend met de gekozen preset. Vul de uploads in. Er start geen betaalde render.</p>
+      <p className="s2-lead">{preset.description}</p>
+      <p className="s2-muted">Vul de uploads in. Er start geen betaalde render.</p>
       <label className="s2-field">Titel<input value={title} onChange={(event) => setTitle(event.target.value)} /></label>
       <h2>Verplichte uploads</h2>
       {preset.requiredUploads.length === 0 ? <p>Geen verplichte upload voor deze template.</p> : preset.requiredUploads.map((item) => (
         isTextField(item)
-          ? <label key={item} className="s2-field">{item} · verplicht<input value={businessName} onChange={(event) => setBusinessName(event.target.value)} /></label>
-          : <label key={item} className="s2-field">{item} · verplicht<input type="file" accept="image/*,video/*" multiple onChange={(event) => void upload(item, event.target.files?.[0])} /></label>
+          ? <label key={item} className="s2-upload">{item}<input value={businessName} onChange={(event) => setBusinessName(event.target.value)} /></label>
+          : <label key={item} className="s2-upload">{item}<input type="file" accept="image/*,video/*" multiple onChange={(event) => void upload(item, event.target.files?.[0])} /></label>
       ))}
-      <h2>Optionele uploads</h2>
-      {preset.optionalUploads.length === 0 ? <p>Geen optionele upload.</p> : preset.optionalUploads.map((item) => (
-        <label key={item} className="s2-field">{item} · optioneel<input type="file" accept="image/*,video/*,audio/*" onChange={(event) => void upload(item, event.target.files?.[0])} /></label>
-      ))}
+      <details className="s2-more">
+        <summary>Optionele uploads</summary>
+        {preset.optionalUploads.length === 0 ? <p>Geen optionele upload.</p> : preset.optionalUploads.map((item) => (
+          <label key={item} className="s2-upload">{item}<input type="file" accept="image/*,video/*,audio/*" onChange={(event) => void upload(item, event.target.files?.[0])} /></label>
+        ))}
+      </details>
       {uploads.length || files.length ? (
         <ul>
           {(uploads.length ? uploads.map((item) => item.fileName) : files).map((file) => (
-            <li key={file}>{file} <button type="button" onClick={() => { setFiles((current) => current.filter((item) => item !== file)); setUploads((current) => current.filter((item) => item.fileName !== file)); }}>Verwijderen</button></li>
+            <li key={file}>{file} <button type="button" className="s2-quiet" onClick={() => { setFiles((current) => current.filter((item) => item !== file)); setUploads((current) => current.filter((item) => item.fileName !== file)); }}>Verwijderen</button></li>
           ))}
         </ul>
       ) : null}
-      <p>Inbegrepen: lokale tekst, volgorde en bestaande muziek. Nieuwe AI-onderdelen kosten HC.</p>
-      <p>Prijsvoorstel, nog niet actief als tarief: {quote ? `${quote.advisedHc} HC · circa €${quote.indicativeEur.toFixed(2)}` : "onbekend"}.</p>
-      <p>Bandbreedte providerkosten: {quote ? `$${quote.realisticUsd.toFixed(2)} realistisch tot $${quote.conservativeUsd.toFixed(2)} conservatief` : "onbekend"}.</p>
-      <p>Beschikbaar saldo: {balance == null ? "onbekend tot je bent ingelogd" : `${balance} HC`}.</p>
-      <p>Verwacht resterend saldo: {balance == null || !quote ? "onbekend" : `${Math.max(0, balance - quote.advisedHc)} HC bij dit voorstel`}.</p>
-      <p>Bij een mislukte generatie wordt doorgaans teruggeboekt wanneer Studio de taak als mislukt markeert. Een onbekende providerstatus start geen tweede betaalde poging.</p>
-      <p>
-        <button type="button" onClick={() => { window.localStorage.setItem(storageKey, JSON.stringify({ title, businessName, files, uploads })); setSaved(true); }}>Opslaan</button>
-      </p>
+      <div className="s2-quote">
+        <strong>Prijsvoorstel</strong>
+        <p>{quote ? `${quote.advisedHc} HC · circa €${quote.indicativeEur.toFixed(2)}` : "onbekend"}</p>
+        <p className="s2-muted">Nog niet actief als tarief. Beschikbaar saldo: {balance == null ? "onbekend tot je bent ingelogd" : `${balance} HC`}.</p>
+        <p className="s2-muted">Verwacht resterend saldo: {balance == null || !quote ? "onbekend" : `${Math.max(0, balance - quote.advisedHc)} HC bij dit voorstel`}.</p>
+      </div>
+      <p className="s2-muted">Lokale tekst, volgorde en bestaande muziek zijn inbegrepen. Nieuwe AI-onderdelen kosten HC. Productie start pas na een zichtbare kostenbevestiging in de chat.</p>
+      <div className="s2-actions">
+        <button className="s2-quiet" type="button" onClick={() => { window.localStorage.setItem(storageKey, JSON.stringify({ title, businessName, files, uploads })); setSaved(true); }}>Opslaan</button>
+        <Link className="s2-primary" href={`/studio/app?preset=${encodeURIComponent(preset.id)}`}>Verder in de Studio-chat</Link>
+      </div>
       {saved ? <p>Template is lokaal opgeslagen en kan opnieuw worden geopend.</p> : null}
       {note ? <p>{note}</p> : null}
-      <p><Link className="s2-primary" href={`/studio/app?preset=${encodeURIComponent(preset.id)}`}>Verder in de Studio-chat</Link></p>
-      <p>Productie start pas na een zichtbare kostenbevestiging in de chat.</p>
     </main>
   );
 }

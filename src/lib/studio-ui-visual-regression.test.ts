@@ -13,6 +13,11 @@ test("studio home keeps the AI-first question and hides advanced commercial cont
   assert.doesNotMatch(home, /Creator 20, Pro 80 en Studio 200/);
   assert.match(home, /Een chatbericht start nooit een betaalde productie/);
   assert.match(home, /\+ \{en \? "Add" : "Toevoegen"\}/);
+  assert.match(home, /s2-composer/);
+  assert.ok(home.indexOf("s2-composer") < home.indexOf("s2-preset-strip"));
+  assert.match(home, /Meer in Studio/);
+  assert.match(home, /s2-home-stage/);
+  assert.doesNotMatch(home, /className="s2-stage"/);
 });
 
 test("preset catalog stays complete, public, and opens a template", () => {
@@ -35,6 +40,17 @@ test("preset library opens the matching template instead of a saved-only notice"
   assert.match(library, /Open template/);
   assert.match(library, /href=\{preset\.href\}/);
   assert.doesNotMatch(library, /Dit voorbeeld toont alleen de template/);
+});
+
+test("customer template and subscription pages stay commercial-safe and readable", () => {
+  const template = readFileSync("src/app/studio/app/templates/[id]/page.tsx", "utf8");
+  const subscription = readFileSync("src/app/studio/app/account/subscription/page.tsx", "utf8");
+  const library = readFileSync("src/app/studio/app/library/page.tsx", "utf8");
+  assert.doesNotMatch(template, /Bandbreedte providerkosten/);
+  assert.match(template, /s2-template/);
+  assert.match(subscription, /s2-plan-grid/);
+  assert.match(subscription, /Creator/);
+  assert.match(library, /s2-lib-nav/);
 });
 
 test("paid AI chat stays blocked in the director contract", () => {

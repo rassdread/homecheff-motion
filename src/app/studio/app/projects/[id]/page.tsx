@@ -256,22 +256,27 @@ export default function ProjectPage() {
             <a className="s2-quiet" download href={`${detail.assets?.full || detail.assets?.standalone || active}${((detail.assets?.full || detail.assets?.standalone || active).includes("?") ? "&" : "?")}download=1`}>{say("Downloaden", "Download")}</a>
             <button type="button" className="s2-quiet" onClick={() => { void navigator.clipboard.writeText(window.location.href); setMessage(say("Projectlink gekopieerd. Delen blijft een bewuste keuze.", "Project link copied. Sharing stays a conscious choice.")); }}>{say("Delen", "Share")}</button>
             <a className="s2-quiet" href="#versies">{say("Versies bekijken", "View versions")}</a>
-            {detail.assets?.tiktok ? <a className="s2-quiet" href={`${detail.assets.tiktok}&download=1`}>{say("Download TikTok-versie", "Download TikTok version")}</a> : null}
-            {detail.assets?.standalone ? <a className="s2-quiet" href={`${detail.assets.standalone}&download=1`}>{say("Download zonder Studio-balk", "Download without Studio bar")}</a> : null}
-            {detail.assets?.branded ? <a className="s2-quiet" href={`${detail.assets.branded}&download=1`}>{say("Download zonder ondertiteling", "Download without subtitles")}</a> : null}
-            {detail.assets?.clean ? <a className="s2-quiet" href={`${detail.assets.clean}&download=1`}>{say("Download schone master", "Download clean master")}</a> : null}
-            {detail.assets?.subtitled ? <a className="s2-quiet" href={`${detail.assets.subtitled}&download=1`}>{say("Download ondertiteld", "Download subtitled")}</a> : null}
-            {detail.assets?.srt ? <a className="s2-quiet" href={`${detail.assets.srt}&download=1`}>{say("Download SRT", "Download SRT")}</a> : null}
-            {detail.assets?.audio ? <a className="s2-quiet" href={`${detail.assets.audio}&download=1`}>{say("Download audiomaster", "Download audio master")}</a> : null}
-            {detail.assets?.dialogue ? <a className="s2-quiet" href={`${detail.assets.dialogue}&download=1`}>{say("Download dialoog", "Download dialogue")}</a> : null}
-            {detail.assets?.sfx ? <a className="s2-quiet" href={`${detail.assets.sfx}&download=1`}>{say("Download geluidseffecten", "Download sound effects")}</a> : null}
-            {detail.assets?.commercial ? <a className="s2-quiet" href={`${detail.assets.commercial}&download=1`}>{say("Download commercial", "Download commercial")}</a> : null}
-            {detail.assets?.mobile ? <a className="s2-quiet" href={`${detail.assets.mobile}&download=1`}>{say("Download mobiele versie", "Download mobile version")}</a> : null}
-            {detail.assets?.archive ? <a className="s2-quiet" href={`${detail.assets.archive}&download=1`}>{say("Download HQ-master", "Download HQ master")}</a> : null}
-            {detail.assets?.nomusic ? <a className="s2-quiet" href={`${detail.assets.nomusic}&download=1`}>{say("Download zonder muziek", "Download without music")}</a> : null}
-            {detail.assets?.last10 ? <a className="s2-quiet" href={`${detail.assets.last10}&download=1`}>{say("Download laatste 10 seconden", "Download last 10 seconds")}</a> : null}
-            {detail.assets?.endcard ? <a className="s2-quiet" href={`${detail.assets.endcard}&download=1`}>{say("Download eindkaart", "Download end card")}</a> : null}
           </div>
+          <details className="s2-download-more">
+            <summary>{say("Meer downloads", "More downloads")}</summary>
+            <div className="s2-actions">
+              {detail.assets?.tiktok ? <a className="s2-quiet" href={`${detail.assets.tiktok}&download=1`}>{say("Download TikTok-versie", "Download TikTok version")}</a> : null}
+              {detail.assets?.standalone ? <a className="s2-quiet" href={`${detail.assets.standalone}&download=1`}>{say("Download zonder Studio-balk", "Download without Studio bar")}</a> : null}
+              {detail.assets?.branded ? <a className="s2-quiet" href={`${detail.assets.branded}&download=1`}>{say("Download zonder ondertiteling", "Download without subtitles")}</a> : null}
+              {detail.assets?.clean ? <a className="s2-quiet" href={`${detail.assets.clean}&download=1`}>{say("Download schone master", "Download clean master")}</a> : null}
+              {detail.assets?.subtitled ? <a className="s2-quiet" href={`${detail.assets.subtitled}&download=1`}>{say("Download ondertiteld", "Download subtitled")}</a> : null}
+              {detail.assets?.srt ? <a className="s2-quiet" href={`${detail.assets.srt}&download=1`}>{say("Download SRT", "Download SRT")}</a> : null}
+              {detail.assets?.audio ? <a className="s2-quiet" href={`${detail.assets.audio}&download=1`}>{say("Download audiomaster", "Download audio master")}</a> : null}
+              {detail.assets?.dialogue ? <a className="s2-quiet" href={`${detail.assets.dialogue}&download=1`}>{say("Download dialoog", "Download dialogue")}</a> : null}
+              {detail.assets?.sfx ? <a className="s2-quiet" href={`${detail.assets.sfx}&download=1`}>{say("Download geluidseffecten", "Download sound effects")}</a> : null}
+              {detail.assets?.commercial ? <a className="s2-quiet" href={`${detail.assets.commercial}&download=1`}>{say("Download commercial", "Download commercial")}</a> : null}
+              {detail.assets?.mobile ? <a className="s2-quiet" href={`${detail.assets.mobile}&download=1`}>{say("Download mobiele versie", "Download mobile version")}</a> : null}
+              {detail.assets?.archive ? <a className="s2-quiet" href={`${detail.assets.archive}&download=1`}>{say("Download HQ-master", "Download HQ master")}</a> : null}
+              {detail.assets?.nomusic ? <a className="s2-quiet" href={`${detail.assets.nomusic}&download=1`}>{say("Download zonder muziek", "Download without music")}</a> : null}
+              {detail.assets?.last10 ? <a className="s2-quiet" href={`${detail.assets.last10}&download=1`}>{say("Download laatste 10 seconden", "Download last 10 seconds")}</a> : null}
+              {detail.assets?.endcard ? <a className="s2-quiet" href={`${detail.assets.endcard}&download=1`}>{say("Download eindkaart", "Download end card")}</a> : null}
+            </div>
+          </details>
           {versions.length > 1 ? (
             <p className="s2-muted">{say("Vergelijk versies via de knoppen hieronder. De nieuwste standaardversie opent eerst.", "Compare versions with the buttons below. The latest default version opens first.")}</p>
           ) : null}

@@ -51,14 +51,17 @@ function PresetLibrary() {
   return (
     <main>
       <h1>{en ? "Experiences" : "Ervaringen"}</h1>
-      <p className="s2-muted">{en ? `${presets.length} experiences. Opening a preset never starts a paid render.` : `${presets.length} ervaringen. Een preset openen start nooit een betaalde render.`}</p>
-      <input className="s2-field" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={en ? "Search" : "Zoeken"} aria-label={en ? "Search" : "Zoeken"} style={{ minHeight: 44, borderRadius: 12, border: "1px solid var(--line)", padding: "0 12px", background: "var(--surface)" }} />
-      <div className="s2-preset-strip" role="tablist" aria-label={en ? "Categories" : "Categorieën"}>
-        <Link className="s2-quiet" href="/studio/app/presets?group=fun">Fun</Link>
-        <Link className="s2-quiet" href="/studio/app/presets?group=favorites">{en ? "Favourites" : "Favorieten"}</Link>
-        <Link className="s2-quiet" href="/studio/app/presets?group=all">{en ? "All presets" : "Alle presets"}</Link>
+      <p className="s2-lead s2-muted">{en ? `${presets.length} experiences. Opening a preset never starts a paid render.` : `${presets.length} ervaringen. Een preset openen start nooit een betaalde render.`}</p>
+      <label className="s2-field">
+        <span className="s2-muted">{en ? "Search" : "Zoeken"}</span>
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={en ? "Search presets" : "Zoek een preset"} aria-label={en ? "Search" : "Zoeken"} />
+      </label>
+      <div className="s2-lib-nav" role="tablist" aria-label={en ? "Categories" : "Categorieën"}>
+        <Link href="/studio/app/presets?group=fun">Fun</Link>
+        <Link href="/studio/app/presets?group=favorites">{en ? "Favourites" : "Favorieten"}</Link>
+        <Link href="/studio/app/presets?group=all">{en ? "All presets" : "Alle presets"}</Link>
         {FUN.map((item) => (
-          <Link key={item.id} className="s2-quiet" href={`/studio/app/presets?group=${item.id}`}>{en ? item.en : item.nl}</Link>
+          <Link key={item.id} href={`/studio/app/presets?group=${item.id}`}>{en ? item.en : item.nl}</Link>
         ))}
       </div>
       <div className="s2-grid">
@@ -67,13 +70,10 @@ function PresetLibrary() {
             <Link href={preset.href}>
               {preset.previewUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={preset.previewUrl} alt="" style={{ width: "100%", height: 120, objectFit: "cover", borderRadius: 12, marginBottom: 8 }} />
+                <img className="s2-preset-thumb" src={preset.previewUrl} alt="" />
               ) : null}
-              <div className="s2-cap">
-                <strong>{preset.title}</strong>
-                <div className="s2-muted">{preset.description}</div>
-                <div className="s2-muted">{en ? "Needed" : "Nodig"}: {preset.requiredUploads.join(", ") || (en ? "none" : "geen")}</div>
-              </div>
+              <strong>{preset.title}</strong>
+              <div className="s2-muted">{preset.description}</div>
             </Link>
             <div className="s2-actions">
               <button
