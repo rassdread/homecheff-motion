@@ -9,7 +9,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { prisma } from "@/lib/prisma";
-import { resolvePublicBlobUrlByPathname } from "@/lib/vercel-blob-config";
+import { downloadStudioMedia, resolvePublicBlobUrlByPathname } from "@/lib/vercel-blob-config";
 import {
   applyReuseFieldChanges,
   buildReuseMediaTimeline,
@@ -174,7 +174,7 @@ export async function executeReuseMediaProduction(input: {
         return { url, dest };
       });
       for (const row of lines) {
-        const response = await fetch(row.url);
+        const response = await downloadStudioMedia(row.url);
         if (!response.ok) throw new Error("ASSET_UNAVAILABLE");
         await writeFile(row.dest, Buffer.from(await response.arrayBuffer()));
       }

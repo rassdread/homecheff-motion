@@ -12,6 +12,7 @@ import {
   startActingProof,
   storeVoiceComparison,
 } from "@/server/studio/comedy-performance-trial";
+import { streamStoredCustomerMedia } from "@/server/studio/customer-asset-media";
 
 export const maxDuration = 300;
 
@@ -19,14 +20,6 @@ export const maxDuration = 300;
  * Owner-only trial. It does not change the customer comedy voice lock
  * and it does not write an export or a render version.
  */
-function attachment(filename: string, contentType: string): HeadersInit {
-  return {
-    "Content-Type": contentType,
-    "Content-Disposition": `attachment; filename="${filename}"`,
-    "Cache-Control": "private, no-store",
-  };
-}
-
 export async function POST(request: Request) {
   const user = await requireActiveUser();
   if (user instanceof NextResponse) return user;
@@ -115,17 +108,18 @@ export async function GET(request: Request) {
     if (!speaker) return NextResponse.json({ ok: false, code: "COMPARISON_SPEAKER" }, { status: 400 });
     const source = await readComparisonUrl({ userId: user.id, projectId, speaker });
     if (!source) return NextResponse.json({ ok: false, code: "ASSET_NOT_READY" }, { status: 404 });
-    const media = await fetch(source);
-    if (!media.ok || !media.body) return NextResponse.json({ ok: false, code: "ASSET_FETCH_FAILED" }, { status: 502 });
     const filename = speaker === "cheff" ? "cheff-v2-v3-v4.mp4" : "rasta-v2-v3-v4.mp4";
-    return new NextResponse(media.body, { headers: attachment(filename, "video/mp4") });
+    return streamStoredCustomerMedia({ stored: source, range: request.headers.get("range"), download: true, filename });
   }
   if (asset === "pose") {
     const source = await readPoseUrl({ userId: user.id, projectId });
     if (!source) return NextResponse.json({ ok: false, code: "ASSET_NOT_READY" }, { status: 404 });
-    const media = await fetch(source);
-    if (!media.ok || !media.body) return NextResponse.json({ ok: false, code: "ASSET_FETCH_FAILED" }, { status: 502 });
-    return new NextResponse(media.body, { headers: attachment("cheff-warning-pose.png", "image/png") });
+    return streamStoredCustomerMedia({
+      stored: source,
+      range: request.headers.get("range"),
+      download: true,
+      filename: "cheff-warning-pose.png",
+    });
   }
   if (!trialId) {
     return NextResponse.json({ ok: false, code: "TRIAL_REQUIRED" }, { status: 400 });
@@ -146,18 +140,17 @@ export async function GET(request: Request) {
       ? trial.proof?.motionUrl
       : trial.audioUrl;
   if (!source) return NextResponse.json({ ok: false, code: "ASSET_NOT_READY" }, { status: 404 });
-  const media = await fetch(source);
-  if (!media.ok || !media.body) {
-    return NextResponse.json({ ok: false, code: "ASSET_FETCH_FAILED" }, { status: 502 });
-  }
-  const contentType = media.headers.get("content-type") || (asset === "audio" || !asset ? "audio/mpeg" : "video/mp4");
-  if (download && asset === "video") {
-    return new NextResponse(media.body, { headers: attachment("cheff-proof.mp4", "video/mp4") });
-  }
-  return new NextResponse(media.body, {
-    headers: {
-      "Content-Type": contentType,
-      "Cache-Control": "private, no-store",
-    },
+  return streamStoredCustomerMedia({
+    stored: source,
+    range: request.headers.get("range"),
+    download: download && asset === "video",
+    filename: asset === "video" ? "cheff-proof.mp4" : asset === "motion" ? "cheff-motion.mp4" : "cheff-trial.mp3",
   });
+}
+
+export async function HEAD(request: Request) {
+  const headers = new Headers(request.headers);
+  headers.set("range", "bytes=0-0");
+  const response = await GET(new Request(request.url, { method: "GET", headers }));
+  return new NextResponse(null, { status: response.status, headers: response.headers });
 }

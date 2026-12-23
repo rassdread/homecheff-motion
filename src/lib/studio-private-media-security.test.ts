@@ -156,6 +156,27 @@ test("customer media streams reject arbitrary remote URLs", () => {
   assert.doesNotMatch(stream, /searchParams\.get\("url"\)/);
 });
 
+test("nested customer payloads hide blob URLs in lists, storyboards and comedy exports", () => {
+  const list = readFileSync("src/server/animation-projects/list-projects-handler.ts", "utf8");
+  const comedy = readFileSync("src/app/api/studio/orchestrator/generative-production/route.ts", "utf8");
+  const trial = readFileSync("src/app/api/studio/comedy-performance-trial/route.ts", "utf8");
+  assert.match(list, /customerFacingAnimationProjectList/);
+  assert.match(comedy, /streamStoredCustomerMedia/);
+  assert.match(comedy, /customerFacingExportUrl/);
+  assert.match(comedy, /export async function HEAD/);
+  assert.doesNotMatch(comedy, /await fetch\(mediaUrl\)/);
+  assert.match(trial, /streamStoredCustomerMedia/);
+  assert.doesNotMatch(trial, /await fetch\(source\)/);
+  const blob = "https://abc.private.blob.vercel-storage.com/studio/secret.mp4";
+  const rewritten = replaceKnownBlobUrls(
+    { generatedPrompt: `use ${blob} as reference`, nested: { referenceImageUrl: blob } },
+    new Map([[blob, "/api/studio/characters/char1/media?kind=portrait"]]),
+  ) as { generatedPrompt: string; nested: { referenceImageUrl: string } };
+  assert.equal(rewritten.nested.referenceImageUrl, "/api/studio/characters/char1/media?kind=portrait");
+  assert.match(rewritten.generatedPrompt, /\/api\/studio\/characters\/char1\/media\?kind=portrait/);
+  assert.doesNotMatch(JSON.stringify(rewritten), /blob\.vercel-storage/);
+});
+
 test("legacy dry-run stays read-only and does not print URLs", () => {
   const script = readFileSync("scripts/fase566-private-media-dry-run.ts", "utf8");
   assert.match(script, /mode: "dry-run"/);

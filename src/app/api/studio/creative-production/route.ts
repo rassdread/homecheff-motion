@@ -629,9 +629,14 @@ export async function mediaResponse(request: Request, projectId: string, version
       ? (project.studioHandoffJson as { importedPosterUrl?: string }).importedPosterUrl
       : null;
     if (remotePoster?.startsWith("https://")) {
-      const upstream = await fetch(remotePoster);
+      const { isBlobStorageUrl } = await import("@/lib/studio-media-classification");
+      if (!isBlobStorageUrl(remotePoster)) {
+        return NextResponse.json({ ok: false, code: "POSTER_MISSING" }, { status: 404 });
+      }
+      const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
+      const upstream = await fetchStudioBlob(remotePoster);
       if (!upstream.ok) return NextResponse.json({ ok: false, code: "POSTER_MISSING" }, { status: 404 });
-      return new NextResponse(upstream.body, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=3600" } });
+      return new NextResponse(upstream.body, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, no-store" } });
     }
     return NextResponse.json({ ok: false, code: "POSTER_MISSING" }, { status: 404 });
   }

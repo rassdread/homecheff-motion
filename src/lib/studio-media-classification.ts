@@ -217,10 +217,15 @@ export function sanitizeCustomerMediaPayload(value: unknown, replacements: Map<s
   return replaceKnownBlobUrls(value, replacements);
 }
 
+const EMBEDDED_BLOB_URL = /https:\/\/[^\s"'\\]+blob\.vercel-storage\.com\/[^\s"'\\]*/gi;
+
 export function replaceKnownBlobUrls(value: unknown, replacements: Map<string, string>): unknown {
   if (typeof value === "string") {
     if (replacements.has(value)) return replacements.get(value);
     if (isBlobStorageUrl(value)) return null;
+    if (/blob\.vercel-storage\.com/i.test(value)) {
+      return value.replace(EMBEDDED_BLOB_URL, (url) => replacements.get(url) ?? "");
+    }
     return value;
   }
   if (Array.isArray(value)) return value.map((item) => replaceKnownBlobUrls(item, replacements));

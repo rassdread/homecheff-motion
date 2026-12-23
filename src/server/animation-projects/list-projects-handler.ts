@@ -290,9 +290,10 @@ export async function listAnimationProjectsForUser(params: {
       }))
     );
 
+    const { customerFacingAnimationProjectList } = await import("@/lib/studio-customer-facing-media");
     return {
       ok: true,
-      body: {
+      body: customerFacingAnimationProjectList({
         projects,
         bundles,
         page: bundleResult.page,
@@ -300,7 +301,7 @@ export async function listAnimationProjectsForUser(params: {
         total: bundleResult.total,
         hasMore: bundleResult.hasMore,
         gallerySection: section,
-      },
+      }),
     };
   } catch (error) {
     const logMessage = error instanceof Error ? error.message : String(error);

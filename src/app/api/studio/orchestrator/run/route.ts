@@ -410,7 +410,8 @@ export async function POST(request: Request) {
 
   if (orchestrator.musicAudioUrl) {
     try {
-      const audioRes = await fetch(orchestrator.musicAudioUrl);
+      const { downloadStudioMedia } = await import("@/lib/vercel-blob-config");
+      const audioRes = await downloadStudioMedia(orchestrator.musicAudioUrl);
       if (audioRes.ok) {
         const buffer = Buffer.from(await audioRes.arrayBuffer());
         await uploadStoryboardExternalAudio({

@@ -13,6 +13,7 @@ import { prisma } from "@/lib/prisma";
 import { interpretCustomerProductionRequest } from "@/lib/studio-motion-route";
 import { resolveFfmpegForTextOverlay, runFfmpegCapture } from "@/lib/video-ffmpeg-capability";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
+import { downloadStudioMedia } from "@/lib/vercel-blob-config";
 
 export type ContinuityEditResult = {
   ok: boolean;
@@ -129,7 +130,7 @@ export async function executeExistingContinuityEdit(input: {
       { url: closeUrl, dest: closePath },
       { url: voiceUrl, dest: voicePath },
     ]) {
-      const response = await fetch(row.url);
+      const response = await downloadStudioMedia(row.url);
       if (!response.ok) {
         return { ok: false, code: "ASSET_UNREADABLE", providerCalls: 0, creditsConsumed: 0 };
       }

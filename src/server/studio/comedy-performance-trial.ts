@@ -19,6 +19,7 @@ import { resolveVoiceModelRoute } from "@/lib/studio-voice-model-route";
 import { getVoiceProfilePreset } from "@/lib/studio-voice-profiles";
 import { withStudioCreditGate } from "@/server/studio-account/with-studio-credit-gate";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
+import { downloadStudioMedia } from "@/lib/vercel-blob-config";
 import { uploadStoryboardVoiceAudio } from "@/server/studio/studio-voice-blob";
 import {
   assertViduApiKeyPresent,
@@ -405,7 +406,7 @@ export async function startActingProof(input: {
   if (!plateUrl?.startsWith("http")) {
     return { ok: false, status: 400, code: "PLATE_MISSING", message: "The approved CHEFF plate is missing." };
   }
-  const sourceRes = await fetch(plateUrl);
+  const sourceRes = await downloadStudioMedia(plateUrl);
   if (!sourceRes.ok) return { ok: false, status: 502, code: "PLATE_FETCH_FAILED", message: "Could not read the CHEFF plate." };
   const source = Buffer.from(await sourceRes.arrayBuffer());
   const meta = await sharp(source).metadata();

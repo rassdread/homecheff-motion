@@ -63,6 +63,8 @@ import {
   requestWorkerProofCompact,
 } from "@/lib/video-worker-client";
 import { createPronunciationTake } from "@/server/studio/comedy-performance-trial";
+import { customerFacingExportUrl } from "@/lib/studio-customer-facing-media";
+import { streamStoredCustomerMedia } from "@/server/studio/customer-asset-media";
 
 export const maxDuration = 300;
 
@@ -81,17 +83,14 @@ export async function GET(request: Request) {
     if (!mediaUrl) {
       return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
     }
-    const media = await fetch(mediaUrl);
-    if (!media.ok) return NextResponse.json({ ok: false, code: "MEDIA_UNREADABLE" }, { status: 502 });
     const filename = directed === "play" || directed === "proof-play" ? "dialogue-proof.mp4" : directed === "proof-compact" ? "dialogue-proof-compact.mp4" : directed === "proof-cheff-restore" ? "dialogue-cheff-restore.mp4" : directed === "proof-cheff-mouth" ? "dialogue-cheff-mouth.mp4" : directed === "proof-cheff-compare" ? "dialogue-cheff-compare.mp4" : directed === "proof-sync3" ? "dialogue-sync3.mp4" : directed === "proof-sync3-source" ? "dialogue-sync3-source.mp4" : directed === "proof-sync3-frame" ? "dialogue-sync3-frame.png" : directed === "proof-vidu-cheff" ? "dialogue-vidu-cheff.mp4" : directed === "pronunciation" ? "punchline-pronunciation.mp3" : directed === "restored-plate" ? "dialogue-plate-restored.png" : directed.startsWith("ref-") ? `${directed}.png` : directed.includes("sfx") ? `${directed}.mp3` : directed === "plate" ? "dialogue-plate.png" : `${directed}.mp4`;
-    const type = directed === "pronunciation" || directed.includes("sfx") ? "audio/mpeg" : directed === "plate" || directed === "restored-plate" || directed.startsWith("ref-") || directed === "proof-sync3-frame" ? "image/png" : "video/mp4";
     const download = url.searchParams.get("download") === "1";
     const inline = directed === "play" || directed === "proof-play" || directed === "proof-compact" || directed === "proof-cheff-isolate" || directed === "proof-cheff-lipsync" || directed === "proof-cheff-restore" || directed === "proof-cheff-mouth" || directed === "proof-cheff-compare" || directed === "proof-slice-cheff" || directed === "proof-sync3" || directed === "proof-sync3-source" || directed === "proof-sync3-frame" || directed === "proof-sync3-boxes" || directed === "proof-sync3-box" || directed === "proof-sync3-mouth" || directed === "proof-vidu-cheff" || directed === "proof-motion" || directed === "restored-plate" || directed === "pronunciation" || directed.startsWith("ref-");
-    return new NextResponse(media.body, {
-      headers: {
-        "Content-Type": type,
-        "Content-Disposition": download || !inline ? `attachment; filename="${filename}"` : "inline",
-      },
+    return streamStoredCustomerMedia({
+      stored: mediaUrl,
+      range: request.headers.get("range"),
+      download: download || !inline,
+      filename,
     });
   }
   if (directed === "status") {
@@ -127,7 +126,7 @@ export async function GET(request: Request) {
   const previousExport =
     state.exportUrl && state.playbackHref && state.editorHref
       ? {
-          exportUrl: state.exportUrl,
+          exportUrl: customerFacingExportUrl(projectId, state.exportUrl) ?? state.exportUrl,
           playbackHref: state.playbackHref,
           editorHref: state.editorHref,
         }
@@ -526,4 +525,11 @@ export async function POST(request: Request) {
     walletCovers,
     projectBound: false,
   });
+}
+
+export async function HEAD(request: Request) {
+  const headers = new Headers(request.headers);
+  headers.set("range", "bytes=0-0");
+  const response = await GET(new Request(request.url, { method: "GET", headers }));
+  return new NextResponse(null, { status: response.status, headers: response.headers });
 }

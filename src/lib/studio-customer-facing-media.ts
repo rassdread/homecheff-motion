@@ -5,6 +5,7 @@ import {
   customerGeneratedReferenceMediaUrl,
   customerLocationMediaUrl,
   customerOwnedMediaUrl,
+  ownedMediaReplacements,
   customerPropMediaUrl,
   customerSceneImageMediaUrl,
   customerStoryboardVoiceMediaUrl,
@@ -152,13 +153,79 @@ export function customerFacingProp<T extends StudioPropListItem | StudioPropDeta
   };
 }
 
+function rewriteReferenceAssetUrl(
+  url: string | null | undefined,
+  replacement: string,
+): string | null {
+  return customerFacingStoredUrl(url, replacement);
+}
+
+function customerFacingGenerationSettings(
+  settings: StudioSceneImageListItem["generationSettings"],
+): StudioSceneImageListItem["generationSettings"] {
+  if (!settings?.referenceAssets) return settings;
+  const refs = settings.referenceAssets;
+  return {
+    ...settings,
+    referenceAssets: {
+      characters: refs.characters.map((row) => ({
+        ...row,
+        referenceImageUrl: rewriteReferenceAssetUrl(
+          row.referenceImageUrl,
+          customerCharacterMediaUrl({ characterId: row.id, kind: "portrait" }),
+        ),
+      })),
+      location: refs.location
+        ? {
+            ...refs.location,
+            referenceImageUrl: rewriteReferenceAssetUrl(
+              refs.location.referenceImageUrl,
+              customerLocationMediaUrl(refs.location.id),
+            ),
+          }
+        : null,
+      props: refs.props.map((row) => ({
+        ...row,
+        referenceImageUrl: rewriteReferenceAssetUrl(row.referenceImageUrl, customerPropMediaUrl(row.id)),
+      })),
+    },
+  };
+}
+
+function collectGenerationSettingReplacements(
+  settings: StudioSceneImageListItem["generationSettings"],
+): Map<string, string> {
+  const map = new Map<string, string>();
+  const refs = settings?.referenceAssets;
+  if (!refs) return map;
+  for (const row of refs.characters) {
+    if (row.referenceImageUrl && isBlobStorageUrl(row.referenceImageUrl)) {
+      map.set(row.referenceImageUrl, customerCharacterMediaUrl({ characterId: row.id, kind: "portrait" }));
+    }
+  }
+  if (refs.location?.referenceImageUrl && isBlobStorageUrl(refs.location.referenceImageUrl)) {
+    map.set(refs.location.referenceImageUrl, customerLocationMediaUrl(refs.location.id));
+  }
+  for (const row of refs.props) {
+    if (row.referenceImageUrl && isBlobStorageUrl(row.referenceImageUrl)) {
+      map.set(row.referenceImageUrl, customerPropMediaUrl(row.id));
+    }
+  }
+  return map;
+}
+
 export function customerFacingSceneImage(image: StudioSceneImageListItem): StudioSceneImageListItem {
+  const replacements = collectGenerationSettingReplacements(image.generationSettings);
+  const rewriteText = (value: string) => String(replaceKnownBlobUrls(value, replacements) ?? "");
   return {
     ...image,
     imageUrl: customerFacingStoredUrl(image.imageUrl, customerSceneImageMediaUrl(image.id, "image")) ?? "",
     thumbnailUrl:
       customerFacingStoredUrl(image.thumbnailUrl, customerSceneImageMediaUrl(image.id, "thumb")) ?? "",
     storageKey: isBlobStorageUrl(image.storageKey) ? customerSceneImageMediaUrl(image.id, "image") : image.storageKey,
+    generatedPrompt: rewriteText(image.generatedPrompt ?? ""),
+    correctedPrompt: rewriteText(image.correctedPrompt ?? ""),
+    generationSettings: customerFacingGenerationSettings(image.generationSettings),
   };
 }
 
@@ -173,10 +240,107 @@ export function customerFacingScene(scene: StudioSceneDetail): StudioSceneDetail
 }
 
 export function customerFacingStoryboard(storyboard: StudioStoryboardDetail): StudioStoryboardDetail {
-  return {
-    ...storyboard,
-    scenes: storyboard.scenes.map(customerFacingScene),
-  };
+  return replaceKnownBlobUrls(
+    {
+      ...storyboard,
+      scenes: storyboard.scenes.map(customerFacingScene),
+    },
+    new Map(),
+  ) as StudioStoryboardDetail;
+}
+
+function rewriteOwnedBlobUrl(
+  projectId: string,
+  value: string | null | undefined,
+  kind: Parameters<typeof customerOwnedMediaUrl>[0]["kind"],
+  id: string,
+): string | null {
+  if (!value) return value ?? null;
+  if (!isBlobStorageUrl(value)) return value;
+  return customerOwnedMediaUrl({ projectId, kind, id });
+}
+
+export function customerFacingAnimationProjectList<T extends {
+  projects?: Array<Record<string, unknown> & { id?: string }>;
+  bundles?: Array<Record<string, unknown>>;
+}>(body: T): T {
+  const projects = (body.projects ?? []).map((project) => {
+    const projectId = typeof project.id === "string" ? project.id : "";
+    if (!projectId) return project;
+    const replacements = ownedMediaReplacements({
+      id: projectId,
+      instantPreviousFinalVideoUrl: typeof project.instantPreviousFinalVideoUrl === "string" ? project.instantPreviousFinalVideoUrl : null,
+      instantCleanFinalVideoUrl: typeof project.instantCleanFinalVideoUrl === "string" ? project.instantCleanFinalVideoUrl : null,
+      images: Array.isArray(project.images) ? project.images as Array<{ id: string; previewUrl?: string | null }> : undefined,
+      transitions: Array.isArray(project.transitions) ? project.transitions as Array<{ id: string; outputVideoUrl?: string | null }> : undefined,
+      exports: Array.isArray(project.exports) ? project.exports as Array<{ id: string; outputVideoUrl?: string | null }> : undefined,
+      languageExports: Array.isArray(project.languageExports)
+        ? project.languageExports as Array<{ id: string; outputVideoUrl?: string | null; sourceFinalVideoUrl?: string | null; sourceCleanVideoUrl?: string | null }>
+        : undefined,
+      renderVersions: Array.isArray(project.renderVersions)
+        ? project.renderVersions as Array<{ id: string; renderVersionNumber: number; finalVideoUrl?: string | null; cleanVideoUrl?: string | null }>
+        : undefined,
+    });
+    return replaceKnownBlobUrls(project, replacements) as typeof project;
+  });
+  const bundles = (body.bundles ?? []).map((bundle) => {
+    const catalog = bundle.catalog && typeof bundle.catalog === "object" ? bundle.catalog as {
+      slotsByLanguage?: Record<string, Array<Record<string, unknown>>>;
+    } : null;
+    const slotsByLanguage = catalog?.slotsByLanguage
+      ? Object.fromEntries(
+          Object.entries(catalog.slotsByLanguage).map(([code, slots]) => [
+            code,
+            slots.map((slot) => {
+              const projectId = typeof slot.projectId === "string" ? slot.projectId : "";
+              const version = String(slot.sourceRenderVersionNumber ?? slot.versionNumber ?? "");
+              const languageId = typeof slot.languageExportId === "string" ? slot.languageExportId : "";
+              const renderKind = slot.kind === "language_export" && languageId ? "language" : "render";
+              const renderId = slot.kind === "language_export" && languageId ? languageId : version || projectId;
+              return {
+                ...slot,
+                finalVideoUrl: rewriteOwnedBlobUrl(
+                  projectId,
+                  typeof slot.finalVideoUrl === "string" ? slot.finalVideoUrl : null,
+                  renderKind,
+                  renderId,
+                ),
+                cleanVideoUrl: rewriteOwnedBlobUrl(
+                  projectId,
+                  typeof slot.cleanVideoUrl === "string" ? slot.cleanVideoUrl : null,
+                  slot.kind === "language_export" && languageId ? "language" : "render-clean",
+                  renderId,
+                ),
+                thumbnailUrl: rewriteOwnedBlobUrl(
+                  projectId,
+                  typeof slot.thumbnailUrl === "string" ? slot.thumbnailUrl : null,
+                  "thumb",
+                  projectId,
+                ),
+                thumbnailFallbackUrl: rewriteOwnedBlobUrl(
+                  projectId,
+                  typeof slot.thumbnailFallbackUrl === "string" ? slot.thumbnailFallbackUrl : null,
+                  "thumb",
+                  projectId,
+                ),
+              };
+            }),
+          ]),
+        )
+      : catalog?.slotsByLanguage;
+    return replaceKnownBlobUrls(
+      {
+        ...bundle,
+        catalog: catalog ? { ...catalog, slotsByLanguage } : bundle.catalog,
+      },
+      new Map(),
+    );
+  });
+  return { ...body, projects, bundles };
+}
+
+export function customerFacingExportUrl(projectId: string, exportUrl: string | null | undefined): string | null {
+  return rewriteOwnedBlobUrl(projectId, exportUrl, "export-latest", projectId);
 }
 
 export function customerFacingProjectSummary(
