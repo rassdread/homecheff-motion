@@ -31,6 +31,7 @@ import type {
 } from "@/types/studio-api";
 import type { StudioSceneImageListItem } from "@/types/studio-scene-image";
 import type { CharacterVoiceProfilesByLanguage } from "@/types/studio-character-voice";
+import type { CharacterHealthView } from "@/types/studio-character-canonical-references";
 import type { StudioProjectSummary } from "@/types/studio-project-summary";
 
 const MOUTH_KINDS: Array<{
@@ -136,6 +137,65 @@ export function customerFacingCharacter<T extends StudioCharacterListItem | Stud
       ) ?? "";
   }
   return next;
+}
+
+function rewriteCharacterHealthMediaUrl(
+  characterId: string,
+  url: string,
+  kind: "portrait" | "reference",
+  refId: string | null,
+): string {
+  if (!isBlobStorageUrl(url)) return url;
+  if (kind === "portrait") {
+    return customerCharacterMediaUrl({ characterId, kind: "portrait" });
+  }
+  if (!refId) return "";
+  return customerCharacterMediaUrl({ characterId, kind: "reference", refId });
+}
+
+function rewriteCharacterHealthStorageKey(storageKey: string, replacement: string): string {
+  return isBlobStorageUrl(storageKey) ? replacement : storageKey;
+}
+
+export function customerFacingCharacterHealth(
+  characterId: string,
+  health: CharacterHealthView,
+): CharacterHealthView {
+  const primary = health.references.primary
+    ? {
+        ...health.references.primary,
+        imageUrl: rewriteCharacterHealthMediaUrl(
+          characterId,
+          health.references.primary.imageUrl,
+          "portrait",
+          health.references.primary.id,
+        ),
+        storageKey: rewriteCharacterHealthStorageKey(
+          health.references.primary.storageKey,
+          customerCharacterMediaUrl({ characterId, kind: "portrait" }),
+        ),
+      }
+    : null;
+  const rewriteReference = <T extends { id: string; imageUrl: string; storageKey: string }>(row: T): T => {
+    const imageUrl = rewriteCharacterHealthMediaUrl(characterId, row.imageUrl, "reference", row.id);
+    return {
+      ...row,
+      imageUrl,
+      storageKey: rewriteCharacterHealthStorageKey(
+        row.storageKey,
+        imageUrl || customerCharacterMediaUrl({ characterId, kind: "reference", refId: row.id }),
+      ),
+    };
+  };
+  return {
+    ...health,
+    references: {
+      ...health.references,
+      primary,
+      supporting: health.references.supporting.map(rewriteReference),
+      archive: health.references.archive.map(rewriteReference),
+    },
+  };
 }
 
 export function customerFacingLocation<T extends StudioLocationListItem | StudioLocationDetail>(location: T): T {

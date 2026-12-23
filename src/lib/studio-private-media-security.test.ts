@@ -9,7 +9,7 @@ import {
   ownedMediaReplacements,
   replaceKnownBlobUrls,
 } from "./studio-media-classification";
-import { customerFacingCharacter } from "./studio-customer-facing-media";
+import { customerFacingCharacter, customerFacingCharacterHealth } from "./studio-customer-facing-media";
 import { resolvePreviewSrcFromUnknown } from "./instant-wizard-preview-src";
 import { decideMediaAccess } from "./studio-private-media";
 
@@ -84,6 +84,7 @@ test("character, library and project customer routes hide blob URLs behind authe
   const projects = readFileSync("src/server/studio/studio-project-library.ts", "utf8");
   assert.match(characters, /customerFacingCharacter/);
   assert.match(character, /customerFacingCharacter/);
+  assert.match(character, /customerFacingCharacterHealth/);
   assert.match(characterMedia, /requireActiveUser/);
   assert.match(characterMedia, /export async function HEAD/);
   assert.doesNotMatch(characterMedia, /searchParams\.get\("url"\)/);
@@ -146,6 +147,48 @@ test("customer media paths stay on authenticated routes and previews can render 
   assert.equal(facing.referenceImageUrl, "/api/studio/characters/char1/media?kind=portrait");
   assert.match(facing.referenceNotes, /\/api\/studio\/characters\/char1\/media\?kind=reference/);
   assert.doesNotMatch(JSON.stringify(facing), /blob\.vercel-storage/);
+  const health = customerFacingCharacterHealth("char1", {
+    status: "needs_attention",
+    score: 25,
+    warnings: [],
+    checks: {
+      identityFilled: true,
+      voiceLinked: false,
+      worldLinked: false,
+      primaryReferencePresent: true,
+    },
+    references: {
+      primary: {
+        id: "char1",
+        imageUrl: "https://abc.private.blob.vercel-storage.com/studio/portrait.jpg",
+        storageKey: "https://abc.private.blob.vercel-storage.com/studio/portrait.jpg",
+        isOfficial: true,
+      },
+      supporting: [{
+        id: "ref-1",
+        role: "face",
+        imageUrl: "https://abc.private.blob.vercel-storage.com/studio/ref.jpg",
+        storageKey: "k",
+        label: "face",
+        uploadedAt: "2026-01-01",
+        status: "active",
+      }],
+      archive: [{
+        id: "ref-old",
+        imageUrl: "https://abc.private.blob.vercel-storage.com/studio/old.jpg",
+        storageKey: "old",
+        label: "old",
+        archivedAt: "2026-01-02",
+        wasPrimary: true,
+      }],
+      humanNotes: "note",
+    },
+    storyUsage: null,
+  });
+  assert.equal(health.references.primary?.imageUrl, "/api/studio/characters/char1/media?kind=portrait");
+  assert.equal(health.references.supporting[0]?.imageUrl, "/api/studio/characters/char1/media?kind=reference&refId=ref-1");
+  assert.equal(health.references.archive[0]?.imageUrl, "/api/studio/characters/char1/media?kind=reference&refId=ref-old");
+  assert.doesNotMatch(JSON.stringify(health), /blob\.vercel-storage/);
 });
 
 test("customer media streams reject arbitrary remote URLs", () => {
