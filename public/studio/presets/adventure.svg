@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" role="img" aria-label="Avontuur">
+  <rect width="320" height="180" fill="#16324f"/>
+  <polygon points="0,180 90,70 150,130 210,54 320,180" fill="#1f9a72"/>
+  <circle cx="250" cy="42" r="16" fill="#f4c542"/>
+  <rect x="18" y="18" width="112" height="28" rx="14" fill="#e5f4ef"/>
+  <text x="74" y="37" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#041428">Avontuur</text>
+</svg>

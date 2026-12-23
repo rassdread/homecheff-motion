@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" role="img" aria-label="Zakelijk">
+  <rect width="320" height="180" fill="#12324a"/>
+  <rect x="28" y="36" width="120" height="108" rx="16" fill="#f4f7f5"/>
+  <rect x="48" y="56" width="80" height="52" rx="8" fill="#d9e2dd"/>
+  <circle cx="88" cy="82" r="16" fill="#006d52"/>
+  <rect x="168" y="48" width="124" height="18" rx="9" fill="#e5f4ef"/>
+  <rect x="168" y="78" width="96" height="14" rx="7" fill="#9fb0aa"/>
+  <rect x="168" y="104" width="110" height="14" rx="7" fill="#9fb0aa"/>
+  <rect x="18" y="18" width="108" height="28" rx="14" fill="#e5f4ef"/>
+  <text x="72" y="37" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#041428">Zakelijk</text>
+</svg>

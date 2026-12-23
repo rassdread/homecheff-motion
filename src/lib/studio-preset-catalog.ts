@@ -4,7 +4,7 @@
  */
 
 import { getAllMotionActionPresets } from "@/lib/motion-action-presets";
-import { customerUploadLabel, presetPreviewForGroup } from "@/lib/studio-preset-labels";
+import { customerUploadLabel, presetPreviewForCard } from "@/lib/studio-preset-labels";
 
 export type StudioPresetCard = {
   id: string;
@@ -25,7 +25,7 @@ const BUSINESS_PRESETS: StudioPresetCard[] = [
     description: "Korte reclame met jouw productfoto’s.",
     group: "business",
     href: "/studio/app/templates/business-product-ad",
-    previewUrl: presetPreviewForGroup("business"),
+    previewUrl: presetPreviewForCard("business-product-ad", "business"),
     requiredUploads: ["Productfoto’s", "Bedrijfsnaam"],
     optionalUploads: ["Bedrijfslogo", "Eigen muziek", "Voice-over"],
     startsPaidRender: false,
@@ -36,7 +36,7 @@ const BUSINESS_PRESETS: StudioPresetCard[] = [
     description: "Video rond jouw winkel, kraam of werkruimte.",
     group: "business",
     href: "/studio/app/templates/business-location",
-    previewUrl: presetPreviewForGroup("business"),
+    previewUrl: presetPreviewForCard("business-location", "business"),
     requiredUploads: ["Locatiefoto’s", "Bedrijfsgegevens"],
     optionalUploads: ["Gezichtsfoto", "Productfoto’s"],
     startsPaidRender: false,
@@ -47,7 +47,7 @@ const BUSINESS_PRESETS: StudioPresetCard[] = [
     description: "Interne voorbereiding. Nog niet publiek actief.",
     group: "business",
     href: "/studio/app/series-participation",
-    previewUrl: presetPreviewForGroup("business"),
+    previewUrl: presetPreviewForCard("business-series-guest", "business"),
     requiredUploads: ["Bedrijfsprofiel", "Toestemming"],
     optionalUploads: ["Gezichtsfoto"],
     startsPaidRender: false,
@@ -70,7 +70,7 @@ export function studioPresetCards(): StudioPresetCard[] {
     description: preset.shortDescription,
     group: groupOf(preset.category, preset.id),
     href: `/studio/app/templates/${encodeURIComponent(preset.id)}`,
-    previewUrl: presetPreviewForGroup(groupOf(preset.category, preset.id)),
+    previewUrl: presetPreviewForCard(preset.id, groupOf(preset.category, preset.id)),
     requiredUploads: preset.requiredInputs.map((item) => customerUploadLabel(String(item))),
     optionalUploads: preset.optionalInputs.map((item) => customerUploadLabel(String(item))),
     startsPaidRender: false as const,

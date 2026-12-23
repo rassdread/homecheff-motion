@@ -36,7 +36,6 @@ function PresetLibrary() {
   const en = locale === "en";
   const group = params.get("group") || "fun";
   const [query, setQuery] = useState(params.get("q") ?? "");
-  const [previewId, setPreviewId] = useState<string | null>(null);
   const storedFavorites = useSyncExternalStore(subscribeFavorites, readFavorites, () => "");
   const favorites = storedFavorites ? storedFavorites.split(",").filter(Boolean) : [];
   const presets = useMemo(() => studioPresetCards(), []);
@@ -64,11 +63,11 @@ function PresetLibrary() {
       </div>
       <div className="s2-grid">
         {visible.map((preset) => (
-          <article key={preset.id} className="s2-card s2-preset-card" aria-current={previewId === preset.id ? "true" : undefined}>
+          <article key={preset.id} className="s2-card s2-preset-card">
             <Link href={preset.href}>
               {preset.previewUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={preset.previewUrl} alt="" style={{ width: "100%", height: 88, objectFit: "cover", borderRadius: 12, marginBottom: 8 }} />
+                <img src={preset.previewUrl} alt="" style={{ width: "100%", height: 120, objectFit: "cover", borderRadius: 12, marginBottom: 8 }} />
               ) : null}
               <div className="s2-cap">
                 <strong>{preset.title}</strong>
@@ -89,9 +88,8 @@ function PresetLibrary() {
               >
                 {favorites.includes(preset.id) ? "♥" : "♡"}
               </button>
-              <button type="button" className="s2-quiet" onClick={() => setPreviewId(preset.id)}>{en ? "Preview" : "Voorbeeld"}</button>
+              <Link className="s2-quiet" href={preset.href}>{en ? "Open template" : "Open template"}</Link>
             </div>
-            {previewId === preset.id ? <p className="s2-note">{en ? "This preview only shows the template. No paid production starts." : "Dit voorbeeld toont alleen de template. Er start geen betaalde productie."}</p> : null}
           </article>
         ))}
       </div>

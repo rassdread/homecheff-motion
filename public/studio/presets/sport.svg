@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" role="img" aria-label="Sport">
+  <rect width="320" height="180" fill="#0b3d2e"/>
+  <rect x="0" y="118" width="320" height="62" fill="#147a4d"/>
+  <circle cx="248" cy="46" r="18" fill="#f4f7f5"/>
+  <path d="M86 132c8-34 28-52 48-52 18 0 28 12 34 28l18-8 10 16-22 12c-4 18-16 30-34 30-22 0-40-12-54-26z" fill="#f4c542"/>
+  <circle cx="128" cy="62" r="16" fill="#f2d2b6"/>
+  <path d="M168 78l28-22 10 12-24 24z" fill="#f2d2b6"/>
+  <rect x="18" y="18" width="92" height="28" rx="14" fill="#e5f4ef"/>
+  <text x="64" y="37" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#041428">Sport</text>
+</svg>

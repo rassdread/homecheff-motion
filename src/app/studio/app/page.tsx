@@ -690,19 +690,13 @@ export default function StudioHomePage() {
       <div className="s2-desk" id="studio-chat">
       <h1>{selection ? (en ? "What do you want to change?" : "Wat wil je aanpassen?") : (en ? "What do you want to make?" : "Wat wil je maken?")}</h1>
       <p className="s2-muted">
-        <strong>{en ? "Basic assistant" : "Basisassistent"}</strong>
-        {" · "}
         {en
-          ? "You are using the free Basic assistant. With the AI Studio assistant you can talk freely, develop new ideas and refine your production together."
-          : "Je gebruikt de gratis Basisassistent. Met de AI-Studioassistent kun je vrij overleggen, nieuwe ideeën ontwikkelen en je productie samen verfijnen."}
+          ? "Describe your idea. You can attach media, characters, products, or a brand. A chat message never starts a paid production."
+          : "Beschrijf je idee. Je kunt media, personages, producten of een merk toevoegen. Een chatbericht start nooit een betaalde productie."}
       </p>
-      <p className="s2-muted">
-        {en
-          ? "The AI Studio assistant stays off until a paid subscription and a separately approved chat budget are active. Included now: the Basic assistant, with no paid AI call. Proposal after a separate approval, not active yet: Creator 20, Pro 80 and Studio 200 conversations a month. A chat message never starts a paid video, image, or animation."
-          : "De AI-Studioassistent blijft uit tot een betaald abonnement en een apart goedgekeurd chatbudget actief zijn. Nu inbegrepen: de Basisassistent, zonder betaalde AI-aanroep. Voorstel na aparte goedkeuring, nog niet actief: Creator 20, Pro 80 en Studio 200 gesprekken per maand. Een chatbericht start nooit een betaalde video, afbeelding of animatie."}
-        {" "}
-        <Link href="/studio/app/account/subscription">{en ? "View subscription" : "Abonnement bekijken"}</Link>
-      </p>
+      {selection ? (
+      <details className="s2-advanced">
+        <summary>{en ? "Advanced settings" : "Geavanceerde instellingen"}</summary>
       <fieldset className="s2-muted" style={{ border: 0, padding: 0, margin: "12px 0 16px" }}>
         <legend>{en ? "Automatic quality repair" : "Automatisch kwaliteitsherstel"}</legend>
         {([
@@ -828,14 +822,16 @@ export default function StudioHomePage() {
             : `Eindkaart, logo en huisstijl: ${commercialSettings.customEndCard ? "eigen keuze" : "HomeCheff-serie"}. Ingelogd als ${ownerEmail ?? "gast"}.`}
         </p>
       </fieldset>
+      </details>
+      ) : null}
       {!selection ? (
         <section>
           <div className="s2-preset-strip" aria-label={en ? "Presets" : "Presets"}>
-            {studioPresetCards().slice(0, 8).map((preset) => (
+            {studioPresetCards().slice(0, 12).map((preset) => (
               <Link key={preset.id} className="s2-preset-card" href={preset.href}>
                 {preset.previewUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={preset.previewUrl} alt="" width={148} height={72} style={{ width: "100%", height: 72, objectFit: "cover", borderRadius: 10, marginBottom: 6 }} />
+                  <img src={preset.previewUrl} alt="" width={168} height={96} style={{ width: "100%", height: 96, objectFit: "cover", borderRadius: 12, marginBottom: 8 }} />
                 ) : null}
                 <strong>{preset.title}</strong>
                 <div className="s2-muted">{preset.description}</div>

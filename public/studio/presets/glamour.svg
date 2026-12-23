@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" role="img" aria-label="Glamour">
+  <rect width="320" height="180" fill="#3b1d4a"/>
+  <polygon points="160,28 176,68 220,68 186,92 198,134 160,110 122,134 134,92 100,68 144,68" fill="#f4c542"/>
+  <rect x="40" y="142" width="240" height="10" rx="5" fill="#c9a227"/>
+  <rect x="18" y="18" width="168" height="28" rx="14" fill="#e5f4ef"/>
+  <text x="102" y="37" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#041428">Beroemd &amp; glamour</text>
+</svg>

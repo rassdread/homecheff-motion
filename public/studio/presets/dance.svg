@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" role="img" aria-label="Dans">
+  <rect width="320" height="180" fill="#0f3d4c"/>
+  <circle cx="92" cy="58" r="18" fill="#f4c542"/>
+  <rect x="106" y="40" width="10" height="70" rx="5" fill="#f4c542"/>
+  <circle cx="228" cy="78" r="18" fill="#e5f4ef"/>
+  <rect x="242" y="60" width="10" height="70" rx="5" fill="#e5f4ef"/>
+  <path d="M70 140c30-28 60-28 90 0 30-28 60-28 90 0" fill="none" stroke="#1f9a72" stroke-width="8" stroke-linecap="round"/>
+  <rect x="18" y="18" width="132" height="28" rx="14" fill="#e5f4ef"/>
+  <text x="84" y="37" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#041428">Dans &amp; muziek</text>
+</svg>
