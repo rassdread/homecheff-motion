@@ -42,8 +42,6 @@ export function presetPreviewForGroup(group: string): string {
 }
 
 export function presetPreviewForCard(id: string, group: string): string {
-  if (id === "business-product-ad" || id === "business-location") return "/studio/presets/business.svg";
-  if (id === "goal_celebration" || id === "championship_celebration" || id === "stadium_entrance") return "/studio/presets/sport.svg";
-  if (id === "beach_comedy_scene" || id === "street_interview") return "/studio/presets/humor.svg";
+  if (/^[a-z0-9_-]+$/i.test(id)) return `/studio/presets/cards/${id}.webp`;
   return presetPreviewForGroup(group);
 }

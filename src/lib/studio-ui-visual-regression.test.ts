@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { studioPresetCards, presetClickNeverStartsPaidRender } from "./studio-preset-catalog";
 import { presetPreviewForCard, presetPreviewForGroup } from "./studio-preset-labels";
@@ -29,10 +29,13 @@ test("preset catalog stays complete, public, and opens a template", () => {
     assert.ok(card.previewUrl);
     assert.equal(card.previewUrl?.startsWith("/"), true);
     assert.doesNotMatch(card.previewUrl ?? "", /blob\.vercel-storage|\/api\/studio\//);
+    assert.equal(card.previewUrl, `/studio/presets/cards/${card.id}.webp`);
+    assert.equal(existsSync(`public${card.previewUrl}`), true);
   }
+  assert.equal(new Set(cards.map((card) => card.previewUrl)).size, 70);
   assert.equal(presetPreviewForGroup("business").startsWith("/studio/presets/"), true);
-  assert.equal(presetPreviewForCard("business-product-ad", "business"), "/studio/presets/business.svg");
-  assert.equal(presetPreviewForCard("goal_celebration", "sport"), "/studio/presets/sport.svg");
+  assert.equal(presetPreviewForCard("business-product-ad", "business"), "/studio/presets/cards/business-product-ad.webp");
+  assert.equal(presetPreviewForCard("goal_celebration", "sport"), "/studio/presets/cards/goal_celebration.webp");
 });
 
 test("preset library opens the matching template instead of a saved-only notice", () => {
