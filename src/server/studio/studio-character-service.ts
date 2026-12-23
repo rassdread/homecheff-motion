@@ -208,7 +208,7 @@ export async function listStudioCharacters(
 
 export async function getStudioCharacterByIdForViewer(
   id: string,
-  viewer: Pick<SessionUser, "id" | "role">
+  viewer: Pick<SessionUser, "id" | "role"> & { email?: string | null }
 ): Promise<StudioCharacterDetail | null> {
   const row = await prisma.studioCharacter.findUnique({
     where: { id },

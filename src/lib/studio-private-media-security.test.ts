@@ -88,6 +88,11 @@ test("character, library and project customer routes hide blob URLs behind authe
   assert.match(characterMedia, /requireActiveUser/);
   assert.match(characterMedia, /export async function HEAD/);
   assert.doesNotMatch(characterMedia, /searchParams\.get\("url"\)/);
+  const characterAccess = readFileSync("src/server/studio/studio-character-access.ts", "utf8");
+  assert.match(characterAccess, /isHomeCheffOwnerEmail/);
+  assert.match(characterAccess, /HOMECHEFF_SERIES_CHARACTER_IDS/);
+  const characterMediaStream = readFileSync("src/server/studio/customer-asset-media.ts", "utf8");
+  assert.match(characterMediaStream, /studioCharacterViewerCanView/);
   assert.match(projects, /customerFacingProjectSummary/);
 });
 

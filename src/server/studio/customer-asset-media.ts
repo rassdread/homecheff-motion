@@ -100,7 +100,7 @@ function nestedMediaUrl(raw: string | null | undefined, marker: string, refId: s
 }
 
 export async function streamCharacterMedia(input: {
-  viewer: Pick<SessionUser, "id" | "role">;
+  viewer: Pick<SessionUser, "id" | "role"> & { email?: string | null };
   characterId: string;
   kind: string;
   lang?: string | null;

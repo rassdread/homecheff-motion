@@ -25,4 +25,19 @@ describe("studio character access", () => {
     assert.equal(studioCharacterViewerCanView(admin, row), true);
     assert.equal(studioCharacterViewerCanModify(admin, row), false);
   });
+
+  it("HomeCheff owner can view official series characters without owning them", () => {
+    const ownerEmail = { id: "homecheff-owner", role: "user" as const, email: "admin@homecheff.eu" };
+    const series = { id: "cmxgs7c7h000xkw08txg58duk", ownerId: "steve" };
+    const foreign = { id: "other-character", ownerId: "steve" };
+    assert.equal(studioCharacterViewerCanView(ownerEmail, series), true);
+    assert.equal(studioCharacterViewerCanView(ownerEmail, foreign), false);
+    assert.equal(studioCharacterViewerCanModify(ownerEmail, series), false);
+  });
+
+  it("unrelated customers cannot view official series characters", () => {
+    const customer = { id: "customer-1", role: "user" as const, email: "klant@example.com" };
+    const series = { id: "cmxgs7c7h000xkw08txg58duk", ownerId: "steve" };
+    assert.equal(studioCharacterViewerCanView(customer, series), false);
+  });
 });
