@@ -117,10 +117,10 @@ De betaalde proef start pas na expliciete toestemming.
 | PRIVATE_MEDIA_ACCESS_PRESERVED | ja |
 | HC_DOUBLE_CHARGE_PROTECTION_VERIFIED | bestaande reuse; geen nieuwe afschrijving |
 | COMPLETE_PROVIDER_COST_TRACKING | onbekend blijft null, niet $0 |
-| FRONTEND_DEPLOYED | volgt na push |
-| WORKER_DEPLOYED | nee, geen Render-credentials |
-| LIVE_VERSION_CONSISTENCY_VERIFIED | nee tot frontend live is; worker blijft achter |
-| LIVE_SMOKE_TESTS_PASSED | health-only, geen betaalde flow |
+| FRONTEND_DEPLOYED | ja, `0b63dd40`, `dpl_2bVkMEA1rorVbpLyB3Cs1e77V28r` |
+| WORKER_DEPLOYED | nee, geen Render-credentials; worker blijft `58040c9f` |
+| LIVE_VERSION_CONSISTENCY_VERIFIED | nee, frontend en worker verschillen |
+| LIVE_SMOKE_TESTS_PASSED | health en homepage HTTP 200; geen betaalde flow |
 | REAL_PIXEL_CONTINUITY_VERIFIED | nee |
 | CONTROLLED_PRODUCTION_TEST_READY | plan klaar |
 | CONTROLLED_PRODUCTION_TEST_EXECUTED | nee |
