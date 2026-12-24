@@ -7,6 +7,7 @@ import { currentProposalMessages, customerThreadStorageKey, parseCustomerThread,
 import { STUDIO_FILM_CONCEPT_KEY } from "@/lib/studio-film-concept";
 import { STUDIO_HOME_PICKS_KEY, type LibraryPick } from "@/lib/studio-2-library";
 import type { CustomerProposal, ProposalCost, ProposalReference } from "@/lib/studio-2-customer-proposal";
+import type { ChatPriceInsight } from "@/lib/studio-chat-price-insight";
 import { applyTurnToDraft, interpretationRoute, planCustomerTurn } from "@/lib/studio-2-customer-ai";
 import { planChatDirectorTurn, type ChatDirectorTurn } from "@/lib/studio-chat-director";
 import { chatDraftStorageKey, currentChatDraftScope, christmasLogicAllowed, draftFromConversation, ensureProductionSessionId, filledTemplateHref } from "@/lib/studio-chat-production-draft";
@@ -66,6 +67,8 @@ const MIX_LABELS: Record<string, string> = {
 type PlanResponse = {
   ok: boolean;
   proposal: CustomerProposal;
+  insight?: ChatPriceInsight;
+  availableHc?: number | null;
   musicStoryboard?: MusicStoryboard | null;
   runPlan?: {
     kind: string;
@@ -201,8 +204,14 @@ function costLine(line: ProposalCost, en: boolean): string {
   if (line.action === "voice_generation") return en ? `Spoken voice-over. ${line.hc ?? 0} HC, not reserved.` : `Ingesproken voice-over. ${line.hc ?? 0} HC, nog niet gereserveerd.`;
   if (line.action === "motion_render_5s_720p_turbo") return en ? `New motion, planned at the existing catalog rate. ${line.hc ?? 0} HC, not reserved.` : `Nieuwe beweging, gepland tegen het bestaande catalogustarief. ${line.hc ?? 0} HC, nog niet gereserveerd.`;
   if (line.action === "image_generation") return en ? `New picture. ${line.hc ?? 0} HC, not reserved.` : `Nieuw beeld. ${line.hc ?? 0} HC, nog niet gereserveerd.`;
-  if (line.action === "vidu_q3_turbo_1080p_5s") return en ? "New motion, Vidu Q3 Turbo, 1080p, 5 seconds, audio off. No approved customer price. The 80 HC catalog price is only for 5 seconds at 720p and is not used here." : "Nieuwe beweging, Vidu Q3 Turbo, 1080p, 5 seconden, audio uit. Nog geen goedgekeurde klantprijs. De 80 HC hoort bij 5 seconden 720p en wordt hier niet gebruikt.";
-  if (line.action === "vidu_lipsync_one_face") return en ? "Lip-sync for one visible face. No approved customer price. The proof used 20 provider credits. That is not a customer price." : "Lipsync voor één zichtbaar gezicht. Nog geen goedgekeurde klantprijs. De proef gebruikte 20 providercredits. Dat is geen klanttarief.";
+  if (line.action === "vidu_q3_turbo_1080p_5s") {
+    if (line.status === "priced") return en ? `New 1080p motion. ${line.hc ?? 0} HC, not reserved.` : `Nieuwe 1080p-beweging. ${line.hc ?? 0} HC, nog niet gereserveerd.`;
+    return en ? "New 1080p motion. No live customer price yet. The 80 HC rate is only for 5 seconds at 720p." : "Nieuwe 1080p-beweging. Nog geen live klantprijs. De 80 HC hoort bij 5 seconden 720p.";
+  }
+  if (line.action === "vidu_lipsync_one_face") {
+    if (line.status === "priced") return en ? `Lip-sync. ${line.hc ?? 0} HC, not reserved.` : `Lipsync. ${line.hc ?? 0} HC, nog niet gereserveerd.`;
+    return en ? "Lip-sync for one visible face. No live customer price yet." : "Lipsync voor één zichtbaar gezicht. Nog geen live klantprijs.";
+  }
   if (line.action === "voice_clone") return en ? `Voice clone, only after you ask for it. Existing catalog ${line.hc ?? 0} HC, not reserved.` : `Stem klonen, alleen omdat je daar expliciet om vroeg. Bestaand catalogustarief ${line.hc ?? 0} HC, nog niet gereserveerd.`;
   return `${line.action}. ${line.hc ?? 0} HC.`;
 }
@@ -1032,6 +1041,38 @@ export default function CustomerProposalPage() {
               </ul>
             </details>
           ) : null}
+          <section className="s2-price-card" aria-label={en ? "Price estimate" : "Prijsinschatting"}>
+            <strong>{proposal.summary}</strong>
+            <p className="s2-muted">
+              {en
+                ? `${plan?.insight?.sceneCount ?? proposal.scenes.length} scenes · ${proposal.seconds ?? "—"} s · ${plan?.insight?.resolution ?? "—"} · ${(proposal.style[0] ?? (en ? "style follows the request" : "stijl volgt de opdracht"))}`
+                : `${plan?.insight?.sceneCount ?? proposal.scenes.length} scènes · ${proposal.seconds ?? "—"} s · ${plan?.insight?.resolution ?? "—"} · ${(proposal.style[0] ?? "stijl volgt de opdracht")}`}
+            </p>
+            <p className="s2-muted">
+              {en
+                ? `Pictures ${plan?.insight?.imagesNeeded ?? 0} · voices ${plan?.insight?.voicesNeeded ?? 0} · lip-sync ${plan?.insight?.lipsyncNeeded ?? 0}`
+                : `Beelden ${plan?.insight?.imagesNeeded ?? 0} · stemmen ${plan?.insight?.voicesNeeded ?? 0} · lipsync ${plan?.insight?.lipsyncNeeded ?? 0}`}
+            </p>
+            {(plan?.insight?.reused.length ?? 0) > 0 ? (
+              <p className="s2-muted">{en ? "Existing files are reused. Those lines stay 0 HC." : "Bestaande bestanden worden hergebruikt. Die regels blijven 0 HC."}</p>
+            ) : null}
+            <p>
+              {proposal.totalKnown
+                ? (en ? `${proposal.totalHc} HC needed` : `${proposal.totalHc} HC nodig`)
+                : (en ? "Total waits until every necessary part has a live price." : "Het totaal wacht tot elk noodzakelijk onderdeel een live prijs heeft.")}
+            </p>
+            <p className="s2-muted">
+              {typeof plan?.availableHc === "number"
+                ? (en
+                  ? `Balance ${plan.availableHc} HC${proposal.totalKnown ? ` · after production ${plan.availableHc - proposal.totalHc} HC` : ""}`
+                  : `Saldo ${plan.availableHc} HC${proposal.totalKnown ? ` · na productie ${plan.availableHc - proposal.totalHc} HC` : ""}`)
+                : (en ? "Sign in to see your HC balance." : "Log in om je HC-saldo te zien.")}
+            </p>
+            {plan?.insight?.insufficientBalance ? (
+              <p className="s2-note">{en ? "This balance is not enough. Nothing is reserved." : "Dit saldo is niet genoeg. Er is niets gereserveerd."}</p>
+            ) : null}
+            <p className="s2-muted">{en ? "A chat message never spends HC. Production starts only after you confirm." : "Een chatbericht verbruikt nooit HC. Productie start pas na jouw bevestiging."}</p>
+          </section>
           <details>
             <summary>{en ? "All changes, costs and technical settings" : "Alle wijzigingen, kosten en technische instellingen"}</summary>
           <p>{proposal.summary}</p>

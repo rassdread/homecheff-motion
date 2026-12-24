@@ -1,7 +1,7 @@
 /**
  * Single customer-facing source for Studio plans, HC and included work.
- * Catalog amounts are published. Automatic monthly grants stay off until
- * STUDIO_SUBSCRIPTION_HC_GRANT_ENABLED is explicitly turned on.
+ * Customers see the central catalog entitlement. The Studio-local grant flag
+ * stays off so this app never mints a second monthly HC lot.
  */
 
 import { STUDIO_HC_PACK_CATALOG } from "@/lib/studio-hc-pack-catalog";
@@ -35,9 +35,16 @@ export function subscriptionHcGrantEnabled(env: NodeJS.ProcessEnv = process.env)
   return env[STUDIO_SUBSCRIPTION_HC_GRANT_FLAG] === "1" || env[STUDIO_SUBSCRIPTION_HC_GRANT_FLAG] === "on";
 }
 
+/** Local Studio mint amount. Default off. Central Growth grants are a separate engine. */
 export function deliveredMonthlyHc(plan: StudioPlanEntitlementId, env: NodeJS.ProcessEnv = process.env): number {
   if (plan === "free") return 0;
   return subscriptionHcGrantEnabled(env) ? STUDIO_NL_TARGET_CATALOG[plan].monthlyHcGrant : 0;
+}
+
+/** Customer-facing monthly HC. Follows the published central catalog, not the local mint flag. */
+export function customerFacingIncludedMonthlyHc(plan: StudioPlanEntitlementId): number {
+  if (plan === "free") return 0;
+  return STUDIO_NL_TARGET_CATALOG[plan].monthlyHcGrant;
 }
 
 export function studioPlanEntitlements(env: NodeJS.ProcessEnv = process.env): StudioPlanEntitlement[] {
@@ -90,14 +97,10 @@ export function publicMonthlyHcCopy(plan: StudioPlanEntitlement, locale: "nl" | 
   if (plan.id === "free") {
     return locale === "nl" ? "Geen maandelijkse HC. Losse pakketten blijven mogelijk." : "No monthly HC. Credit packs remain available.";
   }
-  if (plan.deliveredMonthlyHc > 0) {
-    return locale === "nl"
-      ? `${plan.deliveredMonthlyHc.toLocaleString("nl-NL")} HC per maand inbegrepen.`
-      : `${plan.deliveredMonthlyHc.toLocaleString("en-GB")} HC a month included.`;
-  }
+  const included = customerFacingIncludedMonthlyHc(plan.id);
   return locale === "nl"
-    ? `Catalogus ${plan.catalogMonthlyHc.toLocaleString("nl-NL")} HC per maand. Automatische bijschrijving is nog niet actief.`
-    : `Catalog ${plan.catalogMonthlyHc.toLocaleString("en-GB")} HC a month. Automatic grant is not active yet.`;
+    ? `${included.toLocaleString("nl-NL")} HC per maand inbegrepen in de centrale wallet.`
+    : `${included.toLocaleString("en-GB")} HC a month included in the central wallet.`;
 }
 
 export function studioHcPacks() {

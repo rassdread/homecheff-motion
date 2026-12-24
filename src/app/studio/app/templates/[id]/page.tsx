@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
-import { quoteAllPresets } from "@/lib/studio-commercial-quote";
+import { activePresetHc } from "@/lib/studio-production-price-catalog";
 
 type StoredTemplate = {
   title?: string;
@@ -27,16 +27,16 @@ export default function PresetTemplatePage() {
   const [uploads, setUploads] = useState<Array<{ field: string; assetId: string; fileName: string }>>([]);
   const [saved, setSaved] = useState(false);
   const [note, setNote] = useState("");
-  const quote = quoteAllPresets().find((row) => row.id === params.id);
+  const presetHc = activePresetHc(params.id);
+  const guestBlocked = params.id === "business-series-guest";
   const [balance, setBalance] = useState<number | null>(null);
 
   useEffect(() => {
-    void fetch("/api/me/studio-account?view=summary", { cache: "no-store" })
+    void fetch("/api/me/hc-wallet", { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) return;
-        const body = await response.json() as { wallet?: { balance?: number }; account?: { credits?: number } };
-        const next = body.wallet?.balance ?? body.account?.credits;
-        if (typeof next === "number") setBalance(next);
+        const body = await response.json() as { availableHc?: number | null };
+        if (typeof body.availableHc === "number") setBalance(body.availableHc);
       })
       .catch(() => undefined);
   }, []);
@@ -112,9 +112,9 @@ export default function PresetTemplatePage() {
       ) : null}
       <div className="s2-quote">
         <strong>Prijsvoorstel</strong>
-        <p>{quote ? `${quote.advisedHc} HC · circa €${quote.indicativeEur.toFixed(2)}` : "onbekend"}</p>
-        <p className="s2-muted">Nog niet actief als tarief. Beschikbaar saldo: {balance == null ? "onbekend tot je bent ingelogd" : `${balance} HC`}.</p>
-        <p className="s2-muted">Verwacht resterend saldo: {balance == null || !quote ? "onbekend" : `${Math.max(0, balance - quote.advisedHc)} HC bij dit voorstel`}.</p>
+        <p>{guestBlocked ? "Deze preset blijft geblokkeerd tot de kostprijs bekend is." : presetHc != null ? `${presetHc} HC` : "Live tarief volgt dezelfde actiecatalogus als de chat en de afschrijving."}</p>
+        <p className="s2-muted">{presetHc == null && !guestBlocked ? "Introductieprijzen zijn voorbereid en nog niet actief." : null} Beschikbaar saldo: {balance == null ? "onbekend tot je bent ingelogd" : `${balance} HC`}.</p>
+        <p className="s2-muted">Verwacht resterend saldo: {balance == null || presetHc == null ? "onbekend" : `${Math.max(0, balance - presetHc)} HC bij dit voorstel`}.</p>
       </div>
       <p className="s2-muted">Lokale tekst, volgorde en bestaande muziek zijn inbegrepen. Nieuwe AI-onderdelen kosten HC. Productie start pas na een zichtbare kostenbevestiging in de chat.</p>
       <div className="s2-actions">

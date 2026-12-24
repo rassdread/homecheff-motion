@@ -232,8 +232,8 @@ export function SubscriptionPlanCards({
                   </p>
                   <p className={`text-xs ${theme === "dark" ? "text-white/50" : "text-zinc-500"}`}>
                     {locale.startsWith("nl")
-                      ? "Catalogusbedrag. Automatische maandelijkse bijschrijving is nog niet actief."
-                      : "Catalog amount. Automatic monthly grant is not active yet."}
+                      ? "Inbegrepen in de centrale HomeCheff-wallet."
+                      : "Included in the central HomeCheff wallet."}
                   </p>
                   <p className={`text-xs ${theme === "dark" ? "text-white/50" : "text-zinc-500"}`}>
                     {plan.monthlyHcGrant >= 5000

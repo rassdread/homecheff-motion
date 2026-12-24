@@ -45,7 +45,7 @@ export default function StudioTermsPage() {
       <section className="mt-10 space-y-3">
         <h2 className="text-xl font-semibold">Prijzen, herstel en annulering</h2>
         <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed">
-          <li>De prijzenpagina toont Creator €15, Pro €29 en Studio €79 per maand. De catalogus noemt 900, 1.800 en 5.000 HC. Automatische maandelijkse bijschrijving is nog niet actief.</li>
+          <li>De prijzenpagina toont Creator €15, Pro €29 en Studio €79 per maand. Die plannen bevatten 900, 1.800 en 5.000 HC per maand in de centrale wallet. Nieuwe abonnementscheckout blijft gepauzeerd.</li>
           <li>Een prijsindicatie is geen eindfactuur. De exacte prijs geldt per bevestigde handeling.</li>
           <li>Standaard start Studio geen onverwachte betaalde hergeneratie. Automatisch herstel blijft binnen een vooraf gekozen maximum.</li>
           <li>Mislukte generaties worden doorgaans teruggeboekt wanneer Studio de taak als mislukt markeert. Werk dat al is gestart kan credits gebruiken.</li>

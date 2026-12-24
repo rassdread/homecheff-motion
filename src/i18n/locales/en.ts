@@ -11785,7 +11785,7 @@ export const en: LocaleSchema = {
   "pricing.yearlySeo": "Pay yearly and save about {percent}%.",
   "pricing.plans.sectionTitle": "Subscriptions",
   "pricing.plans.sectionIntro":
-    "Choose monthly or yearly billing. Each plan includes storage and plan benefits. The catalog lists monthly HC, but automatic monthly HC is not credited until that grant is switched on. Yearly is priced at 10 months — 2 months free (≈17% savings).",
+    "Choose monthly or yearly billing. Each plan includes storage, plan benefits and monthly HC in the central wallet. New subscription checkout stays paused. Yearly is priced at 10 months — 2 months free (≈17% savings).",
   "pricing.inclusiveVat": "Including VAT",
   "pricing.monthlyHcGrant": "{hc} HC / month",
   "billing.acquisition.notAvailable": "Coming soon",
@@ -15037,7 +15037,7 @@ export const en: LocaleSchema = {
   "faq.q.hc-fail": "What happens to credits if provider generation fails?",
   "faq.a.hc-fail": "Failed generations are typically refunded to your wallet. Successful or partially started work may consume credits as shown in Billing.",
   "faq.q.plans": "What are Creator / Pro / Studio plans?",
-  "faq.a.plans": "Paid subscriptions: Creator €15/mo, Pro €29/mo, Studio €79/mo. The published catalog lists 900, 1,800 and 5,000 HC per month. Automatic monthly HC is not credited until that grant is switched on. See Pricing.",
+  "faq.a.plans": "Paid subscriptions: Creator €15/mo, Pro €29/mo, Studio €79/mo. Those plans include 900, 1,800 and 5,000 HC a month in the central wallet. New subscription checkout stays paused. See Pricing.",
   "faq.q.plan-hc": "How much HC does each plan provide each month?",
   "faq.a.plan-hc": "The published catalog lists Creator 900 HC/month, Pro 1,800 HC/month and Studio 5,000 HC/month. Those amounts are not automatically credited while the monthly grant remains off. Credit packs still add HC after purchase.",
   "faq.q.hc-accumulate": "Do credits accumulate?",

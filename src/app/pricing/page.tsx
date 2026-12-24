@@ -7,7 +7,7 @@ import { buildPageMetadata } from "@/lib/seo/site-metadata";
 export const metadata: Metadata = buildPageMetadata({
   title: "Prijzen",
   description:
-    "HomeCheff Studio prijzen: Creator €15, Pro €29 en Studio €79 per maand, plus losse HC-pakketten. Maandelijkse HC uit de catalogus wordt nog niet automatisch bijgeschreven.",
+    "HomeCheff Studio prijzen: Creator €15, Pro €29 en Studio €79 per maand, plus losse HC-pakketten. Maandelijkse HC hoort bij de centrale wallet.",
   path: "/pricing",
   locale: "nl",
 });
@@ -20,10 +20,9 @@ export default function PricingPage() {
         <div className="mx-auto w-full max-w-4xl px-6 pt-10 pb-8">
         <h1 className="text-3xl font-bold text-zinc-900">Prijzen van HomeCheff Studio</h1>
         <p className="mt-2 text-sm leading-relaxed text-zinc-600">
-          Abonnementen geven nu opslag en planvoordelen.
-          De catalogus noemt maandelijkse HC. Automatische bijschrijving is nog niet actief.
-          Nieuwe abonnementen blijven dicht zolang de live Stripe-prijs niet gelijk is aan deze catalogus.
-          Nieuwe presetprijzen uit de kostenanalyse zijn niet geactiveerd.
+          Abonnementen geven opslag, planvoordelen en maandelijkse HC in de centrale HomeCheff-wallet.
+          Nieuwe abonnementscheckout blijft gepauzeerd.
+          Nieuwe introductieprijzen zijn voorbereid en nog niet geactiveerd.
         </p>
         <ul className="mt-4 space-y-2 text-sm text-zinc-800">
           {plans.map((plan) => (

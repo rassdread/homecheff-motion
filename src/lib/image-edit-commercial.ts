@@ -4,6 +4,8 @@
  * This module does not put a price in the customer catalog.
  */
 
+import { activeActionHc } from "@/lib/studio-production-price-catalog";
+
 export const IMAGE_EDIT_PRICE_SOURCE = {
   fetchedOn: "2026-12-16",
   url: "https://developers.openai.com/api/docs/guides/image-generation",
@@ -36,7 +38,7 @@ export function decideImageCommercial(input: { hasSourceImage: boolean }): Image
     return {
       technicalOperation: "images.generations",
       quotedAction: "image_generation",
-      quotedHc: 12,
+      quotedHc: activeActionHc("image_generation"),
       executable: true,
       mapping: "aligned",
       reservationAction: "image_generation",

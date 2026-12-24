@@ -11785,7 +11785,7 @@ export const nl = {
   "pricing.yearlySeo": "Betaal jaarlijks en bespaar ongeveer {percent}%.",
   "pricing.plans.sectionTitle": "Abonnementen",
   "pricing.plans.sectionIntro":
-    "Kies maandelijks of jaarlijks. Elk abonnement bevat opslag en planvoordelen. De catalogus noemt maandelijkse HC, maar automatische bijschrijving is nog niet actief. Jaarlijks betaal je voor 10 maanden en krijg je 2 maanden gratis (≈17% korting).",
+    "Kies maandelijks of jaarlijks. Elk abonnement bevat opslag, planvoordelen en maandelijkse HC in de centrale wallet. Nieuwe abonnementscheckout blijft gepauzeerd. Jaarlijks betaal je voor 10 maanden en krijg je 2 maanden gratis (≈17% korting).",
   "pricing.inclusiveVat": "Inclusief btw",
   "pricing.monthlyHcGrant": "{hc} HC / maand",
   "billing.acquisition.notAvailable": "Binnenkort beschikbaar",
@@ -15054,7 +15054,7 @@ export const nl = {
   "faq.q.hc-fail": "Wat gebeurt er met credits als de leverancier faalt?",
   "faq.a.hc-fail": "Mislukte generaties worden doorgaans teruggeboekt naar je wallet. Geslaagd of deels gestart werk kan credits verbruiken zoals Facturatie toont.",
   "faq.q.plans": "Wat zijn de plannen Creator, Pro en Studio?",
-  "faq.a.plans": "Betaalde abonnementen: Creator €15/maand, Pro €29/maand, Studio €79/maand. De catalogus noemt 900, 1.800 en 5.000 HC per maand. Automatische maandelijkse HC wordt niet bijgeschreven tot die toekenning aan staat. Zie Prijzen.",
+  "faq.a.plans": "Betaalde abonnementen: Creator €15/maand, Pro €29/maand, Studio €79/maand. Die plannen bevatten 900, 1.800 en 5.000 HC per maand in de centrale wallet. Nieuwe abonnementscheckout blijft gepauzeerd. Zie Prijzen.",
   "faq.q.plan-hc": "Hoeveel HC levert elk plan per maand?",
   "faq.a.plan-hc": "De catalogus noemt Creator 900 HC/maand, Pro 1.800 HC/maand en Studio 5.000 HC/maand. Die aantallen worden niet automatisch bijgeschreven zolang de maandelijkse toekenning uit staat. HC-pakketten schrijven na aankoop wel bij.",
   "faq.q.hc-accumulate": "Stapelen credits op?",

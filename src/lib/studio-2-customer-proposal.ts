@@ -20,8 +20,9 @@ import {
   inferForwardRequirements,
   lipsyncAwareMotionLines,
 } from "@/lib/forward-production-plan";
-import { STUDIO_NL_HC_ACTION_TARGETS, STUDIO_NL_HC_PENDING_ACTIONS } from "@/lib/studio-nl-b2c-catalog";
+import { STUDIO_NL_HC_PENDING_ACTIONS } from "@/lib/studio-nl-b2c-catalog";
 import { quoteMotion1080p, quoteViduLipsync } from "@/lib/studio-2-customer-prices";
+import { activeActionHc } from "@/lib/studio-production-price-catalog";
 import { interpretCustomerProductionRequest, routeStudioGeneration, type StudioGenerationMethod } from "@/lib/studio-motion-route";
 import {
   readCustomerIntent,
@@ -379,7 +380,7 @@ export function buildCustomerProposal(input: {
       id: "voice-over",
       action: "voice_generation",
       status: "priced",
-      hc: STUDIO_NL_HC_ACTION_TARGETS.voice_generation,
+      hc: activeActionHc("voice_generation"),
       proposalHc: null,
       executed: false,
     });
@@ -398,7 +399,7 @@ export function buildCustomerProposal(input: {
       id: "image",
       action: "image_generation",
       status: "priced",
-      hc: STUDIO_NL_HC_ACTION_TARGETS.image_generation,
+      hc: activeActionHc("image_generation"),
       proposalHc: null,
       executed: false,
     });
@@ -426,23 +427,25 @@ export function buildCustomerProposal(input: {
   const speaksOnCamera = intent.parts.includes("speak") || intent.parts.includes("dialogue") || intent.parts.includes("reveal") || intent.parts.includes("image_then_speak") || (intent.parts.includes("voice") && intent.parts.includes("characters"));
   const needsProvenMotion = motionBlocks(intent) > 0;
   if (needsProvenMotion) {
+    const motionHc = activeActionHc("motion_render_5s_1080p_turbo");
     costs.push({
       id: "proven-motion",
       action: "vidu_q3_turbo_1080p_5s",
-      status: "unpriced",
-      hc: null,
-      proposalHc: quoteMotion1080p(5).technicalHc,
+      status: motionHc == null ? "unpriced" : "priced",
+      hc: motionHc,
+      proposalHc: motionHc ?? quoteMotion1080p(5).technicalHc,
       executed: false,
     });
   }
   const speakingFaces = Math.max(speaksOnCamera && needsProvenMotion ? 1 : 0, shots.filter((shot) => shot.lipsync === "one-face").length);
   for (let index = 0; index < speakingFaces; index += 1) {
+    const lipsyncHc = activeActionHc("lipsync_5s");
     costs.push({
       id: `lipsync-${index + 1}`,
       action: "vidu_lipsync_one_face",
-      status: "unpriced",
-      hc: null,
-      proposalHc: quoteViduLipsync(5).technicalHc,
+      status: lipsyncHc == null ? "unpriced" : "priced",
+      hc: lipsyncHc,
+      proposalHc: lipsyncHc ?? quoteViduLipsync(5).technicalHc,
       executed: false,
     });
   }
@@ -451,7 +454,7 @@ export function buildCustomerProposal(input: {
       id: "clone",
       action: "voice_clone",
       status: "priced",
-      hc: STUDIO_NL_HC_ACTION_TARGETS.voice_clone,
+      hc: activeActionHc("voice_clone"),
       proposalHc: null,
       executed: false,
     });

@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deliveredMonthlyHc, publicMonthlyHcCopy, studioPlanEntitlements, subscriptionHcGrantEnabled } from "./studio-plan-entitlements";
+import { customerFacingIncludedMonthlyHc, deliveredMonthlyHc, publicMonthlyHcCopy, studioPlanEntitlements, subscriptionHcGrantEnabled } from "./studio-plan-entitlements";
 import { decideSubscriptionHcGrant } from "./studio-subscription-hc-grant";
 
-test("published catalog keeps 900 1800 5000 while delivered grant stays off", () => {
+test("published catalog keeps 900 1800 5000 while the local Studio mint stays off", () => {
   const plans = studioPlanEntitlements({});
   assert.equal(plans.find((plan) => plan.id === "creator")?.catalogMonthlyHc, 900);
   assert.equal(plans.find((plan) => plan.id === "pro")?.catalogMonthlyHc, 1800);
   assert.equal(plans.find((plan) => plan.id === "studio")?.catalogMonthlyHc, 5000);
   assert.equal(plans.find((plan) => plan.id === "creator")?.deliveredMonthlyHc, 0);
   assert.equal(subscriptionHcGrantEnabled({}), false);
-  assert.match(publicMonthlyHcCopy(plans[1]!), /nog niet actief/);
+  assert.equal(customerFacingIncludedMonthlyHc("creator"), 900);
+  assert.match(publicMonthlyHcCopy(plans[1]!), /900 HC per maand inbegrepen/);
+  assert.doesNotMatch(publicMonthlyHcCopy(plans[1]!), /nog niet actief/);
 });
 
 test("grant flag can deliver catalog HC without changing published prices", () => {

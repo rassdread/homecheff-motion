@@ -11,7 +11,7 @@ import {
   releaseHcOnGrowth,
   reserveHcOnGrowth,
 } from "@/lib/studio-homecheff-hc-fetch";
-import { STUDIO_NL_HC_ACTION_TARGETS } from "@/lib/studio-nl-b2c-catalog";
+import { activeActionHc } from "@/lib/studio-production-price-catalog";
 import { isCentralStudioTechnicalReady } from "@/lib/studio-central-billing-flags";
 
 export class HcCentralAdapterNotReadyError extends Error {
@@ -30,7 +30,7 @@ export async function getCentralHcQuote(action: string): Promise<{ action: strin
   if (!isHcCentralAdapterReady()) throw new HcCentralAdapterNotReadyError();
   const res = await fetchHcQuoteFromGrowth(action);
   if (!res.ok || !res.json || typeof res.json !== "object" || !(res.json as { hc?: number }).hc) {
-    const target = (STUDIO_NL_HC_ACTION_TARGETS as Record<string, number>)[action];
+    const target = activeActionHc(action);
     if (typeof target === "number") return { action, hc: target };
     throw new Error(`HC_QUOTE_FAILED:${action}`);
   }
@@ -134,6 +134,5 @@ export async function grantCentralPackHc(input: {
 /** Server-authoritative HC for certified actions when central path is ready. */
 export function resolveAuthoritativeHcForAction(action: string): number | null {
   if (!isHcCentralAdapterReady()) return null;
-  const target = (STUDIO_NL_HC_ACTION_TARGETS as Record<string, number>)[action];
-  return typeof target === "number" ? target : null;
+  return activeActionHc(action);
 }

@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { buildChatPriceInsight } from "@/lib/studio-chat-price-insight";
 import { buildCustomerProposal, type ProposalReference } from "@/lib/studio-2-customer-proposal";
+import { getCentralHcWallet, isHcCentralAdapterReady } from "@/server/studio-account/hc-central-adapter";
 import { parseCustomerMemory } from "@/lib/studio-2-customer-memory";
 import { planCustomerRun } from "@/lib/studio-2-customer-production";
 import { matchOwnedEpisodeLibrary } from "@/server/studio/customer-library-match";
@@ -75,9 +78,27 @@ export async function POST(request: Request) {
       })
     : null;
   const runPlan = planCustomerRun({ proposal, messages: thread });
+  let availableHc: number | null = null;
+  if (ownerId && isHcCentralAdapterReady()) {
+    const linked = await prisma.user.findUnique({
+      where: { id: ownerId },
+      select: { centralUserId: true },
+    });
+    if (linked?.centralUserId) {
+      try {
+        const wallet = await getCentralHcWallet(linked.centralUserId);
+        availableHc = wallet.availableHc;
+      } catch {
+        availableHc = null;
+      }
+    }
+  }
+  const insight = buildChatPriceInsight({ proposal, availableHc });
   return NextResponse.json({
     ok: true,
     proposal,
+    insight,
+    availableHc,
     musicStoryboard,
     runPlan,
     rejected,

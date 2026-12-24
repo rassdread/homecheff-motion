@@ -401,6 +401,7 @@
   font-size: 13px;
   font-weight: 600;
 }
+.s2-price-card { display: grid; gap: 6px; margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line, #ddd); border-radius: 14px; }
 .s2-plan-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
 .s2-plan {
   border: 1px solid var(--line);
