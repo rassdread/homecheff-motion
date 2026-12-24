@@ -20,7 +20,7 @@ const VOICE_INTENTS = new Set(["reuse_voice", "language_version"]);
 
 export function planFollowUpReuse(message: string): FollowUpReusePlan {
   const intent = classifyChatDirectorIntent(message);
-  const quieter = /muziek zachter|muziek harder|ondertitel|eindkaart langer|zelfde kleding|zelfde cheff|alleen de achtergrond|stemexpressie/i.test(message);
+  const quieter = /muziek.{0,24}(zachter|harder)|(zachter|harder).{0,24}muziek|ondertitel|eindkaart langer|zelfde kleding|zelfde cheff|alleen de achtergrond|stemexpressie/i.test(message);
   const variant = /realistische variant|stijlvariant|realistische versie/i.test(message);
   if (variant) {
     return {

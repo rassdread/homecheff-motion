@@ -26,6 +26,9 @@ export function certification573bAllowed(email?: string | null): boolean {
   return (email ?? "").trim().toLowerCase() === CERTIFICATION_573B_EMAIL;
 }
 
-export function liveProductionBudgetUsd(email?: string | null, phaseAMaximumUsd = 1.1714): number {
+/** Authorized live production hard cap for the 5.73E trial. Unknown cost still blocks. */
+export const LIVE_PRODUCTION_MAXIMUM_USD = 2.5;
+
+export function liveProductionBudgetUsd(email?: string | null, phaseAMaximumUsd = LIVE_PRODUCTION_MAXIMUM_USD): number {
   return certification573bAllowed(email) ? CERTIFICATION_573B_MAXIMUM_USD : phaseAMaximumUsd;
 }

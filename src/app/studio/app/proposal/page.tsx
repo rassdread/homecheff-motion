@@ -14,6 +14,7 @@ import { planChatDirectorTurn, type ChatDirectorTurn } from "@/lib/studio-chat-d
 import { chatDraftStorageKey, currentChatDraftScope, christmasLogicAllowed, draftFromConversation, ensureProductionSessionId, filledTemplateHref } from "@/lib/studio-chat-production-draft";
 import { episode3ChristmasVisitChoices } from "@/lib/studio-live-clothing";
 import { isEventSoundInstruction } from "@/lib/studio-event-sfx";
+import { isMusicVolumeInstruction } from "@/lib/studio-music-intent";
 import { emptyNoteHistory, noteRedo, noteRemember, noteUndo, readContinuityRequest, threadAfterRedo, threadAfterUndo, threadMatchingNote, type NoteHistory } from "@/lib/studio-2-continuity";
 import { speechProjectById, workingAudioContext } from "@/lib/studio-2-speech-project";
 import { performanceRevision, wireMeaningQuote } from "@/lib/studio-2-performance";
@@ -865,7 +866,7 @@ export default function CustomerProposalPage() {
         ? [{ name: "DESIGNER", kind: "woman" }, { name: "Rasta", kind: "man" }, { name: "CHEFF", kind: "mascot" }, { name: "Sergio", kind: "man" }]
         : [],
     });
-    if (selection?.id && isEventSoundInstruction(next)) {
+    if (selection?.id && (isEventSoundInstruction(next) || isMusicVolumeInstruction(next))) {
       void fetch("/api/studio/customer-production", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

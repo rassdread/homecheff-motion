@@ -8,6 +8,7 @@ import { canClaimJob, concurrencyLimit, LIVE_PRODUCTION_CAPABILITY, liveJobKey, 
 import { advanceLiveProduction, readLiveProduction } from "@/server/studio/customer-live-production";
 import { recordOrchestrationCost } from "@/server/studio/live-cost-recorder";
 import { paidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
+import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
 import { publishStudioNotification, sendDueReminders } from "@/server/studio/live-notification-store";
 
 type JobMeta = {
@@ -137,6 +138,15 @@ export async function processLiveProductionQueue(limit = 1): Promise<{ claimed: 
     const meta = metaOf(job.metadataJson);
     if (!meta) continue;
     if (!paidLiveGenerationAllowed("plate") && job.errorCode.startsWith("PAID_GENERATION_DISABLED")) continue;
+    try {
+      await assertLiveReleaseCompatible();
+    } catch (error) {
+      await prisma.studioGenerationJob.update({
+        where: { id: job.id },
+        data: { status: "queued", errorCode: error instanceof Error ? error.message : "WORKER_CONTRACT_MISSING" },
+      });
+      continue;
+    }
     const claimable = canClaimJob({
       job: {
         id: job.id,

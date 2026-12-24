@@ -24,6 +24,7 @@ import {
 } from "../src/server/studio/directed-dialogue-job";
 import { runLanguageExportWorkerRender } from "../src/server/instant-premium/language-export-worker-job";
 import { installWorkerFfmpegPaths } from "../src/worker/video-tools/resolve-worker-ffmpeg";
+import { STUDIO_RELEASE_CONTRACT } from "../src/lib/studio-release-compatibility";
 import {
   callbackFromResult,
   executeMarketplaceVideoJob,
@@ -100,6 +101,7 @@ app.get("/health", (_req, res) => {
     status: "ok",
     service: "instant-premium-video-worker",
     sourceCommitSha: workerSourceCommit(),
+    releaseContract: STUDIO_RELEASE_CONTRACT,
   });
 });
 
@@ -109,6 +111,7 @@ app.get("/health/video", async (_req, res) => {
     ...toVideoHealthResponse(report),
     service: "instant-premium-video-worker",
     sourceCommitSha: workerSourceCommit(),
+    releaseContract: STUDIO_RELEASE_CONTRACT,
   };
   res.status(body.ok ? 200 : 503).json(body);
 });

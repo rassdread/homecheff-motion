@@ -77,12 +77,16 @@ export function musicFingerprint(input: MusicFingerprintInput): string {
   return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 }
 
+export function isMusicVolumeInstruction(message: string): boolean {
+  return classifyMusicAdjustment(message) === "volume";
+}
+
 export function classifyMusicAdjustment(message: string): MusicAdjustmentKind {
   const text = folded(message);
   if (/zonder muziek|muziek (eraf|weg)|verwijder de muziek|geen muziek/.test(text)) return "remove";
   if (/andere muziek|nieuwe muziek|andere stijl|maak (de )?muziek opnieuw|nieuwe variant/.test(text)) return "replace";
   if (/ducking|zachter tijdens het praten|zachter tijdens spraak/.test(text)) return "ducking";
-  if (/muziek (zachter|harder)|zachter tijdens|volume/.test(text)) return "volume";
+  if (/muziek.{0,24}(zachter|harder)|(zachter|harder).{0,24}muziek|volume/.test(text)) return "volume";
   if (/fade|uitfaden|infaden/.test(text)) return "fade";
   if (/inkorten|korter maken/.test(text)) return "trim";
   if (/verlengen|langer maken/.test(text)) return "extend";

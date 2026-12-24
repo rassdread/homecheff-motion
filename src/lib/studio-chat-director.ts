@@ -55,7 +55,7 @@ export function classifyChatDirectorIntent(message: string): ChatDirectorIntent 
   if (/maximaal\s+\d+\s+seconden|maak de video maximaal/.test(text)) return "other";
   if (/andere (outfit|kleding)|geen werkkleding|geen logo|zelfde kleding|kerstbezoek/.test(text)) return "clothing";
   if (parseFlashbackInstruction(message)) return "flashback";
-  if (/muziek zachter|muziek harder|zachter praten|zachter tijdens het praten|zachter tijdens spraak/.test(text)) return "music_volume";
+  if (/muziek.{0,24}(zachter|harder)|(zachter|harder).{0,24}muziek|zachter praten|zachter tijdens het praten|zachter tijdens spraak/.test(text)) return "music_volume";
   if (classifyMusicAdjustment(message) !== "none" && classifyMusicAdjustment(message) !== "replace") return "music_adjust";
   if (classifyMusicIntent(message) || /kerstreggae|caribische reggae|drie voorbeelden|andere muziekstijl|laat me drie|muziek vrolijker|opgeslagen/.test(text)) return "music_choice";
   if (/logo alleen op het einde|logo alleen aan het eind/.test(text)) return "logo_end_only";

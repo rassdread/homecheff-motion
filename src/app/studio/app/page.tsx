@@ -19,6 +19,7 @@ import { appendCustomerThread, customerChatDestination, customerThreadStorageKey
 import { composeCustomerMessage, draftKey, emptyDraft, formatClock, parseDraft, recordedSpeechDrift, STUDIO_FEED_SCROLL_KEY, STUDIO_SELECTION_KEY, undoProductionDraft, type CustomerDraft } from "@/lib/studio-2-customer-draft";
 import { applyTurnToDraft, interpretationRoute, planCustomerTurn } from "@/lib/studio-2-customer-ai";
 import { isEventSoundInstruction } from "@/lib/studio-event-sfx";
+import { isMusicVolumeInstruction } from "@/lib/studio-music-intent";
 import { attachmentFromName, customerRoleLabel, fileSupport, type ChatAttachment } from "@/lib/studio-2-customer-files";
 import { parseCustomerMemory, storeScenarios, STUDIO_CUSTOMER_MEMORY_KEY, type CustomerMemory } from "@/lib/studio-2-customer-memory";
 import type { SeriesMemory } from "@/lib/studio-2-series";
@@ -891,7 +892,7 @@ export default function StudioHomePage() {
           const tiktokIntent = tiktokAllowed ? readTikTokMusicIntent(chatText) : { matched: false, wantsRestore: false, wantsPreview: false, keepVoiceAndSfx: false, pickIndex: null, style: null, season: null };
           const recovered = local.patches.some((patch) => patch.setting === "scenarioVersion") || local.questions.length > 0 || /productieconcept blijft/.test(local.summary);
           void (async () => {
-          if (selection?.id && isEventSoundInstruction(chatText)) {
+          if (selection?.id && (isEventSoundInstruction(chatText) || isMusicVolumeInstruction(chatText))) {
             const edited = await fetch("/api/studio/customer-production", {
               method: "POST",
               headers: { "Content-Type": "application/json" },

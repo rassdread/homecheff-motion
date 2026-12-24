@@ -16,6 +16,8 @@ import {
   type CharacterProductionLock,
 } from "@/lib/studio-character-production-lock";
 
+export { CHARACTER_RESOLVER_VERSION } from "@/lib/studio-release-compatibility";
+
 export type CharacterChangeLayer = "identity" | "production-appearance" | "scene-temporary" | "customer-requested";
 
 export type ResolvableCharacter = CharacterLockSource & {

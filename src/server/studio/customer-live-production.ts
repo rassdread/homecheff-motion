@@ -22,9 +22,10 @@ import { mayStartMotion, postLipsyncQc, preAnimationQc, preProductionQc, type Qc
 import { plateQcBlocksMotion } from "@/lib/studio-live-plate-qc";
 import { inspectPlateMultimodal, inspectPlateProduction } from "@/server/studio/live-production-qc";
 import { paidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
-import { budgetAllows, DEFAULT_PRODUCTION_BUDGET } from "@/lib/studio-live-cost-guard";
-import { assertPaidLiveGenerationAllowed, PHASE_A_MAXIMUM_USD } from "@/lib/studio-live-paid-gate";
+import { budgetAllows } from "@/lib/studio-live-cost-guard";
+import { assertPaidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
 import { certification573bAllowed, liveProductionBudgetUsd } from "@/lib/studio-certification-573b";
+import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
 import { mayStartMotionForCustomer } from "@/lib/studio-live-approval";
 import { outdoorLeakLocation, visualQcBlocksApproval } from "@/lib/studio-live-visual-qc";
 import { carryStandaloneMusic, musicFingerprint, musicWishFromMessages } from "@/lib/studio-music-intent";
@@ -477,6 +478,11 @@ export async function applyLiveSoundEdit(input: { userId: string; projectId: str
   if (!project) return { ok: false as const, code: "PROJECT_NOT_FOUND" };
   const state = readState(project.studioHandoffJson);
   if (!state) return { ok: false as const, code: "LIVE_STATE_MISSING" };
+  try {
+    await assertLiveReleaseCompatible();
+  } catch (error) {
+    return { ok: false as const, code: error instanceof Error ? error.message : "WORKER_CONTRACT_MISSING" };
+  }
   const edit = parseEventSoundInstruction(input.instruction, state.sfxCues ?? []);
   if (!edit) return { ok: false as const, code: "NO_SOUND_EDIT" };
   state.sfxCues = edit.cues;
@@ -495,6 +501,38 @@ export async function applyLiveSoundEdit(input: { userId: string; projectId: str
     previewVersion: done.previewVersion,
   });
   return { ok: true as const, pictureRegen: false, live: done, summary: edit.summary };
+}
+
+export async function applyLiveMusicVolumeEdit(input: { userId: string; projectId: string; instruction: string }) {
+  const { defaultAudioLayers } = await import("@/lib/studio-audio-layers");
+  const project = await prisma.animationProject.findFirst({ where: { id: input.projectId, ownerId: input.userId } });
+  if (!project) return { ok: false as const, code: "PROJECT_NOT_FOUND" };
+  const state = readState(project.studioHandoffJson);
+  if (!state) return { ok: false as const, code: "LIVE_STATE_MISSING" };
+  try {
+    await assertLiveReleaseCompatible();
+  } catch (error) {
+    return { ok: false as const, code: error instanceof Error ? error.message : "WORKER_CONTRACT_MISSING" };
+  }
+  const quieter = /zachter|softer|quieter/i.test(input.instruction);
+  const current = state.audioLayers?.standaloneMusicVolume ?? 0.18;
+  const nextVolume = Math.round((quieter ? Math.max(0.06, current * 0.7) : Math.min(0.4, current * 1.25)) * 1000) / 1000;
+  state.audioLayers = { ...(state.audioLayers ?? defaultAudioLayers(state.sfxCues ?? [])), standaloneMusicVolume: nextVolume };
+  state.musicVolumeAdjusted = true;
+  await saveState(project.id, state);
+  const done = await finishLiveMontage({ userId: input.userId, projectId: input.projectId, force: true, forceNewVersion: true, versionNote: "Muziekvolume aangepast" });
+  await publishStudioNotification({
+    ownerId: input.userId,
+    email: "",
+    projectId: input.projectId,
+    kind: "preview_changed",
+    eventKey: `${input.projectId}:preview:${done.previewVersion ?? done.quoteHash}`,
+    internalQcPassed: done.internalQcPassed === true,
+    incomplete: false,
+    rejected: false,
+    previewVersion: done.previewVersion,
+  });
+  return { ok: true as const, pictureRegen: false, live: done, summary: quieter ? "De achtergrondmuziek is iets zachter gezet. Beeld, stem en ondertiteling blijven." : "De achtergrondmuziek is aangepast. Beeld, stem en ondertiteling blijven." };
 }
 
 export async function applyLiveStyleEdit(input: { userId: string; projectId: string; instruction: string }) {
@@ -577,6 +615,12 @@ export async function advanceLiveProduction(input: {
   }
   const gate = liveProductionGate({ email: input.email, role: input.role, confirmed: input.confirmed, catalogPriced: plan.catalogPriced, certification: certification573bAllowed(input.email) });
   if (!gate.allowed) return { ok: false as const, status: gate.code === "CONFIRMATION_REQUIRED" ? 409 : 403, code: gate.code, reason: gate.reason, providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
+  try {
+    await assertLiveReleaseCompatible();
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "WORKER_CONTRACT_MISSING";
+    return { ok: false as const, status: 409, code, reason: "Frontend en worker zijn niet functioneel compatibel. Er is niets besteld.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
+  }
 
   let project = input.projectId
     ? await prisma.animationProject.findFirst({ where: { id: input.projectId, ownerId: input.userId } })
@@ -924,7 +968,7 @@ export async function advanceLiveProduction(input: {
       }).filter((item) => !/handover|street-view|praxis-location-overview/i.test(item.name ?? ""));
       if (shot.characters.length && !plateRefs.length) throw new Error("REFERENCE_REQUIRED");
       const spentUsd = spentUsdFromLogs(state.providers);
-      const plateBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: OPENAI_DALLE3_IMAGE_USD, budgetUsd: liveProductionBudgetUsd(input.email, PHASE_A_MAXIMUM_USD) });
+      const plateBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: OPENAI_DALLE3_IMAGE_USD, budgetUsd: liveProductionBudgetUsd(input.email) });
       if (!plateBudget.allowed) {
         state.status = "needs_review";
         state.error = plateBudget.reason;
@@ -975,7 +1019,7 @@ export async function advanceLiveProduction(input: {
         contradictory: [],
         staleFiles: [],
         rightsOk: true,
-        budgetRemainingUsd: spentUsd == null ? 0 : Math.max(0, liveProductionBudgetUsd(input.email, PHASE_A_MAXIMUM_USD) - spentUsd),
+        budgetRemainingUsd: spentUsd == null ? 0 : Math.max(0, liveProductionBudgetUsd(input.email) - spentUsd),
         estimatedUsd: OPENAI_DALLE3_IMAGE_USD,
         consentOk: true,
         streetViewIds: streetViewIds(),
@@ -1046,7 +1090,7 @@ export async function advanceLiveProduction(input: {
       await recordQcCost({ userId: input.userId, projectId: project.id, images: 1, jobId: `${project.id}:${shot.id}:qc` });
       if (paidLiveGenerationAllowed("vision")) {
         const spentUsd = spentUsdFromLogs(state.providers);
-        const visionBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: 0.012, budgetUsd: liveProductionBudgetUsd(input.email, PHASE_A_MAXIMUM_USD) });
+        const visionBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: 0.012, budgetUsd: liveProductionBudgetUsd(input.email) });
         if (visionBudget.allowed) {
           const multimodal = await inspectPlateMultimodal({ bytes, shotId: shot.id });
           visual.push(...multimodal.findings);
@@ -1173,7 +1217,7 @@ export async function advanceLiveProduction(input: {
         spentUsd: spentUsdFromLogs(state.providers),
         reservedUsd: 0,
         nextUsd: speechUsd,
-        budgetUsd: liveProductionBudgetUsd(input.email, PHASE_A_MAXIMUM_USD),
+        budgetUsd: liveProductionBudgetUsd(input.email),
       });
       if (!speechBudget.allowed) {
         state.status = "needs_review";
@@ -1237,9 +1281,7 @@ export async function advanceLiveProduction(input: {
         spentUsd: spentUsdFromLogs(state.providers),
         reservedUsd: 0,
         nextUsd: motionUsd,
-        budgetUsd: certification573bAllowed(input.email)
-          ? liveProductionBudgetUsd(input.email)
-          : DEFAULT_PRODUCTION_BUDGET.animationUsd + DEFAULT_PRODUCTION_BUDGET.totalUsd,
+        budgetUsd: liveProductionBudgetUsd(input.email),
       });
       if (!motionBudget.allowed) {
         state.status = "needs_review";
@@ -1303,9 +1345,7 @@ export async function advanceLiveProduction(input: {
         spentUsd: spentUsdFromLogs(state.providers),
         reservedUsd: 0,
         nextUsd: lipsyncQuote.usd,
-        budgetUsd: certification573bAllowed(input.email)
-          ? liveProductionBudgetUsd(input.email)
-          : DEFAULT_PRODUCTION_BUDGET.lipsyncUsd + DEFAULT_PRODUCTION_BUDGET.totalUsd,
+        budgetUsd: liveProductionBudgetUsd(input.email),
       });
       if (!lipsyncBudget.allowed) {
         state.status = "needs_review";

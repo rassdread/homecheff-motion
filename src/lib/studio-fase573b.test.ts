@@ -14,7 +14,7 @@ import { applyFirstApproval, mayStartMotionForCustomer } from "./studio-live-app
 
 test("isolated certification stays closed without the local flag and never prices 1080p", () => {
   assert.equal(certification573bAllowed("steve@homecheff.eu"), false);
-  assert.equal(liveProductionBudgetUsd("steve@homecheff.eu"), 1.1714);
+  assert.equal(liveProductionBudgetUsd("steve@homecheff.eu"), 2.5);
   assert.equal(quoteMotion1080p(5).catalogHc, null);
   assert.equal(quoteViduLipsync(5).catalogHc, null);
   const blocked = liveProductionGate({ email: "steve@homecheff.eu", role: "user", confirmed: true, catalogPriced: false });

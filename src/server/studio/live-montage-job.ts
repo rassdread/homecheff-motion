@@ -117,6 +117,7 @@ export type LiveProductionState = {
   previewVersion?: number;
   internalQcPassed?: boolean;
   previewKind?: "storyboard" | "final";
+  musicVolumeAdjusted?: boolean;
   changeRequests?: string[];
   regenFreedom?: {
     mode: "review_myself" | "smart_repair" | "auto_repair" | "extended_qc" | "custom";
@@ -519,7 +520,9 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     ...defaultAudioLayers(plannedCues),
     ...(state.audioLayers ?? {}),
     sfxVolume: Math.max(state.audioLayers?.sfxVolume ?? 0, RECOMMENDED_PREVIEW_BALANCE.sfxVolume),
-    standaloneMusicVolume: Math.max(state.audioLayers?.standaloneMusicVolume ?? 0, RECOMMENDED_PREVIEW_BALANCE.standaloneMusicVolume),
+    standaloneMusicVolume: state.musicVolumeAdjusted === true
+      ? (state.audioLayers?.standaloneMusicVolume ?? RECOMMENDED_PREVIEW_BALANCE.standaloneMusicVolume)
+      : Math.max(state.audioLayers?.standaloneMusicVolume ?? 0, RECOMMENDED_PREVIEW_BALANCE.standaloneMusicVolume),
   };
   const resolvedCues: EventSfxCue[] = [];
   for (const cue of plannedCues) {
@@ -687,7 +690,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     ]);
     await run(bins.ffmpegPath, [
       "-y", "-i", master, "-i", musicForMix, "-i", ambience,
-      "-filter_complex", `[0:a]asplit=2[dlg][sc];[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${Math.max(layers.standaloneMusicVolume, RECOMMENDED_PREVIEW_BALANCE.standaloneMusicVolume).toFixed(3)}[mraw];[mraw][sc]sidechaincompress=threshold=0.06:ratio=7:attack=30:release=420:makeup=1[ducked];[2:a]volume=0.22[amb];[dlg][ducked][amb]amix=inputs=3:duration=first:dropout_transition=0:normalize=0,loudnorm=I=-15:TP=-1.2:LRA=11[a]`,
+      "-filter_complex", `[0:a]asplit=2[dlg][sc];[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${(state.musicVolumeAdjusted === true ? layers.standaloneMusicVolume : Math.max(layers.standaloneMusicVolume, RECOMMENDED_PREVIEW_BALANCE.standaloneMusicVolume)).toFixed(3)}[mraw];[mraw][sc]sidechaincompress=threshold=0.06:ratio=7:attack=30:release=420:makeup=1[ducked];[2:a]volume=0.22[amb];[dlg][ducked][amb]amix=inputs=3:duration=first:dropout_transition=0:normalize=0,loudnorm=I=-15:TP=-1.2:LRA=11[a]`,
       "-map", "0:v", "-map", "[a]",
       "-c:v", "copy", "-c:a", "aac", "-ar", String(STUDIO_MIX_SAMPLE_RATE), "-ac", "2",
       "-t", String(cursor),

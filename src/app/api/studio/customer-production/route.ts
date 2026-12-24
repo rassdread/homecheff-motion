@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { assertLocalTestDatabase } from "@/server/studio/customer-local-revision";
-import { advanceLiveProduction, applyLiveSoundEdit, applyLiveStyleEdit, readLiveProduction } from "@/server/studio/customer-live-production";
+import { advanceLiveProduction, applyLiveMusicVolumeEdit, applyLiveSoundEdit, applyLiveStyleEdit, readLiveProduction } from "@/server/studio/customer-live-production";
+import { isMusicVolumeInstruction } from "@/lib/studio-music-intent";
 import { enqueueLiveProduction } from "@/server/studio/live-production-queue";
 import { liveQuoteHash } from "@/server/studio/customer-live-production";
 import { isEventSoundInstruction } from "@/lib/studio-event-sfx";
@@ -64,6 +65,10 @@ export async function POST(request: Request) {
   } | null;
   if (typeof body?.instruction === "string" && typeof body.projectId === "string" && isEventSoundInstruction(body.instruction)) {
     const edited = await applyLiveSoundEdit({ userId: user.id, projectId: body.projectId, instruction: body.instruction });
+    return NextResponse.json({ ...edited, providerCalls: 0, hcReserved: 0, hcConsumed: 0 }, { status: edited.ok ? 200 : 409 });
+  }
+  if (typeof body?.instruction === "string" && typeof body.projectId === "string" && isMusicVolumeInstruction(body.instruction)) {
+    const edited = await applyLiveMusicVolumeEdit({ userId: user.id, projectId: body.projectId, instruction: body.instruction });
     return NextResponse.json({ ...edited, providerCalls: 0, hcReserved: 0, hcConsumed: 0 }, { status: edited.ok ? 200 : 409 });
   }
   if (typeof body?.instruction === "string" && typeof body.projectId === "string" && isStyleInstruction(body.instruction)) {
