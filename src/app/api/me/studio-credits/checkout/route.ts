@@ -108,12 +108,14 @@ export async function POST(request: Request) {
       if (planId !== "creator" && planId !== "pro" && planId !== "studio") {
         return NextResponse.json({ error: "Invalid plan.", code: "INVALID_PLAN" }, { status: 400 });
       }
+      const billingInterval = body.billingInterval === "yearly" ? "yearly" : "monthly";
       const central = await createCentralStudioCheckout({
         centralUserId,
         studioUserId: user.id,
         email: user.email,
         planKey: planId,
         billingCountry: nlGate.billingCountry,
+        billingInterval,
         successUrl,
         cancelUrl,
       });

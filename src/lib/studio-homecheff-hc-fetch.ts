@@ -197,6 +197,7 @@ export async function createCentralStudioCheckout(input: {
   email: string;
   planKey: "creator" | "pro" | "studio";
   billingCountry: string;
+  billingInterval?: "monthly" | "yearly";
   successUrl: string;
   cancelUrl: string;
 }) {
