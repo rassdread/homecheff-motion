@@ -45,6 +45,7 @@ import { cleanupJobTempDir } from "@/lib/studio-job-temp-storage";
 
 export type LiveShotState = LiveShot & {
   plateUrl?: string;
+  plateApproved?: boolean;
   speechUrl?: string;
   speechSeconds?: number;
   voiceId?: string;

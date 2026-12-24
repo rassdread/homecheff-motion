@@ -8,6 +8,16 @@ import { brandSpellingFinding, pronunciationNeedsHuman } from "@/lib/studio-bran
 
 export type QcEvidenceKind = "proven_fail" | "suspicion" | "unmeasured" | "measured_ok";
 
+export type QcVerificationLevel =
+  | "SOFTWARE_VERIFIED"
+  | "PROMPT_VERIFIED"
+  | "PROVIDER_REQUEST_VERIFIED"
+  | "MEDIA_VERIFIED"
+  | "MANUAL_REVIEW_REQUIRED"
+  | "PROVEN_FAIL"
+  | "INCONCLUSIVE"
+  | "UNMEASURED";
+
 export type RealMediaQcFinding = {
   id: string;
   kind: QcEvidenceKind;
@@ -79,6 +89,29 @@ export function silentMouthFindings(input: {
     return [{ id: "silent-mouth", kind: "proven_fail", note: "Tijdens een stille scène is een sprekende mond zichtbaar." }];
   }
   return [{ id: "silent-mouth", kind: "measured_ok", note: "Op de gemeten stille frames blijft de mond dicht." }];
+}
+
+export function softwarePassIsNotMediaPass(softwarePassed: boolean, mediaMeasured: boolean): QcVerificationLevel {
+  if (!mediaMeasured) return softwarePassed ? "SOFTWARE_VERIFIED" : "INCONCLUSIVE";
+  return "MEDIA_VERIFIED";
+}
+
+export function lipsyncMeasurementStatus(input: {
+  audioPresent?: boolean;
+  mouthFramesPresent?: boolean;
+  offsetMs?: number | null;
+}): { status: "UNMEASURED" | "INCONCLUSIVE" | "MEASURED"; offsetMs: number | null; reason: string } {
+  if (!input.audioPresent || !input.mouthFramesPresent) {
+    return {
+      status: "UNMEASURED",
+      offsetMs: null,
+      reason: "Lipsync-offset vraagt audiostart, spraaksegmenten en mondframes. Die meting is in deze fase niet uitgevoerd.",
+    };
+  }
+  if (input.offsetMs == null) {
+    return { status: "INCONCLUSIVE", offsetMs: null, reason: "Audio en frames zijn aanwezig, maar de offset kon niet betrouwbaar worden berekend." };
+  }
+  return { status: "MEASURED", offsetMs: input.offsetMs, reason: `Gemeten offset ${input.offsetMs} ms.` };
 }
 
 export function lipsyncFindings(input: {

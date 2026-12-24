@@ -23,6 +23,7 @@ import {
 } from "@/lib/studio-character-generation-refs";
 import { getSceneImageProvider, getSelectedSceneImageProviderId } from "@/server/scene-image-providers";
 import { persistQuotaCheckedBlob } from "@/server/studio-account/studio-storage-enforcement";
+import { productionLockPromptForCharacters } from "@/lib/studio-character-production-lock";
 
 export type ComedyPlateChoice = {
   id: string;
@@ -168,10 +169,22 @@ export async function renderComedyPlateStill(input: {
   }
   const character = await prisma.studioCharacter.findFirst({
     where: { id: input.slot === "cheff" ? CHEFF_CHARACTER_ID : RASTA_CHARACTER_ID, ownerId: input.ownerId },
-    select: { id: true, referenceImageUrl: true },
+    select: {
+      id: true,
+      name: true,
+      referenceImageUrl: true,
+      defaultClothing: true,
+      defaultAccessories: true,
+      appearanceMemory: true,
+      continuityNotes: true,
+      identityStrength: true,
+      voiceLock: true,
+      voiceProfile: true,
+    },
   });
   const characterUrl = httpUrl(character?.referenceImageUrl);
   if (!character || !characterUrl) return { ok: false, code: "CHARACTER_REFERENCE_MISSING" };
+  const lockPrompt = productionLockPromptForCharacters([character]);
   const continuityUrl = httpUrl(input.continuityUrl);
   const references: Array<{
     url: string;
@@ -200,12 +213,13 @@ export async function renderComedyPlateStill(input: {
   } else {
     references.push({ url: characterUrl, entityId: character.id, role: "character", exactness: "MUST_PRESERVE" });
   }
-  const prompt =
+  const prompt = `${
     input.slot === "garden"
       ? COMEDY_GARDEN_PROVIDER_PROMPT
       : input.slot === "basket"
         ? COMEDY_BASKET_PROVIDER_PROMPT
-        : COMEDY_CHEFF_PROVIDER_PROMPT;
+        : COMEDY_CHEFF_PROVIDER_PROMPT
+  } ${lockPrompt}`;
   const provider = getSceneImageProvider();
   const generated = await provider.generate({
     prompt,
@@ -238,10 +252,22 @@ export async function renderCheffWarningPose(input: {
   }
   const character = await prisma.studioCharacter.findFirst({
     where: { id: CHEFF_CHARACTER_ID, ownerId: input.ownerId },
-    select: { id: true, referenceImageUrl: true },
+    select: {
+      id: true,
+      name: true,
+      referenceImageUrl: true,
+      defaultClothing: true,
+      defaultAccessories: true,
+      appearanceMemory: true,
+      continuityNotes: true,
+      identityStrength: true,
+      voiceLock: true,
+      voiceProfile: true,
+    },
   });
   const characterUrl = httpUrl(character?.referenceImageUrl);
   if (!character || !characterUrl) return { ok: false, code: "CHARACTER_REFERENCE_MISSING" };
+  const lockPrompt = productionLockPromptForCharacters([character]);
   const continuityUrl = httpUrl(input.continuityUrl);
   const references: Array<{
     url: string;
@@ -259,7 +285,7 @@ export async function renderCheffWarningPose(input: {
   }
   const provider = getSceneImageProvider();
   const generated = await provider.generate({
-    prompt: COMEDY_CHEFF_WARNING_POSE_PROMPT,
+    prompt: `${COMEDY_CHEFF_WARNING_POSE_PROMPT} ${lockPrompt}`,
     sceneId: "comedy-cheff-pose",
     imageRecordId: `${input.projectId}-cheff-pose`,
     ownerId: input.ownerId,

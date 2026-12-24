@@ -11,6 +11,7 @@ import {
   buildSceneImageReferenceAssets,
 } from "@/lib/studio-scene-image-prompt";
 import { pickReferenceUrlsForStillAdapter } from "@/lib/studio-production-prompt-orchestrator";
+import { ensureCharacterLockOnPrompt, productionLockPromptForCharacters } from "@/lib/studio-character-production-lock";
 import { assessProviderPrompt, resolveRequestedAspectRatio } from "@/lib/studio-provider-prompt-guard";
 import { isSceneContextStale } from "@/lib/studio-unified-production-context";
 import { buildProductionSpineTrace, redactProductionTraceForLog } from "@/lib/studio-production-spine-trace";
@@ -220,7 +221,21 @@ async function runSceneImageGeneration(params: {
         identityDriftLines,
         memoryBundle,
       });
-  const fullPrompt = params.overrides?.fullPrompt ?? defaultFullPrompt;
+  const memoryById = new Map(memoryBundle.characters.map((character) => [character.id, character]));
+  const lockPrompt = productionLockPromptForCharacters(snapshot.characters.map((character) => {
+    const memory = memoryById.get(character.id);
+    return {
+      id: character.id,
+      name: character.name,
+      defaultClothing: memory?.defaultClothing,
+      defaultAccessories: memory?.defaultAccessories,
+      appearanceMemory: memory?.appearanceMemory,
+      continuityNotes: memory?.continuityNotes,
+      identityStrength: memory?.identityStrength,
+      referenceImageUrl: character.referenceImageUrl,
+    };
+  }), snapshot.action);
+  const fullPrompt = ensureCharacterLockOnPrompt(params.overrides?.fullPrompt ?? defaultFullPrompt, lockPrompt);
   const productionIntent = (
     params.scene.storyboard.aiDirectorPrompt || params.scene.storyboard.description || ""
   ).trim();

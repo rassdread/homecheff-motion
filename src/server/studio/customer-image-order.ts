@@ -24,8 +24,13 @@ import { LOCAL_TEST_CUSTOMER_EMAIL } from "@/server/auth/local-test-customer";
 import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
 import { resolveStoredMediaFile } from "@/server/studio/studio-2-media-store";
 import { assertLocalTestDatabase } from "@/server/studio/customer-local-revision";
+import { productionLockPromptForCharacters } from "@/lib/studio-character-production-lock";
 
 const KEEP = "Keep the same person, the same face and the existing style. Do not add a second character. Leave the mouth closed. Do not change the voice.";
+
+function lookLockPrompt(name: string): string {
+  return `${KEEP} ${productionLockPromptForCharacters([{ id: name, name }])}`;
+}
 
 type PlateResult = {
   name: string;
@@ -201,7 +206,7 @@ export async function runCustomerLookOrder(ownerId: string, email: string, input
     const sample = plates[0];
     const form = buildOpenAiImageEditFormData({
       model,
-      prompt: `${sample.prepared.prompt} ${KEEP}`,
+      prompt: `${sample.prepared.prompt} ${lookLockPrompt(sample.prepared.name)}`,
       size: "1024x1536",
       imageBuffer: sample.source.bytes,
       imageContentType: sample.source.contentType,
@@ -247,7 +252,7 @@ export async function runCustomerLookOrder(ownerId: string, email: string, input
       forceLiveProvider: decision.action === "live",
       edit: {
         model,
-        prompt: `${plate.prepared.prompt} ${KEEP}`,
+        prompt: `${plate.prepared.prompt} ${lookLockPrompt(plate.prepared.name)}`,
         size: "1024x1536",
         quality: "max",
         imageBuffer: plate.source.bytes,

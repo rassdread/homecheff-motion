@@ -3,8 +3,9 @@
  * HomeCheff brand voices stay on HomeCheff productions. Other customers keep their own voices.
  */
 
-import { APPROVED_CHARACTER_VOICES, CHEFF_CHARACTER_ID, DESIGNER_CHARACTER_ID, RASTA_CHARACTER_ID, SERGIO_CHARACTER_ID } from "@/lib/studio-approved-character-voices";
+import { APPROVED_CHARACTER_VOICES, approvedVoiceForCharacter, CHEFF_CHARACTER_ID, DESIGNER_CHARACTER_ID, RASTA_CHARACTER_ID, SERGIO_CHARACTER_ID } from "@/lib/studio-approved-character-voices";
 import { isOfficialHomeCheffSpeaker, officialVoiceIdForSpeaker } from "@/lib/studio-character-voice-binding";
+import { canonicalCharacterName } from "@/lib/studio-character-production-lock";
 import { isCommercialSpeaker, isHomeCheffOwnerEmail, isHomeCheffSeriesOwnerEmail, officialHomeCheffBrandVoiceRequest } from "@/lib/studio-homecheff-brand-voice";
 
 export type LiveVoiceChoice = {
@@ -15,19 +16,39 @@ export type LiveVoiceChoice = {
 };
 
 function seriesSpeakerName(speaker: string | null | undefined): string | null {
-  const key = speaker?.trim().toLocaleLowerCase("nl") ?? "";
+  const key = canonicalCharacterName(speaker ?? "").toLocaleLowerCase("nl");
   if (!key) return null;
   for (const name of ["cheff", "designer", "rasta", "sergio"]) {
     if (key === name || key.startsWith(`${name} `)) return name;
   }
-  return key;
+  return speaker?.trim().toLocaleLowerCase("nl") ?? key;
 }
 
 export function resolveLiveVoice(input: {
   speaker: string | null;
   ownerEmail?: string | null;
   libraryVoices?: Array<{ name: string; voiceId: string }>;
+  characterId?: string | null;
+  parentCharacterId?: string | null;
 }): LiveVoiceChoice {
+  const officialId = input.parentCharacterId || input.characterId;
+  const approved = officialId ? approvedVoiceForCharacter(officialId) : null;
+  if (approved && isHomeCheffSeriesOwnerEmail(input.ownerEmail)) {
+    if (officialId === RASTA_CHARACTER_ID) {
+      return {
+        voiceId: approved.voiceId,
+        modelId: "eleven_v4",
+        language: "nl",
+        settings: { stability: 0.3, similarity_boost: 0.78 },
+      };
+    }
+    return {
+      voiceId: approved.voiceId,
+      modelId: "eleven_multilingual_v2",
+      language: "nl",
+      settings: { stability: 0.55, similarity_boost: 0.8, style: 0.22, use_speaker_boost: true },
+    };
+  }
   if (isCommercialSpeaker(input.speaker) || input.speaker === "Emma") {
     if (!isHomeCheffOwnerEmail(input.ownerEmail)) {
       const customer = input.libraryVoices?.find((voice) => /emma|commercial|merk/i.test(voice.name));

@@ -19,7 +19,14 @@ export type CharacterLockSource = {
   voiceLock?: boolean | null;
   voiceProfile?: string | null;
   referenceImageUrl?: string | null;
+  parentCharacterId?: string | null;
+  visualKeywords?: string | null;
+  referenceStorageKey?: string | null;
+  referenceNotes?: string | null;
 };
+
+export const PARENT_IDENTITY_MARKER = "[identity:parent:";
+export const VARIANT_LOCK_PREFIX = "variant-lock:";
 
 export type CharacterProductionLock = {
   characterId: string;
@@ -66,11 +73,41 @@ export function characterVariantKind(name: string): CharacterProductionLock["var
   return "other";
 }
 
+export function parentCharacterIdFromRecord(row: Pick<CharacterLockSource, "parentCharacterId" | "visualKeywords" | "referenceStorageKey">): string | null {
+  const explicit = row.parentCharacterId?.trim() ?? "";
+  if (explicit) return explicit;
+  const keywords = row.visualKeywords ?? "";
+  const marker = keywords.match(/\[identity:parent:([a-z0-9]+)\]/i);
+  if (marker?.[1]) return marker[1];
+  const storage = row.referenceStorageKey?.trim() ?? "";
+  if (storage.startsWith(VARIANT_LOCK_PREFIX)) {
+    const parentId = storage.slice(VARIANT_LOCK_PREFIX.length).trim();
+    return parentId || null;
+  }
+  return null;
+}
+
+export function stampParentCharacterId(visualKeywords: string | null | undefined, parentId: string): string {
+  const current = visualKeywords?.trim() ?? "";
+  const token = `${PARENT_IDENTITY_MARKER}${parentId}]`;
+  if (current.includes(token)) return current;
+  return current ? `${current} ${token}` : token;
+}
+
 export function inheritLocksFromNamedOriginals<T extends CharacterLockSource>(rows: T[]): T[] {
   return rows.map((row) => {
-    const original = rows.find((item) => item.id !== row.id && canonicalCharacterName(item.name) === canonicalCharacterName(row.name) && characterVariantKind(item.name) === "original");
+    const parentId = parentCharacterIdFromRecord(row);
+    const original = (parentId ? rows.find((item) => item.id === parentId && item.id !== row.id) : null)
+      ?? rows.find((item) => item.id !== row.id && canonicalCharacterName(item.name) === canonicalCharacterName(row.name) && characterVariantKind(item.name) === "original");
     return original ? inheritCharacterLocks(original, row) : row;
   });
+}
+
+export function ensureCharacterLockOnPrompt(prompt: string, lockPrompt: string): string {
+  const lock = lockPrompt.trim();
+  if (!lock) return prompt;
+  if (prompt.includes("Keep the same face, body, hair, clothing and accessories")) return prompt;
+  return `${prompt.trim()}\n\n${lock}`.trim();
 }
 
 export function productionLockPromptForCharacters(

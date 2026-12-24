@@ -21,6 +21,7 @@ import {
   PROMPT_ORCHESTRATOR_VERSION,
   SCENE_EXECUTION_VERSION,
 } from "@/types/studio-unified-production-context";
+import { productionLockPromptForCharacters } from "@/lib/studio-character-production-lock";
 
 /**
  * Precedence (highest first):
@@ -148,7 +149,19 @@ function identityText(
       return join(...bits);
     })
     .filter(Boolean);
-  return join(builder.sections.identity, builder.sections.directorIdentity, builder.sections.characters, ...extra);
+  const lockPrompt = productionLockPromptForCharacters(characters.map((character) => ({
+    id: character.id,
+    name: character.name,
+    defaultClothing: character.textIdentity.defaultClothing,
+    defaultAccessories: character.textIdentity.defaultAccessories,
+    appearanceMemory: character.textIdentity.appearanceMemory,
+    identityStrength: character.identityStrength,
+    voiceLock: character.voiceIdentity.locked,
+    voiceProfile: character.voiceIdentity.profile,
+    referenceImageUrl: character.referenceIdentity.primaryUrl,
+    visualKeywords: character.textIdentity.visualKeywords,
+  })));
+  return join(builder.sections.identity, builder.sections.directorIdentity, builder.sections.characters, ...extra, lockPrompt);
 }
 
 function productText(upc: UnifiedProductionContext, scene: UpcScene, builder: PromptBuilderOutput): string {

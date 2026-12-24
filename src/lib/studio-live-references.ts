@@ -12,8 +12,14 @@ export type LibraryReference = {
   defaultClothing?: string | null;
   defaultAccessories?: string | null;
   appearanceMemory?: string | null;
+  continuityNotes?: string | null;
+  identityStrength?: string | null;
   voiceLock?: boolean | null;
   voiceProfile?: string | null;
+  parentCharacterId?: string | null;
+  visualKeywords?: string | null;
+  referenceStorageKey?: string | null;
+  referenceNotes?: string | null;
 };
 
 export type ShotReferenceNeed = {

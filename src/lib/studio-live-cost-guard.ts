@@ -39,6 +39,22 @@ export function knownCostUsd(amount: CostAmount): number | null {
   return amount.usd;
 }
 
+export function recordedProviderUsd(value: number | null | undefined): number | null {
+  if (value == null || !Number.isFinite(value)) return null;
+  return value;
+}
+
+export function spentUsdFromLogs(rows: Array<{ estimatedUsd: number | null; actualUsd?: number | null; reused?: boolean }>): number | null {
+  let sum = 0;
+  for (const row of rows) {
+    if (row.reused) continue;
+    const usd = recordedProviderUsd(row.estimatedUsd) ?? recordedProviderUsd(row.actualUsd);
+    if (usd == null) return null;
+    sum += usd;
+  }
+  return Math.round(sum * 10000) / 10000;
+}
+
 export function addKnownCosts(amounts: CostAmount[]): { usd: number | null; unknownCount: number } {
   let usd = 0;
   let unknownCount = 0;

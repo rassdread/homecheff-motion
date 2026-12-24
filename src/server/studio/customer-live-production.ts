@@ -70,7 +70,10 @@ import { COST_ACTION, COST_UNIT } from "@/server/provider-cost/cost-event-types"
 import { recordCostEvent } from "@/server/provider-cost/provider-cost-event";
 import { preGenerationQc } from "@/lib/studio-pre-generation-qc";
 import { streetViewIds } from "@/lib/studio-location-spatial-notes";
-import { buildCharacterProductionLock, characterLockPrompt, inheritLocksFromNamedOriginals, productionLockPromptForCharacters } from "@/lib/studio-character-production-lock";
+import { inheritLocksFromNamedOriginals, parentCharacterIdFromRecord, productionLockPromptForCharacters } from "@/lib/studio-character-production-lock";
+import { productionLockPromptFromResolver, resolveProductionCharacter, resolveProductionCharacters, resolveShotCharacterIds } from "@/lib/studio-character-resolver";
+import { orderPlateReferences, selectApprovedContinuityPlate } from "@/lib/studio-approved-continuity";
+import { spentUsdFromLogs } from "@/lib/studio-live-cost-guard";
 import { clothingContinuityFindings } from "@/lib/studio-real-media-qc";
 
 type LiveState = LiveProductionState;
@@ -249,6 +252,9 @@ async function loadLibraryReferences(ownerId: string, email: string | null): Pro
       identityStrength: true,
       voiceLock: true,
       voiceProfile: true,
+      visualKeywords: true,
+      referenceStorageKey: true,
+      referenceNotes: true,
     },
     take: 24,
   });
@@ -264,8 +270,14 @@ async function loadLibraryReferences(ownerId: string, email: string | null): Pro
       defaultClothing: locked.defaultClothing,
       defaultAccessories: locked.defaultAccessories,
       appearanceMemory: locked.appearanceMemory,
+      continuityNotes: locked.continuityNotes,
+      identityStrength: locked.identityStrength,
       voiceLock: locked.voiceLock,
       voiceProfile: locked.voiceProfile,
+      parentCharacterId: parentCharacterIdFromRecord(row),
+      visualKeywords: row.visualKeywords,
+      referenceStorageKey: row.referenceStorageKey,
+      referenceNotes: row.referenceNotes,
     };
   });
   const locations = await prisma.studioLocation.findMany({
@@ -328,15 +340,23 @@ async function characterRefs(ownerId: string, email: string | null, requiredIds:
   return refs;
 }
 
-function voiceFor(speaker: string | null, ownerEmail?: string | null) {
-  return resolveLiveVoice({ speaker, ownerEmail });
+function voiceFor(speaker: string | null, ownerEmail?: string | null, library?: LibraryReference[]) {
+  const resolved = speaker && library
+    ? resolveProductionCharacter({ library: library.filter((row) => row.kind === "character").map((row) => ({ ...row, referenceImageUrl: row.url })), query: { name: speaker } })
+    : null;
+  return resolveLiveVoice({
+    speaker,
+    ownerEmail,
+    characterId: resolved?.variantId ?? resolved?.characterId,
+    parentCharacterId: resolved?.parentCharacterId ?? resolved?.characterId,
+  });
 }
 
-async function speak(text: string, speaker: string | null, ownerEmail?: string | null): Promise<Buffer> {
+async function speak(text: string, speaker: string | null, ownerEmail?: string | null, library?: LibraryReference[]): Promise<Buffer> {
   assertPaidLiveGenerationAllowed("speech");
   const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
   if (!apiKey) throw new Error("ELEVENLABS_API_KEY");
-  const voice = voiceFor(speaker, ownerEmail);
+  const voice = voiceFor(speaker, ownerEmail, library);
   const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice.voiceId)}`, {
     method: "POST",
     headers: { "xi-api-key": apiKey, "Content-Type": "application/json", Accept: "audio/mpeg" },
@@ -571,7 +591,7 @@ export async function advanceLiveProduction(input: {
     const reusedShots: LiveShotState[] = plan.shots.map((shot) => {
       const prior = previous.shots.find((item) => item.id === shot.id);
       if (!prior) return shot;
-      const currentVoiceId = shot.speaker ? voiceFor(shot.speaker, input.email).voiceId : null;
+      const currentVoiceId = shot.speaker ? voiceFor(shot.speaker, input.email, libraryForSeries).voiceId : null;
       const sameSpeech = prior.speech === shot.speech
         && prior.speaker === shot.speaker
         && speechReuseAllowed({
@@ -844,12 +864,11 @@ export async function advanceLiveProduction(input: {
     }
     if (!shot.plateUrl) {
       const library = await loadLibraryReferences(input.userId, input.email);
-      const requiredIds = shot.characters.map((name) => {
-        const seriesCharacter = identity.characters.find((character) => character.name.toLocaleLowerCase("nl") === name.toLocaleLowerCase("nl"));
-        const match = library.find((ref) => ref.kind === "character" && seriesCharacter && ref.id === seriesCharacter.id)
-          ?? library.find((ref) => ref.kind === "character" && ref.ownerId === input.userId && ref.name.toLocaleLowerCase("nl") === name.toLocaleLowerCase("nl"))
-          ?? library.find((ref) => ref.kind === "character" && ref.name.toLocaleLowerCase("nl").includes(name.toLocaleLowerCase("nl")));
-        return match?.id ?? "";
+      const characterLibrary = library.filter((ref) => ref.kind === "character").map((ref) => ({ ...ref, referenceImageUrl: ref.url }));
+      const requiredIds = resolveShotCharacterIds({
+        library: characterLibrary,
+        names: shot.characters,
+        preferredIds: identity.characters.map((character) => character.id),
       });
       if (shot.characters.length && requiredIds.some((id) => !id)) throw new Error("REFERENCE_MISSING");
       const nextLocation = shot.locationId ?? locationForShot(shot);
@@ -861,20 +880,33 @@ export async function advanceLiveProduction(input: {
       });
       const qc = preProductionQc({ shots: state.shots, missingReferences: shot.characters.length && requiredIds.some((id) => !id) ? shot.characters : [], catalogPriced: plan.catalogPriced, ownerProduction: gate.mode === "owner" });
       if (qc.some((finding) => finding.verdict === "fail" && finding.id === "references")) throw new Error("REFERENCE_MISSING");
-      const refs = requiredIds.length ? await characterRefs(input.userId, input.email, requiredIds.filter(Boolean)) : [];
-      if (locationRef) {
-        if (nextLocation !== "living-room" && /woon|living/i.test(locationRef.name)) throw new Error("LOCATION_REFERENCE_LEAK");
-        refs.push(...await characterRefs(input.userId, input.email, [locationRef.id]));
-      }
-      const previousSame = [...state.shots].reverse().find((item) => item.plateUrl && (item.locationId ?? locationForShot(item)) === nextLocation);
-      const previousCharacterPlate = [...state.shots].reverse().find((item) => item.plateUrl && item.characters.some((name) => shot.characters.includes(name)));
-      const previousLocation = previousSame ? nextLocation : ([...state.shots].reverse().find((item) => item.plateUrl)?.locationId ?? null);
-      const continuitySource = previousSame?.plateUrl && mayReuseContinuityPlate(previousLocation, nextLocation)
-        ? previousSame.plateUrl
-        : previousCharacterPlate?.plateUrl ?? null;
+      const canonicalRefs = requiredIds.length ? await characterRefs(input.userId, input.email, requiredIds.filter(Boolean)) : [];
+      const locationRefs = locationRef
+        ? await characterRefs(input.userId, input.email, [locationRef.id])
+        : [];
+      if (locationRef && nextLocation !== "living-room" && /woon|living/i.test(locationRef.name)) throw new Error("LOCATION_REFERENCE_LEAK");
+      const continuityPick = selectApprovedContinuityPlate({
+        shots: state.shots,
+        current: shot,
+        cursor: state.cursor,
+        nextLocation,
+        locationForShot: (item) => {
+          const full = state.shots.find((row) => row.id === item.id);
+          return full ? (full.locationId ?? locationForShot(full)) : item.locationId ?? null;
+        },
+      });
+      const previousLocation = continuityPick.reason === "approved-same-location"
+        ? nextLocation
+        : ([...state.shots].reverse().find((item, index) => item.plateApproved !== false && item.plateUrl && index < state.cursor)?.locationId ?? null);
+      const continuitySource = continuityPick.plateUrl && (continuityPick.reason !== "approved-same-location" || mayReuseContinuityPlate(previousLocation, nextLocation))
+        ? continuityPick.plateUrl
+        : continuityPick.reason === "approved-same-character"
+          ? continuityPick.plateUrl
+          : null;
       const continuity = continuitySource
         ? [{ id: "continuity", name: "continuity", bytes: isLiveLocalMediaUrl(continuitySource) ? (await readLiveLocalMedia(continuitySource)).bytes : await download(continuitySource), contentType: "image/jpeg" }]
         : [];
+      const refs = [...canonicalRefs, ...locationRefs];
       const locationFindings = locationQc({
         locationId: nextLocation,
         prompt: shot.prompt,
@@ -884,9 +916,14 @@ export async function advanceLiveProduction(input: {
       if (locationFindings.some((finding) => finding.verdict === "fail" && finding.id === "LOCATION_REFERENCE_ISOLATION_VERIFIED")) {
         throw new Error("LOCATION_REFERENCE_LEAK");
       }
-      const plateRefs = [...refs, ...continuity].slice(0, 4).filter((item) => !/handover|street-view|praxis-location-overview/i.test(item.name ?? ""));
+      const plateRefs = orderPlateReferences({
+        canonical: canonicalRefs,
+        continuity,
+        location: locationRefs,
+        limit: 4,
+      }).filter((item) => !/handover|street-view|praxis-location-overview/i.test(item.name ?? ""));
       if (shot.characters.length && !plateRefs.length) throw new Error("REFERENCE_REQUIRED");
-      const spentUsd = state.providers.reduce((sum, row) => sum + (row.estimatedUsd ?? 0), 0);
+      const spentUsd = spentUsdFromLogs(state.providers);
       const plateBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: OPENAI_DALLE3_IMAGE_USD, budgetUsd: liveProductionBudgetUsd(input.email, PHASE_A_MAXIMUM_USD) });
       if (!plateBudget.allowed) {
         state.status = "needs_review";
@@ -905,30 +942,18 @@ export async function advanceLiveProduction(input: {
         expectedShotId: shot.id,
         characters: shot.characters,
         expectedCharacters: shot.characters,
-        clothing: shot.characters.map((name) => {
-          const match = library.find((ref) => ref.kind === "character" && ref.name.toLocaleLowerCase("nl") === name.toLocaleLowerCase("nl"));
-          return buildCharacterProductionLock({
-            character: {
-              id: match?.id ?? name,
-              name,
-              defaultClothing: match && "defaultClothing" in match ? String(match.defaultClothing ?? "") : "",
-              defaultAccessories: match && "defaultAccessories" in match ? String(match.defaultAccessories ?? "") : "",
-              appearanceMemory: match && "appearanceMemory" in match ? String(match.appearanceMemory ?? "") : "",
-            },
-            customerInstruction: state.messages.join("\n"),
-          }).storedClothing;
-        }).filter(Boolean),
-        expectedClothing: shot.characters.map((name) => {
-          const match = library.find((ref) => ref.kind === "character" && ref.name.toLocaleLowerCase("nl") === name.toLocaleLowerCase("nl"));
-          return buildCharacterProductionLock({
-            character: {
-              id: match?.id ?? name,
-              name,
-              defaultClothing: match && "defaultClothing" in match ? String(match.defaultClothing ?? "") : "",
-            },
-            customerInstruction: state.messages.join("\n"),
-          }).storedClothing;
-        }).filter(Boolean),
+        clothing: resolveProductionCharacters({
+          library: characterLibrary,
+          names: shot.characters,
+          ids: requiredIds,
+          customerInstruction: state.messages.join("\n"),
+        }).map((character) => character.lock.storedClothing).filter(Boolean),
+        expectedClothing: resolveProductionCharacters({
+          library: characterLibrary,
+          names: shot.characters,
+          ids: requiredIds,
+          customerInstruction: state.messages.join("\n"),
+        }).map((character) => character.lock.storedClothing).filter(Boolean),
         location: nextLocation,
         expectedLocation: nextLocation,
         allowedLogos: [],
@@ -950,7 +975,7 @@ export async function advanceLiveProduction(input: {
         contradictory: [],
         staleFiles: [],
         rightsOk: true,
-        budgetRemainingUsd: Math.max(0, liveProductionBudgetUsd(input.email, PHASE_A_MAXIMUM_USD) - spentUsd),
+        budgetRemainingUsd: spentUsd == null ? 0 : Math.max(0, liveProductionBudgetUsd(input.email, PHASE_A_MAXIMUM_USD) - spentUsd),
         estimatedUsd: OPENAI_DALLE3_IMAGE_USD,
         consentOk: true,
         streetViewIds: streetViewIds(),
@@ -972,21 +997,11 @@ export async function advanceLiveProduction(input: {
         },
       });
       if (!paidGate.paidRequestAllowed) throw new Error(`PRE_GENERATION_QC_BLOCKED:${paidGate.blockers.join(",")}`);
-      const lockPrompt = characterLockPrompt(shot.characters.map((name) => {
-        const match = library.find((ref) => ref.kind === "character" && ref.name.toLocaleLowerCase("nl") === name.toLocaleLowerCase("nl"));
-        return buildCharacterProductionLock({
-          character: {
-            id: match?.id ?? name,
-            name,
-            defaultClothing: match && "defaultClothing" in match ? String(match.defaultClothing ?? "") : "",
-            defaultAccessories: match && "defaultAccessories" in match ? String(match.defaultAccessories ?? "") : "",
-            appearanceMemory: match && "appearanceMemory" in match ? String(match.appearanceMemory ?? "") : "",
-            voiceLock: match && "voiceLock" in match ? Boolean(match.voiceLock) : false,
-            voiceProfile: match && "voiceProfile" in match ? String(match.voiceProfile ?? "") : "",
-            referenceImageUrl: match?.url ?? null,
-          },
-          customerInstruction: state.messages.join("\n"),
-        });
+      const lockPrompt = productionLockPromptFromResolver(resolveProductionCharacters({
+        library: characterLibrary,
+        names: shot.characters,
+        ids: requiredIds,
+        customerInstruction: state.messages.join("\n"),
       }));
       const plate = await makePlate({ prompt: `${shot.prompt} ${lockPrompt}`, refs: plateRefs });
       const bytes = plate.bytes;
@@ -1030,7 +1045,7 @@ export async function advanceLiveProduction(input: {
       const visual = visualResult.findings;
       await recordQcCost({ userId: input.userId, projectId: project.id, images: 1, jobId: `${project.id}:${shot.id}:qc` });
       if (paidLiveGenerationAllowed("vision")) {
-        const spentUsd = state.providers.reduce((sum, row) => sum + (row.estimatedUsd ?? 0), 0);
+        const spentUsd = spentUsdFromLogs(state.providers);
         const visionBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: 0.012, budgetUsd: liveProductionBudgetUsd(input.email, PHASE_A_MAXIMUM_USD) });
         if (visionBudget.allowed) {
           const multimodal = await inspectPlateMultimodal({ bytes, shotId: shot.id });
@@ -1076,6 +1091,7 @@ export async function advanceLiveProduction(input: {
         const attempts = ((shot as { repairAttempts?: number }).repairAttempts ?? 0) + 1;
         (shot as { repairAttempts?: number }).repairAttempts = attempts;
         if (/overlap|tekstkaart|voice-over|grimas|logo|praxis|letters|masker|plakrand/i.test(failNote) && !localFirst.pictureRegen) {
+          shot.plateApproved = false;
           state.status = "needs_review";
           state.error = "LOCAL_REPAIR_FIRST";
           await saveState(project.id, state);
@@ -1118,6 +1134,7 @@ export async function advanceLiveProduction(input: {
             nextReservedHc: reservedRepair.nextReservedHc,
           }
           : { allowed: !repairBudgetExceeded({ attempts, creditsUsed: 0 }) && !uncertain, reason: uncertain ? "NEEDS_REVIEW" : "owner-internal", nextReservedHc: state.repairHcReserved ?? 0 };
+        shot.plateApproved = false;
         if (repair.pictureRegen && customerRepair.allowed) {
           state.repairHcReserved = customerRepair.nextReservedHc;
           state.repairAttemptsProject = (state.repairAttemptsProject ?? 0) + 1;
@@ -1141,6 +1158,7 @@ export async function advanceLiveProduction(input: {
         });
         return progress(project.id, state, 1);
       }
+      shot.plateApproved = true;
       if (!mayStartMotion([...preAnimationQc(shot), ...visualFindings], Boolean(state.firstApproval))) {
         // Preproduction may continue to the storyboard even when a look-check remains.
       }
@@ -1149,9 +1167,10 @@ export async function advanceLiveProduction(input: {
     }
     if (shot.speech && !shot.speechUrl) {
       const acting = shot.acting ?? actingForLine({ speaker: shot.speaker, speech: shot.speech, subtitle: shot.subtitle });
-      const speechUsd = estimateElevenLabsTtsCostUsd({ characterCount: (acting?.spokenText ?? shot.speech).length, modelId: voiceFor(shot.speaker, input.email).modelId });
+      const speechLibrary = await loadLibraryReferences(input.userId, input.email);
+      const speechUsd = estimateElevenLabsTtsCostUsd({ characterCount: (acting?.spokenText ?? shot.speech).length, modelId: voiceFor(shot.speaker, input.email, speechLibrary).modelId });
       const speechBudget = budgetAllows({
-        spentUsd: state.providers.reduce((sum, row) => sum + (row.estimatedUsd ?? 0), 0),
+        spentUsd: spentUsdFromLogs(state.providers),
         reservedUsd: 0,
         nextUsd: speechUsd,
         budgetUsd: liveProductionBudgetUsd(input.email, PHASE_A_MAXIMUM_USD),
@@ -1162,7 +1181,7 @@ export async function advanceLiveProduction(input: {
         await saveState(project.id, state);
         return progress(project.id, state, 0);
       }
-      const audio = await speak(acting?.spokenText ?? shot.speech, shot.speaker, input.email);
+      const audio = await speak(acting?.spokenText ?? shot.speech, shot.speaker, input.email, speechLibrary);
       const uploaded = await persistLiveProductionBytes({
         ownerId: input.userId,
         pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-speech.mp3`,
@@ -1173,8 +1192,8 @@ export async function advanceLiveProduction(input: {
         context: { uploadTarget: "live-production-speech", provider: "vercel_blob" },
       });
       shot.speechUrl = uploaded.url;
-      shot.voiceId = voiceFor(shot.speaker, input.email).voiceId;
-      state.providers.push({ provider: "elevenlabs", model: voiceFor(shot.speaker, input.email).modelId, purpose: "dialogue", shotId: shot.id, estimatedUsd: speechUsd, actualUsd: null, result: "ok", reused: false });
+      shot.voiceId = voiceFor(shot.speaker, input.email, speechLibrary).voiceId;
+      state.providers.push({ provider: "elevenlabs", model: voiceFor(shot.speaker, input.email, speechLibrary).modelId, purpose: "dialogue", shotId: shot.id, estimatedUsd: speechUsd, actualUsd: null, result: "ok", reused: false });
       await recordCostEvent({
         provider: "elevenlabs",
         actionType: COST_ACTION.ELEVENLABS_TTS,
@@ -1215,7 +1234,7 @@ export async function advanceLiveProduction(input: {
       }
       const motionUsd = shot.seconds * VIDU_Q3_TURBO_1080_CREDITS_PER_SECOND * VIDU_CREDIT_USD;
       const motionBudget = budgetAllows({
-        spentUsd: state.providers.reduce((sum, row) => sum + (row.estimatedUsd ?? 0), 0),
+        spentUsd: spentUsdFromLogs(state.providers),
         reservedUsd: 0,
         nextUsd: motionUsd,
         budgetUsd: certification573bAllowed(input.email)
@@ -1281,7 +1300,7 @@ export async function advanceLiveProduction(input: {
         : undefined;
       const lipsyncQuote = viduLipsyncQuote(Math.max(shot.speechSeconds ?? 0, shot.seconds));
       const lipsyncBudget = budgetAllows({
-        spentUsd: state.providers.reduce((sum, row) => sum + (row.estimatedUsd ?? 0), 0),
+        spentUsd: spentUsdFromLogs(state.providers),
         reservedUsd: 0,
         nextUsd: lipsyncQuote.usd,
         budgetUsd: certification573bAllowed(input.email)

@@ -18,6 +18,14 @@ import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 import { recordGenerationAttempt, type AttemptStore } from "@/lib/studio-2-continuity";
 import { LOCAL_TEST_CUSTOMER_EMAIL } from "@/server/auth/local-test-customer";
 import { assertLocalTestDatabase } from "@/server/studio/customer-local-revision";
+import { productionLockPromptForCharacters } from "@/lib/studio-character-production-lock";
+
+const SERIES_LOCK = productionLockPromptForCharacters([
+  { id: "cheff", name: "CHEFF" },
+  { id: "rasta", name: "Rasta" },
+  { id: "designer", name: "DESIGNER" },
+  { id: "sergio", name: "Sergio" },
+]);
 
 const PHASE_CEILING_USD = 0.8;
 const REPAIR_CEILING_USD = 0.24;
@@ -256,7 +264,7 @@ export async function runScenePlate(
   if (plate.kind === "generate") {
     response = await fetchOpenAiImageGenerations({
       apiKey: key,
-      body: prepareOpenAiImageGenerationsBody({ model, prompt: plate.prompt, size: PLATE_SIZE, n: 1 }),
+      body: prepareOpenAiImageGenerationsBody({ model, prompt: plate.references.length ? `${plate.prompt} ${SERIES_LOCK}` : plate.prompt, size: PLATE_SIZE, n: 1 }),
       logContext: { helperPath: "runScenePlate", route: "customer-scene-plate", model },
     });
   } else {
@@ -271,7 +279,7 @@ export async function runScenePlate(
       forceLiveProvider: true,
       edit: {
         model,
-        prompt: plate.prompt,
+        prompt: `${plate.prompt} ${SERIES_LOCK}`,
         size: PLATE_SIZE,
         quality: "medium",
         imageBuffer: base.buffer,

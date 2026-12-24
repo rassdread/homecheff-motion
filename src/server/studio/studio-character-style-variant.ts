@@ -4,7 +4,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
-import { inheritCharacterLocks, variantRecordName } from "@/lib/studio-character-production-lock";
+import { inheritCharacterLocks, stampParentCharacterId, variantRecordName } from "@/lib/studio-character-production-lock";
 import { planCharacterStyleConversion, type CharacterStyleTarget } from "@/lib/studio-character-style-conversion";
 import { isHomeCheffOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
 import { createStudioCharacter, getStudioCharacterByIdForViewer } from "@/server/studio/studio-character-service";
@@ -80,6 +80,7 @@ export async function prepareInheritedStyleVariant(input: {
     continuityNotes: locked.continuityNotes ?? "",
     defaultClothing: locked.defaultClothing ?? "",
     defaultAccessories: locked.defaultAccessories ?? "",
+    visualKeywords: stampParentCharacterId(original.visualKeywords, original.id),
     identityStrength: locked.identityStrength ?? "strong",
     voiceEnabled: original.voiceEnabled,
     voiceLanguage: original.voiceLanguage,
