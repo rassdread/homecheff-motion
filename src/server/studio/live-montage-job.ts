@@ -21,6 +21,7 @@ import { defaultAudioLayers, RECOMMENDED_PREVIEW_BALANCE, type AudioLayerState }
 import { STUDIO_MIX_SAMPLE_RATE, commercialChangeRestartsMusic, dialogueChangeMovesMusicPlayhead } from "@/lib/studio-audio-timeline";
 import { generateElevenLabsMusic, generateElevenLabsSfx } from "@/lib/elevenlabs-music-sfx";
 import { paidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
+import { enterPaidActor } from "@/lib/studio-paid-actor";
 import { whooshFfmpegFilter } from "@/lib/studio-live-whoosh";
 import { musicRightsFor } from "@/lib/studio-music-rights";
 import { musicReuseDecision, musicWishFromMessages, type MusicIntent } from "@/lib/studio-music-intent";
@@ -75,6 +76,8 @@ export type LiveProductionState = {
   chargeHc: false | true;
   hcReserved: number;
   hcConsumed: number;
+  customerQuoteHc?: number;
+  customerQuoteNote?: string;
   shots: LiveShotState[];
   cursor: number;
   providers: LiveProviderLog[];
@@ -1037,6 +1040,8 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     select: { id: true, ownerId: true, studioHandoffJson: true, renderVersions: { select: { id: true, renderVersionNumber: true, promptSnapshot: true, settingsSnapshot: true } } },
   });
   if (!project) throw new Error("PROJECT_NOT_FOUND");
+  const owner = await prisma.user.findUnique({ where: { id: input.userId }, select: { email: true } });
+  enterPaidActor(owner?.email ?? null);
   const state = readLiveProductionState(project.studioHandoffJson);
   if (!state) throw new Error("LIVE_STATE_MISSING");
   const handoffMusic = project.studioHandoffJson && typeof project.studioHandoffJson === "object"

@@ -25,6 +25,8 @@ import { paidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
 import { budgetAllows } from "@/lib/studio-live-cost-guard";
 import { assertPaidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
 import { certification573bAllowed, liveProductionBudgetUsd } from "@/lib/studio-certification-573b";
+import { enterPaidActor } from "@/lib/studio-paid-actor";
+import { fase573fPaidTestAllowed, fase573fShieldedQuote } from "@/lib/studio-fase573f-paid-test";
 import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
 import { mayStartMotionForCustomer } from "@/lib/studio-live-approval";
 import { outdoorLeakLocation, visualQcBlocksApproval } from "@/lib/studio-live-visual-qc";
@@ -575,6 +577,7 @@ export async function advanceLiveProduction(input: {
   stopBeforeMotion?: boolean;
   regenFreedom?: Partial<RegenFreedomSettings> | null;
 }) {
+  enterPaidActor(input.email);
   const message = input.messages.join("\n");
   const libraryForSeries = await loadLibraryReferences(input.userId, input.email);
   const storedSeries = await loadOrSeedSeriesLibrary({ ownerId: input.userId, email: input.email });
@@ -733,6 +736,8 @@ export async function advanceLiveProduction(input: {
       chargeHc: gate.chargeHc,
       hcReserved: 0,
       hcConsumed: 0,
+      customerQuoteHc: fase573fPaidTestAllowed(input.email) ? fase573fShieldedQuote(plan.shots).totalHc : undefined,
+      customerQuoteNote: fase573fPaidTestAllowed(input.email) ? fase573fShieldedQuote(plan.shots).note : undefined,
       shots: plan.shots,
       sfxCues: plan.sfxCues,
       seriesIdentity: identity,
@@ -752,6 +757,8 @@ export async function advanceLiveProduction(input: {
       chargeHc: gate.chargeHc,
       hcReserved: 0,
       hcConsumed: 0,
+      customerQuoteHc: fase573fPaidTestAllowed(input.email) ? fase573fShieldedQuote(plan.shots).totalHc : undefined,
+      customerQuoteNote: fase573fPaidTestAllowed(input.email) ? fase573fShieldedQuote(plan.shots).note : undefined,
       shots: plan.shots,
       sfxCues: plan.sfxCues,
       seriesIdentity: identity,
@@ -1452,6 +1459,7 @@ export async function applyCustomerApproval(input: {
   costConfirmed?: boolean;
   version?: number;
 }) {
+  enterPaidActor(input.email);
   const { applyFinalApproval, applyFirstApproval, saveForLater } = await import("@/lib/studio-live-approval");
   const { enqueueLiveProduction } = await import("@/server/studio/live-production-queue");
   const project = await prisma.animationProject.findFirst({ where: { id: input.projectId, ownerId: input.userId } });

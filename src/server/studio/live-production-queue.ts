@@ -8,6 +8,7 @@ import { canClaimJob, concurrencyLimit, LIVE_PRODUCTION_CAPABILITY, liveJobKey, 
 import { advanceLiveProduction, readLiveProduction } from "@/server/studio/customer-live-production";
 import { recordOrchestrationCost } from "@/server/studio/live-cost-recorder";
 import { paidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
+import { enterPaidActor } from "@/lib/studio-paid-actor";
 import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
 import { publishStudioNotification, sendDueReminders } from "@/server/studio/live-notification-store";
 
@@ -137,7 +138,7 @@ export async function processLiveProductionQueue(limit = 1): Promise<{ claimed: 
   for (const job of queued) {
     const meta = metaOf(job.metadataJson);
     if (!meta) continue;
-    if (!paidLiveGenerationAllowed("plate") && job.errorCode.startsWith("PAID_GENERATION_DISABLED")) continue;
+    if (!paidLiveGenerationAllowed("plate", meta.email) && job.errorCode.startsWith("PAID_GENERATION_DISABLED")) continue;
     try {
       await assertLiveReleaseCompatible();
     } catch (error) {
@@ -167,6 +168,7 @@ export async function processLiveProductionQueue(limit = 1): Promise<{ claimed: 
     if (locked.count !== 1) continue;
     claimed += 1;
     try {
+      enterPaidActor(meta.email);
       const result = await advanceLiveProduction({
         userId: job.ownerId,
         email: meta.email,

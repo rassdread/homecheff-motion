@@ -1,0 +1,17 @@
+{
+  "phase": "5.73F",
+  "migratedAt": "2026-12-24T22:03:33.979Z",
+  "variantId": "cmy1tpn0f00012j15czoyx3t1",
+  "ownerId": "cmszybweq0000jl046b7qqvt5",
+  "parentId": "cmxgs7c7h000xkw08txg58duk",
+  "portraitSha256": "9034050abffd33e2064de6cad8ab5eaeb51ebac35c2c5152576b7cd2ace1849b",
+  "portraitPrivate": {
+    "host": "byc4p0whnugpkagh.private.blob.vercel-storage.com",
+    "private": true
+  },
+  "libraryAssetId": "cmy23yvef00012jf8hbilexin",
+  "originalPreserved": true,
+  "reusedExistingRecord": true,
+  "newPortraitGenerated": false,
+  "rollback": "npx tsx scripts/fase573f-migrate-cheff-realistisch.ts --rollback"
+}

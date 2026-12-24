@@ -11,6 +11,8 @@ import { reviseCustomerSimulation, runCustomerSimulation } from "@/server/studio
 import { isHomeCheffOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
 import { resolveRegenFreedom } from "@/lib/studio-regen-freedom";
 import { prisma } from "@/lib/prisma";
+import { fase573fPaidTestAllowed, fase573fShieldedQuote } from "@/lib/studio-fase573f-paid-test";
+import { planLiveShots } from "@/lib/studio-live-shot-plan";
 
 async function latestLiveVersion(ownerId: string, projectId: string): Promise<number> {
   const project = await prisma.animationProject.findFirst({
@@ -31,7 +33,22 @@ function failure(error: unknown): NextResponse {
 export async function GET(request: Request) {
   const user = await requireActiveUser();
   if (user instanceof NextResponse) return user;
-  const projectId = new URL(request.url).searchParams.get("projectId")?.trim() ?? "";
+  const url = new URL(request.url);
+  if (url.searchParams.get("quote") === "1") {
+    const messages = (url.searchParams.get("messages") ?? "").split("\n").map((item) => item.trim()).filter(Boolean);
+    const plan = planLiveShots({ messages: messages.length ? messages : ["Maak een video."], title: url.searchParams.get("title") });
+    const shielded = fase573fPaidTestAllowed(user.email) ? fase573fShieldedQuote(plan.shots) : null;
+    return NextResponse.json({
+      ok: true,
+      publicCatalogPriced: plan.catalogPriced,
+      shieldedQuote: shielded,
+      chargeHc: shielded ? false : plan.catalogPriced,
+      providerCalls: 0,
+      hcReserved: 0,
+      hcConsumed: 0,
+    });
+  }
+  const projectId = url.searchParams.get("projectId")?.trim() ?? "";
   if (!projectId) return NextResponse.json({ ok: false, code: "PROJECT_REQUIRED" }, { status: 400 });
   const live = await readLiveProduction(user.id, projectId);
   if (!live) return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });

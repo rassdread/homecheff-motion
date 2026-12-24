@@ -287,6 +287,8 @@ export default function CustomerProposalPage() {
   const [conceptProjectId, setConceptProjectId] = useState<string | null>(null);
   const [saveNote, setSaveNote] = useState("");
   const [confirmed, setConfirmed] = useState(false);
+  const [shieldedQuoteHc, setShieldedQuoteHc] = useState<number | null>(null);
+  const [shieldedQuoteNote, setShieldedQuoteNote] = useState("");
   const [simulating, setSimulating] = useState(false);
   const [simulationNote, setSimulationNote] = useState("");
   const [error, setError] = useState("");
@@ -723,6 +725,23 @@ export default function CustomerProposalPage() {
   }
 
   useEffect(() => {
+    const query = new URLSearchParams({ quote: "1", messages: current.join("\n") });
+    void fetch(`/api/studio/customer-production?${query.toString()}`, { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const body = await response.json() as { shieldedQuote?: { totalHc?: number; note?: string } | null };
+        if (typeof body.shieldedQuote?.totalHc === "number") {
+          setShieldedQuoteHc(body.shieldedQuote.totalHc);
+          setShieldedQuoteNote(body.shieldedQuote.note ?? "");
+        } else {
+          setShieldedQuoteHc(null);
+          setShieldedQuoteNote("");
+        }
+      })
+      .catch(() => undefined);
+  }, [currentKey]);
+
+  useEffect(() => {
     const conceptId = new URLSearchParams(window.location.search).get("musicConcept") || readRememberedMusicConceptId();
     if (!currentKey && !conceptId) return;
     const controller = new AbortController();
@@ -1112,8 +1131,11 @@ export default function CustomerProposalPage() {
             <p>
               {proposal.totalKnown
                 ? (en ? `${proposal.totalHc} HC needed` : `${proposal.totalHc} HC nodig`)
-                : (en ? "Total waits until every necessary part has a live price." : "Het totaal wacht tot elk noodzakelijk onderdeel een live prijs heeft.")}
+                : shieldedQuoteHc != null
+                  ? (en ? `${shieldedQuoteHc} HC needed for a normal customer. This test does not debit HC.` : `${shieldedQuoteHc} HC nodig voor een normale klant. Deze test schrijft geen HC af.`)
+                  : (en ? "Total waits until every necessary part has a live price." : "Het totaal wacht tot elk noodzakelijk onderdeel een live prijs heeft.")}
             </p>
+            {shieldedQuoteNote ? <p className="s2-muted">{shieldedQuoteNote}</p> : null}
             <p className="s2-muted">
               {typeof plan?.availableHc === "number"
                 ? (en
