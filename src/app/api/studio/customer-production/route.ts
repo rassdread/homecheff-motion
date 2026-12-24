@@ -36,7 +36,16 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   if (url.searchParams.get("quote") === "1") {
     const messages = (url.searchParams.get("messages") ?? "").split("\n").map((item) => item.trim()).filter(Boolean);
-    const plan = planLiveShots({ messages: messages.length ? messages : ["Maak een video."], title: url.searchParams.get("title") });
+    const characters = await prisma.studioCharacter.findMany({
+      where: { ownerId: user.id },
+      select: { id: true, name: true },
+      take: 24,
+    });
+    const plan = planLiveShots({
+      messages: messages.length ? messages : ["Maak een video."],
+      title: url.searchParams.get("title"),
+      characters,
+    });
     const shielded = fase573fPaidTestAllowed(user.email) ? fase573fShieldedQuote(plan.shots) : null;
     return NextResponse.json({
       ok: true,

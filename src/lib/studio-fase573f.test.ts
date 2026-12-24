@@ -72,8 +72,10 @@ test("the shielded 1080p quote uses existing catalog and technical HC without ch
   assert.equal(plan.catalogPriced, false);
   assert.equal(quote.publicCatalogPriced, false);
   assert.equal(quote.chargeHc, false);
-  assert.equal(quote.totalHc > 0, true);
+  assert.equal(quote.totalHc, 261);
+  assert.equal(quote.expectedProviderUsd, 1.341);
   assert.equal(quote.lines.some((line) => line.action === "motion_render_5s_1080p_turbo" && line.source === "technical_unpriced"), true);
+  assert.equal(quote.lines.some((line) => line.action === "lipsync_5s"), true);
   assert.equal(quoteMotion1080p(5).catalogHc, null);
 });
 
