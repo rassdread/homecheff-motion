@@ -179,10 +179,11 @@ export function homecheffClothingLibrary(): CharacterClothingProfile[] {
 
 function canonicalClothingName(name: string): string {
   const stripped = name.trim().replace(/\s+(realistisch|realistic|fotorealistisch|animated|animatie|cartoon|3d)$/i, "").trim();
-  if (/^cheff$/i.test(stripped)) return "CHEFF";
-  if (/^designer$/i.test(stripped)) return "DESIGNER";
-  if (/^rasta$/i.test(stripped)) return "Rasta";
-  if (/^sergio$/i.test(stripped)) return "Sergio";
+  const folded = stripped.toLocaleLowerCase("nl");
+  if (folded === "cheff" || /(?:^|[\s\-–—])cheff$/.test(folded)) return "CHEFF";
+  if (folded === "designer" || /(?:^|[\s\-–—])designer$/.test(folded)) return "DESIGNER";
+  if (folded === "rasta" || folded === "rasta entrepreneur" || /(?:^|[\s\-–—])rasta(?:\s+entrepreneur)?$/.test(folded)) return "Rasta";
+  if (folded === "sergio" || /(?:^|[\s\-–—])sergio$/.test(folded)) return "Sergio";
   return stripped || name;
 }
 

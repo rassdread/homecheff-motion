@@ -13,6 +13,10 @@ import { OPENAI_DALLE3_IMAGE_USD, OPENAI_VISION_BASE_USD } from "./studio-cost-e
 import { classifyChatDirectorIntent } from "./studio-chat-director";
 import { planFollowUpReuse } from "./studio-follow-up-reuse";
 import { classifyMusicAdjustment, isMusicVolumeInstruction } from "./studio-music-intent";
+import { canonicalCharacterName, characterVariantKind } from "./studio-character-production-lock";
+import { clothingProfileFor, identityPromptForCharacter, selectOutfit } from "./studio-live-clothing";
+import { wardrobeFor } from "./studio-digital-wardrobe";
+import { resolveProductionCharacter } from "./studio-character-resolver";
 
 test("release compatibility refuses a healthy worker that omits shared contracts", () => {
   const missing = assessReleaseCompatibility({
@@ -81,6 +85,34 @@ test("the requested music follow-up is recognized without new generation", () =>
   assert.equal(quieter.regenerateVoice, false);
   assert.equal(quieter.regenerateMotion, false);
   assert.equal(quieter.paidGenerationRequired, false);
+});
+
+test("series character names keep the official CHEFF wardrobe and identity lock", () => {
+  const seriesName = "HomeCheff - The Journey - CHEFF";
+  assert.equal(canonicalCharacterName(seriesName), "CHEFF");
+  assert.equal(canonicalCharacterName("HomeCheff"), "HomeCheff");
+  assert.equal(characterVariantKind(seriesName), "original");
+  assert.equal(clothingProfileFor(seriesName)?.characterName, "CHEFF");
+  assert.equal(wardrobeFor(seriesName)?.identity.characterName, "CHEFF");
+  assert.equal(identityPromptForCharacter(canonicalCharacterName(seriesName)).includes("CHEFF"), true);
+  assert.equal(selectOutfit(seriesName, { customerInstruction: "tuin commercial" })?.outfitId, "cheff-work");
+  const resolved = resolveProductionCharacter({
+    library: [{
+      id: "cmxgs7c7h000xkw08txg58duk",
+      name: seriesName,
+      defaultClothing: "White chef toque, white shirt, green tie, green HomeCheff apron, navy trousers, black shoes.",
+      defaultAccessories: "White gloves.",
+      appearanceMemory: "zelfde gezicht",
+      voiceLock: true,
+      voiceProfile: "victor-recorded-line",
+      referenceImageUrl: "/brand/cheff.png",
+    }],
+    query: { name: "CHEFF" },
+    customerInstruction: "tuin commercial",
+  });
+  assert.equal(resolved?.canonicalName, "CHEFF");
+  assert.equal(resolved?.lock.clothing?.outfitId, "cheff-work");
+  assert.equal(resolved?.lock.identityPrompt.includes("permanent identity only"), true);
 });
 
 test("the reconciled 15s trial estimate stays inside the 2.50 cap", () => {

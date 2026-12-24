@@ -54,22 +54,31 @@ export type ProviderReferenceSupport = {
 };
 
 const VARIANT_SUFFIX = /\s+(realistisch|realistic|fotorealistisch|animated|animatie|cartoon|3d)$/i;
+const OFFICIAL_CANONICAL_NAMES = new Set(["CHEFF", "DESIGNER", "Rasta", "Sergio"]);
+
+/** Official mascots keep their short name, including series titles such as "HomeCheff - The Journey - CHEFF". */
+export function officialCanonicalCharacterName(name: string): string | null {
+  const stripped = name.trim().replace(VARIANT_SUFFIX, "").trim();
+  const folded = stripped.toLocaleLowerCase("nl");
+  if (folded === "cheff" || /(?:^|[\s\-–—])cheff$/.test(folded)) return "CHEFF";
+  if (folded === "designer" || /(?:^|[\s\-–—])designer$/.test(folded)) return "DESIGNER";
+  if (folded === "rasta" || folded === "rasta entrepreneur" || /(?:^|[\s\-–—])rasta(?:\s+entrepreneur)?$/.test(folded)) return "Rasta";
+  if (folded === "sergio" || /(?:^|[\s\-–—])sergio$/.test(folded)) return "Sergio";
+  return null;
+}
 
 export function canonicalCharacterName(name: string): string {
   const trimmed = name.trim();
   const stripped = trimmed.replace(VARIANT_SUFFIX, "").trim();
-  if (/^cheff$/i.test(stripped)) return "CHEFF";
-  if (/^designer$/i.test(stripped)) return "DESIGNER";
-  if (/^rasta$/i.test(stripped)) return "Rasta";
-  if (/^sergio$/i.test(stripped)) return "Sergio";
-  return stripped || trimmed;
+  return officialCanonicalCharacterName(trimmed) ?? (stripped || trimmed);
 }
 
 export function characterVariantKind(name: string): CharacterProductionLock["variant"] {
   const folded = name.toLocaleLowerCase("nl");
   if (/realistisch|realistic|fotorealist/.test(folded)) return "realistic";
   if (/animatie|animated|cartoon|3d/.test(folded)) return "animated";
-  if (canonicalCharacterName(name) === name.trim() || /^(cheff|designer|rasta|sergio)$/i.test(name.trim())) return "original";
+  const canonical = canonicalCharacterName(name);
+  if (OFFICIAL_CANONICAL_NAMES.has(canonical) || canonical === name.trim()) return "original";
   return "other";
 }
 
