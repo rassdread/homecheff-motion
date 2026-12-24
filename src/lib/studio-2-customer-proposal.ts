@@ -141,10 +141,18 @@ function summaryOf(intent: CustomerIntent): string {
     return nl ? "Ik zet de achtergrondmuziek van deze video zachter. De beelden blijven hetzelfde." : "I will lower the background music of this video. The pictures stay the same.";
   }
   if (intent.workflow === "edit_video" && intent.parts.includes("replace_scene")) {
+    if (intent.sceneNumber) {
+      return nl
+        ? `Ik verander alleen scène ${intent.sceneNumber}. De rest van de video blijft staan.`
+        : `I will change only scene ${intent.sceneNumber}. The rest of the video stays.`;
+    }
     return nl ? "Ik vervang alleen de laatste scène. De rest van de video blijft staan." : "I will replace only the last scene. The rest of the video stays.";
   }
   if (intent.workflow === "language_version") {
-    return nl ? "Ik maak een Engelse versie van dezelfde video. Het beeld wordt niet opnieuw gegenereerd." : "I will make an English version of the same video. The picture is not generated again.";
+    if (intent.language === "en" || /engels|english/i.test(intent.requestText)) {
+      return nl ? "Ik maak een Engelse versie van dezelfde video. Het beeld wordt niet opnieuw gegenereerd." : "I will make an English version of the same video. The picture is not generated again.";
+    }
+    return nl ? "Ik maak een andere taalversie van dezelfde video. Het beeld wordt niet opnieuw gegenereerd." : "I will make another language version of the same video. The picture is not generated again.";
   }
   if (intent.workflow === "combine_media") {
     return nl ? "Ik maak van de bestaande video's één filmpje, met muziek, jouw stem en ondertiteling." : "I will cut the existing videos into one film, with music, your voice and subtitles.";
@@ -170,12 +178,13 @@ function summaryOf(intent: CustomerIntent): string {
   if (intent.parts.includes("voice_over")) bits.push(nl ? "met een rustige Nederlandse voice-over" : "with a calm voice-over");
   if (intent.parts.includes("music")) bits.push(nl ? "met muziek" : "with music");
   if (intent.parts.includes("subtitles")) bits.push(nl ? "en Nederlandse ondertiteling" : "and subtitles");
+  if (intent.parts.includes("logo")) bits.push(nl ? "met je logo op de tijdlijn" : "with your logo on the timeline");
   if (isLampEpisodeRequest(intent.requestText)) {
     return nl
       ? "Ik bereid Onder de lampen voor. DESIGNER is een nieuw fictief personage. Het kralenboompje blijft een productreferentie. Er wordt niets besteld."
       : "I will prepare Under the lights. DESIGNER is a new fictional character. The bead tree stays a product reference. Nothing is ordered.";
   }
-  if (intent.parts.includes("episode_reuse") && /designer/i.test(intent.requestText)) {
+  if (isSecondEpisodeRequest(intent) && /designer/i.test(intent.requestText)) {
     return nl
       ? "Ik bereid een tweede aflevering voor met dezelfde personages, stemmen, kleding en tuin. De situatie gaat over DESIGNER. Sergio blijft rustig en zelfverzekerd. Er wordt niets gegenereerd."
       : "I will prepare a second episode with the same characters, voices, clothes and garden. The situation is about DESIGNER. Sergio stays calm and self-assured. Nothing is generated.";
@@ -217,9 +226,14 @@ function scenesFor(intent: CustomerIntent): string[] {
     return nl ? ["De bestaande video's op volgorde.", "Muziek, stem en ondertiteling op de tijdlijn."] : ["The existing videos in order.", "Music, voice and subtitles on the timeline."];
   }
   if (intent.workflow === "language_version") {
-    return nl ? ["Hetzelfde beeld.", "Engelse versie op de bestaande tijdlijn."] : ["The same picture.", "English version on the existing timeline."];
+    return nl ? ["Hetzelfde beeld.", "Andere taalversie op de bestaande tijdlijn."] : ["The same picture.", "Another language version on the existing timeline."];
   }
   if (intent.parts.includes("replace_scene")) {
+    if (intent.sceneNumber) {
+      return nl
+        ? [`Alle scènes behalve scène ${intent.sceneNumber} blijven.`, `Alleen scène ${intent.sceneNumber} wordt aangepast.`]
+        : [`Every scene except scene ${intent.sceneNumber} stays.`, `Only scene ${intent.sceneNumber} is changed.`];
+    }
     return nl ? ["Alle scènes behalve de laatste blijven.", "Alleen de laatste scène is nieuw."] : ["Every scene except the last stays.", "Only the last scene is new."];
   }
   if (intent.parts.includes("episode_reuse")) {
@@ -244,13 +258,13 @@ function questionsFor(intent: CustomerIntent, references: ProposalReference[]): 
   if (intent.needsExistingMedia && countKind(references, "video") === 0 && intent.workflow !== "new_video") {
     questions.push(nl ? "Welke video is de bron?" : "Which video is the source?");
   }
-  if ((intent.parts.includes("location") || intent.parts.includes("episode_reuse")) && countKind(references, "location") === 0 && intent.workflow === "new_video") {
+  if (intent.parts.includes("location") && countKind(references, "location") === 0 && intent.workflow === "new_video") {
     questions.push(nl ? "Welke locatie gebruik ik?" : "Which location should I use?");
   }
   if ((intent.workflow === "new_character" || intent.workflow === "new_image" || intent.parts.includes("image_then_speak") || intent.parts.includes("product") || /(foto|photo)/i.test(intent.requestText)) && countKind(references, "image") === 0 && countKind(references, "character") === 0 && !fictionalCharacterRequest(intent.requestText) && !isLampEpisodeRequest(intent.requestText)) {
     questions.push(nl ? "Welke foto stuur ik mee?" : "Which photo should I use?");
   }
-  if (intent.parts.includes("episode_reuse") && /designer/i.test(intent.requestText) && !isLampEpisodeRequest(intent.requestText)) {
+  if (isSecondEpisodeRequest(intent) && /designer/i.test(intent.requestText) && !isLampEpisodeRequest(intent.requestText)) {
     questions.push(nl ? "Welke grap moet erin? Een kledingregel maak ik niet tot een zin." : "Which joke should be in it? I will not turn a clothing rule into a line.");
   }
   if (intent.parts.includes("voice_clone")) {
@@ -341,6 +355,8 @@ function styleOf(intent: CustomerIntent): string[] {
   if (intent.parts.includes("professional")) style.push(intent.locale === "nl" ? "Professioneel" : "Professional");
   if (intent.parts.includes("cartoon")) style.push("Cartoon");
   if (intent.parts.includes("ad")) style.push(intent.locale === "nl" ? "Commercieel" : "Commercial");
+  if (/fotorealist|realistisch|photoreal/.test(intent.requestText)) style.push(intent.locale === "nl" ? "Fotorealistisch" : "Photoreal");
+  if (/\banimatie\b|\banimation\b/.test(intent.requestText) && !intent.parts.includes("cartoon")) style.push(intent.locale === "nl" ? "Animatie" : "Animation");
   return style;
 }
 
@@ -490,7 +506,11 @@ export function buildCustomerProposal(input: {
     parts: intent.parts,
     summary: /Hergebruik|standaardoutfit|deze aflevering|samenbeeld/.test(interpretation.summary) ? `${summaryOf(intent)} ${interpretation.summary}` : summaryOf(intent),
     scenes: scenesFor(intent),
-    questions: [...questionsFor(intent, references), ...interpretation.questions.filter((question) => !questionsFor(intent, references).includes(question))],
+    questions: [...questionsFor(intent, references), ...interpretation.questions.filter((question) => {
+      if (questionsFor(intent, references).includes(question)) return false;
+      if (countKind(references, "character") > 0 && /Van welke video moet dit een vervolg zijn|Which video should this continue/.test(question)) return false;
+      return true;
+    })],
     style: styleOf(intent),
     direction: creativeDirection(intent, references),
     seconds: input.musicSeconds ?? intent.seconds,

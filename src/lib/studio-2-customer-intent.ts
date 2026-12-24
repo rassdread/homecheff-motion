@@ -189,11 +189,11 @@ function mentionedCount(text: string): number | null {
 
 function createsVideo(text: string): boolean {
   if (has(text, /(achtergrondmuziek|background music|muziek|music)/) && has(text, /(zachter|softer|harder|louder|quieter|volume)/) && has(text, /(deze|this|bestaande|existing)/)) return false;
-  if (has(text, /(personage|character)/) && has(text, /(foto|photo)/) && !has(text, /(promotievideo|reclamevideo|instagramvideo|bedrijfsfilm|\bfilmpje\b|een video|a video|een film|a film|nieuwe aflevering|new episode)/)) {
+  if (has(text, /(personage|character)/) && has(text, /(foto|photo)/) && !has(text, /(promotievideo|reclamevideo|instagramvideo|bedrijfsfilm|fotorealistische video|realistische video|video vanuit|\bfilmpje\b|een video|a video|een film|a film|nieuwe aflevering|new episode)/)) {
     return false;
   }
   const made =
-    /(promotievideo|reclamevideo|instagramvideo|bedrijfsfilm|bedrijfsvideo|productvideo|promotiefilm|\bfilmpje\b|\been video\b|\ba video\b|\bnieuwe video\b|\been film\b|\ba film\b|\bcommercial\b|\breclame\b|\bpromo\b|\bpromotion\b|\bpromotie\b|\baflevering\b|\bepisode\b|\bgesprek\b|\bconversation\b)/.test(
+    /(promotievideo|reclamevideo|instagramvideo|bedrijfsfilm|bedrijfsvideo|productvideo|promotiefilm|productcommercial|fotorealistische video|realistische video|video vanuit een foto|\bfilmpje\b|\been video\b|\ba video\b|\bnieuwe video\b|\been film\b|\ba film\b|commercial|\breclame\b|\bpromo\b|\bpromotion\b|\bpromotie\b|\baflevering\b|\bepisode\b|\bgesprek\b|\bconversation\b)/.test(
       text,
     );
   const verb = /\b(maak(?:en)?|make|create|produceer|laat|have|let)\b/.test(text);
@@ -227,7 +227,8 @@ function changesSpokenLine(text: string): boolean {
 function languageVersion(text: string): boolean {
   const version = has(text, /(engelse versie|engelstalige versie|english version|nederlandse versie|nederlandstalige versie|dutch version|taalversie|language version)/);
   const pair = has(text, /(nederlandstalig|engelstalig)/) && has(text, /\bversie\b/) && has(text, /\ben\b/);
-  return (version || pair) && has(text, /(dezelfde|same|deze|this|precies|beelden)/);
+  const standalone = has(text, /(andere taalversie|taalversie|language version)/) && !createsVideo(text);
+  return standalone || ((version || pair) && has(text, /(dezelfde|same|deze|this|precies|beelden)/));
 }
 
 function combinesMedia(text: string): boolean {
@@ -241,8 +242,13 @@ function combinesMedia(text: string): boolean {
   );
 }
 
+function styleConversion(text: string): boolean {
+  return has(text, /(realistische versie|fotorealistische versie|animatieversie|cartoonversie|3d-versie|menselijke variant|mascotteversie)/);
+}
+
 function newCharacter(text: string): boolean {
   if (createsVideo(text) || explainsAfterPhoto(text) || has(text, /(zonder personages|without characters|geen personages)/)) return false;
+  if (styleConversion(text)) return true;
   if (has(text, /(gezicht|face|kapsel|hair|kleding|clothes)/) && has(text, /(foto|photo)/)) return true;
   if (has(text, /(personage|character)/) && has(text, /\b(maak(?:en)?|make|create|turn|gebruik|use)\b/)) return true;
   if (has(text, /(kok|cook|koksmuts)/) && has(text, /\b(maak(?:en)?|make|create)\b/)) return true;
@@ -297,7 +303,7 @@ export function readCustomerIntent(requestText: string, localeHint?: "nl" | "en"
   if (has(request, /\b(loop|lopen|walk|wandel)\b/)) parts.add("walk");
   if (has(request, /(parfum|perfume|gerecht|dish|product)/)) parts.add("product");
   if (has(request, /(promotie|reclame|commercial|\bad\b|bedrijf|business|company)/)) parts.add("ad");
-  if ((has(request, /(aflevering|episode|volgende video|next video)/) && has(request, /(dezelfde|same|vorige|previous)/)) || (has(request, /(dezelfde personages|same characters)/) && has(request, /(volgende|next)/))) parts.add("episode_reuse");
+  if ((has(request, /(aflevering|episode|volgende video|next video)/) && has(request, /(dezelfde|same|vorige|previous|bestaande|existing)/)) || (has(request, /(dezelfde personages|same characters|bestaande personages|existing characters)/) && has(request, /(volgende|next|nieuwe|new|aflevering|episode)/)) || has(request, /(vervolg op|sequel to|vorige film|previous film)/)) parts.add("episode_reuse");
   if (replacesScene(request)) parts.add("replace_scene");
   if (has(request, /(knipoog|wink)/)) parts.add("wink");
   if (has(request, /(gekloond|gecloned|clone)/) && has(request, /(stem|voice)/)) parts.add("voice_clone");

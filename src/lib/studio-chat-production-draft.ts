@@ -269,7 +269,8 @@ export function draftFromConversation(
     draft = applyFollowUp(draft, text);
   }
   if (modelProposal) draft = applyCreativeProposal(draft, modelProposal, modelProposal.scenes?.length ? "model" : draft.source);
-  if (!draft.business && !draft.audience && draft.idea) {
+  const concrete = /(foto|photo|commercial|reclame|aflevering|episode|personages|characters|logo|ondertitel|taalversie|scène|scene|realistische versie)/i.test(draft.idea);
+  if (!draft.business && !draft.audience && draft.idea && !concrete) {
     draft.missing = missingFrom({
       ...draft,
       missing: ["Wat voor bedrijf of gelegenheid is dit?", "Wie is de doelgroep?", "Wat moet de kijker doen of onthouden?"],

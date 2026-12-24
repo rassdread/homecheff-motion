@@ -1,0 +1,59 @@
+/**
+ * Authorized production memory for the signed-in customer.
+ * Other customers' rows stay unread. Private media URLs stay out of this payload.
+ */
+
+import { prisma } from "@/lib/prisma";
+import { HOMECHEFF_SERIES_CHARACTER_IDS, isHomeCheffSeriesOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
+
+export type DirectorMemorySnapshot = {
+  characters: Array<{ id: string; name: string; role: string; slug: string }>;
+  voices: Array<{ id: string; title: string }>;
+  brands: Array<{ id: string; name: string }>;
+  productions: Array<{ id: string; title: string | null; status: string; versions: number }>;
+  isolated: true;
+};
+
+export async function loadDirectorMemory(ownerId: string): Promise<DirectorMemorySnapshot> {
+  const owner = await prisma.user.findUnique({ where: { id: ownerId }, select: { email: true } });
+  const characterWhere = isHomeCheffSeriesOwnerEmail(owner?.email)
+    ? { OR: [{ ownerId }, { id: { in: [...HOMECHEFF_SERIES_CHARACTER_IDS] } }] }
+    : { ownerId };
+  const [characters, voices, brands, productions] = await Promise.all([
+    prisma.studioCharacter.findMany({
+      where: characterWhere,
+      select: { id: true, name: true, role: true, slug: true },
+      orderBy: { name: "asc" },
+      take: 40,
+    }),
+    prisma.studioLibraryAsset.findMany({
+      where: { ownerId, family: "voice", status: "active" },
+      select: { id: true, title: true },
+      take: 40,
+    }),
+    prisma.studioBrandKit.findMany({
+      where: { ownerId, status: "active", NOT: { name: { startsWith: "studio-" } } },
+      select: { id: true, name: true },
+      take: 20,
+    }),
+    prisma.animationProject.findMany({
+      where: { ownerId },
+      select: { id: true, title: true, status: true },
+      orderBy: { updatedAt: "desc" },
+      take: 12,
+    }),
+  ]);
+  const versions = await Promise.all(productions.map(async (project) => ({
+    id: project.id,
+    title: project.title,
+    status: project.status,
+    versions: await prisma.projectRenderVersion.count({ where: { projectId: project.id } }),
+  })));
+  return {
+    characters,
+    voices,
+    brands,
+    productions: versions,
+    isolated: true,
+  };
+}

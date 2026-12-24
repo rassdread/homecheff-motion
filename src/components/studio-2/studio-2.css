@@ -402,6 +402,16 @@
   font-weight: 600;
 }
 .s2-price-card { display: grid; gap: 6px; margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line, #ddd); border-radius: 14px; }
+.s2-chat-thread { display: grid; gap: 8px; margin: 12px 0; }
+.s2-chat-line { margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--surface, #fff); border: 1px solid var(--line, #ddd); }
+.s2-director-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+.s2-director-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line, #ddd); border-radius: 14px; background: var(--surface, #fff); }
+.s2-director-card strong { font-size: 14px; }
+.s2-qc-list { display: grid; gap: 8px; margin: 8px 0 12px; padding: 0; list-style: none; }
+.s2-qc-list li { padding: 10px 12px; border: 1px solid var(--line, #ddd); border-radius: 12px; }
+@media (max-width: 720px) {
+  .s2-director-cards { grid-template-columns: minmax(0, 1fr); }
+}
 .s2-plan-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
 .s2-plan {
   border: 1px solid var(--line);

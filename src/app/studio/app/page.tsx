@@ -31,7 +31,7 @@ import { musicCardPrompt, readRememberedMusic, rememberMusicConceptId, rememberS
 import { marketplacePromptHint, mayUseMarketplaceItem, type MarketplaceItem } from "@/lib/studio-homecheff-marketplace";
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
 import { planChatDirectorTurn } from "@/lib/studio-chat-director";
-import { bindStudioOwnerId, chatDraftStorageKey, currentChatDraftScope, draftFromConversation, ensureProductionSessionId, filledTemplateHref } from "@/lib/studio-chat-production-draft";
+import { bindStudioOwnerId, chatDraftStorageKey, currentChatDraftScope, draftFromConversation, ensureProductionSessionId, filledTemplateHref, startFreshProductionSession } from "@/lib/studio-chat-production-draft";
 import { resolveRegenFreedom, type RegenFreedomMode } from "@/lib/studio-regen-freedom";
 import { commercialProfileForOwner, customerCommercialProfile, HOMECHEFF_SERIES_COMMERCIAL_PROFILE, type CommercialProfile } from "@/lib/studio-commercial-roles";
 
@@ -995,8 +995,19 @@ export default function StudioHomePage() {
           const chosen = turn.patches.find((patch) => patch.setting === "scenarioVersion" && typeof patch.value === "string" && patch.value.length === 1);
           if (chosen) nextMemory = { ...nextMemory, selectedId: chosen.value as CustomerMemory["selectedId"] };
           window.sessionStorage.setItem(STUDIO_CUSTOMER_MEMORY_KEY, JSON.stringify(nextMemory));
-          const directorIntent = planChatDirectorTurn({ message: chatText }).intent;
-          if (directorIntent !== "new_idea" && turn.questions.length > 0 && (turn.patches.length === 0 || turn.questions.some((question) => /bevestig|onthoud|zal ik|dit personage/i.test(question)))) {
+          const directorIntent = planChatDirectorTurn({ message: chatText, earlier }).intent;
+          const opensProposal = directorIntent === "new_idea"
+            || directorIntent === "reuse_characters"
+            || directorIntent === "reuse_voice"
+            || directorIntent === "sequel"
+            || directorIntent === "style_conversion"
+            || directorIntent === "scene_scope"
+            || directorIntent === "scene_tone"
+            || directorIntent === "subtitles"
+            || directorIntent === "logo"
+            || directorIntent === "language_version"
+            || directorIntent === "music_volume";
+          if (!opensProposal && turn.questions.length > 0 && (turn.patches.length === 0 || turn.questions.some((question) => /bevestig|onthoud|zal ik|dit personage/i.test(question)))) {
             rememberDraft(patched);
             setNotice(turn.questions[0] ?? turn.summary);
             return;
@@ -1005,10 +1016,15 @@ export default function StudioHomePage() {
             setNotice(turn.summary);
             return;
           }
-          const director = planChatDirectorTurn({ message: chatText });
+          const director = planChatDirectorTurn({ message: chatText, earlier });
           window.sessionStorage.setItem("hc-chat-director", JSON.stringify(director));
           setDirectorChoices(director.choices);
-          const storedDraft = (() => {
+          const startsNewProduction = directorIntent === "new_idea"
+            || directorIntent === "reuse_characters"
+            || directorIntent === "sequel"
+            || directorIntent === "style_conversion";
+          if (startsNewProduction) startFreshProductionSession();
+          const storedDraft = startsNewProduction ? null : (() => {
             try {
               return JSON.parse(window.localStorage.getItem(chatDraftStorageKey(currentChatDraftScope())) ?? "null") as ReturnType<typeof draftFromConversation> | null;
             } catch {
@@ -1017,7 +1033,7 @@ export default function StudioHomePage() {
           })();
           const production = storedDraft
             ? draftFromConversation([chatText], storedDraft)
-            : draftFromConversation([...earlier, chatText]);
+            : draftFromConversation(startsNewProduction ? [chatText] : [...earlier, chatText]);
           window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(storedDraft?.projectId ?? production.projectId)), JSON.stringify({ ...production, projectId: storedDraft?.projectId ?? production.projectId }));
           window.sessionStorage.setItem(chatDraftStorageKey(currentChatDraftScope(storedDraft?.projectId ?? production.projectId)), JSON.stringify({ ...production, projectId: storedDraft?.projectId ?? production.projectId }));
           const persistChat = fetch("/api/studio/customer-chat-draft", {
@@ -1048,7 +1064,7 @@ export default function StudioHomePage() {
             return;
           }
           void persistChat;
-          if (!selection && director.intent === "new_idea") {
+          if (!selection && opensProposal) {
             rememberDraft(patched);
             const missing = production.missing.slice(0, 3).join(" ");
             setNotice([production.summary, missing ? `Nog nodig: ${missing}` : director.followUpQuestion].filter(Boolean).join(" "));

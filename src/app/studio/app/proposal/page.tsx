@@ -8,6 +8,7 @@ import { STUDIO_FILM_CONCEPT_KEY } from "@/lib/studio-film-concept";
 import { STUDIO_HOME_PICKS_KEY, type LibraryPick } from "@/lib/studio-2-library";
 import type { CustomerProposal, ProposalCost, ProposalReference } from "@/lib/studio-2-customer-proposal";
 import type { ChatPriceInsight } from "@/lib/studio-chat-price-insight";
+import type { DirectorConversation } from "@/lib/studio-director-conversation";
 import { applyTurnToDraft, interpretationRoute, planCustomerTurn } from "@/lib/studio-2-customer-ai";
 import { planChatDirectorTurn, type ChatDirectorTurn } from "@/lib/studio-chat-director";
 import { chatDraftStorageKey, currentChatDraftScope, christmasLogicAllowed, draftFromConversation, ensureProductionSessionId, filledTemplateHref } from "@/lib/studio-chat-production-draft";
@@ -68,6 +69,9 @@ type PlanResponse = {
   ok: boolean;
   proposal: CustomerProposal;
   insight?: ChatPriceInsight;
+  conversation?: DirectorConversation;
+  director?: ChatDirectorTurn;
+  memory?: { characters: Array<{ id: string; name: string }> } | null;
   availableHc?: number | null;
   musicStoryboard?: MusicStoryboard | null;
   runPlan?: {
@@ -174,7 +178,7 @@ function readDirector(): ChatDirectorTurn | null {
       directorCache = null;
     }
   }
-  directorCache = first ? planChatDirectorTurn({ message: first }) : null;
+  directorCache = first ? planChatDirectorTurn({ message: first, earlier: readThread().slice(0, -1) }) : null;
   return directorCache;
 }
 
@@ -270,7 +274,7 @@ export default function CustomerProposalPage() {
   );
   const current = currentProposalMessages(messages);
   const currentKey = current.join("\n");
-  const director = useSyncExternalStore(subscribeDirector, readDirector, () => null);
+  const storedDirector = useSyncExternalStore(subscribeDirector, readDirector, () => null);
   const [followUp, setFollowUp] = useState("");
   const [productLayout, setProductLayout] = useState<ProductLayout>(() => emptyLayout(LAMP_PRODUCTS));
   const [productNote, setProductNote] = useState("");
@@ -329,7 +333,7 @@ export default function CustomerProposalPage() {
     try {
       const stored = JSON.parse(window.localStorage.getItem(chatDraftStorageKey(currentChatDraftScope())) ?? "null") as { summary?: string; missing?: string[]; scenes?: Array<{ title: string; action: string }>; conversation?: string[]; projectId?: string | null } | null;
       if (stored?.summary) {
-        queueMicrotask(() => setProductNote([stored.summary, stored.missing?.length ? `Nog nodig: ${stored.missing.slice(0, 3).join(" ")}` : "", stored.scenes?.length ? stored.scenes.map((scene) => `${scene.title}: ${scene.action}`).join(" ") : ""].filter(Boolean).join(" ")));
+        queueMicrotask(() => setProductNote([stored.summary, stored.scenes?.length ? stored.scenes.map((scene) => `${scene.title}: ${scene.action}`).join(" ") : ""].filter(Boolean).join(" ")));
       }
       if (stored?.conversation?.length && readThread().length === 0) writeThread(stored.conversation);
       if (!stored?.projectId) return;
@@ -341,7 +345,7 @@ export default function CustomerProposalPage() {
           window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(body.draft.projectId)), JSON.stringify(body.draft));
           if (body.draft.conversation?.length && readThread().length === 0) writeThread(body.draft.conversation);
           if (body.draft.summary) {
-            setProductNote([body.draft.summary, body.draft.missing?.length ? `Nog nodig: ${body.draft.missing.slice(0, 3).join(" ")}` : ""].filter(Boolean).join(" "));
+            setProductNote(body.draft.summary);
           }
         })
         .catch(() => undefined);
@@ -788,7 +792,7 @@ export default function CustomerProposalPage() {
     const earlier = messages;
     writeThread([...messages, next]);
     setFollowUp("");
-    const directed = planChatDirectorTurn({ message: next });
+    const directed = planChatDirectorTurn({ message: next, earlier });
     window.sessionStorage.setItem("hc-chat-director", JSON.stringify(directed));
     window.dispatchEvent(new Event("hc-chat-director"));
     const previousDraft = (() => {
@@ -927,6 +931,7 @@ export default function CustomerProposalPage() {
   const correctionReady = Boolean(correction && correction.lineCount === 3 && correction.withinCeiling && correction.takes.some((take) => take.text.startsWith("Mon dieu… laat maar zien")));
   const visuals = selection?.id === "local-episode-onder-de-lampen" ? lampVisualChoice() : null;
   const proposal = plan?.proposal;
+  const director = plan?.director ?? storedDirector;
 
   return (
     <main className="s2-home">
@@ -1032,14 +1037,37 @@ export default function CustomerProposalPage() {
       {error ? <p className="s2-note">{error}</p> : null}
       {proposal && !savedConcept ? (
         <>
-          {current.map((line) => <p key={line}>{line}</p>)}
-          {messages.length > current.length ? (
-            <details>
-              <summary>{en ? "Conversation" : "Gesprek"}</summary>
-              <ul>
-                {messages.map((line, index) => <li key={`${index}-${line.slice(0, 24)}`}>{line}</li>)}
-              </ul>
-            </details>
+          <section className="s2-chat-thread" aria-label={en ? "Conversation" : "Gesprek"}>
+            {messages.map((line, index) => <p className="s2-chat-line" key={`${index}-${line.slice(0, 24)}`}>{line}</p>)}
+          </section>
+          {plan?.conversation ? (
+            <section className="s2-director-cards" aria-label={en ? "Director proposals" : "Voorstellen van de regisseur"}>
+              {plan.conversation.cards.map((item) => (
+                <article className="s2-director-card" key={item.id}>
+                  <strong>{item.title}</strong>
+                  <p className="s2-muted">{item.body}</p>
+                  <div className="s2-actions">
+                    <button type="button" className="s2-quiet" onClick={() => setFollowUp(`${item.acceptLabel}: ${item.title}`)}>{item.acceptLabel}</button>
+                    <button type="button" className="s2-quiet" onClick={() => setFollowUp(`${item.adjustLabel}: ${item.title}`)}>{item.adjustLabel}</button>
+                    <button type="button" className="s2-quiet" onClick={() => setFollowUp(`${item.rejectLabel}: ${item.title}`)}>{item.rejectLabel}</button>
+                  </div>
+                </article>
+              ))}
+            </section>
+          ) : null}
+          {plan?.conversation?.qc.length ? (
+            <ul className="s2-qc-list" aria-label={en ? "Quality notes" : "Kwaliteitsnotities"}>
+              {plan.conversation.qc.map((item) => (
+                <li key={item.id}>
+                  <strong>{item.kind === "measured" ? (en ? "Measured" : "Vastgesteld") : item.kind === "suspicion" ? (en ? "Suspicion" : "Vermoeden") : (en ? "Manual check" : "Handmatige controle")}</strong>
+                  <p className="s2-muted">{item.note}</p>
+                  <p>{item.repair}{item.hc == null ? "" : ` · ${item.hc} HC`}</p>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {plan?.memory?.characters.length ? (
+            <p className="s2-muted">{en ? "Available characters" : "Beschikbare personages"}: {plan.memory.characters.map((item) => item.name).join(", ")}</p>
           ) : null}
           <section className="s2-price-card" aria-label={en ? "Price estimate" : "Prijsinschatting"}>
             <strong>{proposal.summary}</strong>

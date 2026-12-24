@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { buildChatPriceInsight } from "@/lib/studio-chat-price-insight";
+import { planChatDirectorTurn } from "@/lib/studio-chat-director";
+import { buildDirectorConversation } from "@/lib/studio-director-conversation";
+import { loadDirectorMemory } from "@/server/studio/director-memory";
 import { buildCustomerProposal, type ProposalReference } from "@/lib/studio-2-customer-proposal";
 import { getCentralHcWallet, isHcCentralAdapterReady } from "@/server/studio-account/hc-central-adapter";
+import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
+import { assertLocalTestDatabase } from "@/server/studio/customer-local-revision";
 import { parseCustomerMemory } from "@/lib/studio-2-customer-memory";
 import { planCustomerRun } from "@/lib/studio-2-customer-production";
 import { matchOwnedEpisodeLibrary } from "@/server/studio/customer-library-match";
@@ -92,12 +97,39 @@ export async function POST(request: Request) {
         availableHc = null;
       }
     }
+  } else if (ownerId && localCreativeFixtureEnabled()) {
+    try {
+      assertLocalTestDatabase();
+      const wallet = await prisma.studioWallet.findUnique({
+        where: { userId: ownerId },
+        select: { balance: true },
+      });
+      if (wallet) availableHc = wallet.balance;
+    } catch {
+      availableHc = null;
+    }
   }
   const insight = buildChatPriceInsight({ proposal, availableHc });
+  const director = planChatDirectorTurn({
+    message: thread.at(-1) ?? "",
+    earlier: thread.slice(0, -1),
+    knownStyle: proposal.style[0] ?? null,
+  });
+  const memory = ownerId ? await loadDirectorMemory(ownerId) : null;
+  const conversation = buildDirectorConversation({
+    proposal,
+    insight,
+    director,
+    availableHc,
+    memoryNames: memory?.characters.map((item) => item.name) ?? [],
+  });
   return NextResponse.json({
     ok: true,
     proposal,
     insight,
+    conversation,
+    director,
+    memory,
     availableHc,
     musicStoryboard,
     runPlan,

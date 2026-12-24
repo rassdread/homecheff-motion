@@ -18,6 +18,14 @@ export type ChatDirectorIntent =
   | "text"
   | "logo_end_only"
   | "reuse_characters"
+  | "reuse_voice"
+  | "style_conversion"
+  | "scene_scope"
+  | "scene_tone"
+  | "subtitles"
+  | "logo"
+  | "language_version"
+  | "sequel"
   | "accept_prepare"
   | "confirm_costs"
   | "start_paid"
@@ -51,36 +59,64 @@ export function classifyChatDirectorIntent(message: string): ChatDirectorIntent 
   if (classifyMusicAdjustment(message) !== "none" && classifyMusicAdjustment(message) !== "replace") return "music_adjust";
   if (classifyMusicIntent(message) || /kerstreggae|caribische reggae|drie voorbeelden|andere muziekstijl|laat me drie|muziek vrolijker|opgeslagen/.test(text)) return "music_choice";
   if (/logo alleen op het einde|logo alleen aan het eind/.test(text)) return "logo_end_only";
-  if (/zelfde personages als vorige keer/.test(text)) return "reuse_characters";
+  if (/zelfde personages als vorige keer|dezelfde personages|bestaande personages/.test(text)) return "reuse_characters";
+  if (/zelfde stem|dezelfde stem|stem als in de vorige/.test(text)) return "reuse_voice";
+  if (/realistische versie|fotorealistische versie|maak.*(mens|realistisch).*personage|animatieversie|cartoonversie|3d-versie/.test(text)) return "style_conversion";
+  if (/alleen scène\s*\d+|verander alleen scène|alleen scene\s*\d+/.test(text)) return "scene_scope";
+  if (/scène grappiger|scene grappiger|maak de scène/.test(text)) return "scene_tone";
+  if (/vervolg op|nieuwe aflevering|volgende aflevering/.test(text)) return "sequel";
+  const creating = /\b(maak|make|create)\b/.test(text) && /(video|film|commercial|reclame|aflevering|episode)/.test(text);
+  if (!creating && /ondertitel/.test(text)) return "subtitles";
+  if (!creating && /logo toe|voeg mijn logo|mijn logo/.test(text)) return "logo";
+  if (!creating && /andere taalversie|taalversie|vertaal/.test(text)) return "language_version";
   if (/grappiger|eigen winkel/.test(text)) return "other";
   if (text.trim().length > 12) return "new_idea";
   return "other";
+}
+
+function conversationText(message: string, earlier?: string[]): string {
+  return folded([...(earlier ?? []), message].join("\n"));
+}
+
+function styleAlreadyKnown(text: string, knownStyle?: string | null): boolean {
+  if (knownStyle?.trim()) return true;
+  return /realistisch|fotorealist|animatie|cartoon|\b3d\b/.test(text);
 }
 
 export function planChatDirectorTurn(input: {
   message: string;
   knownBusiness?: string | null;
   knownSelfAppearance?: boolean;
+  earlier?: string[];
+  knownStyle?: string | null;
 }): ChatDirectorTurn {
   const intent = classifyChatDirectorIntent(input.message);
   const clothing = parseCustomerClothingInstruction(input.message);
+  const known = conversationText(input.message, input.earlier);
   if (intent === "new_idea") {
     const business = input.knownBusiness
-      || (/restaurant/.test(folded(input.message)) ? "je restaurant" : null)
-      || (/kraam|winkel|bedrijf/.test(folded(input.message)) ? "je bedrijf" : null);
-    const self = input.knownSelfAppearance || /zelf voorkom|ik zelf/.test(folded(input.message));
+      || (/restaurant/.test(known) ? "je restaurant" : null)
+      || (/kraam|winkel|bedrijf/.test(known) ? "je bedrijf" : null);
+    const self = input.knownSelfAppearance || /zelf voorkom|ik zelf/.test(known);
+    const photoAsk = /vijf foto|5 foto|eigen foto|vanuit een foto|van deze foto/.test(known);
+    const musicAsk = /muziek|reggae|kerst/.test(folded(input.message));
+    const styleKnown = styleAlreadyKnown(known, input.knownStyle);
     return {
       intent,
       summaryNl: business
         ? `Je wilt een video voor ${business}${self ? ", waarin jij zelf de hoofdrol speelt" : ""}.`
         : "Je wilt een nieuwe video. Ik vat het plan kort samen.",
-      followUpQuestion: /vijf foto|5 foto|eigen foto/.test(folded(input.message))
+      followUpQuestion: photoAsk
         ? "Kun je de foto’s hier uploaden? Daarna toon ik de samenvatting en de kosten voordat er iets betaalds start."
-        : /muziek|reggae|kerst/.test(folded(input.message))
+        : musicAsk
         ? "Wil je dat de muziek rustig, extra tropisch of juist grappig en energiek klinkt?"
+        : styleKnown
+        ? null
         : "Wil je een realistische video of een animatie?",
-      choices: /muziek|reggae|kerst/.test(folded(input.message))
+      choices: musicAsk
         ? ["Rustige kerstreggae", "Tropische Caribbean Christmas", "Grappige kerstreggae", "Andere muziekstijl", "Eigen muziek toevoegen", "Bestaande muziek gebruiken", "Nieuwe muziek laten maken", "Zonder muziek"]
+        : styleKnown
+        ? []
         : ["Realistisch", "Animatie"],
       changesPicture: false,
       changesVoice: false,
@@ -171,6 +207,66 @@ export function planChatDirectorTurn(input: {
       summaryNl: "Kosten bevestigen is nog geen start van betaalde productie.",
       followUpQuestion: "Wil je daarna de betaalde productie starten?",
       choices: ["Nog niet starten", "Productie starten"],
+      changesPicture: false,
+      changesVoice: false,
+      changesMusicOnly: false,
+      paidGenerationAllowed: false,
+      prepareTemplate: false,
+    };
+  }
+  if (intent === "reuse_characters" || intent === "reuse_voice" || intent === "sequel") {
+    return {
+      intent,
+      summaryNl: intent === "reuse_voice"
+        ? "Ik gebruik dezelfde stem als in de vorige aflevering. Er wordt geen nieuwe stem gemaakt."
+        : "Ik hergebruik de bestaande personages en instellingen. Die worden niet opnieuw aangemaakt.",
+      followUpQuestion: null,
+      choices: [],
+      changesPicture: false,
+      changesVoice: false,
+      changesMusicOnly: false,
+      paidGenerationAllowed: false,
+      prepareTemplate: false,
+    };
+  }
+  if (intent === "style_conversion") {
+    const named = /cheff|designer|rasta|dit personage|personage/.test(folded(input.message));
+    const styleKnown = /realistisch|fotorealist|animatie|cartoon|\b3d\b/.test(folded(input.message));
+    return {
+      intent,
+      summaryNl: "Ik bereid een stijlvariant van hetzelfde personage voor. De oorspronkelijke versie blijft staan.",
+      followUpQuestion: named && styleKnown ? null : "Welk personage bedoel je, en moet de nieuwe versie realistisch of juist animatie worden?",
+      choices: named && styleKnown ? ["Akkoord", "Aanpassen", "Afwijzen"] : ["Realistische menselijke variant", "Animatievariant", "Zo laten"],
+      changesPicture: true,
+      changesVoice: false,
+      changesMusicOnly: false,
+      paidGenerationAllowed: false,
+      prepareTemplate: false,
+    };
+  }
+  if (intent === "scene_scope" || intent === "scene_tone") {
+    return {
+      intent,
+      summaryNl: intent === "scene_scope"
+        ? "Ik pas alleen de genoemde scène aan. Andere scènes blijven staan."
+        : "Ik pas alleen de toon van de genoemde scène aan.",
+      followUpQuestion: null,
+      choices: [],
+      changesPicture: true,
+      changesVoice: false,
+      changesMusicOnly: false,
+      paidGenerationAllowed: false,
+      prepareTemplate: false,
+    };
+  }
+  if (intent === "subtitles" || intent === "logo" || intent === "language_version" || intent === "text") {
+    return {
+      intent,
+      summaryNl: intent === "language_version"
+        ? "Ik maak een taalversie van de bestaande montage. Beeldmasters blijven hergebruikt."
+        : "Ik pas alleen tekst, ondertiteling of logo aan. Dat blijft een lokale montagewijziging.",
+      followUpQuestion: null,
+      choices: [],
       changesPicture: false,
       changesVoice: false,
       changesMusicOnly: false,

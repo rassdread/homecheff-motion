@@ -11,7 +11,11 @@ import { HOMECHEFF_SERIES_CHARACTER_IDS, isHomeCheffOwnerEmail } from "@/lib/stu
 
 export async function matchOwnedEpisodeLibrary(ownerId: string, text: string): Promise<ProposalReference[]> {
   const intent = readCustomerIntent(text);
-  if (!isSecondEpisodeRequest(intent) && !/alles uit eigen tuin/i.test(text)) return [];
+  const sequel = isSecondEpisodeRequest(intent)
+    || intent.parts.includes("episode_reuse")
+    || /nieuwe aflevering|volgende aflevering|vervolg op|bestaande personages|dezelfde personages|alles uit eigen tuin/i.test(text);
+  const branded = /huisstijl|logo|commercial|reclame|eigen stem|ondertitel/i.test(text);
+  if (!sequel && !branded) return [];
   const owner = await prisma.user.findUnique({ where: { id: ownerId }, select: { email: true } });
   const characterWhere = isHomeCheffOwnerEmail(owner?.email)
     ? { OR: [{ ownerId }, { id: { in: [...HOMECHEFF_SERIES_CHARACTER_IDS] } }] }
@@ -24,19 +28,27 @@ export async function matchOwnedEpisodeLibrary(ownerId: string, text: string): P
       select: { id: true, title: true, family: true },
     }),
   ]);
-  const wanted = /^(cheff|rasta|sergio|tuin)$/;
+  const folded = text.toLocaleLowerCase("nl");
+  const named = characters.filter((character) => {
+    const slug = character.slug.toLocaleLowerCase("nl");
+    const name = character.name.toLocaleLowerCase("nl");
+    return folded.includes(slug) || folded.includes(name);
+  });
+  const fallback = /^(cheff|designer|rasta|sergio|tuin)$/;
   const references: ProposalReference[] = [];
-  for (const character of characters) {
-    if (wanted.test(character.slug)) references.push({ kind: "character", id: character.id, name: character.name });
-  }
-  for (const location of locations) {
-    if (location.slug === "tuin") references.push({ kind: "location", id: location.id, name: location.name });
+  if (sequel) {
+    for (const character of named.length > 0 ? named : characters.filter((character) => fallback.test(character.slug))) {
+      references.push({ kind: "character", id: character.id, name: character.name });
+    }
+    for (const location of locations) {
+      if (location.slug === "tuin" && /tuin|garden/.test(folded)) references.push({ kind: "location", id: location.id, name: location.name });
+    }
   }
   for (const asset of assets) {
     const title = asset.title.toLocaleLowerCase("nl");
-    if (asset.family === "music" || title.includes("reggae")) references.push({ kind: "audio", id: asset.id, name: asset.title });
-    else if (asset.family === "voice") references.push({ kind: "audio", id: asset.id, name: asset.title });
-    else if (asset.family === "brand" || title.includes("logo")) references.push({ kind: "brand", id: asset.id, name: asset.title });
+    if ((asset.family === "music" || title.includes("reggae")) && /muziek|reggae|music/.test(folded)) references.push({ kind: "audio", id: asset.id, name: asset.title });
+    else if (asset.family === "voice" && (/stem|voice/.test(folded) || sequel)) references.push({ kind: "audio", id: asset.id, name: asset.title });
+    else if ((asset.family === "brand" || title.includes("logo")) && /logo|huisstijl|merk/.test(folded)) references.push({ kind: "brand", id: asset.id, name: asset.title });
   }
   return references;
 }
