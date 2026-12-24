@@ -651,7 +651,7 @@ export default function CustomerProposalPage() {
           messages: messages.length ? messages : [savedConcept?.request || editedStoryboard?.title || "O DENNENBOOM"],
           quoteHash: "live",
           title: editedStoryboard?.title ?? savedConcept?.storyboard?.title ?? plan?.musicStoryboard?.title ?? null,
-          projectId: conceptProjectId,
+          projectId: conceptProjectId || new URLSearchParams(window.location.search).get("projectId"),
           regenMode: window.localStorage.getItem("studio-regen-freedom") || "review_myself",
         }),
       });
@@ -667,8 +667,10 @@ export default function CustomerProposalPage() {
         await new Promise((resolve) => setTimeout(resolve, 3000));
         const poll = await fetch(`/api/studio/customer-production?projectId=${encodeURIComponent(projectId)}`, { cache: "no-store" });
         const next = (await poll.json()) as { ok?: boolean; status?: string; videoUrl?: string | null; code?: string };
-        if (next.status === "awaiting_first_approval" || next.status === "awaiting_final_approval") {
-          setSimulationNote(en ? "Your review is ready." : "Je beoordeling staat klaar.");
+        if (next.status === "awaiting_first_approval" || next.status === "awaiting_final_approval" || next.status === "needs_review") {
+          setSimulationNote(next.status === "needs_review"
+            ? (en ? "Production needs a review before it can continue." : "De productie vraagt eerst een beoordeling voordat hij verder kan.")
+            : (en ? "Your review is ready." : "Je beoordeling staat klaar."));
           router.push(`/studio/app/projects/${projectId}/review`);
           return;
         }
@@ -1047,7 +1049,29 @@ export default function CustomerProposalPage() {
                   <strong>{item.title}</strong>
                   <p className="s2-muted">{item.body}</p>
                   <div className="s2-actions">
-                    <button type="button" className="s2-quiet" onClick={() => setFollowUp(`${item.acceptLabel}: ${item.title}`)}>{item.acceptLabel}</button>
+                    <button type="button" className="s2-quiet" onClick={() => {
+                      if (item.kind === "conversion" && plan.conversation?.conversion.requested) {
+                        const characterId = proposal.referencesReceived.find((ref) => ref.kind === "character")?.id
+                          ?? plan.memory?.characters.find((row) => row.name === plan.conversation?.conversion.characterName)?.id;
+                        if (characterId) {
+                          void fetch("/api/studio/characters/style-variant", {
+                            method: "POST",
+                            headers: { "content-type": "application/json" },
+                            body: JSON.stringify({
+                              characterId,
+                              message: messages.join("\n"),
+                              toStyle: plan.conversation.conversion.toStyle,
+                            }),
+                          }).then(async (response) => {
+                            const body = await response.json().catch(() => null) as { ok?: boolean; variantName?: string; code?: string } | null;
+                            setProductNote(body?.ok
+                              ? (en ? `Variant ${body.variantName} is saved. Paid portrait conversion has not started.` : `Variant ${body.variantName} is opgeslagen. De betaalde portretconversie is niet gestart.`)
+                              : (en ? "The variant could not be saved." : "De variant kon niet worden opgeslagen."));
+                          }).catch(() => setProductNote(en ? "The variant could not be saved." : "De variant kon niet worden opgeslagen."));
+                        }
+                      }
+                      setFollowUp(`${item.acceptLabel}: ${item.title}`);
+                    }}>{item.acceptLabel}</button>
                     <button type="button" className="s2-quiet" onClick={() => setFollowUp(`${item.adjustLabel}: ${item.title}`)}>{item.adjustLabel}</button>
                     <button type="button" className="s2-quiet" onClick={() => setFollowUp(`${item.rejectLabel}: ${item.title}`)}>{item.rejectLabel}</button>
                   </div>

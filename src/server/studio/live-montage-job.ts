@@ -13,7 +13,8 @@ import path from "node:path";
 import type { Prisma } from "@prisma/client";
 import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { prisma } from "@/lib/prisma";
-import { downloadStudioMedia, uploadCustomerMediaBlob } from "@/lib/vercel-blob-config";
+import { downloadStudioMedia } from "@/lib/vercel-blob-config";
+import { isLiveLocalMediaUrl, persistLiveProductionBytes, readLiveLocalMedia } from "@/server/studio/live-local-media";
 import { planLiveShots, type LiveShot } from "@/lib/studio-live-shot-plan";
 import { cueStartSeconds, type EventSfxCue } from "@/lib/studio-event-sfx";
 import { defaultAudioLayers, RECOMMENDED_PREVIEW_BALANCE, type AudioLayerState } from "@/lib/studio-audio-layers";
@@ -159,6 +160,7 @@ export async function saveLiveProductionState(projectId: string, state: LiveProd
 }
 
 async function download(url: string): Promise<Buffer> {
+  if (isLiveLocalMediaUrl(url)) return (await readLiveLocalMedia(url)).bytes;
   if (url.startsWith("/") || url.startsWith("file:")) {
     return readFile(url.replace(/^file:\/\//, ""));
   }
@@ -607,7 +609,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   const lockedMusicUrl = standaloneMusicUrl
     || (bakeIntoDownload && musicIntent !== "GENERATE_NEW_MUSIC" ? state.music?.previewUrl ?? undefined : undefined);
   if (lockedMusicUrl) standaloneMusicUrl = lockedMusicUrl;
-  if (musicIntent === "REMOVE_MUSIC") {
+  if (musicIntent === "REMOVE_MUSIC" || (!standaloneMusicUrl && musicIntent !== "GENERATE_NEW_MUSIC" && !state.music?.previewUrl)) {
     await run(bins.ffmpegPath, ["-y", "-i", master, "-c", "copy", standalone]);
   } else if (!bakeIntoDownload || Boolean(standaloneMusicUrl)) {
     if (!standaloneMusicUrl) {
@@ -625,6 +627,20 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
       const musicPath = path.join(dir, "standalone-music.mp3");
       await writeFile(musicPath, music.audioBuffer);
       standaloneMusicUrl = musicPath;
+      const { recordCostEvent } = await import("@/server/provider-cost/provider-cost-event");
+      const { COST_ACTION, COST_UNIT } = await import("@/server/provider-cost/cost-event-types");
+      await recordCostEvent({
+        provider: "elevenlabs",
+        actionType: COST_ACTION.ELEVENLABS_MUSIC,
+        projectId: state.projectId ?? null,
+        status: "completed",
+        unitType: COST_UNIT.REQUEST,
+        unitsUsed: 1,
+        unitCostUsd: estimatedMusicUsd(Math.max(22, Math.ceil(cursor))),
+        isEstimated: true,
+        skipBillingSync: true,
+        metadataJson: { purpose: "live-montage-music", certainty: "estimated" },
+      }).catch(() => undefined);
     }
     const musicInput = standaloneMusicUrl.startsWith("http") ? path.join(dir, "standalone-music-dl.mp3") : standaloneMusicUrl;
     if (standaloneMusicUrl.startsWith("http")) await writeFile(musicInput, await download(standaloneMusicUrl));
@@ -700,7 +716,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   await access(studioCard);
   await access(endCard);
   const overlays = planLiveOverlays({
-    title: state.title,
+    title: officialSeries || episode3Finish ? state.title : null,
     episodeLabel: /dennenboom|episode 3|aflevering 3/i.test(state.title) ? "Aflevering 3" : null,
     commercialStart: emmaSpeech ? commercialStart : null,
     commercialSeconds: emmaSpeech ? Math.max(emmaSeconds, shots.filter((shot) => shot.offScreen).reduce((sum, shot) => sum + shot.seconds, 0)) : null,
@@ -767,24 +783,37 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   const badgeX = officialSeries ? 64 : 36;
   const badgeY = officialSeries ? 154 : 48;
   const badgeEnable = officialSeries ? `:enable='lt(t,${poseStartPreview.toFixed(2)})'` : "";
-  const brandedFilter = [
-    `[1:v]scale=420:-1[badge]`,
-    `[0:v][badge]overlay=${badgeX}:${badgeY}${badgeEnable}${draw.length ? `,${draw.join(",")}` : ""}[base]`,
-    `[2:v]scale=1080:1920,format=rgba[market]`,
-    `[3:v]scale=1080:1920,format=rgba[studio]`,
-    `[base][market]overlay=0:0:enable='between(t,${marketStart.toFixed(2)},${Math.max(marketStart + 0.4, marketEnd).toFixed(2)})'[withmarket]`,
-    studioStart != null && studioEnd != null
-      ? `[withmarket][studio]overlay=0:0:enable='between(t,${studioStart.toFixed(2)},${studioEnd.toFixed(2)})'[v]`
-      : `[withmarket]copy[v]`,
-  ].join(";");
-  await run(bins.ffmpegPath, [
-    "-y", "-i", standalone, "-i", badge, "-i", marketCard, "-i", studioCard,
-    "-filter_complex", brandedFilter,
-    "-map", "[v]", "-map", "0:a",
-    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "copy",
-    pictureBranded,
-  ]);
-  const hasFinalPose = state.shots.some((shot) => shot.id.includes("final-pose"));
+  const seriesFinishCards = episode3Finish || officialSeries;
+  const brandedFilter = seriesFinishCards
+    ? [
+      `[1:v]scale=420:-1[badge]`,
+      `[0:v][badge]overlay=${badgeX}:${badgeY}${badgeEnable}${draw.length ? `,${draw.join(",")}` : ""}[base]`,
+      `[2:v]scale=1080:1920,format=rgba[market]`,
+      `[3:v]scale=1080:1920,format=rgba[studio]`,
+      `[base][market]overlay=0:0:enable='between(t,${marketStart.toFixed(2)},${Math.max(marketStart + 0.4, marketEnd).toFixed(2)})'[withmarket]`,
+      studioStart != null && studioEnd != null
+        ? `[withmarket][studio]overlay=0:0:enable='between(t,${studioStart.toFixed(2)},${studioEnd.toFixed(2)})'[v]`
+        : `[withmarket]copy[v]`,
+    ].join(";")
+    : `[1:v]scale=420:-1[badge];[0:v][badge]overlay=${badgeX}:${badgeY}${badgeEnable}${draw.length ? `,${draw.join(",")}` : ""}[v]`;
+  await run(bins.ffmpegPath, seriesFinishCards
+    ? [
+      "-y", "-i", standalone, "-i", badge, "-i", marketCard, "-i", studioCard,
+      "-filter_complex", brandedFilter,
+      "-map", "[v]", "-map", "0:a",
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "copy",
+      pictureBranded,
+    ]
+    : [
+      "-y", "-i", standalone, "-i", badge,
+      "-filter_complex", brandedFilter,
+      "-map", "[v]", "-map", "0:a",
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "copy",
+      pictureBranded,
+    ]);
+  const lastShot = shots.at(-1);
+  const dedicatedEndCard = Boolean(lastShot && !lastShot.speech && !lastShot.lipsync);
+  const hasFinalPose = state.shots.some((shot) => shot.id.includes("final-pose")) || dedicatedEndCard;
   const branded = path.join(dir, "branded.mp4");
   const poseStart = sequentialFinish ? sequentialFinish.endStart : Math.max(0, cursor - overlays.endCardSeconds);
   const followPlan = seriesFollowCtaPlan({
@@ -799,7 +828,18 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     plan: followPlan,
   });
   const brandOverlay = `[1:v]scale=1080:1920,format=rgba[end];[0:v][end]overlay=0:0:enable='gte(t,${poseStart.toFixed(2)})'[v]`;
-  if (hasFinalPose) {
+  if (dedicatedEndCard && !state.shots.some((shot) => shot.id.includes("final-pose"))) {
+    const lockup = path.join(process.cwd(), "public", "studio", "official-series-outro", "logo-lockup.png");
+    await access(lockup);
+    await run(bins.ffmpegPath, [
+      "-y", "-i", pictureBranded, "-i", lockup,
+      "-filter_complex",
+      `[1:v]scale=360:-1[logo];[0:v][logo]overlay=(W-w)/2:H-h-120:enable='gte(t,${poseStart.toFixed(2)})'[v]`,
+      "-map", "[v]", "-map", "0:a",
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "copy",
+      branded,
+    ]);
+  } else if (hasFinalPose) {
     await run(bins.ffmpegPath, [
       "-y", "-i", pictureBranded, "-i", endCard,
       "-filter_complex", brandOverlay,
@@ -896,12 +936,25 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   const audio = path.join(dir, "audio-master.m4a");
   await run(bins.ffmpegPath, ["-y", "-i", branded, "-vn", "-c:a", "aac", audio]);
   const silenceLog = await run(bins.ffmpegPath, ["-i", audio, "-af", "silencedetect=noise=-38dB:d=0.45", "-f", "null", "-"]);
+  const audioSeconds = bins.ffprobeExists ? await probeSeconds(bins.ffprobePath, audio) : cursor;
+  const directedSilence = [{ start: Math.max(0, audioSeconds - 1.3), end: audioSeconds, reason: "musical-fade-out" }];
+  let silenceWalk = 0;
+  for (const [index, shot] of shots.entries()) {
+    const start = silenceWalk;
+    const end = index === shots.length - 1 ? Math.max(silenceWalk + shot.seconds, audioSeconds) : silenceWalk + shot.seconds;
+    if (!shot.speech) directedSilence.push({ start: Math.max(0, start - 0.12), end: end + 0.2, reason: "silent-shot" });
+    else {
+      const speechEnd = start + Math.min(shot.seconds, shot.speechSeconds ?? shot.seconds);
+      if (end - speechEnd > 0.2) directedSilence.push({ start: Math.max(start, speechEnd - 0.5), end: end + 0.25, reason: "hold-after-line" });
+    }
+    silenceWalk += shot.seconds;
+  }
   const unexpected = unexpectedSilences({
     windows: parseSilenceDetect(silenceLog),
-    durationSeconds: cursor,
+    durationSeconds: audioSeconds,
     minDuration: 0.45,
     ignoreTailSeconds: 1.3,
-    directed: [{ start: Math.max(0, cursor - 1.3), end: cursor, reason: "musical-fade-out" }],
+    directed: directedSilence,
   });
   if (unexpected.length) {
     throw new Error(`UNEXPECTED_SILENCE_${unexpected.map((window) => `${window.start.toFixed(2)}-${window.end.toFixed(2)}`).join("_")}`);
@@ -1006,7 +1059,8 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     return snapshot;
   });
   const prefix = unusedExportPrefix(versionNumber, existingUrls);
-  const upload = async (name: string, body: Buffer | string, contentType: string) => uploadCustomerMediaBlob({
+  const upload = async (name: string, body: Buffer | string, contentType: string) => persistLiveProductionBytes({
+    ownerId: project.ownerId,
     pathname: `studio/${project.ownerId}/live/${project.id}/${prefix}${name}`,
     body,
     contentType,
@@ -1042,10 +1096,11 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
   const next: LiveProductionState = {
     ...state,
     status: previewKind === "storyboard" ? "awaiting_first_approval" : "awaiting_final_approval",
+    error: undefined,
     previewKind,
     previewVersion: versionNumber,
     internalQcPassed: false,
-    firstApproval: null,
+    firstApproval: previewKind === "storyboard" ? null : state.firstApproval ?? null,
     finalApproval: null,
     savedForLater: false,
     shots: adaptLiveShotDurations((() => {
@@ -1089,8 +1144,8 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     hasSubtitles: Boolean(srt.url && subtitled.url),
     hasBranding: Boolean(branded.url),
     hasEndCard: files.endCard,
-    hasFinalPose: state.shots.some((shot) => shot.id.includes("final-pose")),
-    finalPoseRequired: Boolean((state.seriesIdentity as { finalPose?: { enabled?: boolean } } | undefined)?.finalPose?.enabled) || state.shots.some((shot) => shot.id.includes("final-pose")),
+    hasFinalPose: state.shots.some((shot) => shot.id.includes("final-pose")) || Boolean(state.shots.at(-1) && !state.shots.at(-1)?.speech && !state.shots.at(-1)?.lipsync),
+    finalPoseRequired: /alles uit eigen tuin|onder de lampen|dennenboom|episode 3|aflevering 3/i.test(state.title) && (Boolean((state.seriesIdentity as { finalPose?: { enabled?: boolean } } | undefined)?.finalPose?.enabled) || state.shots.some((shot) => shot.id.includes("final-pose"))),
     musicOverDialogue: false,
     measuredExportAudio: true,
     musicSamples: null,

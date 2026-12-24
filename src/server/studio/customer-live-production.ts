@@ -24,8 +24,9 @@ import { inspectPlateMultimodal, inspectPlateProduction } from "@/server/studio/
 import { paidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
 import { budgetAllows, DEFAULT_PRODUCTION_BUDGET } from "@/lib/studio-live-cost-guard";
 import { assertPaidLiveGenerationAllowed, PHASE_A_MAXIMUM_USD } from "@/lib/studio-live-paid-gate";
+import { certification573bAllowed, liveProductionBudgetUsd } from "@/lib/studio-certification-573b";
 import { mayStartMotionForCustomer } from "@/lib/studio-live-approval";
-import { visualQcBlocksApproval } from "@/lib/studio-live-visual-qc";
+import { outdoorLeakLocation, visualQcBlocksApproval } from "@/lib/studio-live-visual-qc";
 import { carryStandaloneMusic, musicFingerprint, musicWishFromMessages } from "@/lib/studio-music-intent";
 import { planLocalFirstRepair, planTargetedRepair, repairBudgetExceeded } from "@/lib/studio-live-repair";
 import { paidRepairAllowed, reserveRepairHc, resolveRegenFreedom, type RegenFreedomSettings } from "@/lib/studio-regen-freedom";
@@ -34,7 +35,7 @@ import { seriesAppliesToEpisode } from "@/lib/studio-series-library";
 import { publishStudioNotification } from "@/server/studio/live-notification-store";
 import { recordInfraCost, recordQcCost } from "@/server/studio/live-cost-recorder";
 import { completeCostEvent } from "@/server/provider-cost/provider-cost-event";
-import { estimateElevenLabsTtsCostUsd, OPENAI_DALLE3_IMAGE_USD } from "@/lib/studio-cost-estimates";
+import { estimateElevenLabsTtsCostUsd, OPENAI_DALLE3_IMAGE_USD, OPENAI_VISION_BASE_USD } from "@/lib/studio-cost-estimates";
 import { priceImageEditUsage } from "@/lib/internal-reference-edit";
 import {
   FASE510B_CONSERVATIVE_PLATE_USD,
@@ -52,7 +53,8 @@ import { seriesIdentityFromLibrary, wantsSameCharacters, wantsSameFinish } from 
 import { customerProgressText } from "@/lib/studio-live-customer-progress";
 import { actingForLine } from "@/lib/studio-live-acting";
 import { getVideoWorkerBaseUrl, getVideoWorkerSecret } from "@/lib/video-render-mode";
-import { downloadStudioMedia, uploadCustomerMediaBlob } from "@/lib/vercel-blob-config";
+import { downloadStudioMedia } from "@/lib/vercel-blob-config";
+import { isLiveLocalMediaUrl, persistLiveProductionBytes, readLiveLocalMedia, viduReachableMedia } from "@/server/studio/live-local-media";
 import { buildViduImageToVideoRequestBody } from "@/lib/vidu-image-to-video-request";
 import {
   finishLiveMontage,
@@ -68,6 +70,8 @@ import { COST_ACTION, COST_UNIT } from "@/server/provider-cost/cost-event-types"
 import { recordCostEvent } from "@/server/provider-cost/provider-cost-event";
 import { preGenerationQc } from "@/lib/studio-pre-generation-qc";
 import { streetViewIds } from "@/lib/studio-location-spatial-notes";
+import { buildCharacterProductionLock, characterLockPrompt, inheritLocksFromNamedOriginals, productionLockPromptForCharacters } from "@/lib/studio-character-production-lock";
+import { clothingContinuityFindings } from "@/lib/studio-real-media-qc";
 
 type LiveState = LiveProductionState;
 
@@ -120,7 +124,21 @@ function viduUrl(json: Record<string, unknown>): string | null {
   return typeof url === "string" && url.startsWith("http") ? url : null;
 }
 
+async function readLocalLibraryMedia(ownerId: string, url: string): Promise<Buffer> {
+  const assetId = decodeURIComponent(url.slice("/api/studio/library/media/".length));
+  const asset = await prisma.studioLibraryAsset.findFirst({
+    where: { id: assetId, ownerId, deletedAt: null },
+    select: { storageKey: true },
+  });
+  if (!asset?.storageKey) throw new Error("REFERENCE_UNREADABLE");
+  const { resolveStoredMediaFile } = await import("@/server/studio/studio-2-media-store");
+  const file = resolveStoredMediaFile(asset.storageKey, ownerId);
+  if (!file) throw new Error("REFERENCE_UNREADABLE");
+  return readFile(file);
+}
+
 async function download(url: string): Promise<Buffer> {
+  if (isLiveLocalMediaUrl(url)) return (await readLiveLocalMedia(url)).bytes;
   const { isSafeRemoteMediaUrl } = await import("@/lib/studio-media-classification");
   if (!isSafeRemoteMediaUrl(url)) throw new Error("MEDIA_DOWNLOAD_FAILED");
   const res = await downloadStudioMedia(url);
@@ -128,9 +146,10 @@ async function download(url: string): Promise<Buffer> {
   return Buffer.from(await res.arrayBuffer());
 }
 
-async function persistRemote(url: string, pathname: string, contentType: string): Promise<string> {
+async function persistRemote(url: string, pathname: string, contentType: string, ownerId: string): Promise<string> {
   if (url.includes("blob.vercel-storage.com")) return url;
-  const uploaded = await uploadCustomerMediaBlob({
+  const uploaded = await persistLiveProductionBytes({
+    ownerId,
     pathname,
     body: await download(url),
     contentType,
@@ -164,7 +183,8 @@ async function speakerFaceRef(input: {
     width: Math.min(crop.width, width - crop.left),
     height: Math.min(crop.height, height - crop.top),
   }).jpeg({ quality: 90 }).toBuffer();
-  const uploaded = await uploadCustomerMediaBlob({
+  const uploaded = await persistLiveProductionBytes({
+    ownerId: input.ownerId,
     pathname: `studio/${input.ownerId}/live/${input.projectId}/${input.shotId}-face.jpg`,
     body: cropped,
     contentType: "image/jpeg",
@@ -197,7 +217,8 @@ async function padSpeechForLipsync(input: {
       child.on("error", reject);
       child.on("close", (code) => (code === 0 ? resolve() : reject(new Error("LIPSYNC_PAD_FAILED"))));
     });
-    const uploaded = await uploadCustomerMediaBlob({
+    const uploaded = await persistLiveProductionBytes({
+      ownerId: input.ownerId,
       pathname: `studio/${input.ownerId}/live/${input.projectId}/${input.shotId}-speech-padded.wav`,
       body: await readFile(dest),
       contentType: "audio/wav",
@@ -216,16 +237,37 @@ async function loadLibraryReferences(ownerId: string, email: string | null): Pro
     where: isHomeCheffOwnerEmail(email)
       ? { OR: [{ ownerId }, { id: { in: [...HOMECHEFF_SERIES_CHARACTER_IDS] } }] }
       : { ownerId },
-    select: { id: true, ownerId: true, name: true, referenceImageUrl: true },
+    select: {
+      id: true,
+      ownerId: true,
+      name: true,
+      referenceImageUrl: true,
+      defaultClothing: true,
+      defaultAccessories: true,
+      appearanceMemory: true,
+      continuityNotes: true,
+      identityStrength: true,
+      voiceLock: true,
+      voiceProfile: true,
+    },
     take: 24,
   });
-  const characters = rows.map((row) => ({
-    id: row.id,
-    ownerId: isHomeCheffOwnerEmail(email) && (HOMECHEFF_SERIES_CHARACTER_IDS as readonly string[]).includes(row.id) ? ownerId : row.ownerId,
-    name: row.name,
-    kind: "character" as const,
-    url: row.referenceImageUrl || null,
-  }));
+  const lockedRows = inheritLocksFromNamedOriginals(rows);
+  const characters = lockedRows.map((row) => {
+    const locked = row;
+    return {
+      id: row.id,
+      ownerId: isHomeCheffOwnerEmail(email) && (HOMECHEFF_SERIES_CHARACTER_IDS as readonly string[]).includes(row.id) ? ownerId : row.ownerId,
+      name: row.name,
+      kind: "character" as const,
+      url: row.referenceImageUrl || null,
+      defaultClothing: locked.defaultClothing,
+      defaultAccessories: locked.defaultAccessories,
+      appearanceMemory: locked.appearanceMemory,
+      voiceLock: locked.voiceLock,
+      voiceProfile: locked.voiceProfile,
+    };
+  });
   const locations = await prisma.studioLocation.findMany({
     where: { ownerId },
     select: { id: true, ownerId: true, name: true, referenceImageUrl: true },
@@ -272,9 +314,13 @@ async function characterRefs(ownerId: string, email: string | null, requiredIds:
     try {
       const bytes = row.url.startsWith("http")
         ? await download(row.url)
-        : await readFile(path.join(process.cwd(), "public", row.url.replace(/^\//, "")));
+        : isLiveLocalMediaUrl(row.url)
+          ? (await readLiveLocalMedia(row.url)).bytes
+          : row.url.startsWith("/api/studio/library/media/")
+            ? await readLocalLibraryMedia(ownerId, row.url)
+            : await readFile(path.join(process.cwd(), "public", row.url.replace(/^\//, "")));
       if (bytes.length <= 0) throw new Error("REFERENCE_UNREADABLE");
-      refs.push({ id: row.id, name: row.name, bytes, contentType: "image/jpeg" });
+      refs.push({ id: row.id, name: row.name, bytes, contentType: row.url.endsWith(".png") ? "image/png" : "image/jpeg" });
     } catch {
       throw new Error("REFERENCE_UNREADABLE");
     }
@@ -493,25 +539,34 @@ export async function advanceLiveProduction(input: {
       })),
     });
   const reuseSeries = seriesAppliesToEpisode({ stored: storedSeries, title: input.title, messages: input.messages }) || wantsSameCharacters(message) || wantsSameFinish(message) || isHomeCheffOwnerEmail(input.email);
+  const foldedMessage = message.toLocaleLowerCase("nl");
+  const namedLibraryCharacters = libraryForSeries
+    .filter((ref) => ref.kind === "character" && foldedMessage.includes(ref.name.toLocaleLowerCase("nl")))
+    .sort((left, right) => right.name.length - left.name.length)
+    .filter((ref, index, all) => !all.some((longer, longerIndex) => longerIndex < index && longer.name.toLocaleLowerCase("nl").includes(ref.name.toLocaleLowerCase("nl"))))
+    .map((ref) => ({ id: ref.id, name: ref.name }));
   const seriesCharacters = reuseSeries
     ? identity.characters.map((character) => ({ id: character.id, name: character.name }))
-    : undefined;
+    : namedLibraryCharacters.length
+      ? namedLibraryCharacters
+      : undefined;
   const plan = planLiveShots({ messages: input.messages, title: input.title, characters: seriesCharacters, identity: reuseSeries ? identity : null });
   const expected = hashQuote(JSON.stringify({ messages: input.messages, title: plan.title, shots: plan.shots.map((shot) => ({ id: shot.id, prompt: shot.prompt, speech: shot.speech, speaker: shot.speaker, characters: shot.characters, locationId: shot.locationId })) }));
   if (input.quoteHash && input.quoteHash !== expected && input.quoteHash !== "live") {
     // The proposal quote stays authoritative when present. A live start still needs confirmation.
   }
-  const gate = liveProductionGate({ email: input.email, role: input.role, confirmed: input.confirmed, catalogPriced: plan.catalogPriced });
+  const gate = liveProductionGate({ email: input.email, role: input.role, confirmed: input.confirmed, catalogPriced: plan.catalogPriced, certification: certification573bAllowed(input.email) });
   if (!gate.allowed) return { ok: false as const, status: gate.code === "CONFIRMATION_REQUIRED" ? 409 : 403, code: gate.code, reason: gate.reason, providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
 
   let project = input.projectId
     ? await prisma.animationProject.findFirst({ where: { id: input.projectId, ownerId: input.userId } })
     : await prisma.animationProject.findFirst({ where: { ownerId: input.userId, bundleKey: `live-${expected}` } });
   let state = project ? readState(project.studioHandoffJson) : null;
-  if (state?.status === "completed" && project && state.quoteHash === expected) {
+  const finishedForFollowUp = state?.status === "completed" || state?.status === "awaiting_final_approval";
+  if (finishedForFollowUp && project && state && state.quoteHash === expected) {
     return { ok: true as const, reused: true, projectId: project.id, status: state.status, videoUrl: `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}`, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: state };
   }
-  if (state?.status === "completed" && project && state.quoteHash !== expected) {
+  if (finishedForFollowUp && project && state && state.quoteHash !== expected) {
     const previous = state;
     const reusedShots: LiveShotState[] = plan.shots.map((shot) => {
       const prior = previous.shots.find((item) => item.id === shot.id);
@@ -647,23 +702,111 @@ export async function advanceLiveProduction(input: {
     await saveState(project.id, state);
   }
   if (!state) throw new Error("LIVE_STATE_MISSING");
+  if (state.status === "needs_review" && state.error === "PLATE_QC_FAILED") {
+    let blocked = false;
+    for (const shot of state.shots) {
+      if (!shot.plateUrl) continue;
+      const bytes = await download(shot.plateUrl);
+      const visualResult = await inspectPlateProduction({
+        bytes,
+        shotId: shot.id,
+        expectedHumans: shot.characters.length,
+        locationId: shot.locationId ?? locationForShot(shot),
+        seriesScale: shot.characters.length > 0,
+        expectedProductCount: (shot.locationId ?? locationForShot(shot)) === "living-room" ? 5 : null,
+        silentCharacter: !shot.speech,
+        referenceBytes: null,
+        characters: shot.characters,
+        clothingStage: "plate",
+      });
+      const findings = [...visualResult.findings];
+      if (paidLiveGenerationAllowed("vision")) {
+        const multimodal = await inspectPlateMultimodal({ bytes, shotId: shot.id });
+        findings.push(...multimodal.findings);
+        await recordCostEvent({
+          provider: "openai",
+          actionType: COST_ACTION.OPENAI_VISION,
+          projectId: project.id,
+          userId: input.userId,
+          relatedJobId: `${project.id}:${shot.id}:vision-recheck`,
+          status: "completed",
+          unitType: COST_UNIT.REQUEST,
+          unitsUsed: 1,
+          unitCostUsd: OPENAI_VISION_BASE_USD,
+          isEstimated: true,
+          skipBillingSync: true,
+          metadataJson: { purpose: "multimodal-qc-recheck", shotId: shot.id, certainty: "estimated" },
+        }).catch(() => undefined);
+        const locationId = shot.locationId ?? locationForShot(shot);
+        if (outdoorLeakLocation(locationId) && /"indoorPlantVisible"\s*:\s*true/.test(multimodal.raw) && /"livingRoomFurnitureVisible"\s*:\s*true/.test(multimodal.raw)) {
+          findings.push({ id: `${shot.id}-location`, verdict: "fail", note: "Een buitenlocatie toont nog woonkamer- of plantkenmerken." });
+        }
+      }
+      if (plateQcBlocksMotion(findings) || visualQcBlocksApproval(findings)) blocked = true;
+    }
+    if (!blocked) {
+      state.status = "generating";
+      state.error = undefined;
+      await saveState(project.id, state);
+    }
+  }
+  if (state.status === "needs_review" && state.error === "PLATE_QC_NEEDS_REVIEW" && mayStartMotionForCustomer(state)) {
+    const blocked = state.shots.some((shot) => preAnimationQc(shot).some((finding) => finding.verdict === "fail"));
+    if (!blocked) {
+      state.status = "animating";
+      state.error = undefined;
+      state.cursor = state.shots.findIndex((shot) => !(shot.lipsyncUrl || (!shot.lipsync && shot.motionUrl)));
+      if (state.cursor < 0) state.cursor = state.shots.length;
+      await saveState(project.id, state);
+    }
+  }
+  if (state.status === "needs_review" && state.quoteHash !== expected) {
+    const previous = state;
+    state = {
+      ...previous,
+      status: "generating",
+      error: undefined,
+      quoteHash: expected,
+      title: plan.title,
+      messages: input.messages,
+      shots: plan.shots.map((shot) => {
+        const prior = previous.shots.find((item) => item.id === shot.id);
+        const samePicture = Boolean(prior && prior.prompt === shot.prompt && prior.characters.join("|") === shot.characters.join("|") && (prior.locationId ?? "") === (shot.locationId ?? ""));
+        return {
+          ...shot,
+          speechUrl: prior?.speech === shot.speech && prior.speaker === shot.speaker ? prior.speechUrl : undefined,
+          speechSeconds: prior?.speech === shot.speech && prior.speaker === shot.speaker ? prior.speechSeconds : undefined,
+          plateUrl: samePicture ? prior?.plateUrl : undefined,
+        };
+      }),
+      cursor: 0,
+    };
+    await saveState(project.id, state, { previousLiveProduction: previous });
+  }
   if (state.status === "needs_review" || state.status === "awaiting_first_approval" || state.status === "awaiting_final_approval") {
     return { ok: true as const, reused: false, projectId: project.id, status: state.status, videoUrl: state.fullUrl || state.masterUrl ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: state };
   }
   if ((state.status === "generating" || !state.firstApproval) && state.shots.every((shot) => shot.plateUrl && (!shot.speech || shot.speechUrl)) && !mayStartMotionForCustomer(state)) {
-    const done = await finishLiveMontage({ userId: input.userId, projectId: project.id, previewKind: "storyboard", force: true, forceNewVersion: true, versionNote: "Voorlopige storyboardvideo" });
-    await publishStudioNotification({
-      ownerId: input.userId,
-      email: input.email ?? "",
-      projectId: project.id,
-      kind: "preproduction_ready",
-      eventKey: `${project.id}:preproduction:${done.quoteHash}:${done.previewVersion ?? 1}`,
-      internalQcPassed: done.internalQcPassed === true,
-      incomplete: done.shots.some((shot) => !shot.plateUrl),
-      rejected: false,
-      previewVersion: done.previewVersion,
-    });
-    return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}`, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
+    try {
+      const done = await finishLiveMontage({ userId: input.userId, projectId: project.id, previewKind: "storyboard", force: true, forceNewVersion: true, versionNote: "Voorlopige storyboardvideo" });
+      await publishStudioNotification({
+        ownerId: input.userId,
+        email: input.email ?? "",
+        projectId: project.id,
+        kind: "preproduction_ready",
+        eventKey: `${project.id}:preproduction:${done.quoteHash}:${done.previewVersion ?? 1}`,
+        internalQcPassed: done.internalQcPassed === true,
+        incomplete: done.shots.some((shot) => !shot.plateUrl),
+        rejected: false,
+        previewVersion: done.previewVersion,
+      });
+      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}`, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
+    } catch (error) {
+      state.status = "failed";
+      state.error = error instanceof Error ? error.message : "MONTAGE_FAILED";
+      await saveState(project.id, state);
+      return { ok: false as const, status: 502, code: state.error, projectId: project.id, providerCalls: state.providers.length, hcReserved: 0, hcConsumed: 0 };
+    }
   }
   if (state.status === "failed") {
     state.status = "generating";
@@ -674,6 +817,10 @@ export async function advanceLiveProduction(input: {
   }
 
   try {
+    if (mayStartMotionForCustomer(state)) {
+      const nextCursor = state.shots.findIndex((shot) => !(shot.lipsyncUrl || (!shot.lipsync && shot.motionUrl)));
+      state.cursor = nextCursor < 0 ? state.shots.length : nextCursor;
+    }
     while (state.cursor < state.shots.length) {
       const current = state.shots[state.cursor];
       if (!current) break;
@@ -720,9 +867,13 @@ export async function advanceLiveProduction(input: {
         refs.push(...await characterRefs(input.userId, input.email, [locationRef.id]));
       }
       const previousSame = [...state.shots].reverse().find((item) => item.plateUrl && (item.locationId ?? locationForShot(item)) === nextLocation);
+      const previousCharacterPlate = [...state.shots].reverse().find((item) => item.plateUrl && item.characters.some((name) => shot.characters.includes(name)));
       const previousLocation = previousSame ? nextLocation : ([...state.shots].reverse().find((item) => item.plateUrl)?.locationId ?? null);
-      const continuity = previousSame?.plateUrl && mayReuseContinuityPlate(previousLocation, nextLocation)
-        ? [{ id: "continuity", name: "continuity", bytes: await download(previousSame.plateUrl), contentType: "image/jpeg" }]
+      const continuitySource = previousSame?.plateUrl && mayReuseContinuityPlate(previousLocation, nextLocation)
+        ? previousSame.plateUrl
+        : previousCharacterPlate?.plateUrl ?? null;
+      const continuity = continuitySource
+        ? [{ id: "continuity", name: "continuity", bytes: isLiveLocalMediaUrl(continuitySource) ? (await readLiveLocalMedia(continuitySource)).bytes : await download(continuitySource), contentType: "image/jpeg" }]
         : [];
       const locationFindings = locationQc({
         locationId: nextLocation,
@@ -736,7 +887,7 @@ export async function advanceLiveProduction(input: {
       const plateRefs = [...refs, ...continuity].slice(0, 4).filter((item) => !/handover|street-view|praxis-location-overview/i.test(item.name ?? ""));
       if (shot.characters.length && !plateRefs.length) throw new Error("REFERENCE_REQUIRED");
       const spentUsd = state.providers.reduce((sum, row) => sum + (row.estimatedUsd ?? 0), 0);
-      const plateBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: OPENAI_DALLE3_IMAGE_USD, budgetUsd: PHASE_A_MAXIMUM_USD });
+      const plateBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: OPENAI_DALLE3_IMAGE_USD, budgetUsd: liveProductionBudgetUsd(input.email, PHASE_A_MAXIMUM_USD) });
       if (!plateBudget.allowed) {
         state.status = "needs_review";
         state.error = plateBudget.reason;
@@ -754,8 +905,30 @@ export async function advanceLiveProduction(input: {
         expectedShotId: shot.id,
         characters: shot.characters,
         expectedCharacters: shot.characters,
-        clothing: [],
-        expectedClothing: [],
+        clothing: shot.characters.map((name) => {
+          const match = library.find((ref) => ref.kind === "character" && ref.name.toLocaleLowerCase("nl") === name.toLocaleLowerCase("nl"));
+          return buildCharacterProductionLock({
+            character: {
+              id: match?.id ?? name,
+              name,
+              defaultClothing: match && "defaultClothing" in match ? String(match.defaultClothing ?? "") : "",
+              defaultAccessories: match && "defaultAccessories" in match ? String(match.defaultAccessories ?? "") : "",
+              appearanceMemory: match && "appearanceMemory" in match ? String(match.appearanceMemory ?? "") : "",
+            },
+            customerInstruction: state.messages.join("\n"),
+          }).storedClothing;
+        }).filter(Boolean),
+        expectedClothing: shot.characters.map((name) => {
+          const match = library.find((ref) => ref.kind === "character" && ref.name.toLocaleLowerCase("nl") === name.toLocaleLowerCase("nl"));
+          return buildCharacterProductionLock({
+            character: {
+              id: match?.id ?? name,
+              name,
+              defaultClothing: match && "defaultClothing" in match ? String(match.defaultClothing ?? "") : "",
+            },
+            customerInstruction: state.messages.join("\n"),
+          }).storedClothing;
+        }).filter(Boolean),
         location: nextLocation,
         expectedLocation: nextLocation,
         allowedLogos: [],
@@ -777,7 +950,7 @@ export async function advanceLiveProduction(input: {
         contradictory: [],
         staleFiles: [],
         rightsOk: true,
-        budgetRemainingUsd: Math.max(0, PHASE_A_MAXIMUM_USD - spentUsd),
+        budgetRemainingUsd: Math.max(0, liveProductionBudgetUsd(input.email, PHASE_A_MAXIMUM_USD) - spentUsd),
         estimatedUsd: OPENAI_DALLE3_IMAGE_USD,
         consentOk: true,
         streetViewIds: streetViewIds(),
@@ -799,9 +972,26 @@ export async function advanceLiveProduction(input: {
         },
       });
       if (!paidGate.paidRequestAllowed) throw new Error(`PRE_GENERATION_QC_BLOCKED:${paidGate.blockers.join(",")}`);
-      const plate = await makePlate({ prompt: shot.prompt, refs: plateRefs });
+      const lockPrompt = characterLockPrompt(shot.characters.map((name) => {
+        const match = library.find((ref) => ref.kind === "character" && ref.name.toLocaleLowerCase("nl") === name.toLocaleLowerCase("nl"));
+        return buildCharacterProductionLock({
+          character: {
+            id: match?.id ?? name,
+            name,
+            defaultClothing: match && "defaultClothing" in match ? String(match.defaultClothing ?? "") : "",
+            defaultAccessories: match && "defaultAccessories" in match ? String(match.defaultAccessories ?? "") : "",
+            appearanceMemory: match && "appearanceMemory" in match ? String(match.appearanceMemory ?? "") : "",
+            voiceLock: match && "voiceLock" in match ? Boolean(match.voiceLock) : false,
+            voiceProfile: match && "voiceProfile" in match ? String(match.voiceProfile ?? "") : "",
+            referenceImageUrl: match?.url ?? null,
+          },
+          customerInstruction: state.messages.join("\n"),
+        });
+      }));
+      const plate = await makePlate({ prompt: `${shot.prompt} ${lockPrompt}`, refs: plateRefs });
       const bytes = plate.bytes;
-      const uploaded = await uploadCustomerMediaBlob({
+      const uploaded = await persistLiveProductionBytes({
+        ownerId: input.userId,
         pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-plate.png`,
         body: bytes,
         contentType: "image/png",
@@ -810,7 +1000,7 @@ export async function advanceLiveProduction(input: {
         context: { uploadTarget: "live-production-plate", provider: "vercel_blob" },
       });
       shot.plateUrl = uploaded.url;
-      state.providers.push({ provider: "openai", model: resolveLiveImageEditModel(), purpose: "scene-plate", shotId: shot.id, estimatedUsd: OPENAI_DALLE3_IMAGE_USD, actualUsd: null, result: "ok", reused: false });
+      state.providers.push({ provider: "openai", model: resolveLiveImageEditModel(), purpose: "scene-plate", shotId: shot.id, estimatedUsd: OPENAI_DALLE3_IMAGE_USD, actualUsd: plate.measuredUsd, result: "ok", reused: false });
       await recordCostEvent({
         provider: "openai",
         actionType: COST_ACTION.OPENAI_SCENE_IMAGE,
@@ -832,7 +1022,7 @@ export async function advanceLiveProduction(input: {
         locationId: nextLocation,
         seriesScale: shot.characters.length > 0,
         expectedProductCount: nextLocation === "living-room" ? 5 : null,
-        silentCharacter: shot.characters.includes("CHEFF") || !shot.speech,
+        silentCharacter: !shot.speech,
         referenceBytes: refs[0]?.bytes ?? null,
         characters: shot.characters,
         clothingStage: "plate",
@@ -841,14 +1031,36 @@ export async function advanceLiveProduction(input: {
       await recordQcCost({ userId: input.userId, projectId: project.id, images: 1, jobId: `${project.id}:${shot.id}:qc` });
       if (paidLiveGenerationAllowed("vision")) {
         const spentUsd = state.providers.reduce((sum, row) => sum + (row.estimatedUsd ?? 0), 0);
-        const visionBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: 0.012, budgetUsd: PHASE_A_MAXIMUM_USD });
+        const visionBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: 0.012, budgetUsd: liveProductionBudgetUsd(input.email, PHASE_A_MAXIMUM_USD) });
         if (visionBudget.allowed) {
           const multimodal = await inspectPlateMultimodal({ bytes, shotId: shot.id });
           visual.push(...multimodal.findings);
-          if (nextLocation !== "living-room" && /"indoorPlantVisible"\s*:\s*true/.test(multimodal.raw)) {
+          if (outdoorLeakLocation(nextLocation) && /"indoorPlantVisible"\s*:\s*true/.test(multimodal.raw) && /"livingRoomFurnitureVisible"\s*:\s*true/.test(multimodal.raw)) {
             visual.push({ id: `${shot.id}-location`, verdict: "fail", note: "Een buitenlocatie toont nog woonkamer- of plantkenmerken." });
           }
           state.providers.push({ provider: "openai", model: "gpt-4o-mini", purpose: "multimodal-qc", shotId: shot.id, estimatedUsd: multimodal.costUsd, actualUsd: null, result: "ok", reused: false });
+          await recordCostEvent({
+            provider: "openai",
+            actionType: COST_ACTION.OPENAI_VISION,
+            projectId: project.id,
+            userId: input.userId,
+            relatedJobId: `${project.id}:${shot.id}:vision`,
+            status: "completed",
+            unitType: COST_UNIT.REQUEST,
+            unitsUsed: 1,
+            unitCostUsd: OPENAI_VISION_BASE_USD,
+            isEstimated: true,
+            skipBillingSync: true,
+            metadataJson: { purpose: "multimodal-qc", shotId: shot.id, certainty: "estimated" },
+          }).catch(() => undefined);
+          if (!shot.speech && /"mouthOpenAsIfSpeaking"\s*:\s*true/.test(multimodal.raw)) {
+            visual.push({ id: `${shot.id}-silent-mouth`, verdict: "fail", note: "Tijdens een stille scène is een sprekende mond zichtbaar." });
+          }
+          const hatVisible = /"chefHatVisible"\s*:\s*true/.test(multimodal.raw) ? true : /"chefHatVisible"\s*:\s*false/.test(multimodal.raw) ? false : null;
+          visual.push(...clothingContinuityFindings({
+            expectedHat: shot.characters.some((name) => /cheff/i.test(name)),
+            scenes: [{ id: shot.id, hatVisible }],
+          }).filter((finding) => finding.kind === "proven_fail").map((finding) => ({ id: finding.id, verdict: "fail" as const, note: finding.note })));
         }
       }
       const visualFindings: QcFinding[] = visual.map((finding) => ({
@@ -942,7 +1154,7 @@ export async function advanceLiveProduction(input: {
         spentUsd: state.providers.reduce((sum, row) => sum + (row.estimatedUsd ?? 0), 0),
         reservedUsd: 0,
         nextUsd: speechUsd,
-        budgetUsd: PHASE_A_MAXIMUM_USD,
+        budgetUsd: liveProductionBudgetUsd(input.email, PHASE_A_MAXIMUM_USD),
       });
       if (!speechBudget.allowed) {
         state.status = "needs_review";
@@ -951,7 +1163,8 @@ export async function advanceLiveProduction(input: {
         return progress(project.id, state, 0);
       }
       const audio = await speak(acting?.spokenText ?? shot.speech, shot.speaker, input.email);
-      const uploaded = await uploadCustomerMediaBlob({
+      const uploaded = await persistLiveProductionBytes({
+        ownerId: input.userId,
         pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-speech.mp3`,
         body: audio,
         contentType: "audio/mpeg",
@@ -993,7 +1206,8 @@ export async function advanceLiveProduction(input: {
       assertPaidLiveGenerationAllowed("motion");
       const plateQc = preAnimationQc(shot);
       if (plateQc.some((finding) => finding.verdict === "fail")) throw new Error("PLATE_QC_FAILED");
-      if (!mayStartMotion(plateQc, Boolean((shot as { plateApproved?: boolean }).plateApproved))) {
+      const lookChecked = Boolean((shot as { plateApproved?: boolean }).plateApproved) || mayStartMotionForCustomer(state);
+      if (!mayStartMotion(plateQc, lookChecked)) {
         state.status = "needs_review";
         state.error = "PLATE_QC_NEEDS_REVIEW";
         await saveState(project.id, state);
@@ -1004,7 +1218,9 @@ export async function advanceLiveProduction(input: {
         spentUsd: state.providers.reduce((sum, row) => sum + (row.estimatedUsd ?? 0), 0),
         reservedUsd: 0,
         nextUsd: motionUsd,
-        budgetUsd: DEFAULT_PRODUCTION_BUDGET.animationUsd + DEFAULT_PRODUCTION_BUDGET.totalUsd,
+        budgetUsd: certification573bAllowed(input.email)
+          ? liveProductionBudgetUsd(input.email)
+          : DEFAULT_PRODUCTION_BUDGET.animationUsd + DEFAULT_PRODUCTION_BUDGET.totalUsd,
       });
       if (!motionBudget.allowed) {
         state.status = "needs_review";
@@ -1013,7 +1229,7 @@ export async function advanceLiveProduction(input: {
         return progress(project.id, state, 0);
       }
       await assertViduBudget(shot.seconds * VIDU_Q3_TURBO_1080_CREDITS_PER_SECOND);
-      const request = buildViduImageToVideoRequestBody({ imageUrl: shot.plateUrl, prompt: shot.prompt, duration: shot.seconds });
+      const request = buildViduImageToVideoRequestBody({ imageUrl: await viduReachableMedia(shot.plateUrl, "image"), prompt: shot.prompt, duration: shot.seconds });
       const started = await vidu("POST", "/ent/v2/img2video", request);
       if (!started.ok || typeof started.json.task_id !== "string") throw new Error(`VIDU_MOTION_${started.status}`);
       shot.motionTaskId = started.json.task_id;
@@ -1042,7 +1258,7 @@ export async function advanceLiveProduction(input: {
       const status = typeof polled.json.state === "string" ? polled.json.state.toLowerCase() : "";
       if (status === "failed") throw new Error("VIDU_MOTION_FAILED");
       if (!url) return progress(project.id, state, 0);
-      shot.motionUrl = await persistRemote(url, `studio/${input.userId}/live/${project.id}/${shot.id}-motion.mp4`, "video/mp4");
+      shot.motionUrl = await persistRemote(url, `studio/${input.userId}/live/${project.id}/${shot.id}-motion.mp4`, "video/mp4", input.userId);
       await completeCostEvent({ provider: "vidu", actionType: COST_ACTION.VIDU_RENDER, relatedJobId: shot.motionTaskId, status: "completed" }).catch(() => undefined);
       await saveState(project.id, state);
       return progress(project.id, state, 0);
@@ -1064,6 +1280,20 @@ export async function advanceLiveProduction(input: {
         })
         : undefined;
       const lipsyncQuote = viduLipsyncQuote(Math.max(shot.speechSeconds ?? 0, shot.seconds));
+      const lipsyncBudget = budgetAllows({
+        spentUsd: state.providers.reduce((sum, row) => sum + (row.estimatedUsd ?? 0), 0),
+        reservedUsd: 0,
+        nextUsd: lipsyncQuote.usd,
+        budgetUsd: certification573bAllowed(input.email)
+          ? liveProductionBudgetUsd(input.email)
+          : DEFAULT_PRODUCTION_BUDGET.lipsyncUsd + DEFAULT_PRODUCTION_BUDGET.totalUsd,
+      });
+      if (!lipsyncBudget.allowed) {
+        state.status = "needs_review";
+        state.error = lipsyncBudget.reason;
+        await saveState(project.id, state);
+        return progress(project.id, state, 0);
+      }
       await assertViduBudget(lipsyncQuote.credits);
       const audioUrl = await padSpeechForLipsync({
         speechUrl: shot.speechUrl,
@@ -1074,9 +1304,9 @@ export async function advanceLiveProduction(input: {
         shotId: shot.id,
       });
       const started = await vidu("POST", "/ent/v2/lip-sync", {
-        video_url: shot.motionUrl,
-        audio_url: audioUrl,
-        ...(faceRef ? { ref_photo_url: faceRef } : {}),
+        video_url: await viduReachableMedia(shot.motionUrl, "video"),
+        audio_url: await viduReachableMedia(audioUrl, "audio"),
+        ...(faceRef ? { ref_photo_url: await viduReachableMedia(faceRef, "image") } : {}),
       });
       if (!started.ok || typeof started.json.task_id !== "string") throw new Error(`VIDU_LIPSYNC_${started.status}`);
       shot.lipsyncTaskId = started.json.task_id;
@@ -1104,7 +1334,7 @@ export async function advanceLiveProduction(input: {
       const status = typeof polled.json.state === "string" ? polled.json.state.toLowerCase() : "";
       if (status === "failed") throw new Error(typeof polled.json.err_code === "string" && polled.json.err_code ? `VIDU_LIPSYNC_${polled.json.err_code}` : "VIDU_LIPSYNC_FAILED");
       if (!url) return progress(project.id, state, 0);
-      shot.lipsyncUrl = await persistRemote(url, `studio/${input.userId}/live/${project.id}/${shot.id}-lipsync.mp4`, "video/mp4");
+      shot.lipsyncUrl = await persistRemote(url, `studio/${input.userId}/live/${project.id}/${shot.id}-lipsync.mp4`, "video/mp4", input.userId);
       await completeCostEvent({ provider: "vidu", actionType: COST_ACTION.VIDU_RENDER, relatedJobId: shot.lipsyncTaskId, status: "completed" }).catch(() => undefined);
       await saveState(project.id, state);
       return progress(project.id, state, 0);
@@ -1198,13 +1428,18 @@ export async function applyCustomerApproval(input: {
   }
   if (input.stage === "first") {
     if (input.costConfirmed !== true) return { ok: false as const, code: "COST_CONFIRMATION_REQUIRED" };
-    const next = applyFirstApproval(state, version) as LiveState;
+    const resumeLookCheck = Boolean(state.firstApproval?.approvedAt)
+      && state.status === "needs_review"
+      && state.error === "PLATE_QC_NEEDS_REVIEW";
+    const next = (resumeLookCheck ? { ...state, status: "animating" as const, error: undefined } : applyFirstApproval(state, version)) as LiveState;
     if (!paidLiveGenerationAllowed("motion")) {
       next.status = "awaiting_first_approval";
       await saveState(project.id, next);
       return { ok: true as const, live: next, status: next.status, motionStarted: false };
     }
     next.status = "animating";
+    next.cursor = next.shots.findIndex((shot) => !(shot.lipsyncUrl || (!shot.lipsync && shot.motionUrl)));
+    if (next.cursor < 0) next.cursor = next.shots.length;
     await saveState(project.id, next);
     await enqueueLiveProduction({
       ownerId: input.userId,
@@ -1308,7 +1543,7 @@ export async function produceGatedPlate(input: {
   }
   try {
     const plate = await makePlate({
-      prompt: input.prompt,
+      prompt: `${input.prompt} ${productionLockPromptForCharacters(input.characters.map((name) => ({ id: name, name })), input.prompt)}`,
       refs: input.refs.map((item) => ({ bytes: item.bytes, contentType: item.contentType, name: item.name })),
     });
     writeFase510bLedger(settleFase510b(readFase510bLedger(), plate.measuredUsd, "ok"));

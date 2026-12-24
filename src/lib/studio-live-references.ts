@@ -9,6 +9,11 @@ export type LibraryReference = {
   name: string;
   kind: "character" | "location" | "product" | "logo" | "voice" | "video";
   url: string | null;
+  defaultClothing?: string | null;
+  defaultAccessories?: string | null;
+  appearanceMemory?: string | null;
+  voiceLock?: boolean | null;
+  voiceProfile?: string | null;
 };
 
 export type ShotReferenceNeed = {

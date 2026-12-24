@@ -68,6 +68,7 @@ export function planCharacterStyleConversion(input: {
   message: string;
   characterName?: string | null;
   currentStyle?: CharacterStyleTarget | "unknown";
+  allowProtectedVariant?: boolean;
 }): CharacterStyleConversionPlan {
   const detected = detectCharacterStyleConversion(input.message);
   const characterName = input.characterName ?? detected.characterName;
@@ -92,6 +93,7 @@ export function planCharacterStyleConversion(input: {
       hcConsumed: 0,
     };
   }
+  const protectedBlocked = protectedCharacter && input.allowProtectedVariant !== true;
   return {
     requested: true,
     characterName,
@@ -100,9 +102,11 @@ export function planCharacterStyleConversion(input: {
     identityPreserved: true,
     originalVersionPreserved: true,
     protectedCharacter,
-    blockedReason: protectedCharacter
+    blockedReason: protectedBlocked
       ? "Dit beschermde seriepersonage blijft in de oorspronkelijke stijl. Er wordt geen nieuwe variant gemaakt."
-      : "De stijlvariant is voorbereid. Er start geen betaalde generatie zonder jouw akkoord.",
+      : protectedCharacter
+        ? "Er komt een nieuwe realistische variant. Het oorspronkelijke personage blijft staan."
+        : "De stijlvariant is voorbereid. Er start geen betaalde generatie zonder jouw akkoord.",
     hc,
     priced: typeof hc === "number",
     executable: false,

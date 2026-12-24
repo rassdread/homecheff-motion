@@ -186,7 +186,9 @@ export function homecheffDigitalWardrobe(): CharacterWardrobe[] {
 }
 
 export function wardrobeFor(name: string, library = homecheffDigitalWardrobe()): CharacterWardrobe | null {
-  return library.find((item) => item.identity.characterName.toLocaleLowerCase("nl") === name.toLocaleLowerCase("nl")) ?? null;
+  const stripped = name.trim().replace(/\s+(realistisch|realistic|fotorealistisch|animated|animatie|cartoon|3d)$/i, "").trim();
+  const canonical = /^cheff$/i.test(stripped) ? "CHEFF" : /^designer$/i.test(stripped) ? "DESIGNER" : /^rasta$/i.test(stripped) ? "Rasta" : /^sergio$/i.test(stripped) ? "Sergio" : stripped;
+  return library.find((item) => item.identity.characterName.toLocaleLowerCase("nl") === canonical.toLocaleLowerCase("nl")) ?? null;
 }
 
 export function identityOnlyPrompt(identity: PermanentIdentity): string {

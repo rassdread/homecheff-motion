@@ -65,11 +65,13 @@ export function buildDirectorConversation(input: {
   director: ChatDirectorTurn;
   availableHc?: number | null;
   memoryNames?: string[];
+  allowProtectedVariant?: boolean;
 }): DirectorConversation {
   const proposal = input.proposal;
   const conversion = planCharacterStyleConversion({
     message: proposal.requestText,
     characterName: proposal.referencesReceived.find((item) => item.kind === "character")?.name ?? null,
+    allowProtectedVariant: input.allowProtectedVariant === true || process.env.STUDIO_CERTIFICATION_573B === "1",
   });
   const reused = proposal.costs.filter((line) => line.status === "reuse" || line.status === "local").map((line) => line.action);
   const regenerate = proposal.costs.filter((line) => line.status === "priced" || line.status === "unpriced").map((line) => line.action);

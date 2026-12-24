@@ -177,8 +177,18 @@ export function homecheffClothingLibrary(): CharacterClothingProfile[] {
   ];
 }
 
+function canonicalClothingName(name: string): string {
+  const stripped = name.trim().replace(/\s+(realistisch|realistic|fotorealistisch|animated|animatie|cartoon|3d)$/i, "").trim();
+  if (/^cheff$/i.test(stripped)) return "CHEFF";
+  if (/^designer$/i.test(stripped)) return "DESIGNER";
+  if (/^rasta$/i.test(stripped)) return "Rasta";
+  if (/^sergio$/i.test(stripped)) return "Sergio";
+  return stripped || name;
+}
+
 export function clothingProfileFor(name: string, library = homecheffClothingLibrary()): CharacterClothingProfile | null {
-  return library.find((item) => item.characterName.toLocaleLowerCase("nl") === name.toLocaleLowerCase("nl")) ?? null;
+  const canonical = canonicalClothingName(name);
+  return library.find((item) => item.characterName.toLocaleLowerCase("nl") === canonical.toLocaleLowerCase("nl")) ?? null;
 }
 
 function folded(value: string | null | undefined): string {
@@ -215,8 +225,10 @@ export function occasionFromContext(context: SceneClothingContext): OutfitOccasi
 }
 
 export function selectOutfit(characterName: string, context: SceneClothingContext, library = homecheffClothingLibrary()): ClothingChoice | null {
-  const profile = clothingProfileFor(characterName, library);
+  const canonical = canonicalClothingName(characterName);
+  const profile = clothingProfileFor(canonical, library);
   if (!profile) return null;
+  characterName = canonical;
   const parsed = parseCustomerClothingInstruction(context.customerInstruction);
   const occasion = occasionFromContext(context);
   const previous = context.previousOutfitId ? profile.outfits.find((outfit) => outfit.id === context.previousOutfitId) : null;

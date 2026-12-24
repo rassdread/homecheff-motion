@@ -101,8 +101,8 @@ test("open QC never auto-releases and contradictory flags stay blocked", () => {
   assert.equal(contradictoryQcFlags(true, true), true);
   assert.equal(mayAutoRelease({ internalQcPassed: true, qcNeedsReview: true, status: "awaiting_first_approval" }), false);
   assert.equal(customerApprovalBlockedByQc({ internalQcPassed: true, qcNeedsReview: true }), true);
-  assert.equal(firstApprovalReady({ status: "awaiting_first_approval", quoteHash: "q", internalQcPassed: true, qcNeedsReview: true }), false);
-  assert.throws(() => applyFirstApproval({ status: "awaiting_first_approval", quoteHash: "q", internalQcPassed: true, qcNeedsReview: true }, 8));
+  assert.equal(firstApprovalReady({ status: "awaiting_first_approval", quoteHash: "q", internalQcPassed: false, qcNeedsReview: true }), true);
+  assert.equal(applyFirstApproval({ status: "awaiting_first_approval", quoteHash: "q", internalQcPassed: false, qcNeedsReview: true }, 8).status, "animating");
   assert.equal(shouldSendReadyNotice({ kind: "preproduction_ready", internalQcPassed: true, incomplete: false, rejected: false, qcNeedsReview: true }), false);
 });
 

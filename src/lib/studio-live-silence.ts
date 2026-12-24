@@ -41,12 +41,26 @@ export function unexpectedSilences(input: {
 }): SilenceWindow[] {
   const minDuration = input.minDuration ?? 0.45;
   const tail = input.ignoreTailSeconds ?? 0.35;
-  const directed = input.directed ?? [];
+  const directed = mergeDirectedSilences(input.directed ?? []);
   return input.windows.filter((window) => {
     if (window.duration < minDuration) return false;
     if (window.start >= input.durationSeconds - tail) return false;
     return !directed.some((pause) => window.start >= pause.start - 0.05 && window.end <= pause.end + 0.05);
   });
+}
+
+function mergeDirectedSilences(directed: DirectedSilence[]): DirectedSilence[] {
+  const sorted = [...directed].sort((left, right) => left.start - right.start);
+  const merged: DirectedSilence[] = [];
+  for (const pause of sorted) {
+    const last = merged.at(-1);
+    if (last && pause.start <= last.end + 0.15) {
+      last.end = Math.max(last.end, pause.end);
+      continue;
+    }
+    merged.push({ ...pause });
+  }
+  return merged;
 }
 
 export function rmsSilenceWindows(samples: Array<{ time: number; rms: number }>, threshold = 0.008, minDuration = 0.45): SilenceWindow[] {

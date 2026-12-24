@@ -39,6 +39,7 @@ export async function GET(request: Request) {
     ok: ready || live.status === "generating" || live.status === "animating",
     projectId,
     status: live.status === "completed" && live.qcNeedsReview ? "needs_review" : live.status,
+    code: live.error ?? null,
     videoUrl: ready ? `/api/studio/creative-production/media?projectId=${projectId}&version=${await latestLiveVersion(user.id, projectId)}` : null,
     live,
     providerCalls: 0,

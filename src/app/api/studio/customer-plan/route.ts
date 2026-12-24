@@ -122,6 +122,7 @@ export async function POST(request: Request) {
     director,
     availableHc,
     memoryNames: memory?.characters.map((item) => item.name) ?? [],
+    allowProtectedVariant: Boolean(ownerId),
   });
   return NextResponse.json({
     ok: true,

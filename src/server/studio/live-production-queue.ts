@@ -54,7 +54,8 @@ export async function enqueueLiveProduction(input: {
   }
   if (existing && existing.status === "succeeded") {
     const live = await readLiveProduction(input.ownerId, input.projectId);
-    if (live && (live.status === "awaiting_first_approval" || live.status === "awaiting_final_approval" || live.status === "completed" || live.status === "needs_review")) {
+    const recoverableLookCheck = live?.status === "needs_review" && live.error === "PLATE_QC_NEEDS_REVIEW" && Boolean(live.firstApproval?.approvedAt);
+    if (live && !recoverableLookCheck && (live.status === "awaiting_first_approval" || live.status === "awaiting_final_approval" || live.status === "completed" || live.status === "needs_review")) {
       return { jobId: existing.id, reused: true };
     }
   }

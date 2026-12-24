@@ -6,6 +6,8 @@
 import { spokenTextForbidden } from "@/lib/studio-live-production-gate";
 import type { LiveShot } from "@/lib/studio-live-shot-plan";
 import { clothingPrompt, parseCustomerClothingInstruction, selectOutfit } from "@/lib/studio-live-clothing";
+import { buildCharacterProductionLock, canonicalCharacterName, characterLockPrompt } from "@/lib/studio-character-production-lock";
+import { normalizeHomeCheffSpelling } from "@/lib/studio-brand-spelling";
 import { applyLiveConversationDirection } from "@/lib/studio-live-conversation-director";
 import { applyLockedObjectPrompts, inferLockedObjects } from "@/lib/studio-live-object-continuity";
 import { isCommercialSpeaker } from "@/lib/studio-homecheff-brand-voice";
@@ -18,8 +20,32 @@ function clampSeconds(value: number): number {
 
 function parseDialogueLine(line: string): { speaker: string | null; speech: string | null } {
   const match = line.match(/^\s*([A-Za-zÀ-ÿ0-9 _-]{2,32})\s*:\s*(.+)$/);
-  if (!match) return { speaker: null, speech: line.trim() || null };
+  if (!match) {
+    const instruction = /^(maak|wil|graag)\b/i.test(line) || /commercial|seconden|fotorealist|eindkaart/i.test(line);
+    return { speaker: null, speech: instruction ? null : (line.trim() || null) };
+  }
   return { speaker: match[1]!.trim(), speech: match[2]!.trim() };
+}
+
+function requestedSceneCount(text: string): number | null {
+  if (/\bdrie\b.*\bsc[eè]nes\b|\b3\b.*\bsc[eè]nes\b/i.test(text)) return 3;
+  if (/\btwee\b.*\bsc[eè]nes\b|\b2\b.*\bsc[eè]nes\b/i.test(text)) return 2;
+  return null;
+}
+
+function commercialSceneLines(text: string, characters: GenericPlanCharacter[], count: number): string[] {
+  const lead = characters.find((character) => text.toLocaleLowerCase("nl").includes(character.name.toLocaleLowerCase("nl")))?.name
+    ?? characters[0]?.name
+    ?? null;
+  const wantsSpeech = /stem|lipsync|praat|zegt/i.test(text);
+  const lines = [
+    lead && wantsSpeech ? `${lead}: Dit komt vers uit eigen tuin.` : `${lead ?? "Het personage"} toont verse groenten uit eigen tuin.`,
+    lead && wantsSpeech ? `${lead}: HomeCheff brengt het naar jouw keuken.` : `${lead ?? "Het personage"} laat het product van dichtbij zien.`,
+    /eindkaart|logo/i.test(text)
+      ? "Eindkaart op een effen achtergrond. Teken geen logo en geen merktekst. Het officiële HomeCheff-logo komt later als grafische laag."
+      : `${lead ?? "Het personage"} sluit de commercial af.`,
+  ];
+  return lines.slice(0, count);
 }
 
 export function planGenericLiveShots(input: {
@@ -31,19 +57,41 @@ export function planGenericLiveShots(input: {
   const known = input.characters ?? [];
   const lines = text.split(/\n+/).map((line) => line.trim()).filter(Boolean);
   const spoken = lines.filter((line) => /:/.test(line) || line.length > 12);
-  const source = spoken.length >= 2 ? spoken : [text];
+  const sceneCount = requestedSceneCount(text);
+  const source = sceneCount && sceneCount > 1
+    ? commercialSceneLines(text, known, sceneCount)
+    : spoken.length >= 2
+      ? spoken
+      : [text];
   const clothingInstruction = parseCustomerClothingInstruction(text);
+  const lockedOutfitIds = new Map<string, string>();
   const shots = source.slice(0, 12).map((line, index) => {
     const parsed = parseDialogueLine(line);
+    if (parsed.speech) parsed.speech = normalizeHomeCheffSpelling(parsed.speech);
     if (parsed.speech && spokenTextForbidden(parsed.speech)) throw new Error("FORBIDDEN_SPOKEN_WORD");
-    const visible = known.filter((character) => line.toLocaleLowerCase("nl").includes(character.name.toLocaleLowerCase("nl"))).map((character) => character.name);
-    const clothing = clothingPrompt(visible.map((name) => selectOutfit(name, {
-      location: /buiten|straat|outdoor|street/.test(line.toLocaleLowerCase("nl")) ? "outdoor" : "indoor",
+    const visibleOnLine = known.filter((character) => line.toLocaleLowerCase("nl").includes(character.name.toLocaleLowerCase("nl"))).map((character) => character.name);
+    const visibleInRequest = known.filter((character) => text.toLocaleLowerCase("nl").includes(character.name.toLocaleLowerCase("nl"))).map((character) => character.name);
+    const visible = visibleOnLine.length ? visibleOnLine : visibleInRequest;
+    const endCard = /eindkaart|effen achtergrond/i.test(line);
+    const outdoor = !endCard && /buiten|straat|winkelstraat|outdoor|street|plein|tuin|garden|moestuin/i.test(`${line}\n${text}`);
+    const clothingChoices = visible.map((name) => selectOutfit(name, {
+      location: outdoor ? "outdoor" : "indoor",
       occasion: text,
-      activity: line,
+      activity: clothingInstruction.otherOutfit ? line : text,
       customerInstruction: text,
       brandedClothing: clothingInstruction.brandedClothing,
-    })).filter((choice): choice is NonNullable<typeof choice> => Boolean(choice)));
+      previousOutfitId: clothingInstruction.otherOutfit ? null : lockedOutfitIds.get(canonicalCharacterName(name)) ?? null,
+    })).filter((choice): choice is NonNullable<typeof choice> => Boolean(choice));
+    for (const choice of clothingChoices) lockedOutfitIds.set(canonicalCharacterName(choice.characterName), choice.outfitId);
+    const clothing = [
+      clothingPrompt(clothingChoices),
+      characterLockPrompt(visible.map((name) => buildCharacterProductionLock({
+        character: { id: name, name },
+        customerInstruction: text,
+        previousOutfitId: lockedOutfitIds.get(canonicalCharacterName(name)) ?? null,
+        location: outdoor ? "outdoor" : "indoor",
+      }))),
+    ].join(" ");
     const speakerKnown = parsed.speaker ? known.find((character) => character.name.toLocaleLowerCase("nl") === parsed.speaker!.toLocaleLowerCase("nl")) : null;
     const speakerVisible = Boolean(parsed.speaker && (visible.includes(parsed.speaker) || speakerKnown));
     const offScreen = !parsed.speaker || isCommercialSpeaker(parsed.speaker) || /voice-over|commercial/i.test(parsed.speaker);
@@ -52,10 +100,9 @@ export function planGenericLiveShots(input: {
       : speakerKnown
         ? [speakerKnown.name]
         : [];
-    const outdoor = /buiten|straat|winkelstraat|outdoor|street|plein/i.test(line);
     return {
       id: `scene-${index + 1}`,
-      seconds: clampSeconds(parsed.speech ? Math.max(3, Math.ceil(parsed.speech.length / 14)) : 4),
+      seconds: clampSeconds(sceneCount && sceneCount > 1 ? Math.max(4, Math.round(15 / sceneCount)) : parsed.speech ? Math.max(3, Math.ceil(parsed.speech.length / 14)) : 4),
       speaker: parsed.speaker,
       speech: parsed.speech,
       subtitle: parsed.speech,
@@ -67,13 +114,18 @@ export function planGenericLiveShots(input: {
         "Vertical 9:16 commercial still.",
         line,
         outdoor
-          ? "New outdoor location. Do not reuse the previous indoor room. Adult believable scale, readable faces, no miniature props, no invented logos."
+          ? /tuin|garden|moestuin/i.test(text)
+            ? "Outdoor home vegetable garden in natural daylight. Fresh vegetables from the garden. No indoor studio wall, no extra people. Adult believable scale, readable faces, no miniature props, no invented logos."
+            : "New outdoor location. Do not reuse the previous indoor room. Adult believable scale, readable faces, no miniature props, no invented logos."
           : "Adult believable scale, keep this scene's own location, readable faces, no miniature props, no invented logos.",
-        characters.length ? `Visible characters: ${characters.join(", ")}.` : "Use only the selected customer references.",
-        parsed.speaker && !offScreen ? `Speaker ${parsed.speaker} is visible. Source motion keeps every mouth closed. Lipsync adds the spoken mouth later. Close the mouth after the last syllable. Other visible people listen with closed mouths.` : "No visible speaking mouth.",
+        characters.length ? `Visible characters: ${characters.join(", ")}. Only these people. No extra people and no bystanders.` : "Use only the selected customer references.",
+        parsed.speaker && !offScreen ? `Speaker ${parsed.speaker} is visible. Source motion keeps every mouth closed. Lipsync adds the spoken mouth later. Close the mouth after the last syllable. Other visible people listen with closed mouths.` : "No visible speaking mouth. Keep the mouth fully closed for the entire shot. Do not talk, smile-speak, or form syllables.",
+        endCard
+          ? "Keep the mouth fully closed for the entire shot. Do not talk, smile-speak, or form syllables. Do not draw a logo or brand wordmark."
+          : "",
         clothing,
         "A profession does not automatically mean workwear. Clothing follows location, occasion, season, activity and the customer instruction.",
-      ].join(" "),
+      ].filter(Boolean).join(" "),
     } satisfies LiveShot;
   });
   return {

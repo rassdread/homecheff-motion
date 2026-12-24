@@ -25,7 +25,9 @@ export type CharacterGenerationSource = {
 
 function httpUrl(value: string | null | undefined): string | null {
   const url = value?.trim() ?? "";
-  return url.startsWith("http") ? url : null;
+  if (!url) return null;
+  if (url.startsWith("http") || url.startsWith("/api/studio/") || url.startsWith("/brand/") || url.startsWith("/studio/")) return url;
+  return null;
 }
 
 export function characterGenerationReferences(input: {

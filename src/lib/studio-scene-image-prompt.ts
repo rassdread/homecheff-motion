@@ -8,6 +8,7 @@ import { buildContinuityPrompt } from "@/lib/studio-prompt-continuity-builder";
 import type { PromptBuilderOutput } from "@/types/studio-prompt-builder";
 import type { SceneMemoryBundle } from "@/types/studio-memory-snapshots";
 import type { SceneSnapshot } from "@/types/studio-scene-snapshot";
+import { productionLockPromptForCharacters } from "@/lib/studio-character-production-lock";
 
 const SUPPORTING_REF_ROLE_PRIORITY = [
   "face",
@@ -200,10 +201,26 @@ export function buildSceneImageGenerationPrompt(
     identityDriftLines: options?.identityDriftLines,
   });
 
+  const memoryById = new Map((options?.memoryBundle?.characters ?? []).map((character) => [character.id, character]));
+  const lockPrompt = productionLockPromptForCharacters(scene.characters.map((character) => {
+    const memory = memoryById.get(character.id);
+    return {
+      id: character.id,
+      name: character.name,
+      defaultClothing: memory?.defaultClothing,
+      defaultAccessories: memory?.defaultAccessories,
+      appearanceMemory: memory?.appearanceMemory,
+      continuityNotes: memory?.continuityNotes,
+      identityStrength: memory?.identityStrength,
+      referenceImageUrl: character.referenceImageUrl,
+    };
+  }), scene.action);
+
   const parts = [
     promptOutput.prompt,
     referenceLines.length > 0 ? `Reference consistency:\n${referenceLines.join("\n")}` : "",
     continuity ? `Continuity:\n${continuity}` : "",
+    lockPrompt,
     "Single cinematic still frame. No text overlays. No watermarks. No collage.",
   ];
 

@@ -44,6 +44,12 @@ const PERSON_MIN = 0.35;
 const MINIATURE_HEIGHT = 0.3;
 const SERIES_HEIGHT = 0.5;
 
+export function outdoorLeakLocation(locationId?: string | null): boolean {
+  if (!locationId || locationId === "living-room" || locationId === "series-ending") return false;
+  if (/^scene-location-\d+$/.test(locationId) || /end-card|eindkaart/.test(locationId)) return false;
+  return true;
+}
+
 export function visualQcFromAnalysis(input: VisualQcInput): PlateQcFinding[] {
   const findings: PlateQcFinding[] = [];
   const people = input.detections.filter((item) => item.label === "person" && item.confidence >= PERSON_MIN);
@@ -127,8 +133,9 @@ export function visualQcFromAnalysis(input: VisualQcInput): PlateQcFinding[] {
   }
 
   const commercialLeak = /ontdek wat|ook zin in olie|ontdek en verkoop/.test(ocr);
-  const indoorLeak = plants.length > 0 || furniture.length > 0 || (input.foliageScore ?? 0) >= 0.08 || /woonkamer|living room|dennenbo/.test(ocr);
-  if (input.locationId && input.locationId !== "living-room") {
+  const gardenOutdoor = Boolean(input.locationId && /^outdoor-\d+$/.test(input.locationId));
+  const indoorLeak = (!gardenOutdoor && plants.length > 0) || furniture.length > 0 || (!gardenOutdoor && (input.foliageScore ?? 0) >= 0.08) || /woonkamer|living room|dennenbo/.test(ocr);
+  if (outdoorLeakLocation(input.locationId)) {
     if (indoorLeak) {
       findings.push({ id: `${input.shotId}-location`, verdict: "fail", note: "Een buitenlocatie toont nog woonkamer- of plantkenmerken." });
     } else {

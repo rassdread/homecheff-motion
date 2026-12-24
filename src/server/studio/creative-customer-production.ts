@@ -424,7 +424,7 @@ export async function confirmCreativeCustomerProduction(input: {
           apiKey: "local-fixture",
           edit: {
             model,
-            prompt: `${prompt} Keep the attached person. The plate is not a new identity. A location stays a location. Clothing stays clothing. A product stays a product. A vehicle stays a vehicle. Another attached person stays a separate character. ${animationReadyImageLines(state.forwardPlan ?? inferForwardRequirements(""))} ${input.correctionNote?.trim() ? `Customer correction: ${input.correctionNote.trim().slice(0, 400)}` : ""}`,
+            prompt: `${prompt} Keep the attached person. The plate is not a new identity. A location stays a location. Clothing stays clothing. A product stays a product. A vehicle stays a vehicle. Another attached person stays a separate character. ${input.characterMotionPrompt?.trim() ?? ""} ${animationReadyImageLines(state.forwardPlan ?? inferForwardRequirements(""))} ${input.correctionNote?.trim() ? `Customer correction: ${input.correctionNote.trim().slice(0, 400)}` : ""}`,
             size: "1024x1536",
             imageBuffer: input.imageBytes ?? Buffer.from("missing"),
             imageFilename: "customer.png",

@@ -12,6 +12,7 @@ import { savedActingForCharacter } from "@/lib/studio-2-acting-profile";
 import { GROUP_END_DANCE } from "@/lib/studio-2-comedy-direction";
 import { outfitPrompt, type GarmentOutfit } from "@/lib/studio-2-outfit-lock";
 import { inferForwardRequirements, lipsyncAwareMotionLines } from "@/lib/forward-production-plan";
+import { productionLockPromptForCharacters } from "@/lib/studio-character-production-lock";
 
 export type CharacterMotionSource = CharacterGenerationSource & {
   appearanceMemory?: string | null;
@@ -40,6 +41,13 @@ export function characterMotionInstruction(input: {
   return [
     describeCharacterGenerationReferences(references),
     ...looks,
+    productionLockPromptForCharacters(input.characters.map((character) => ({
+      id: character.id,
+      name: character.name,
+      defaultClothing: character.defaultClothing,
+      appearanceMemory: character.appearanceMemory,
+      referenceImageUrl: character.referenceImageUrl,
+    })), input.requestText),
     override,
     input.outfit ? outfitPrompt(input.outfit) : "",
     input.characters.map((character) => savedActingForCharacter(character)).filter(Boolean).join("\n\n"),

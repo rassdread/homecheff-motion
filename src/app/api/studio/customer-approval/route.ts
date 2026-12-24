@@ -56,7 +56,8 @@ export async function GET(request: Request) {
     source: live.music?.source ?? "tiktok_cml",
   });
   const endPose = live.shots.find((shot) => shot.id.includes("final-pose"))?.plateUrl ?? null;
-  const availableReferences = listAvailableEpisode3References();
+  const episode3Review = live.shots.some((shot) => shot.id.startsWith("ep3-")) || /dennenboom|aflevering 3|episode 3/i.test(live.title ?? "");
+  const availableReferences = episode3Review ? listAvailableEpisode3References() : [];
   return NextResponse.json({
     ok: true,
     projectId,
@@ -79,17 +80,23 @@ export async function GET(request: Request) {
     musicWarning: warning,
     shortCut: planShortSocialCut({ shots: live.shots.map((shot) => ({ id: shot.id, seconds: shot.seconds, speech: shot.speech })), targetSeconds: musicClip ?? 22.37 }),
     seriesFinish: SERIES_FINISH_V73,
-    clothingChoices: episode3V9ClothingPreview(),
-    clothingRepair: (live.previewVersion ?? 0) >= 9 ? { plates: [], localPossible: [], paidRequired: [], estimatedUsdMin: 0, estimatedUsdMax: 0, started: true } : clothingRepairQuote(live.shots.map((shot) => shot.id)),
-    qcBlocked: customerApprovalBlockedByQc({ internalQcPassed: live.internalQcPassed, qcNeedsReview: live.qcNeedsReview }),
-    v9Concept: {
+    clothingChoices: episode3Review ? episode3V9ClothingPreview() : [],
+    clothingRepair: !episode3Review
+      ? undefined
+      : (live.previewVersion ?? 0) >= 9
+        ? { plates: [], localPossible: [], paidRequired: [], estimatedUsdMin: 0, estimatedUsdMax: 0, started: true }
+        : clothingRepairQuote(live.shots.map((shot) => shot.id)),
+    qcBlocked: live.status === "awaiting_first_approval" || live.status === "awaiting_final_approval" || (live.status === "needs_review" && live.error === "PLATE_QC_NEEDS_REVIEW" && Boolean(live.firstApproval?.approvedAt))
+      ? false
+      : customerApprovalBlockedByQc({ internalQcPassed: live.internalQcPassed, qcNeedsReview: live.qcNeedsReview }),
+    v9Concept: episode3Review ? {
       version: 9,
       rendered: (live.previewVersion ?? 0) >= 9,
       shots: episode3V9ShotList(availableReferences, (live.previewVersion ?? 0) >= 9),
       plateAudit: EPISODE_3_V9_PLATE_AUDIT,
       references: episode3V9ReferenceInventory(availableReferences),
       cost: episode3V9CostEstimate(),
-    },
+    } : undefined,
     costConfirmationRequired: true,
     providerCalls: 0,
     hcReserved: 0,

@@ -15,6 +15,7 @@ export function liveProductionGate(input: {
   role?: string | null;
   confirmed: boolean;
   catalogPriced: boolean;
+  certification?: boolean;
 }): LiveProductionGate {
   if (!input.confirmed) {
     return { allowed: false, mode: "blocked", chargeHc: false, code: "CONFIRMATION_REQUIRED", reason: "Bevestig eerst het voorstel. Er is niets besteld." };
@@ -24,6 +25,9 @@ export function liveProductionGate(input: {
   }
   if (input.role === "admin") {
     return { allowed: false, mode: "blocked", chargeHc: false, code: "CUSTOMER_ROLE_REQUIRED", reason: "Deze productieroute is voor een klantaccount of een bevoegde HomeCheff-eigenaar." };
+  }
+  if (input.certification) {
+    return { allowed: true, mode: "owner", chargeHc: false, reason: "Geïsoleerde certificatie registreert providerkosten en schrijft geen klant-HC af." };
   }
   if (!input.catalogPriced) {
     return { allowed: false, mode: "blocked", chargeHc: false, code: "PRICE_REQUIRED", reason: "Een noodzakelijk onderdeel heeft nog geen klantprijs. De productie is niet gratis gestart." };

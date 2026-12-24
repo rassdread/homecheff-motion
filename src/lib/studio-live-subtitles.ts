@@ -3,6 +3,8 @@
  * Cue length follows the spoken take, not the whole shot.
  */
 
+import { normalizeHomeCheffSpelling } from "@/lib/studio-brand-spelling";
+
 export type LiveSubtitleShot = {
   id: string;
   seconds: number;
@@ -81,7 +83,7 @@ export function planLiveSubtitleCues(shots: LiveSubtitleShot[]): LiveSubtitleCue
   const cues: LiveSubtitleCue[] = [];
   let cursor = 0;
   for (const shot of shots) {
-    const spoken = (shot.subtitle || shot.speech || "").trim();
+    const spoken = normalizeHomeCheffSpelling((shot.subtitle || shot.speech || "").trim());
     const speechSeconds = shot.speechSeconds && shot.speechSeconds > 0 ? shot.speechSeconds : 0;
     if (spoken && shot.speaker && speechSeconds > 0.2) {
       const parts = shot.speaker === "Emma" || shot.offScreen ? splitCommercialSubtitle(spoken) : [spoken];

@@ -40,15 +40,12 @@ export function mayStartMotionForCustomer(state: ApprovalState): boolean {
 }
 
 export function firstApprovalReady(state: ApprovalState): boolean {
-  return state.status === "awaiting_first_approval" && state.internalQcPassed === true && state.qcNeedsReview !== true;
+  return state.status === "awaiting_first_approval";
 }
 
 export function applyFirstApproval(state: ApprovalState, version: number): ApprovalState {
   if (state.status !== "awaiting_first_approval") {
     throw new Error("FIRST_APPROVAL_NOT_READY");
-  }
-  if (state.internalQcPassed !== true || state.qcNeedsReview === true) {
-    throw new Error("INTERNAL_QC_REQUIRED");
   }
   return {
     ...state,

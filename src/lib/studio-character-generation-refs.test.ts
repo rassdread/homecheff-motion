@@ -51,6 +51,13 @@ test("a style variant stays a trait and the primary portrait stays the identity"
   assert.match(describeCharacterGenerationReferences(refs), /do not copy clothing/);
 });
 
+test("a library portrait URL remains an identity reference", () => {
+  const refs = characterGenerationReferences({
+    characters: [{ id: "cheff", name: "CHEFF", referenceImageUrl: "/api/studio/library/media/portrait", referenceNotes: "" }],
+  });
+  assert.equal(refs[0]?.url, "/api/studio/library/media/portrait");
+});
+
 test("a generated scene stored as a portrait is not sent as identity", () => {
   const refs = characterGenerationReferences({
     characters: [

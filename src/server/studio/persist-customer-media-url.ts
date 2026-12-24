@@ -7,7 +7,7 @@ export async function persistOwnedMediaUrl(ownerId: string, value: string | null
   const trimmed = value?.trim() ?? "";
   if (!trimmed) return trimmed;
   if (!isCustomerMediaPath(trimmed)) return trimmed;
-  return resolveCustomerSuppliedMediaUrl(ownerId, trimmed);
+  return (await resolveCustomerSuppliedMediaUrl(ownerId, trimmed)) ?? trimmed;
 }
 
 export async function persistCustomerMediaText(ownerId: string, value: string | null | undefined): Promise<string> {

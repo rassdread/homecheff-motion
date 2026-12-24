@@ -623,11 +623,17 @@ export async function mediaResponse(request: Request, projectId: string, version
     const poster = await stat(posterPath).catch(() => null);
     if (poster?.isFile()) {
       const bytes = await readFile(posterPath);
-      return new NextResponse(bytes, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=3600" } });
+      return new NextResponse(new Uint8Array(bytes), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=3600" } });
     }
     const remotePoster = typeof (project.studioHandoffJson as { importedPosterUrl?: string } | null)?.importedPosterUrl === "string"
       ? (project.studioHandoffJson as { importedPosterUrl?: string }).importedPosterUrl
       : null;
+    if (remotePoster?.startsWith("/api/studio/live-local-media/")) {
+      const { readLiveLocalMedia } = await import("@/server/studio/live-local-media");
+      const media = await readLiveLocalMedia(remotePoster).catch(() => null);
+      if (!media) return NextResponse.json({ ok: false, code: "POSTER_MISSING" }, { status: 404 });
+      return new NextResponse(new Uint8Array(media.bytes), { headers: { "Content-Type": media.contentType, "Cache-Control": "private, max-age=3600" } });
+    }
     if (remotePoster?.startsWith("https://")) {
       const { isBlobStorageUrl } = await import("@/lib/studio-media-classification");
       if (!isBlobStorageUrl(remotePoster)) {
@@ -666,11 +672,27 @@ export async function mediaResponse(request: Request, projectId: string, version
     : typeof (project?.studioHandoffJson as { liveProduction?: { brandedUrl?: string } } | null)?.liveProduction?.brandedUrl === "string"
       ? (project?.studioHandoffJson as { liveProduction?: { brandedUrl?: string } }).liveProduction?.brandedUrl ?? null
       : null;
+  const localLive = (value: unknown): string | null => typeof value === "string" && value.startsWith("/api/studio/live-local-media/") ? value : null;
   const remoteUrl = clean
-    ? cleanRemote
+    ? cleanRemote || localLive(snapshot?.standaloneUrl) || localLive(snapshot?.tiktokExportUrl) || localLive(snapshot?.importedMasterUrl)
     : fullRemote || brandedRemote || cleanRemote
+      || localLive(snapshot?.fullUrl) || localLive(snapshot?.liveMasterUrl) || localLive(snapshot?.brandedUrl) || localLive(snapshot?.standaloneUrl)
       || (typeof row?.finalVideoUrl === "string" && row.finalVideoUrl.startsWith("https://") ? row.finalVideoUrl : null);
   if ((!row || row.status !== "completed" || !filePath) && remoteUrl && row?.status === "completed") {
+    if (remoteUrl.startsWith("/api/studio/live-local-media/")) {
+      const { readLiveLocalMedia } = await import("@/server/studio/live-local-media");
+      const media = await readLiveLocalMedia(remoteUrl).catch(() => null);
+      if (!media) return NextResponse.json({ ok: false, code: "MEDIA_FILE_MISSING" }, { status: 404 });
+      return new NextResponse(new Uint8Array(media.bytes), {
+        headers: {
+          "Content-Type": "video/mp4",
+          "Cache-Control": "private, no-store",
+          "Accept-Ranges": "bytes",
+          "Content-Length": String(media.bytes.length),
+          "Content-Disposition": `${url.searchParams.get("download") === "1" ? "attachment" : "inline"}; filename="versie-${version}.mp4"`,
+        },
+      });
+    }
     const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
     const upstream = await fetchStudioBlob(remoteUrl, request.headers.get("range"));
     if (!upstream.ok && upstream.status !== 206) {
@@ -740,7 +762,7 @@ const LIBRARY_ASSETS = {
 } as const;
 
 function httpsUrl(value: unknown): string | null {
-  return typeof value === "string" && value.startsWith("https://") ? value : null;
+  return typeof value === "string" && (value.startsWith("https://") || value.startsWith("/api/studio/live-local-media/")) ? value : null;
 }
 
 function libraryAssetLinks(projectId: string, version: number, handoff: unknown, snapshot: unknown) {
@@ -799,6 +821,19 @@ export async function assetMediaResponse(request: Request, projectId: string, ve
                             : asset === "endcard" ? httpsUrl(source.endCardUrl)
                               : httpsUrl(source.subtitledUrl);
   if (!remote) return NextResponse.json({ ok: false, code: "MEDIA_FILE_MISSING" }, { status: 404 });
+  if (remote.startsWith("/api/studio/live-local-media/")) {
+    const { readLiveLocalMedia } = await import("@/server/studio/live-local-media");
+    const media = await readLiveLocalMedia(remote).catch(() => null);
+    if (!media) return NextResponse.json({ ok: false, code: "MEDIA_FILE_MISSING" }, { status: 404 });
+    return new NextResponse(new Uint8Array(media.bytes), {
+      headers: {
+        "Content-Type": chosen.type,
+        "Cache-Control": "private, no-store",
+        "Content-Length": String(media.bytes.length),
+        "Content-Disposition": `${new URL(request.url).searchParams.get("download") === "1" ? "attachment" : "inline"}; filename="${chosen.file}"`,
+      },
+    });
+  }
   const { fetchStudioBlob } = await import("@/lib/vercel-blob-config");
   const upstream = await fetchStudioBlob(remote, request.headers.get("range"));
   if (!upstream.ok && upstream.status !== 206) return NextResponse.json({ ok: false, code: "MEDIA_FILE_MISSING" }, { status: 404 });

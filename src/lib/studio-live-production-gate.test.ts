@@ -13,6 +13,9 @@ test("owner production does not charge HC and unpriced customer production stays
   assert.equal(customer.code, "PRICE_REQUIRED");
   const unconfirmed = liveProductionGate({ email: "admin@homecheff.eu", role: "user", confirmed: false, catalogPriced: false });
   assert.equal(unconfirmed.code, "CONFIRMATION_REQUIRED");
+  const certified = liveProductionGate({ email: "steve@homecheff.eu", role: "user", confirmed: true, catalogPriced: false, certification: true });
+  assert.equal(certified.allowed, true);
+  assert.equal(certified.chargeHc, false);
 });
 
 test("episode 3 live shots keep the approved lines and never speak the forbidden words", () => {

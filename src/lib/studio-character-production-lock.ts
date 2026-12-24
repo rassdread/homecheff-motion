@@ -1,0 +1,202 @@
+/**
+ * Central character lock for every Studio production route.
+ * Stored identity, clothing and voice stay on the existing character record.
+ * A realistic or animated variant reuses the original lock; it does not invent a second system.
+ */
+
+import { clothingPrompt, selectOutfit, type ClothingChoice } from "@/lib/studio-live-clothing";
+import { identityPromptForCharacter } from "@/lib/studio-live-clothing";
+import { wardrobeFor } from "@/lib/studio-digital-wardrobe";
+
+export type CharacterLockSource = {
+  id: string;
+  name: string;
+  defaultClothing?: string | null;
+  defaultAccessories?: string | null;
+  appearanceMemory?: string | null;
+  continuityNotes?: string | null;
+  identityStrength?: string | null;
+  voiceLock?: boolean | null;
+  voiceProfile?: string | null;
+  referenceImageUrl?: string | null;
+};
+
+export type CharacterProductionLock = {
+  characterId: string;
+  characterName: string;
+  canonicalName: string;
+  variant: "original" | "realistic" | "animated" | "other";
+  identityPrompt: string;
+  clothing: ClothingChoice | null;
+  storedClothing: string;
+  storedAccessories: string;
+  appearanceMemory: string;
+  voiceLock: boolean;
+  voiceProfile: string;
+  referenceImageUrl: string | null;
+  providerNotes: string[];
+};
+
+export type ProviderReferenceSupport = {
+  provider: "openai-image-edit" | "vidu-img2video" | "vidu-lipsync";
+  receivesCharacterId: boolean;
+  receivesReferenceImages: boolean;
+  receivesClothingLock: boolean;
+  inputFidelitySupported: boolean;
+  note: string;
+};
+
+const VARIANT_SUFFIX = /\s+(realistisch|realistic|fotorealistisch|animated|animatie|cartoon|3d)$/i;
+
+export function canonicalCharacterName(name: string): string {
+  const trimmed = name.trim();
+  const stripped = trimmed.replace(VARIANT_SUFFIX, "").trim();
+  if (/^cheff$/i.test(stripped)) return "CHEFF";
+  if (/^designer$/i.test(stripped)) return "DESIGNER";
+  if (/^rasta$/i.test(stripped)) return "Rasta";
+  if (/^sergio$/i.test(stripped)) return "Sergio";
+  return stripped || trimmed;
+}
+
+export function characterVariantKind(name: string): CharacterProductionLock["variant"] {
+  const folded = name.toLocaleLowerCase("nl");
+  if (/realistisch|realistic|fotorealist/.test(folded)) return "realistic";
+  if (/animatie|animated|cartoon|3d/.test(folded)) return "animated";
+  if (canonicalCharacterName(name) === name.trim() || /^(cheff|designer|rasta|sergio)$/i.test(name.trim())) return "original";
+  return "other";
+}
+
+export function inheritLocksFromNamedOriginals<T extends CharacterLockSource>(rows: T[]): T[] {
+  return rows.map((row) => {
+    const original = rows.find((item) => item.id !== row.id && canonicalCharacterName(item.name) === canonicalCharacterName(row.name) && characterVariantKind(item.name) === "original");
+    return original ? inheritCharacterLocks(original, row) : row;
+  });
+}
+
+export function productionLockPromptForCharacters(
+  characters: CharacterLockSource[],
+  customerInstruction?: string | null,
+): string {
+  return characterLockPrompt(characters.map((character) => buildCharacterProductionLock({
+    character,
+    customerInstruction,
+  })));
+}
+
+export function variantRecordName(originalName: string, toStyle: "photoreal-human" | "stylized-animation" | "stylized-3d" | "cartoon" | null): string {
+  const canonical = canonicalCharacterName(originalName);
+  if (toStyle === "photoreal-human") return `${canonical} Realistisch`;
+  if (toStyle === "stylized-3d") return `${canonical} 3D`;
+  if (toStyle === "cartoon") return `${canonical} Cartoon`;
+  return `${canonical} Animatie`;
+}
+
+export function inheritCharacterLocks<T extends CharacterLockSource>(original: T, variant: T): T {
+  return {
+    ...variant,
+    defaultClothing: variant.defaultClothing?.trim() || original.defaultClothing || "",
+    defaultAccessories: variant.defaultAccessories?.trim() || original.defaultAccessories || "",
+    appearanceMemory: variant.appearanceMemory?.trim() || original.appearanceMemory || "",
+    continuityNotes: variant.continuityNotes?.trim() || original.continuityNotes || "",
+    identityStrength: variant.identityStrength?.trim() || original.identityStrength || "strong",
+    voiceLock: variant.voiceLock === true || original.voiceLock === true,
+    voiceProfile: variant.voiceProfile?.trim() || original.voiceProfile || "",
+  };
+}
+
+export function buildCharacterProductionLock(input: {
+  character: CharacterLockSource;
+  original?: CharacterLockSource | null;
+  customerInstruction?: string | null;
+  previousOutfitId?: string | null;
+  location?: string | null;
+}): CharacterProductionLock {
+  const source = input.original ? inheritCharacterLocks(input.original, input.character) : input.character;
+  const canonicalName = canonicalCharacterName(source.name);
+  const clothing = selectOutfit(canonicalName, {
+    location: input.location,
+    occasion: input.customerInstruction,
+    activity: input.customerInstruction,
+    customerInstruction: input.customerInstruction,
+    previousOutfitId: input.previousOutfitId,
+  });
+  const wardrobe = wardrobeFor(canonicalName);
+  const providerNotes = [
+    "OpenAI image edit receives the portrait bytes and the lock prompt. gpt-image-2 does not receive input_fidelity.",
+    "Vidu img2video receives only the generated plate. Clothing drift on the plate cannot be repaired by the motion model.",
+    "Vidu lipsync receives the plate face crop, not a separate wardrobe lock.",
+  ];
+  if (!source.referenceImageUrl) providerNotes.push("No portrait URL is stored, so identity cannot reach the provider.");
+  return {
+    characterId: source.id,
+    characterName: source.name,
+    canonicalName,
+    variant: characterVariantKind(source.name),
+    identityPrompt: [
+      identityPromptForCharacter(canonicalName),
+      source.appearanceMemory?.trim() ? `Stored appearance: ${source.appearanceMemory.trim()}.` : "",
+      wardrobe?.identity.hair ? `Keep hair and headwear: ${wardrobe.identity.hair}.` : "",
+      "Keep the same face, body, hair, clothing and accessories unless the customer asked for a change.",
+    ].filter(Boolean).join(" "),
+    clothing,
+    storedClothing: source.defaultClothing?.trim() || clothing?.garments || "",
+    storedAccessories: source.defaultAccessories?.trim() || (clothing?.accessories.join(", ") ?? ""),
+    appearanceMemory: source.appearanceMemory?.trim() || "",
+    voiceLock: source.voiceLock === true,
+    voiceProfile: source.voiceProfile?.trim() || "",
+    referenceImageUrl: source.referenceImageUrl ?? null,
+    providerNotes,
+  };
+}
+
+export function characterLockPrompt(locks: CharacterProductionLock[]): string {
+  if (!locks.length) {
+    return "Keep approved identity. Do not invent a different person, outfit or logo.";
+  }
+  return locks.map((lock) => {
+    const clothing = lock.clothing
+      ? clothingPrompt([lock.clothing])
+      : lock.storedClothing
+        ? `${lock.characterName} wears ${lock.storedClothing}. Keep the same outfit in every scene.`
+        : clothingPrompt([]);
+    const accessories = lock.storedAccessories ? `Accessories: ${lock.storedAccessories}.` : "";
+    return `${lock.identityPrompt} ${clothing} ${accessories}`.trim();
+  }).join(" ");
+}
+
+export function providerReferenceSupport(): ProviderReferenceSupport[] {
+  return [
+    {
+      provider: "openai-image-edit",
+      receivesCharacterId: false,
+      receivesReferenceImages: true,
+      receivesClothingLock: true,
+      inputFidelitySupported: false,
+      note: "The live plate call sends portrait bytes plus the lock prompt. Character IDs stay internal. input_fidelity is not supported on gpt-image-2.",
+    },
+    {
+      provider: "vidu-img2video",
+      receivesCharacterId: false,
+      receivesReferenceImages: false,
+      receivesClothingLock: false,
+      inputFidelitySupported: false,
+      note: "Vidu Q3 Turbo img2video accepts one start image. Extra identity references are not supported on this call.",
+    },
+    {
+      provider: "vidu-lipsync",
+      receivesCharacterId: false,
+      receivesReferenceImages: true,
+      receivesClothingLock: false,
+      inputFidelitySupported: false,
+      note: "Lipsync may receive a face crop from the plate. Wardrobe is not a lipsync input.",
+    },
+  ];
+}
+
+export function readableReferenceUrl(url: string | null | undefined): boolean {
+  const value = url?.trim() ?? "";
+  return value.startsWith("http")
+    || value.startsWith("/api/studio/")
+    || value.startsWith("/brand/")
+    || value.startsWith("/studio/");
+}

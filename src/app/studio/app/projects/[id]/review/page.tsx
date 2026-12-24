@@ -7,7 +7,7 @@ import { useLocale } from "@/i18n/client";
 
 type Shot = { id: string; plateUrl: string | null; speechUrl: string | null; speaker: string | null };
 type Review = {
-  live?: { status?: string; title?: string; savedForLater?: boolean; previewVersion?: number; durationSeconds?: number };
+  live?: { status?: string; title?: string; savedForLater?: boolean; previewVersion?: number; durationSeconds?: number; error?: string; firstApproval?: { approvedAt?: string } | null };
   currentVersion?: number;
   staleLink?: boolean;
   plates?: Shot[];
@@ -93,15 +93,31 @@ export default function ReviewPage() {
         ? say("Opgeslagen. Je kunt later verdergaan.", "Saved. You can continue later.")
         : stage === "first" && body.motionStarted === false
           ? say("Versie goedgekeurd. Animatie start pas na de vereiste productiegoedkeuring.", "Version approved. Animation starts only after the required production approval.")
-          : say("Je keuze is bewaard.", "Your choice is saved."))
+          : stage === "first"
+            ? say("Animatie is gestart. Dit kan enkele minuten duren.", "Animation has started. This can take a few minutes.")
+            : say("Je keuze is bewaard.", "Your choice is saved."))
       : (body.code || say("De keuze is niet bewaard.", "The choice was not saved.")));
+    if (body.ok && stage === "first" && body.motionStarted !== false) {
+      const started = Date.now();
+      while (Date.now() - started < 12 * 60 * 1000) {
+        await new Promise((resolve) => setTimeout(resolve, 4000));
+        const poll = await fetch(`/api/studio/customer-production?projectId=${encodeURIComponent(projectId)}`, { cache: "no-store" });
+        const liveBody = await poll.json() as { status?: string; live?: { status?: string; error?: string } };
+        const status = liveBody.live?.status ?? liveBody.status;
+        if (status === "awaiting_final_approval" || status === "completed" || status === "needs_review" || status === "failed") {
+          window.location.reload();
+          return;
+        }
+      }
+    }
   }
 
   if (!review) {
     return <main className="s2-review" style={{ paddingLeft: 16, paddingRight: 16, paddingTop: 16 }}><h1>{say("Beoordeling", "Review")}</h1><p>{note || say("Laden…", "Loading…")}</p></main>;
   }
 
-  const first = review.live?.status === "awaiting_first_approval";
+  const resumeLookCheck = review.live?.status === "needs_review" && review.live?.error === "PLATE_QC_NEEDS_REVIEW" && Boolean(review.live?.firstApproval?.approvedAt);
+  const first = review.live?.status === "awaiting_first_approval" || resumeLookCheck;
   const final = review.live?.status === "awaiting_final_approval";
   const version = review.currentVersion ?? review.live?.previewVersion;
 
@@ -110,13 +126,16 @@ export default function ReviewPage() {
       <h1>{review.live?.title || say("Beoordeling", "Review")}</h1>
       <p>{say("Actuele versie", "Current version")}: {version ?? "—"}</p>
       {review.staleLink ? <p>{say("Deze link hoorde bij een oudere versie. Je ziet nu de laatste actuele versie.", "This link belonged to an older version. You now see the latest current version.")}</p> : null}
-      <p className="s2-muted">{first ? say("Keur eerst de beelden en het geluid goed. Animatie start daarna.", "Approve the pictures and sound first. Animation starts after that.") : say("Beoordeel de definitieve video.", "Review the final video.")}</p>
+      <p className="s2-muted">{resumeLookCheck ? say("Je goedkeuring is bewaard. Animatie kan starten na de kijkcontrole.", "Your approval is saved. Animation can start after the look check.") : review.live?.status === "needs_review" ? say("De automatische controle heeft deze productie stilgezet. Bekijk de beelden voordat er iets nieuws wordt besteld.", "Automatic control stopped this production. Review the pictures before anything new is ordered.") : first ? say("Keur eerst de beelden en het geluid goed. Animatie start daarna.", "Approve the pictures and sound first. Animation starts after that.") : say("Beoordeel de definitieve video.", "Review the final video.")}</p>
+      {review.live?.error ? <p className="s2-note">{review.live.error}</p> : null}
       {review.qcBlocked ? <p className="s2-note">{say("Interne kwaliteitscontrole is nog niet afgerond. Goedkeuren blijft geblokkeerd tot de verplichte controles klaar zijn.", "Internal quality control is not finished. Approval stays blocked until the mandatory checks are done.")}</p> : null}
+      {first && review.qcBlocked !== true ? <p className="s2-note">{say("Automatische controle heeft geen harde fout gevonden. Identiteit, beweging en uitspraak blijven een kijk- en luistercontrole.", "Automatic control found no hard failure. Identity, motion and pronunciation still need a look and listen check.")}</p> : null}
       {review.musicWarning?.shorter ? <p>{en ? review.musicWarning.messageEn : review.musicWarning.messageNl}</p> : null}
       {review.previewUrl ? (
         <section>
           <h2>{first ? say("Volledige storyboardvideo", "Full storyboard video") : say("Definitieve video", "Final video")}</h2>
           <video controls src={review.previewUrl} style={{ width: "100%", maxWidth: 360 }} />
+          {review.previewUrl ? <p><a href={`${review.previewUrl}${review.previewUrl.includes("?") ? "&" : "?"}download=1`}>{say("Download deze versie", "Download this version")}</a></p> : null}
         </section>
       ) : null}
       <section>
