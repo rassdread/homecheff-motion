@@ -7,7 +7,6 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
-import { signProviderMediaUrl } from "@/lib/studio-provider-media";
 import { classifyExportBlobFailure, downloadStudioMedia, isPrivateBlobConfigured, isPrivateBlobUrl, uploadCustomerMediaBlob, uploadPublicBlob, type BlobUploadParams } from "@/lib/vercel-blob-config";
 
 export const LIVE_LOCAL_MEDIA_PREFIX = "/api/studio/live-local-media/";
@@ -128,10 +127,18 @@ async function reachablePrivateImage(url: string): Promise<string> {
   if (!response.ok) throw new Error("MEDIA_DOWNLOAD_FAILED");
   const bytes = Buffer.from(await response.arrayBuffer());
   if (bytes.length >= VIDU_INLINE_IMAGE_MAX_BYTES) throw new Error("VIDU_IMAGE_TOO_LARGE");
-  const signed = signProviderMediaUrl(url);
-  const probe = await fetch(signed, { redirect: "error", signal: AbortSignal.timeout(20_000) });
+  const contentType = response.headers.get("content-type") || "image/png";
+  const uploaded = await uploadPublicBlob({
+    pathname: `studio/provider-handoff/${createHash("sha256").update(bytes).digest("hex").slice(0, 24)}`,
+    body: bytes,
+    contentType,
+    addRandomSuffix: true,
+    allowOverwrite: true,
+    context: { uploadTarget: "live-production-provider-copy", provider: "vercel_blob" },
+  });
+  const probe = await fetch(uploaded.url, { redirect: "error", signal: AbortSignal.timeout(20_000) });
   if (!probe.ok) throw new Error("PROVIDER_MEDIA_UNREACHABLE");
-  return signed;
+  return uploaded.url;
 }
 
 export async function viduReachableMedia(url: string, kind: "image" | "audio" | "video"): Promise<string> {
