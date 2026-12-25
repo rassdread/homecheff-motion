@@ -5,7 +5,7 @@
  */
 
 import {
-  customerLlmLiveAllowed,
+  customerLlmAllowedFor,
   planCustomerTurn,
   quoteInterpretationUsd,
   selectInterpretationModel,
@@ -65,6 +65,8 @@ export async function interpretCustomerWithModel(input: {
   memory?: CustomerMemory;
   maxOutput?: number;
   userId?: string;
+  email?: string | null;
+  projectId?: string | null;
   requestKey?: string;
 }): Promise<LiveInterpretation> {
   if (input.memory) {
@@ -74,7 +76,7 @@ export async function interpretCustomerWithModel(input: {
       return { turn, live: false, usage: null, stopped: null };
     }
   }
-  if (!customerLlmLiveAllowed()) {
+  if (!customerLlmAllowedFor(input.email)) {
     const turn = planCustomerTurn({ message: input.message, earlier: input.earlier, pinned: input.draft?.pinned });
     return { turn, live: false, usage: null, stopped: "not-permitted" };
   }
@@ -86,7 +88,7 @@ export async function interpretCustomerWithModel(input: {
   if (!input.userId || !input.requestKey) {
     return failed(input.message, input.earlier, model.id, "not-permitted");
   }
-  const reserved = await reserveCustomerLlmBudget({ userId: input.userId, requestKey: input.requestKey, worstUsd: worst });
+  const reserved = await reserveCustomerLlmBudget({ userId: input.userId, requestKey: input.requestKey, worstUsd: worst, email: input.email, projectId: input.projectId, purpose: "customer-interpretation" });
   if (!reserved.ok) {
     return failed(input.message, input.earlier, model.id, reserved.reason === "duplicate" ? "ceiling" : "ceiling");
   }
@@ -132,7 +134,7 @@ export async function interpretCustomerWithModel(input: {
       }),
     }));
   } catch {
-    await settleCustomerLlmBudget({ eventId: reserved.eventId, actualUsd: 0, failed: true });
+    await settleCustomerLlmBudget({ eventId: reserved.eventId, actualUsd: null, failed: true });
     return failed(input.message, input.earlier, model.id, "http");
   }
   const body = await response.json().catch(() => null) as {
@@ -149,8 +151,14 @@ export async function interpretCustomerWithModel(input: {
     usd: 0,
     ms: Date.now() - started,
   };
-  usage.usd = quoteInterpretationUsd(usage.model, usage.inputTokens, usage.outputTokens, usage.cachedTokens);
-  await settleCustomerLlmBudget({ eventId: reserved.eventId, actualUsd: usage.usd, failed: !response.ok });
+  const usageKnown = Boolean(body?.usage);
+  usage.usd = usageKnown ? quoteInterpretationUsd(usage.model, usage.inputTokens, usage.outputTokens, usage.cachedTokens) : 0;
+  await settleCustomerLlmBudget({
+    eventId: reserved.eventId,
+    actualUsd: usageKnown ? usage.usd : null,
+    failed: !response.ok,
+    usage: { model: usage.model, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, cachedTokens: usage.cachedTokens },
+  });
   if (!response.ok || !body?.choices?.[0]?.message?.content) {
     const result = failed(input.message, input.earlier, model.id, "http");
     result.usage = usage;
@@ -180,9 +188,12 @@ export async function interpretCreativeProduction(input: {
   message: string;
   earlier?: string[];
   userId?: string;
+  email?: string | null;
+  projectId?: string | null;
   requestKey?: string;
+  libraryNote?: string;
 }): Promise<{ proposal: CreativeModelProposal | null; live: boolean; usage: InterpretationUsage | null; stopped: LiveInterpretation["stopped"] }> {
-  if (!customerLlmLiveAllowed()) {
+  if (!customerLlmAllowedFor(input.email)) {
     return { proposal: null, live: false, usage: null, stopped: "not-permitted" };
   }
   const model = selectInterpretationModel("creative");
@@ -191,7 +202,7 @@ export async function interpretCreativeProduction(input: {
   if (!input.userId || !input.requestKey) {
     return { proposal: null, live: false, usage: null, stopped: "not-permitted" };
   }
-  const reserved = await reserveCustomerLlmBudget({ userId: input.userId, requestKey: input.requestKey, worstUsd: worst });
+  const reserved = await reserveCustomerLlmBudget({ userId: input.userId, requestKey: input.requestKey, worstUsd: worst, email: input.email, projectId: input.projectId, purpose: "creative-production" });
   if (!reserved.ok) {
     return { proposal: null, live: false, usage: null, stopped: "ceiling" };
   }
@@ -214,6 +225,7 @@ export async function interpretCreativeProduction(input: {
           {
             role: "user",
             content: [
+              input.libraryNote ?? "",
               input.earlier?.length ? `Eerder:\n${input.earlier.slice(-8).join("\n")}` : "",
               input.message,
             ].filter(Boolean).join("\n"),
@@ -222,7 +234,7 @@ export async function interpretCreativeProduction(input: {
       }),
     }));
   } catch {
-    await settleCustomerLlmBudget({ eventId: reserved.eventId, actualUsd: 0, failed: true });
+    await settleCustomerLlmBudget({ eventId: reserved.eventId, actualUsd: null, failed: true });
     return { proposal: null, live: false, usage: null, stopped: "http" };
   }
   const body = await response.json().catch(() => null) as {
@@ -238,8 +250,14 @@ export async function interpretCreativeProduction(input: {
     usd: 0,
     ms: Date.now() - started,
   };
-  usage.usd = quoteInterpretationUsd(usage.model, usage.inputTokens, usage.outputTokens, usage.cachedTokens);
-  await settleCustomerLlmBudget({ eventId: reserved.eventId, actualUsd: usage.usd, failed: !response.ok });
+  const usageKnown = Boolean(body?.usage);
+  usage.usd = usageKnown ? quoteInterpretationUsd(usage.model, usage.inputTokens, usage.outputTokens, usage.cachedTokens) : 0;
+  await settleCustomerLlmBudget({
+    eventId: reserved.eventId,
+    actualUsd: usageKnown ? usage.usd : null,
+    failed: !response.ok,
+    usage: { model: usage.model, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, cachedTokens: usage.cachedTokens },
+  });
   if (!response.ok || !body?.choices?.[0]?.message?.content) {
     return { proposal: null, live: false, usage, stopped: "http" };
   }

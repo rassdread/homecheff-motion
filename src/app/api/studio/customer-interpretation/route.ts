@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { customerLlmLiveAllowed, interpretationRoute, planCustomerTurn } from "@/lib/studio-2-customer-ai";
+import { customerLlmAllowedFor, interpretationRoute, planCustomerTurn } from "@/lib/studio-2-customer-ai";
 import type { CustomerMemory } from "@/lib/studio-2-customer-memory";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { interpretCustomerWithModel } from "@/server/studio/customer-interpretation";
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   } | null;
   const message = body?.message?.trim() ?? "";
   if (!message) return NextResponse.json({ ok: false, code: "MESSAGE_REQUIRED" }, { status: 400 });
-  if (body?.live === true && !customerLlmLiveAllowed()) {
+  if (body?.live === true && !customerLlmAllowedFor(user.email)) {
     return NextResponse.json({ ok: false, code: "LIVE_LLM_NOT_PERMITTED", providerCalls: 0, hcReserved: 0, hcConsumed: 0 }, { status: 409 });
   }
   const preview = planCustomerTurn({ message, earlier: body?.earlier, memory: body?.memory, pinned: body?.draft?.pinned });
@@ -42,6 +42,7 @@ export async function POST(request: Request) {
       draft: body.draft,
       memory: body.memory,
       userId: user.id,
+      email: user.email,
       requestKey,
     });
     if (result.turn.source === "deterministic" && (result.turn.patches.length > 0 || result.turn.questions.length > 0)) {

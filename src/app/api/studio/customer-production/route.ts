@@ -12,6 +12,7 @@ import { isHomeCheffOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
 import { resolveRegenFreedom } from "@/lib/studio-regen-freedom";
 import { prisma } from "@/lib/prisma";
 import { fase573fPaidTestAllowed, fase573fShieldedQuote } from "@/lib/studio-fase573f-paid-test";
+import { fase575PaidTestAllowed, fase575ShieldedQuote, fase575TransformationOnly } from "@/lib/studio-fase575-test-access";
 import { planLiveShots } from "@/lib/studio-live-shot-plan";
 
 export const maxDuration = 300;
@@ -38,7 +39,19 @@ export async function GET(request: Request) {
       title: url.searchParams.get("title"),
       characters,
     });
-    const shielded = fase573fPaidTestAllowed(user.email) ? fase573fShieldedQuote(plan.shots) : null;
+    if (fase575PaidTestAllowed(user.email) && fase575TransformationOnly(messages)) {
+      const original = characters.find((item) => /cheff/i.test(item.name) && !/realist/i.test(item.name));
+      const realistic = characters.find((item) => /cheff/i.test(item.name) && /realist/i.test(item.name));
+      if (original && realistic) {
+        const { fase575CheffOpeningShot } = await import("@/lib/studio-fase575-test-access");
+        plan.shots = [fase575CheffOpeningShot({ originalName: original.name, realisticName: realistic.name })];
+      }
+    }
+    const shielded = fase575PaidTestAllowed(user.email)
+      ? fase575ShieldedQuote(plan.shots)
+      : fase573fPaidTestAllowed(user.email)
+        ? fase573fShieldedQuote(plan.shots)
+        : null;
     return NextResponse.json({
       ok: true,
       publicCatalogPriced: plan.catalogPriced,

@@ -38,12 +38,29 @@ export async function POST(request: Request) {
   let proposal: CreativeModelProposal | null = null;
   let providerCalls = 0;
   let followUpQuestion: string | null = null;
-  if (body?.live === true && liveCreativeChatAllowed() && messages.length) {
+  if (body?.live === true && liveCreativeChatAllowed(user.email) && messages.length) {
     const { createHash } = await import("node:crypto");
+    const { prisma } = await import("@/lib/prisma");
+    const library = await prisma.studioCharacter.findMany({
+      where: { ownerId: user.id },
+      select: { id: true, name: true },
+      take: 48,
+    });
+    const names = library.map((item) => item.name);
+    const missingRealistic = ["RASTA", "DESIGNER"].filter((canonical) => !names.some((name) => name.toLocaleLowerCase("nl").includes(canonical.toLocaleLowerCase("nl")) && /realist/i.test(name)));
+    const libraryNote = [
+      `Beschikbare personages: ${names.join(", ") || "geen"}.`,
+      names.some((name) => /CHEFF Realistisch/i.test(name)) ? "CHEFF Realistisch is beschikbaar." : "CHEFF Realistisch ontbreekt.",
+      missingRealistic.length ? `Ontbrekende realistische varianten: ${missingRealistic.join(", ")}. Genereer die niet.` : "",
+      "Publieke 1080p- en lipsyncprijzen ontbreken. Verzin geen catalogusprijs.",
+    ].filter(Boolean).join(" ");
     const interpreted = await interpretCreativeProduction({
       message: creativeUserPrompt(messages, previous),
       earlier: messages.slice(0, -1),
       userId: user.id,
+      email: user.email,
+      projectId,
+      libraryNote,
       requestKey: `creative:${user.id}:${createHash("sha256").update(`${user.id}:${messages.join("\n")}:${Math.floor(Date.now() / 600000)}`).digest("hex").slice(0, 16)}`,
     });
     providerCalls = interpreted.live ? 1 : 0;
@@ -53,12 +70,18 @@ export async function POST(request: Request) {
   const draft = body?.draft && !messages.length
     ? { ...body.draft, projectId, paidStarted: false as const }
     : draftFromConversation(messages, previous ?? body?.draft ?? null, proposal);
+  const studioReply = [proposal?.summary, followUpQuestion].filter(Boolean).join(" ");
+  if (studioReply) {
+    const replies = [...(draft.studioReplies ?? [])];
+    if (replies[replies.length - 1] !== studioReply) replies.push(studioReply);
+    draft.studioReplies = replies;
+  }
   const saved = await saveCustomerChatDraft(user.id, projectId, draft);
   return NextResponse.json({
     ok: true,
     projectId,
     draft: saved,
-    live: body?.live === true && liveCreativeChatAllowed(),
+    live: body?.live === true && liveCreativeChatAllowed(user.email),
     followUpQuestion,
     providerCalls,
     hcReserved: 0,

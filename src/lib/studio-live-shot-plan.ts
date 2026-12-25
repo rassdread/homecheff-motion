@@ -41,6 +41,9 @@ export type LiveShot = {
   transitionType?: "cut" | "match_cut" | "none";
   returnToLocationId?: string | null;
   acting?: ActingDirection | null;
+  motionMode?: "img2video" | "start_end";
+  endCharacters?: string[];
+  endPrompt?: string;
 };
 
 export function isEpisode3Request(messages: string[], title?: string | null): boolean {

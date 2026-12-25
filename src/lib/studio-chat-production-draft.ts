@@ -49,6 +49,7 @@ export type ChatProductionDraft = {
   chosenProposalId: string | null;
   uploads: ChatUpload[];
   conversation: string[];
+  studioReplies?: string[];
   projectId: string | null;
   paidStarted: false;
   source: "customer" | "model" | "simulation";
@@ -98,6 +99,7 @@ export function emptyChatProductionDraft(): ChatProductionDraft {
     chosenProposalId: null,
     uploads: [],
     conversation: [],
+    studioReplies: [],
     projectId: null,
     paidStarted: false,
     source: "customer",
@@ -255,6 +257,7 @@ export function draftFromConversation(
       proposals: [...previous.proposals],
       uploads: [...previous.uploads],
       conversation: [...previous.conversation],
+      studioReplies: [...(previous.studioReplies ?? [])],
     }
     : emptyChatProductionDraft();
   for (const message of messages) {

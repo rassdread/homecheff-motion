@@ -30,6 +30,8 @@ import { assertPaidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
 import { certification573bAllowed, liveProductionBudgetUsd } from "@/lib/studio-certification-573b";
 import { enterPaidActor } from "@/lib/studio-paid-actor";
 import { fase573fPaidTestAllowed, fase573fShieldedQuote } from "@/lib/studio-fase573f-paid-test";
+import { fase575CheffOpeningShot, fase575PaidTestAllowed, fase575ShieldedQuote, fase575TransformationOnly } from "@/lib/studio-fase575-test-access";
+import { buildViduStartEndRequestBody } from "@/lib/vidu-start-end-request";
 import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
 import { mayStartMotionForCustomer } from "@/lib/studio-live-approval";
 import { outdoorLeakLocation, visualQcBlocksApproval } from "@/lib/studio-live-visual-qc";
@@ -652,6 +654,18 @@ export async function advanceLiveProduction(input: {
     characters: seriesCharacters,
     identity: reuseSeries && !namedVariantRequested ? identity : null,
   });
+  if (fase575PaidTestAllowed(input.email)) {
+    if (!fase575TransformationOnly(input.messages)) {
+      return { ok: false as const, status: 409, code: "FASE575_CHEFF_ONLY", reason: "Deze afgeschermde proef maakt alleen de eerste CHEFF-transformatie. De volledige film is niet gestart.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
+    }
+    const original = libraryForSeries.find((ref) => ref.kind === "character" && /cheff/i.test(ref.name) && !/realist/i.test(ref.name));
+    const realistic = libraryForSeries.find((ref) => ref.kind === "character" && /cheff/i.test(ref.name) && /realist/i.test(ref.name));
+    if (!original || !realistic) {
+      return { ok: false as const, status: 409, code: "CHEFF_VARIANTS_REQUIRED", reason: "De originele CHEFF en CHEFF Realistisch moeten beide beschikbaar zijn. Er is niets besteld.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
+    }
+    plan.shots = [fase575CheffOpeningShot({ originalName: original.name, realisticName: realistic.name })];
+    plan.title = "HomeCheff: The Transformation — CHEFF-opening";
+  }
   const expected = hashQuote(JSON.stringify({ messages: input.messages, title: plan.title, shots: plan.shots.map((shot) => ({ id: shot.id, prompt: shot.prompt, speech: shot.speech, speaker: shot.speaker, characters: shot.characters, locationId: shot.locationId })) }));
   if (input.quoteHash && input.quoteHash !== expected && input.quoteHash !== "live") {
     // The proposal quote stays authoritative when present. A live start still needs confirmation.
@@ -776,8 +790,8 @@ export async function advanceLiveProduction(input: {
       chargeHc: gate.chargeHc,
       hcReserved: 0,
       hcConsumed: 0,
-      customerQuoteHc: fase573fPaidTestAllowed(input.email) ? fase573fShieldedQuote(plan.shots).totalHc : undefined,
-      customerQuoteNote: fase573fPaidTestAllowed(input.email) ? fase573fShieldedQuote(plan.shots).note : undefined,
+      customerQuoteHc: fase575PaidTestAllowed(input.email) ? fase575ShieldedQuote(plan.shots).totalHc : fase573fPaidTestAllowed(input.email) ? fase573fShieldedQuote(plan.shots).totalHc : undefined,
+      customerQuoteNote: fase575PaidTestAllowed(input.email) ? fase575ShieldedQuote(plan.shots).note : fase573fPaidTestAllowed(input.email) ? fase573fShieldedQuote(plan.shots).note : undefined,
       shots: plan.shots,
       sfxCues: plan.sfxCues,
       seriesIdentity: identity,
@@ -797,8 +811,8 @@ export async function advanceLiveProduction(input: {
       chargeHc: gate.chargeHc,
       hcReserved: 0,
       hcConsumed: 0,
-      customerQuoteHc: fase573fPaidTestAllowed(input.email) ? fase573fShieldedQuote(plan.shots).totalHc : undefined,
-      customerQuoteNote: fase573fPaidTestAllowed(input.email) ? fase573fShieldedQuote(plan.shots).note : undefined,
+      customerQuoteHc: fase575PaidTestAllowed(input.email) ? fase575ShieldedQuote(plan.shots).totalHc : fase573fPaidTestAllowed(input.email) ? fase573fShieldedQuote(plan.shots).totalHc : undefined,
+      customerQuoteNote: fase575PaidTestAllowed(input.email) ? fase575ShieldedQuote(plan.shots).note : fase573fPaidTestAllowed(input.email) ? fase573fShieldedQuote(plan.shots).note : undefined,
       shots: plan.shots,
       sfxCues: plan.sfxCues,
       seriesIdentity: identity,
@@ -1257,6 +1271,75 @@ export async function advanceLiveProduction(input: {
       await saveState(project.id, state);
       return progress(project.id, state, 1);
     }
+    if (shot.motionMode === "start_end" && shot.plateApproved && !shot.endPlateUrl) {
+      assertPaidLiveGenerationAllowed("plate");
+      const library = await loadLibraryReferences(input.userId, input.email);
+      const characterLibrary = library.filter((ref) => ref.kind === "character").map((ref) => ({ ...ref, referenceImageUrl: ref.url }));
+      const endNames = shot.endCharacters?.length ? shot.endCharacters : shot.characters;
+      const requiredIds = resolveShotCharacterIds({
+        library: characterLibrary,
+        names: endNames,
+        preferredIds: identity.characters.map((character) => character.id),
+      });
+      if (endNames.length && requiredIds.some((id) => !id)) throw new Error("REFERENCE_MISSING");
+      const spentUsd = spentUsdFromLogs(state.providers);
+      const plateBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: OPENAI_DALLE3_IMAGE_USD, budgetUsd: liveProductionBudgetUsd(input.email) });
+      if (!plateBudget.allowed) {
+        state.status = "needs_review";
+        state.error = plateBudget.reason;
+        await saveState(project.id, state);
+        return progress(project.id, state, 0);
+      }
+      const canonicalRefs = requiredIds.length ? await characterRefs(input.userId, input.email, requiredIds.filter(Boolean)) : [];
+      const lockPrompt = productionLockPromptFromResolver(resolveProductionCharacters({
+        library: characterLibrary,
+        names: endNames,
+        ids: requiredIds,
+        customerInstruction: state.messages.join("\n"),
+      }));
+      const plate = await makePlate({ prompt: `${shot.endPrompt || shot.prompt} ${lockPrompt}`, refs: canonicalRefs });
+      const uploaded = await persistLiveProductionBytes({
+        ownerId: input.userId,
+        pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-end-plate.png`,
+        body: plate.bytes,
+        contentType: "image/png",
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        context: { uploadTarget: "live-production-plate", provider: "vercel_blob" },
+      });
+      shot.endPlateUrl = uploaded.url;
+      state.providers.push({ provider: "openai", model: resolveLiveImageEditModel(), purpose: "end-plate", shotId: shot.id, estimatedUsd: OPENAI_DALLE3_IMAGE_USD, actualUsd: plate.measuredUsd, result: "ok", reused: false });
+      const visualResult = await inspectPlateProduction({
+        bytes: plate.bytes,
+        shotId: `${shot.id}-end`,
+        expectedHumans: endNames.length,
+        locationId: shot.locationId ?? "cheff-opening",
+        seriesScale: endNames.length > 0,
+        expectedProductCount: null,
+        silentCharacter: true,
+        referenceBytes: canonicalRefs[0]?.bytes ?? null,
+        characters: endNames,
+        clothingStage: "plate",
+      });
+      await recordQcCost({ userId: input.userId, projectId: project.id, images: 1, jobId: `${project.id}:${shot.id}:end-qc` });
+      const visual = visualResult.findings;
+      if (paidLiveGenerationAllowed("vision")) {
+        const multimodal = await inspectPlateMultimodal({ bytes: plate.bytes, shotId: `${shot.id}-end`, ...shotQcContext(shot) });
+        visual.push(...multimodal.findings);
+        state.providers.push({ provider: "openai", model: "gpt-4o-mini", purpose: "multimodal-qc", shotId: `${shot.id}-end`, estimatedUsd: multimodal.costUsd, actualUsd: multimodal.actualUsd, result: "ok", reused: false });
+      }
+      rememberQcRecords(state, project.id, shot, visual, "end-plate-qc", paidLiveGenerationAllowed("vision") ? "gpt-4o-mini" : "rtdetr-tesseract", null);
+      if (plateQcBlocksMotion(visual) || visualQcBlocksApproval(visual)) {
+        shot.endPlateApproved = false;
+        state.status = "needs_review";
+        state.error = "PLATE_QC_FAILED";
+        await saveState(project.id, state);
+        return progress(project.id, state, 1);
+      }
+      shot.endPlateApproved = true;
+      await saveState(project.id, state);
+      return progress(project.id, state, 1);
+    }
     if (shot.speech && !shot.speechUrl) {
       const acting = shot.acting ?? actingForLine({ speaker: shot.speaker, speech: shot.speech, subtitle: shot.subtitle });
       const speechLibrary = await loadLibraryReferences(input.userId, input.email);
@@ -1309,6 +1392,9 @@ export async function advanceLiveProduction(input: {
       return progress(project.id, state, 0);
     }
     if (!shot.motionTaskId && !shot.motionUrl) {
+      if (shot.motionMode === "start_end" && !shot.endPlateUrl) {
+        return progress(project.id, state, 0);
+      }
       if (!mayStartMotionForCustomer(state)) {
         state.status = "awaiting_first_approval";
         await saveState(project.id, state);
@@ -1338,8 +1424,16 @@ export async function advanceLiveProduction(input: {
         return progress(project.id, state, 0);
       }
       await assertViduBudget(shot.seconds * VIDU_Q3_TURBO_1080_CREDITS_PER_SECOND);
-      const request = buildViduImageToVideoRequestBody({ imageUrl: await viduReachableMedia(shot.plateUrl, "image"), prompt: shot.prompt, duration: shot.seconds });
-      const started = await vidu("POST", "/ent/v2/img2video", request);
+      const started = shot.motionMode === "start_end"
+        ? await vidu("POST", "/ent/v2/start-end2video", buildViduStartEndRequestBody({
+          model: "viduq3-turbo",
+          startImageUrl: await viduReachableMedia(shot.plateUrl, "image"),
+          endImageUrl: await viduReachableMedia(shot.endPlateUrl ?? "", "image"),
+          prompt: "Cinematic transformation from the official CHEFF mascot into the approved photorealistic CHEFF. Keep identity, clothing and camera axis. No extra people.",
+          duration: shot.seconds,
+          resolution: "1080p",
+        }))
+        : await vidu("POST", "/ent/v2/img2video", buildViduImageToVideoRequestBody({ imageUrl: await viduReachableMedia(shot.plateUrl, "image"), prompt: shot.prompt, duration: shot.seconds }));
       if (!started.ok || typeof started.json.task_id !== "string") throw new Error(`VIDU_MOTION_${started.status}`);
       shot.motionTaskId = started.json.task_id;
       const motionCredits = shot.seconds * VIDU_Q3_TURBO_1080_CREDITS_PER_SECOND;

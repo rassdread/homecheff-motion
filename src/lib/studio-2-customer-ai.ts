@@ -18,6 +18,7 @@ import { inventoryProductionRules } from "@/lib/studio-2-production-inventory";
 import { QUALITY_CHECKS } from "@/lib/studio-2-quality-review";
 import { applyProductSentence, type CatalogProduct, type ProductLayout } from "@/lib/studio-2-product-placement";
 import { readContinuityRequest } from "@/lib/studio-2-continuity";
+import { fase575CustomerLlmAllowed } from "@/lib/studio-fase575-test-access";
 
 /** Official list prices, developers.openai.com, 17 December 2026. Per 1M tokens. */
 export const INTERPRETATION_PRICES = {
@@ -45,6 +46,16 @@ export function selectInterpretationModel(task: InterpretationTask, env: Record<
 
 export function customerLlmLiveAllowed(env: Record<string, string | undefined> = process.env): boolean {
   return env.STUDIO_CUSTOMER_LLM === "1" && Boolean(env.OPENAI_API_KEY?.trim());
+}
+
+/** Public chat stays behind STUDIO_CUSTOMER_LLM. A scoped test may open only for the allowed account. */
+export function customerLlmAllowedFor(
+  email?: string | null,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (!env.OPENAI_API_KEY?.trim()) return false;
+  if (customerLlmLiveAllowed(env)) return true;
+  return fase575CustomerLlmAllowed(email, env as NodeJS.ProcessEnv);
 }
 
 /** Clear settings stay local. Open, creative or context-dependent sentences go to the model. */

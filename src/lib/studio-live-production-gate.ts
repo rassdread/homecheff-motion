@@ -5,6 +5,7 @@
 
 import { isHomeCheffOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
 import { fase573fPaidTestAllowed } from "@/lib/studio-fase573f-paid-test";
+import { fase575PaidTestAllowed } from "@/lib/studio-fase575-test-access";
 
 export type LiveProductionGate =
   | { allowed: true; mode: "owner"; chargeHc: false; reason: string }
@@ -32,6 +33,9 @@ export function liveProductionGate(input: {
   }
   if (fase573fPaidTestAllowed(input.email)) {
     return { allowed: true, mode: "owner", chargeHc: false, reason: "Afgeschermde 5.73F-test registreert de klantquote en providerkosten en schrijft geen HC af." };
+  }
+  if (fase575PaidTestAllowed(input.email)) {
+    return { allowed: true, mode: "owner", chargeHc: false, reason: "Afgeschermde 5.75-test registreert de klantquote en providerkosten en schrijft geen HC af." };
   }
   if (!input.catalogPriced) {
     return { allowed: false, mode: "blocked", chargeHc: false, code: "PRICE_REQUIRED", reason: "Een noodzakelijk onderdeel heeft nog geen klantprijs. De productie is niet gratis gestart." };

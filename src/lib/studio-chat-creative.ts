@@ -4,7 +4,7 @@
  * Development tests use stored simulated responses. No paid chat request starts here.
  */
 
-import { customerLlmLiveAllowed, quoteInterpretationUsd, selectInterpretationModel } from "@/lib/studio-2-customer-ai";
+import { customerLlmAllowedFor, quoteInterpretationUsd, selectInterpretationModel } from "@/lib/studio-2-customer-ai";
 import {
   applyCreativeProposal,
   compactChatContext,
@@ -215,8 +215,8 @@ export function parseCreativeModelProposal(raw: unknown): CreativeModelProposal 
   };
 }
 
-export function liveCreativeChatAllowed(): boolean {
-  return customerLlmLiveAllowed();
+export function liveCreativeChatAllowed(email?: string | null): boolean {
+  return customerLlmAllowedFor(email);
 }
 
 export function estimateChatConversationCost(input: {
@@ -263,10 +263,16 @@ export function creativeSystemPrompt(): string {
     "Schrijf zelf verhaal, humor, scènes, personages, locatie, muziek en timing.",
     "Gebruik geen vast voorbeeldverhaal en geen standaardbranchegrap.",
     "Neem geen HomeCheff-personages, kerstplant of oude bedrijfsnamen over tenzij de klant die zelf noemt.",
+    "Als de klant CHEFF, RASTA of DESIGNER noemt, gebruik die officiële personages.",
+    "Onderscheid de canonieke mascotte van een gekozen visuele variant zoals CHEFF Realistisch.",
+    "Een parent-personage mag identiteit en kledinglocks leveren, maar vervangt de gekozen variant niet.",
+    "Een bewuste transformatie van mascotte naar realistisch is toegestaan. Daarna blijft dezelfde realistische variant.",
     "Een echte ondernemer blijft realistisch als de klant dat vraagt. Mascottes mogen cartoon blijven.",
-    "Onthoud eerdere keuzes uit de samenvatting en de recente berichten.",
+    "Onthoud eerdere keuzes uit de samenvatting en de recente berichten. Herhaal geen vraag die al beantwoord is.",
+    "Stel gerichte creatieve vervolgvragen. Noem beschikbare en ontbrekende media als die in de context staan.",
     "Antwoord met JSON: summary, business, audience, goal, humor, location, music, characters, voices, missing, templateId, scenes, proposals, followUpQuestion.",
-    "Start geen productie en noem geen vaste prijs.",
+    "summary is het natuurlijke gesprekantwoord aan de klant, in het Nederlands.",
+    "Start geen productie en verzin geen catalogusprijs. Kosten komen alleen uit de meegegeven prijscontext.",
   ].join(" ");
 }
 

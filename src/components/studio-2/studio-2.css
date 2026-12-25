@@ -402,8 +402,8 @@
   font-weight: 600;
 }
 .s2-price-card { display: grid; gap: 6px; margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line, #ddd); border-radius: 14px; }
-.s2-chat-thread { display: grid; gap: 8px; margin: 12px 0; }
-.s2-chat-line { margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--surface, #fff); border: 1px solid var(--line, #ddd); max-width: 92%; }
+.s2-chat-thread { display: grid; gap: 8px; margin: 12px 0; max-height: min(62vh, 640px); overflow: auto; padding-right: 4px; }
+.s2-chat-line { margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--surface, #fff); border: 1px solid var(--line, #ddd); max-width: 92%; white-space: pre-wrap; }
 .s2-chat-customer { justify-self: end; background: #eef6ef; }
 .s2-chat-studio { justify-self: start; }
 .s2-proposal-composer { position: sticky; bottom: 0; background: var(--surface, #fff); padding-top: 8px; }

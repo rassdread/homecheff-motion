@@ -277,6 +277,8 @@ export default function CustomerProposalPage() {
   const currentKey = current.join("\n");
   const storedDirector = useSyncExternalStore(subscribeDirector, readDirector, () => null);
   const [followUp, setFollowUp] = useState("");
+  const [chatBusy, setChatBusy] = useState(false);
+  const [studioReplies, setStudioReplies] = useState<string[]>([]);
   const [productLayout, setProductLayout] = useState<ProductLayout>(() => emptyLayout(LAMP_PRODUCTS));
   const [productNote, setProductNote] = useState("");
   const [noteHistory, setNoteHistory] = useState<NoteHistory>(emptyNoteHistory);
@@ -291,6 +293,8 @@ export default function CustomerProposalPage() {
   const [shieldedQuoteNote, setShieldedQuoteNote] = useState("");
   const [simulating, setSimulating] = useState(false);
   const [simulationNote, setSimulationNote] = useState("");
+  const [chatVideoUrl, setChatVideoUrl] = useState("");
+  const [chatReviewHref, setChatReviewHref] = useState("");
   const [error, setError] = useState("");
   const [lookOrder, setLookOrder] = useState<{ expectedUsd: number; maximumUsd: number; ordered: boolean; providerCostUsd: number | null; plates: Array<{ name: string; change: string; referenceUrl: string; resultUrl?: string | null }> } | null>(null);
   const [orderNote, setOrderNote] = useState("");
@@ -334,7 +338,17 @@ export default function CustomerProposalPage() {
         .catch(() => undefined);
     }
     try {
-      const stored = JSON.parse(window.localStorage.getItem(chatDraftStorageKey(currentChatDraftScope())) ?? "null") as { summary?: string; missing?: string[]; scenes?: Array<{ title: string; action: string }>; conversation?: string[]; projectId?: string | null } | null;
+      const storedReplies = JSON.parse(window.sessionStorage.getItem("hc-studio-chat-replies") ?? "[]") as string[];
+      if (Array.isArray(storedReplies) && storedReplies.length) {
+        queueMicrotask(() => setStudioReplies(storedReplies.filter((item) => typeof item === "string")));
+      }
+    } catch {
+      queueMicrotask(() => setStudioReplies([]));
+    }
+    try {
+      const stored = JSON.parse(window.localStorage.getItem(chatDraftStorageKey(currentChatDraftScope())) ?? "null") as { summary?: string; missing?: string[]; scenes?: Array<{ title: string; action: string }>; conversation?: string[]; studioReplies?: string[]; projectId?: string | null } | null;
+      if (stored?.studioReplies?.length) queueMicrotask(() => setStudioReplies(stored.studioReplies!.filter((item) => typeof item === "string")));
+      if (stored?.projectId) queueMicrotask(() => setConceptProjectId(stored.projectId ?? null));
       if (stored?.summary) {
         queueMicrotask(() => setProductNote([stored.summary, stored.scenes?.length ? stored.scenes.map((scene) => `${scene.title}: ${scene.action}`).join(" ") : ""].filter(Boolean).join(" ")));
       }
@@ -343,10 +357,12 @@ export default function CustomerProposalPage() {
       const query = `?projectId=${encodeURIComponent(stored.projectId)}`;
       void fetch(`/api/studio/customer-chat-draft${query}`)
         .then((response) => response.json())
-        .then((body: { draft?: { summary?: string; missing?: string[]; conversation?: string[]; projectId?: string | null } }) => {
+        .then((body: { draft?: { summary?: string; missing?: string[]; conversation?: string[]; studioReplies?: string[]; projectId?: string | null } }) => {
           if (!body.draft) return;
           window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(body.draft.projectId)), JSON.stringify(body.draft));
           if (body.draft.conversation?.length && readThread().length === 0) writeThread(body.draft.conversation);
+          if (body.draft.studioReplies?.length) queueMicrotask(() => setStudioReplies(body.draft!.studioReplies ?? []));
+          if (body.draft.projectId) queueMicrotask(() => setConceptProjectId(body.draft!.projectId ?? null));
           if (body.draft.summary) {
             setProductNote(body.draft.summary);
           }
@@ -654,7 +670,7 @@ export default function CustomerProposalPage() {
           messages: messages.length ? messages : [savedConcept?.request || editedStoryboard?.title || "O DENNENBOOM"],
           quoteHash: "live",
           title: editedStoryboard?.title ?? savedConcept?.storyboard?.title ?? plan?.musicStoryboard?.title ?? null,
-          projectId: conceptProjectId || new URLSearchParams(window.location.search).get("projectId"),
+          projectId: conceptProjectId || new URLSearchParams(window.location.search).get("projectId") || undefined,
           regenMode: window.localStorage.getItem("studio-regen-freedom") || "review_myself",
         }),
       });
@@ -674,12 +690,16 @@ export default function CustomerProposalPage() {
           setSimulationNote(next.status === "needs_review"
             ? (en ? "Production needs a review before it can continue." : "De productie vraagt eerst een beoordeling voordat hij verder kan.")
             : (en ? "Your review is ready." : "Je beoordeling staat klaar."));
-          router.push(`/studio/app/projects/${projectId}/review`);
+          setChatReviewHref(`/studio/app/projects/${projectId}/review`);
+          if (next.videoUrl) setChatVideoUrl(next.videoUrl);
+          setSimulating(false);
           return;
         }
         if (next.videoUrl && next.status === "completed") {
           setSimulationNote(en ? "The production is ready." : "De productie is klaar.");
-          router.push(`/studio/app?edit=${projectId}`);
+          setChatVideoUrl(next.videoUrl);
+          setChatReviewHref(`/studio/app/projects/${projectId}/review`);
+          setSimulating(false);
           return;
         }
         if (!poll.ok || next.status === "failed") {
@@ -805,6 +825,13 @@ export default function CustomerProposalPage() {
     setProductNote(text);
     setNoteHistory((history) => noteRemember(history, text, message));
     window.sessionStorage.setItem("hc-continuity-note", text);
+    if (text.trim()) {
+      setStudioReplies((current) => {
+        const next = current[current.length - 1] === text ? current : [...current, text];
+        window.sessionStorage.setItem("hc-studio-chat-replies", JSON.stringify(next));
+        return next;
+      });
+    }
   }
 
   function addFollowUp(event: FormEvent) {
@@ -834,6 +861,7 @@ export default function CustomerProposalPage() {
         return null;
       }
     })();
+    setChatBusy(true);
     const persistChat = fetch("/api/studio/customer-chat-draft", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -843,15 +871,17 @@ export default function CustomerProposalPage() {
         title: production.summary || "Studio-chatconcept",
         live: true,
       }),
-    }).then((response) => response.json()).then((body: { projectId?: string; draft?: typeof production; followUpQuestion?: string | null }) => {
+    }).then((response) => response.json()).then((body: { projectId?: string; draft?: typeof production; followUpQuestion?: string | null; live?: boolean }) => {
       if (body.draft) {
         const stored = { ...body.draft, projectId: body.projectId ?? body.draft.projectId };
         window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(stored.projectId)), JSON.stringify(stored));
         if (stored.summary) rememberNote([stored.summary, body.followUpQuestion].filter(Boolean).join(" "), next);
+        if (stored.projectId) setConceptProjectId(stored.projectId);
+        if (stored.studioReplies?.length) setStudioReplies(stored.studioReplies);
         return stored;
       }
       return production;
-    }).catch(() => production);
+    }).catch(() => production).finally(() => setChatBusy(false));
     if (directed.intent === "accept_prepare") {
       rememberNote(directed.summaryNl, next);
       void persistChat.then((ready) => router.push(filledTemplateHref(ready)));
@@ -1055,12 +1085,26 @@ export default function CustomerProposalPage() {
           ? "Dit voorstel gaat alleen over Onder de lampen."
           : (en ? "This proposal follows the open project." : "Dit voorstel volgt het geopende project.")}</p>}
       {messages.length === 0 && !selection ? <p>{en ? "Describe what you want on the Studio page." : "Beschrijf op de Studio-pagina wat je wilt maken."}</p> : null}
-      {productNote && selection?.id !== "local-episode-onder-de-lampen" ? <p>{productNote}</p> : null}
+      {productNote && selection?.id !== "local-episode-onder-de-lampen" && studioReplies.length === 0 ? <p>{productNote}</p> : null}
       {error ? <p className="s2-note">{error}</p> : null}
       {proposal && !savedConcept ? (
         <>
           <section className="s2-chat-thread" aria-label={en ? "Conversation" : "Gesprek"}>
-            {messages.map((line, index) => <p className={index % 2 === 0 ? "s2-chat-line s2-chat-customer" : "s2-chat-line s2-chat-studio"} key={`${index}-${line.slice(0, 24)}`}>{line}</p>)}
+            {messages.map((line, index) => (
+              <div key={`${index}-${line.slice(0, 24)}`}>
+                <p className="s2-chat-line s2-chat-customer">{line}</p>
+                {studioReplies[index] ? <p className="s2-chat-line s2-chat-studio">{studioReplies[index]}</p> : null}
+              </div>
+            ))}
+            {chatBusy ? <p className="s2-chat-line s2-chat-studio">{en ? "Studio is thinking…" : "Studio denkt mee…"}</p> : null}
+            {simulationNote ? <p className="s2-chat-line s2-chat-studio">{simulationNote}</p> : null}
+            {chatVideoUrl ? (
+              <div className="s2-chat-line s2-chat-studio">
+                <video controls src={chatVideoUrl} style={{ width: "100%", maxWidth: 360 }} />
+                <p><a href={`${chatVideoUrl}${chatVideoUrl.includes("?") ? "&" : "?"}download=1`}>{en ? "Download this clip" : "Download dit fragment"}</a></p>
+              </div>
+            ) : null}
+            {chatReviewHref ? <p className="s2-chat-line s2-chat-studio"><a href={chatReviewHref}>{en ? "Open the review in this project" : "Open de beoordeling in dit project"}</a></p> : null}
           </section>
           {plan?.conversation ? (
             <section className="s2-director-cards" aria-label={en ? "Director proposals" : "Voorstellen van de regisseur"}>

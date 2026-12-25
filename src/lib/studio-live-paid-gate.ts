@@ -7,12 +7,16 @@
 
 import { currentPaidActorEmail } from "@/lib/studio-paid-actor";
 import { fase573fPaidKindAllowed, fase573fPaidTestAllowed } from "@/lib/studio-fase573f-paid-test";
+import { fase575PaidKindAllowed, fase575PaidTestAllowed } from "@/lib/studio-fase575-test-access";
 
 export type PaidLiveKind = "plate" | "speech" | "vision" | "sfx" | "music" | "motion" | "lipsync" | string;
 
 export function paidLiveGenerationAllowed(kind: PaidLiveKind = "plate", email?: string | null): boolean {
   const actor = email === undefined ? currentPaidActorEmail() : email;
   if (fase573fPaidTestAllowed(actor) && fase573fPaidKindAllowed(kind)) {
+    return true;
+  }
+  if (fase575PaidTestAllowed(actor) && fase575PaidKindAllowed(kind)) {
     return true;
   }
   if (kind === "motion" || kind === "lipsync") {

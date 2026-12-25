@@ -1050,7 +1050,16 @@ export default function StudioHomePage() {
             if (body.draft) {
               const stored = { ...body.draft, projectId: body.projectId ?? body.draft.projectId };
               window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(stored.projectId)), JSON.stringify(stored));
-              if (stored.summary) setNotice([stored.summary, body.followUpQuestion].filter(Boolean).join(" "));
+              if (stored.summary) {
+                const reply = [stored.summary, body.followUpQuestion].filter(Boolean).join(" ");
+                setNotice(reply);
+                try {
+                  const replies = JSON.parse(window.sessionStorage.getItem("hc-studio-chat-replies") ?? "[]") as string[];
+                  window.sessionStorage.setItem("hc-studio-chat-replies", JSON.stringify([...(Array.isArray(replies) ? replies : []), reply]));
+                } catch {
+                  window.sessionStorage.setItem("hc-studio-chat-replies", JSON.stringify([reply]));
+                }
+              }
               return stored;
             }
             return production;
@@ -1064,7 +1073,6 @@ export default function StudioHomePage() {
             });
             return;
           }
-          void persistChat;
           if (!selection && opensProposal) {
             rememberDraft(patched);
             const missing = production.missing.slice(0, 3).join(" ");
@@ -1072,6 +1080,7 @@ export default function StudioHomePage() {
             void persistChat.then(() => router.push("/studio/app/proposal"));
             return;
           }
+          void persistChat;
           if (director.changesMusicOnly || director.intent === "clothing" || director.intent === "flashback" || director.intent === "new_idea") {
             rememberDraft(patched);
             setNotice([production.summary || director.summaryNl, director.followUpQuestion].filter(Boolean).join(" "));
