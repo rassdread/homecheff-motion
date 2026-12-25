@@ -1191,7 +1191,8 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     },
   });
   if (!customerDeliveryAllowed(exportQc)) {
-    throw new Error("FINAL_QC_FAILED");
+    const failed = exportQc.filter((finding) => finding.verdict === "fail").map((finding) => finding.id).join(",");
+    throw new Error(failed ? `FINAL_QC_FAILED:${failed}` : "FINAL_QC_FAILED");
   }
   const delivery = defaultLiveDeliveryRequest({
     hasDialogue: state.shots.some((shot) => Boolean(shot.speech)),

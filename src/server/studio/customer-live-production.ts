@@ -1644,7 +1644,30 @@ export async function advanceLiveProduction(input: {
       const polled = await vidu("GET", `/ent/v2/tasks/${shot.motionTaskId}/creations`);
       const url = viduUrl(polled.json);
       const status = typeof polled.json.state === "string" ? polled.json.state.toLowerCase() : "";
-      if (status === "failed") throw new Error("VIDU_MOTION_FAILED");
+      if (status === "failed") {
+        const errCode = typeof polled.json.err_code === "string" ? polled.json.err_code : "";
+        const credits = typeof polled.json.credits === "number" ? polled.json.credits : null;
+        const alreadyRetriedDownload = state.providers.some((row) => row.purpose === "motion-1080p" && row.shotId === shot.id && row.result === "failed" && row.actualUsd === 0);
+        if (errCode === "ImageDownloadFailure" && credits === 0 && !shot.motionUrl && !alreadyRetriedDownload) {
+          const failedTaskId = shot.motionTaskId;
+          shot.motionTaskId = undefined;
+          const started = [...state.providers].reverse().find((row) => row.purpose === "motion-1080p" && row.shotId === shot.id && row.result === "started");
+          if (started) {
+            started.actualUsd = 0;
+            started.result = "failed";
+          }
+          await completeCostEvent({
+            provider: "vidu",
+            actionType: COST_ACTION.VIDU_RENDER,
+            relatedJobId: failedTaskId,
+            status: "failed",
+            unitsUsedFromResponse: 0,
+          }).catch(() => undefined);
+          await saveState(project.id, state);
+          return progress(project.id, state, 0);
+        }
+        throw new Error("VIDU_MOTION_FAILED");
+      }
       if (!url) return progress(project.id, state, 0);
       shot.motionUrl = await persistRemote(url, `studio/${input.userId}/live/${project.id}/${shot.id}-motion.mp4`, "video/mp4", input.userId);
       await completeCostEvent({ provider: "vidu", actionType: COST_ACTION.VIDU_RENDER, relatedJobId: shot.motionTaskId, status: "completed" }).catch(() => undefined);

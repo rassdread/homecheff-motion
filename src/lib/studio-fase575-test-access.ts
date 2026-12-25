@@ -104,6 +104,7 @@ export function fase575CheffOpeningShot(input: {
     prompt: [
       "Vertical 9:16 cinematic opening still.",
       "The official original CHEFF mascot stands in a mysterious professional kitchen at the start of a transformation.",
+      "Keep adult human scale and full-size proportions.",
       "Keep the canonical CHEFF identity, white chef hat, white jacket, green tie, blank green apron, navy trousers, black shoes and white gloves.",
       "The apron and hat stay neutral: no CHEF, no CHEFF, no HomeCheff, no HomeChef, no clothing text and no clothing logo.",
       "Do not invent, redraw or respell any brand name. No extra people, no invented logos, mouth closed.",
@@ -111,6 +112,7 @@ export function fase575CheffOpeningShot(input: {
     endPrompt: [
       "Vertical 9:16 cinematic opening still.",
       "The same CHEFF after a conscious transformation into the approved photorealistic CHEFF variant.",
+      "Keep adult human scale and full-size proportions.",
       "Keep the canonical CHEFF identity, clothing colors and accessories. Do not invent a generic unrelated man.",
       "Use the same neutral clothing: white chef hat, white jacket, green tie, blank green apron, navy trousers and black shoes.",
       "The apron and hat stay neutral: no CHEF, no CHEFF, no HomeCheff, no HomeChef, no clothing text and no clothing logo.",

@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
-import { classifyExportBlobFailure, isPrivateBlobConfigured, uploadCustomerMediaBlob, uploadPublicBlob, type BlobUploadParams } from "@/lib/vercel-blob-config";
+import { classifyExportBlobFailure, downloadStudioMedia, isPrivateBlobConfigured, isPrivateBlobUrl, uploadCustomerMediaBlob, uploadPublicBlob, type BlobUploadParams } from "@/lib/vercel-blob-config";
 
 export const LIVE_LOCAL_MEDIA_PREFIX = "/api/studio/live-local-media/";
 
@@ -115,13 +115,30 @@ export async function persistLiveProductionBytes(params: BlobUploadParams & { ow
   }
 }
 
+const VIDU_INLINE_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+
+function imageDataUrl(bytes: Buffer, contentType: string): string {
+  const mime = contentType.startsWith("image/") ? contentType.split(";")[0] : "image/png";
+  return `data:${mime};base64,${bytes.toString("base64")}`;
+}
+
+async function inlinePrivateImage(url: string): Promise<string> {
+  const response = await downloadStudioMedia(url);
+  if (!response.ok) throw new Error("MEDIA_DOWNLOAD_FAILED");
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const contentType = response.headers.get("content-type") || "image/png";
+  if (bytes.length >= VIDU_INLINE_IMAGE_MAX_BYTES) throw new Error("VIDU_IMAGE_TOO_LARGE");
+  return imageDataUrl(bytes, contentType);
+}
+
 export async function viduReachableMedia(url: string, kind: "image" | "audio" | "video"): Promise<string> {
-  if (url.startsWith("https://") || url.startsWith("data:")) return url;
+  if (url.startsWith("data:")) return url;
+  if (kind === "image" && isPrivateBlobUrl(url)) return inlinePrivateImage(url);
+  if (url.startsWith("https://")) return url;
   if (!isLiveLocalMediaUrl(url)) return url;
   const media = await readLiveLocalMedia(url);
-  if (kind === "image" && media.bytes.length < 10 * 1024 * 1024) {
-    const mime = media.contentType.startsWith("image/") ? media.contentType : "image/png";
-    return `data:${mime};base64,${media.bytes.toString("base64")}`;
+  if (kind === "image" && media.bytes.length < VIDU_INLINE_IMAGE_MAX_BYTES) {
+    return imageDataUrl(media.bytes, media.contentType);
   }
   const uploaded = await uploadPublicBlob({
     pathname: `studio/certification-573b/${createHash("sha256").update(media.bytes).digest("hex").slice(0, 24)}`,

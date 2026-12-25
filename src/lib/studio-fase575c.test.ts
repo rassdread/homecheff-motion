@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { customerDeliveryAllowed, finalExportQc } from "./studio-live-qc";
+import { customerDeliveryAllowed, finalExportQc, preAnimationQc } from "./studio-live-qc";
 import { outdoorLeakLocation, visualQcFromAnalysis } from "./studio-live-visual-qc";
 import { multimodalFindingsFromObservation } from "./studio-multimodal-qc-findings";
 import { FASE_575C_ADDITIONAL_USD, fase575CheffOpeningShot, fase575CheffTransformationMotionPrompt } from "./studio-fase575-test-access";
@@ -85,6 +85,7 @@ test("the transformation prompt asks for a gradual change and keeps clothing bla
   const motion = fase575CheffTransformationMotionPrompt();
   assert.equal(shot.seconds, 5);
   assert.equal(shot.motionMode, "start_end");
+  assert.equal(preAnimationQc({ ...shot, plateUrl: "https://example.invalid/plate" }).some((finding) => finding.id.endsWith("-scale-prompt") && finding.verdict === "fail"), false);
   assert.match(motion, /gradually/);
   assert.match(motion, /No hard cut, no simple crossfade/);
   assert.match(motion, /No clothing text/);
@@ -122,4 +123,8 @@ test("local neutralization removes apron lettering without a generator", async (
   const owned = readFileSync("src/server/studio/owned-media.ts", "utf8");
   assert.match(owned, /live-motion/);
   assert.match(owned, /endPlateUrl/);
+  const reachable = readFileSync("src/server/studio/live-local-media.ts", "utf8");
+  assert.match(reachable, /isPrivateBlobUrl\(url\)/);
+  assert.match(reachable, /inlinePrivateImage/);
+  assert.match(production, /ImageDownloadFailure/);
 });
