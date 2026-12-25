@@ -358,6 +358,18 @@ export function writeScopedChatDraft(draft: unknown, scope?: { ownerId?: string 
   window.sessionStorage.setItem(key, JSON.stringify(draft));
 }
 
+export function rememberActiveChatDraft(draft: { projectId?: string | null }): void {
+  writeScopedChatDraft(draft, currentChatDraftScope());
+  if (draft.projectId) writeScopedChatDraft(draft, currentChatDraftScope(draft.projectId));
+}
+
+export function readActiveChatDraft<T extends { projectId?: string | null }>(): T | null {
+  const session = readScopedChatDraft<T>(currentChatDraftScope());
+  const projectId = session?.projectId?.trim();
+  if (!projectId) return session;
+  return readScopedChatDraft<T>(currentChatDraftScope(projectId)) ?? session;
+}
+
 export function christmasLogicAllowed(context: string): boolean {
   return /o dennenboom|aflevering 3|homecheff-serie|kerstbezoek/i.test(context);
 }

@@ -119,6 +119,13 @@ export async function settleCustomerLlmBudget(input: {
   };
 }): Promise<void> {
   const known = input.actualUsd != null && Number.isFinite(input.actualUsd);
+  const existing = await prisma.providerCostEvent.findUnique({
+    where: { id: input.eventId },
+    select: { metadataJson: true },
+  });
+  const previous = existing?.metadataJson && typeof existing.metadataJson === "object" && !Array.isArray(existing.metadataJson)
+    ? existing.metadataJson as Record<string, unknown>
+    : {};
   await prisma.providerCostEvent.update({
     where: { id: input.eventId },
     data: {
@@ -129,6 +136,7 @@ export async function settleCustomerLlmBudget(input: {
       needsReview: !known,
       completedAt: new Date(),
       metadataJson: {
+        ...previous,
         model: input.usage?.model ?? null,
         inputTokens: input.usage?.inputTokens ?? null,
         outputTokens: input.usage?.outputTokens ?? null,

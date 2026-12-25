@@ -406,7 +406,9 @@
 .s2-chat-line { margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--surface, #fff); border: 1px solid var(--line, #ddd); max-width: 92%; white-space: pre-wrap; }
 .s2-chat-customer { justify-self: end; background: #eef6ef; }
 .s2-chat-studio { justify-self: start; }
-.s2-proposal-composer { position: sticky; bottom: 0; background: var(--surface, #fff); padding-top: 8px; }
+.s2-proposal-composer { position: sticky; bottom: var(--nav-h, 58px); background: var(--surface, #fff); padding-top: 8px; z-index: 2; }
+.s2-chat-advanced { margin: 8px 0 12px; }
+.s2-chat-advanced > summary { cursor: pointer; color: var(--muted, #3e4c55); }
 .s2-director-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
 .s2-director-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line, #ddd); border-radius: 14px; background: var(--surface, #fff); }
 .s2-director-card strong { font-size: 14px; }

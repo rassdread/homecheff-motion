@@ -32,7 +32,7 @@ import { musicCardPrompt, readRememberedMusic, rememberMusicConceptId, rememberS
 import { marketplacePromptHint, mayUseMarketplaceItem, type MarketplaceItem } from "@/lib/studio-homecheff-marketplace";
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
 import { planChatDirectorTurn } from "@/lib/studio-chat-director";
-import { bindStudioOwnerId, chatDraftStorageKey, currentChatDraftScope, draftFromConversation, ensureProductionSessionId, filledTemplateHref, startFreshProductionSession } from "@/lib/studio-chat-production-draft";
+import { bindStudioOwnerId, chatDraftStorageKey, currentChatDraftScope, draftFromConversation, ensureProductionSessionId, filledTemplateHref, rememberActiveChatDraft, startFreshProductionSession } from "@/lib/studio-chat-production-draft";
 import { resolveRegenFreedom, type RegenFreedomMode } from "@/lib/studio-regen-freedom";
 import { commercialProfileForOwner, customerCommercialProfile, HOMECHEFF_SERIES_COMMERCIAL_PROFILE, type CommercialProfile } from "@/lib/studio-commercial-roles";
 
@@ -1035,8 +1035,7 @@ export default function StudioHomePage() {
           const production = storedDraft
             ? draftFromConversation([chatText], storedDraft)
             : draftFromConversation(startsNewProduction ? [chatText] : [...earlier, chatText]);
-          window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(storedDraft?.projectId ?? production.projectId)), JSON.stringify({ ...production, projectId: storedDraft?.projectId ?? production.projectId }));
-          window.sessionStorage.setItem(chatDraftStorageKey(currentChatDraftScope(storedDraft?.projectId ?? production.projectId)), JSON.stringify({ ...production, projectId: storedDraft?.projectId ?? production.projectId }));
+          rememberActiveChatDraft({ ...production, projectId: storedDraft?.projectId ?? production.projectId });
           const persistChat = fetch("/api/studio/customer-chat-draft", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -1049,7 +1048,7 @@ export default function StudioHomePage() {
           }).then((response) => response.json()).then((body: { projectId?: string; draft?: typeof production; followUpQuestion?: string | null }) => {
             if (body.draft) {
               const stored = { ...body.draft, projectId: body.projectId ?? body.draft.projectId };
-              window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(stored.projectId)), JSON.stringify(stored));
+              rememberActiveChatDraft(stored);
               if (stored.summary) {
                 const reply = [stored.summary, body.followUpQuestion].filter(Boolean).join(" ");
                 setNotice(reply);

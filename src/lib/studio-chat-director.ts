@@ -49,7 +49,7 @@ function folded(message: string): string {
   return message.toLocaleLowerCase("nl");
 }
 
-export function classifyChatDirectorIntent(message: string): ChatDirectorIntent {
+export function classifyChatDirectorIntent(message: string, earlier?: string[]): ChatDirectorIntent {
   const text = folded(message);
   if (/akkoord,? zet klaar|zet klaar/.test(text)) return "accept_prepare";
   if (/bevestig.*(kosten|prijs)|kosten bevestig/.test(text)) return "confirm_costs";
@@ -76,7 +76,10 @@ export function classifyChatDirectorIntent(message: string): ChatDirectorIntent 
   if (/grappiger|eigen winkel/.test(text)) return "other";
   if (/wat kost|hoeveel hc|prijs|begroting|kosten/.test(text)) return "ask_cost";
   if (/status|waarom.*(gestopt|mislukt)|wat is er mis|productiestatus/.test(text)) return "ask_status";
-  if (text.trim().length > 12) return "new_idea";
+  if (text.trim().length > 12) {
+    const continuing = (earlier ?? []).some((line) => line.trim().length > 0);
+    return continuing ? "other" : "new_idea";
+  }
   return "other";
 }
 
@@ -96,7 +99,7 @@ export function planChatDirectorTurn(input: {
   earlier?: string[];
   knownStyle?: string | null;
 }): ChatDirectorTurn {
-  const intent = classifyChatDirectorIntent(input.message);
+  const intent = classifyChatDirectorIntent(input.message, input.earlier);
   const clothing = parseCustomerClothingInstruction(input.message);
   const known = conversationText(input.message, input.earlier);
   if (intent === "new_idea") {

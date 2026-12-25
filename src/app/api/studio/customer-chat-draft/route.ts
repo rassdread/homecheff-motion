@@ -33,7 +33,15 @@ export async function POST(request: Request) {
     title?: string;
   } | null;
   const messages = Array.isArray(body?.messages) ? body.messages.filter((item) => typeof item === "string") : [];
-  const projectId = body?.projectId?.trim() || await ensureCustomerChatProject(user.id, body?.title?.trim() || "Studio-chatconcept", body?.draft?.projectId ?? undefined);
+  const requestedProjectId = body?.projectId?.trim() || body?.draft?.projectId?.trim() || "";
+  let continuedProjectId = requestedProjectId;
+  if (!continuedProjectId && messages.length > 1) {
+    const latest = await readLatestCustomerChatDraft(user.id);
+    if (latest?.projectId && latest.conversation?.[0] && latest.conversation[0] === messages[0]) {
+      continuedProjectId = latest.projectId;
+    }
+  }
+  const projectId = continuedProjectId || await ensureCustomerChatProject(user.id, body?.title?.trim() || "Studio-chatconcept", requestedProjectId || undefined);
   const previous = body?.draft ?? await readCustomerChatDraft(user.id, projectId);
   let proposal: CreativeModelProposal | null = null;
   let providerCalls = 0;

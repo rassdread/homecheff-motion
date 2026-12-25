@@ -11,7 +11,7 @@ import type { ChatPriceInsight } from "@/lib/studio-chat-price-insight";
 import type { DirectorConversation } from "@/lib/studio-director-conversation";
 import { applyTurnToDraft, interpretationRoute, planCustomerTurn } from "@/lib/studio-2-customer-ai";
 import { planChatDirectorTurn, type ChatDirectorTurn } from "@/lib/studio-chat-director";
-import { chatDraftStorageKey, currentChatDraftScope, christmasLogicAllowed, draftFromConversation, ensureProductionSessionId, filledTemplateHref } from "@/lib/studio-chat-production-draft";
+import { christmasLogicAllowed, draftFromConversation, ensureProductionSessionId, filledTemplateHref, readActiveChatDraft, rememberActiveChatDraft } from "@/lib/studio-chat-production-draft";
 import { episode3ChristmasVisitChoices } from "@/lib/studio-live-clothing";
 import { isEventSoundInstruction } from "@/lib/studio-event-sfx";
 import { isMusicVolumeInstruction } from "@/lib/studio-music-intent";
@@ -346,20 +346,22 @@ export default function CustomerProposalPage() {
       queueMicrotask(() => setStudioReplies([]));
     }
     try {
-      const stored = JSON.parse(window.localStorage.getItem(chatDraftStorageKey(currentChatDraftScope())) ?? "null") as { summary?: string; missing?: string[]; scenes?: Array<{ title: string; action: string }>; conversation?: string[]; studioReplies?: string[]; projectId?: string | null } | null;
+      const stored = readActiveChatDraft<{ summary?: string; missing?: string[]; scenes?: Array<{ title: string; action: string }>; conversation?: string[]; studioReplies?: string[]; projectId?: string | null }>();
       if (stored?.studioReplies?.length) queueMicrotask(() => setStudioReplies(stored.studioReplies!.filter((item) => typeof item === "string")));
       if (stored?.projectId) queueMicrotask(() => setConceptProjectId(stored.projectId ?? null));
       if (stored?.summary) {
         queueMicrotask(() => setProductNote([stored.summary, stored.scenes?.length ? stored.scenes.map((scene) => `${scene.title}: ${scene.action}`).join(" ") : ""].filter(Boolean).join(" ")));
       }
       if (stored?.conversation?.length) writeThread(stored.conversation.filter((line) => !stored.studioReplies?.includes(line)));
-      if (!stored?.projectId) return;
-      const query = `?projectId=${encodeURIComponent(stored.projectId)}`;
+      const resumeProjectId = stored?.projectId || new URLSearchParams(window.location.search).get("projectId") || "";
+      const canResumeLatest = Boolean(stored?.conversation?.length || readThread().length);
+      if (!resumeProjectId && !canResumeLatest) return;
+      const query = resumeProjectId ? `?projectId=${encodeURIComponent(resumeProjectId)}` : "?resume=latest";
       void fetch(`/api/studio/customer-chat-draft${query}`)
         .then((response) => response.json())
         .then((body: { draft?: { summary?: string; missing?: string[]; conversation?: string[]; studioReplies?: string[]; projectId?: string | null } }) => {
           if (!body.draft) return;
-          window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(body.draft.projectId)), JSON.stringify(body.draft));
+          rememberActiveChatDraft(body.draft);
           if (body.draft.conversation?.length) writeThread(body.draft.conversation.filter((line) => !body.draft?.studioReplies?.includes(line)));
           if (body.draft.studioReplies?.length) queueMicrotask(() => setStudioReplies(body.draft!.studioReplies ?? []));
           if (body.draft.projectId) queueMicrotask(() => setConceptProjectId(body.draft!.projectId ?? null));
@@ -844,29 +846,16 @@ export default function CustomerProposalPage() {
     const directed = planChatDirectorTurn({ message: next, earlier });
     window.sessionStorage.setItem("hc-chat-director", JSON.stringify(directed));
     window.dispatchEvent(new Event("hc-chat-director"));
-    const previousDraft = (() => {
-      try {
-        return JSON.parse(window.localStorage.getItem(chatDraftStorageKey(currentChatDraftScope())) ?? "null") as ReturnType<typeof draftFromConversation> | null;
-      } catch {
-        return null;
-      }
-    })();
-    const production = draftFromConversation([next], previousDraft);
-    window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(production.projectId)), JSON.stringify(production));
-    window.sessionStorage.setItem(chatDraftStorageKey(currentChatDraftScope(production.projectId)), JSON.stringify(production));
-    const storedDraft = (() => {
-      try {
-        return JSON.parse(window.localStorage.getItem(chatDraftStorageKey(currentChatDraftScope())) ?? "null") as { projectId?: string | null } | null;
-      } catch {
-        return null;
-      }
-    })();
+    const previousDraft = readActiveChatDraft<ReturnType<typeof draftFromConversation>>();
+    const production = draftFromConversation([...messages, next], previousDraft);
+    rememberActiveChatDraft(production);
+    const storedDraft = previousDraft;
     setChatBusy(true);
     const persistChat = fetch("/api/studio/customer-chat-draft", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        projectId: storedDraft?.projectId ?? undefined,
+        projectId: conceptProjectId || storedDraft?.projectId || new URLSearchParams(window.location.search).get("projectId") || undefined,
         messages: [...messages, next],
         title: production.summary || "Studio-chatconcept",
         live: true,
@@ -874,7 +863,7 @@ export default function CustomerProposalPage() {
     }).then((response) => response.json()).then((body: { projectId?: string; draft?: typeof production; followUpQuestion?: string | null; live?: boolean }) => {
       if (body.draft) {
         const stored = { ...body.draft, projectId: body.projectId ?? body.draft.projectId };
-        window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(stored.projectId)), JSON.stringify(stored));
+        rememberActiveChatDraft(stored);
         if (stored.summary) rememberNote([stored.summary, body.followUpQuestion].filter(Boolean).join(" "), next);
         if (stored.projectId) setConceptProjectId(stored.projectId);
         if (stored.studioReplies?.length) setStudioReplies(stored.studioReplies);
@@ -1106,6 +1095,8 @@ export default function CustomerProposalPage() {
             ) : null}
             {chatReviewHref ? <p className="s2-chat-line s2-chat-studio"><a href={chatReviewHref}>{en ? "Open the review in this project" : "Open de beoordeling in dit project"}</a></p> : null}
           </section>
+          <details className="s2-chat-advanced">
+            <summary>{en ? "Proposals, checks and costs" : "Voorstellen, controles en kosten"}</summary>
           {plan?.conversation ? (
             <section className="s2-director-cards" aria-label={en ? "Director proposals" : "Voorstellen van de regisseur"}>
               {plan.conversation.cards.map((item) => (
@@ -1192,6 +1183,7 @@ export default function CustomerProposalPage() {
             ) : null}
             <p className="s2-muted">{en ? "A chat message never spends HC. Production starts only after you confirm." : "Een chatbericht verbruikt nooit HC. Productie start pas na jouw bevestiging."}</p>
           </section>
+          </details>
           <details>
             <summary>{en ? "All changes, costs and technical settings" : "Alle wijzigingen, kosten en technische instellingen"}</summary>
           <p>{proposal.summary}</p>

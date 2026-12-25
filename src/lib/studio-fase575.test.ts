@@ -95,6 +95,10 @@ test("a full affiliate film request stays a new idea", () => {
   const brief = "Ik wil een spectaculaire cinematografische affiliatefilm voor HomeCheff maken waarin onze bestaande personages CHEFF, RASTA en DESIGNER vanuit hun originele mascottevorm transformeren naar fotorealistische personages en de echte wereld betreden.";
   assert.equal(classifyChatDirectorIntent(brief), "new_idea");
   assert.equal(classifyChatDirectorIntent("Maak een fotorealistische versie van CHEFF."), "style_conversion");
+  assert.equal(
+    classifyChatDirectorIntent("CHEFF mag als eerste transformeren. Houd de toon mysterieus.", [brief]),
+    "other",
+  );
 });
 
 test("studio replies stay beside the customer conversation", () => {
