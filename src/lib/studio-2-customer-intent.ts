@@ -62,20 +62,32 @@ function domainsOf(text: string): string[] {
   return domains;
 }
 
+function isNewProductionBrief(text: string): boolean {
+  return /^(maak|ik wil|graag)\b/i.test(text.trim()) && /(video|film|commercial|aflevering|reclame)/i.test(text);
+}
+
 /**
  * History is stored unchanged.
  * The open proposal keeps the latest instruction in each area.
+ * A later follow-up does not erase the original film request.
  * A keep-instruction does not become a line. A repeated sentence with a new id stays in history.
  */
 export function currentProposalMessages(messages: string[]): string[] {
   const latest = new Map<string, string>();
+  const briefs: string[] = [];
   for (const text of messages) {
     if (!text.trim() || isKeepInstruction(text)) continue;
-    for (const domain of domainsOf(text)) latest.set(domain, text);
+    const domains = domainsOf(text);
+    if (domains.length === 1 && domains[0] === "other") {
+      if (isNewProductionBrief(text) && briefs.length > 0) briefs.length = 0;
+      briefs.push(text);
+      continue;
+    }
+    for (const domain of domains) latest.set(domain, text);
   }
   const seen = new Set<string>();
   const current: string[] = [];
-  for (const text of latest.values()) {
+  for (const text of [...briefs, ...latest.values()]) {
     if (seen.has(text)) continue;
     seen.add(text);
     current.push(text);
