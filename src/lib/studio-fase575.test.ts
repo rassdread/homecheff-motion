@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { customerLlmAllowedFor, customerLlmLiveAllowed } from "./studio-2-customer-ai";
-import { liveCreativeChatAllowed } from "./studio-chat-creative";
+import { creativeSystemPrompt, liveCreativeChatAllowed, parseCreativeModelProposal } from "./studio-chat-creative";
 import { liveProductionGate } from "./studio-live-production-gate";
 import { paidLiveGenerationAllowed } from "./studio-live-paid-gate";
 import { runWithPaidActor } from "./studio-paid-actor";
@@ -106,4 +106,12 @@ test("studio replies stay beside the customer conversation", () => {
   draft.studioReplies = ["Mooi idee. Wil je een transformatie of meteen realistisch?"];
   assert.deepEqual(draft.conversation, ["Ik wil een affiliatefilm met CHEFF."]);
   assert.equal(draft.studioReplies?.[0]?.includes("transformatie"), true);
+});
+
+test("creative chat keeps a short customer reply and does not invent prices", () => {
+  const prompt = creativeSystemPrompt();
+  assert.match(prompt, /maximaal 80 woorden/);
+  assert.match(prompt, /Vraag de klant niet om een tariefkaart/);
+  const recovered = parseCreativeModelProposal({ summary: "1080p en lipsync zijn publiek ongeprijsd." });
+  assert.equal(recovered?.summary.includes("ongeprijsd"), true);
 });

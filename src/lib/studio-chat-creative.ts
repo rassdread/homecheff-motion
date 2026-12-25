@@ -271,8 +271,10 @@ export function creativeSystemPrompt(): string {
     "Onthoud eerdere keuzes uit de samenvatting en de recente berichten. Herhaal geen vraag die al beantwoord is.",
     "Stel gerichte creatieve vervolgvragen. Noem beschikbare en ontbrekende media als die in de context staan.",
     "Antwoord met JSON: summary, business, audience, goal, humor, location, music, characters, voices, missing, templateId, scenes, proposals, followUpQuestion.",
-    "summary is het natuurlijke gesprekantwoord aan de klant, in het Nederlands.",
+    "summary is het natuurlijke gesprekantwoord aan de klant, in het Nederlands, maximaal 80 woorden.",
+    "Houd scenes kort. Zet prijsfeiten in summary, niet in lange scèneteksten.",
     "Start geen productie en verzin geen catalogusprijs. Kosten komen alleen uit de meegegeven prijscontext.",
+    "Vraag de klant niet om een tariefkaart. Gebruik alleen de meegegeven prijscontext.",
   ].join(" ");
 }
 

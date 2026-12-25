@@ -197,7 +197,7 @@ export async function interpretCreativeProduction(input: {
     return { proposal: null, live: false, usage: null, stopped: "not-permitted" };
   }
   const model = selectInterpretationModel("creative");
-  const maxOutput = 1800;
+  const maxOutput = 2400;
   const worst = quoteInterpretationUsd(model.id, 4000, maxOutput, 0);
   if (!input.userId || !input.requestKey) {
     return { proposal: null, live: false, usage: null, stopped: "not-permitted" };
@@ -261,10 +261,23 @@ export async function interpretCreativeProduction(input: {
   if (!response.ok || !body?.choices?.[0]?.message?.content) {
     return { proposal: null, live: false, usage, stopped: "http" };
   }
+  const raw = body.choices[0].message.content;
   try {
-    const proposal = parseCreativeModelProposal(JSON.parse(body.choices[0].message.content));
+    const proposal = parseCreativeModelProposal(JSON.parse(raw));
     return { proposal, live: Boolean(proposal), usage, stopped: proposal ? null : "parse" };
   } catch {
-    return { proposal: null, live: false, usage, stopped: "parse" };
+    const recovered = recoverCreativeSummary(raw);
+    return { proposal: recovered, live: Boolean(recovered), usage, stopped: recovered ? null : "parse" };
+  }
+}
+
+function recoverCreativeSummary(raw: string): ReturnType<typeof parseCreativeModelProposal> {
+  const match = raw.match(/"summary"\s*:\s*"((?:\\.|[^"\\])*)"/);
+  if (!match?.[1]) return null;
+  try {
+    const summary = JSON.parse(`"${match[1]}"`) as string;
+    return parseCreativeModelProposal({ summary });
+  } catch {
+    return null;
   }
 }

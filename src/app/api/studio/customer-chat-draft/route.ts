@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { draftFromConversation, type ChatProductionDraft, type CreativeModelProposal } from "@/lib/studio-chat-production-draft";
 import { creativeUserPrompt, liveCreativeChatAllowed } from "@/lib/studio-chat-creative";
+import { quoteMotion1080p, quoteViduLipsync } from "@/lib/studio-2-customer-prices";
+import { activeActionHc } from "@/lib/studio-production-price-catalog";
 import { ensureCustomerChatProject, readCustomerChatDraft, readLatestCustomerChatDraft, saveCustomerChatDraft } from "@/server/studio/customer-chat-draft-store";
 import { interpretCreativeProduction } from "@/server/studio/customer-interpretation";
 
@@ -61,6 +63,10 @@ export async function POST(request: Request) {
       names.some((name) => /CHEFF Realistisch/i.test(name)) ? "CHEFF Realistisch is beschikbaar." : "CHEFF Realistisch ontbreekt.",
       missingRealistic.length ? `Ontbrekende realistische varianten: ${missingRealistic.join(", ")}. Genereer die niet.` : "",
       "Publieke 1080p- en lipsyncprijzen ontbreken. Verzin geen catalogusprijs.",
+      `Bekende catalogus: beeldgeneratie ${activeActionHc("image_generation") ?? "ongeprijsd"} HC, stem ${activeActionHc("voice_generation") ?? "ongeprijsd"} HC.`,
+      `1080p-beweging catalogHc=${String(quoteMotion1080p(5).catalogHc)}; technische indicatie ${quoteMotion1080p(5).technicalHc} HC voor 5s is geen publieke klantprijs.`,
+      `Lipsync catalogHc=${String(quoteViduLipsync(5).catalogHc)}; een ontbrekende prijs is geen nul.`,
+      "Vraag de klant niet om een tariefkaart.",
     ].filter(Boolean).join(" ");
     const interpreted = await interpretCreativeProduction({
       message: creativeUserPrompt(messages, previous),
