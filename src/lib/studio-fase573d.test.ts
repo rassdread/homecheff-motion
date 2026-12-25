@@ -144,6 +144,9 @@ test("unknown provider cost is never treated as zero", () => {
   assert.equal(spentUsdFromLogs([{ estimatedUsd: null, actualUsd: null }]), null);
   assert.equal(budgetAllows({ spentUsd: null, reservedUsd: 0, nextUsd: 0.04, budgetUsd: 1 }).allowed, false);
   assert.equal(spentUsdFromLogs([{ estimatedUsd: 0.04 }, { estimatedUsd: 0, reused: false }]), 0.04);
+  assert.equal(spentUsdFromLogs([{ estimatedUsd: 0.25, actualUsd: 0.09 }]), 0.25);
+  assert.equal(spentUsdFromLogs([{ estimatedUsd: 0.25, actualUsd: null, result: "ok" }]), null);
+  assert.equal(spentUsdFromLogs([{ estimatedUsd: 0.325, actualUsd: null, result: "started" }]), 0.325);
 });
 
 test("cinematic transformation keeps the central lock and stays unpaid", () => {

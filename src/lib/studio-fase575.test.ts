@@ -108,6 +108,19 @@ test("studio replies stay beside the customer conversation", () => {
   assert.equal(draft.studioReplies?.[0]?.includes("transformatie"), true);
 });
 
+test("vision usage is priced from official gpt-4o-mini token rates", async () => {
+  const { priceGpt4oMiniUsage } = await import("./studio-cost-estimates");
+  assert.equal(priceGpt4oMiniUsage({ prompt_tokens: 1000, completion_tokens: 100 }), 0.00021);
+  assert.equal(priceGpt4oMiniUsage({ prompt_tokens: 1000 }), null);
+});
+
+test("live plate budget uses a ceiling above the old DALL-E estimate", async () => {
+  const { LIVE_IMAGE_EDIT_MAX_USD, OPENAI_DALLE3_IMAGE_USD } = await import("./studio-cost-estimates");
+  assert.equal(OPENAI_DALLE3_IMAGE_USD, 0.04);
+  assert.equal(LIVE_IMAGE_EDIT_MAX_USD > 0.0889, true);
+  assert.equal(LIVE_IMAGE_EDIT_MAX_USD * 2 + 0.325 < FASE_575_MEDIA_CEILING_USD, true);
+});
+
 test("creative chat keeps a short customer reply and does not invent prices", () => {
   const prompt = creativeSystemPrompt();
   assert.match(prompt, /maximaal 80 woorden/);

@@ -43,7 +43,7 @@ import { seriesAppliesToEpisode } from "@/lib/studio-series-library";
 import { publishStudioNotification } from "@/server/studio/live-notification-store";
 import { recordInfraCost, recordQcCost } from "@/server/studio/live-cost-recorder";
 import { completeCostEvent } from "@/server/provider-cost/provider-cost-event";
-import { estimateElevenLabsTtsCostUsd, OPENAI_DALLE3_IMAGE_USD, OPENAI_VISION_BASE_USD } from "@/lib/studio-cost-estimates";
+import { estimateElevenLabsTtsCostUsd, LIVE_IMAGE_EDIT_MAX_USD, OPENAI_VISION_BASE_USD } from "@/lib/studio-cost-estimates";
 import { priceImageEditUsage } from "@/lib/internal-reference-edit";
 import {
   FASE510B_CONSERVATIVE_PLATE_USD,
@@ -1029,7 +1029,7 @@ export async function advanceLiveProduction(input: {
       }).filter((item) => !/handover|street-view|praxis-location-overview/i.test(item.name ?? ""));
       if (shot.characters.length && !plateRefs.length) throw new Error("REFERENCE_REQUIRED");
       const spentUsd = spentUsdFromLogs(state.providers);
-      const plateBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: OPENAI_DALLE3_IMAGE_USD, budgetUsd: liveProductionBudgetUsd(input.email) });
+      const plateBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: LIVE_IMAGE_EDIT_MAX_USD, budgetUsd: liveProductionBudgetUsd(input.email) });
       if (!plateBudget.allowed) {
         state.status = "needs_review";
         state.error = plateBudget.reason;
@@ -1081,7 +1081,7 @@ export async function advanceLiveProduction(input: {
         staleFiles: [],
         rightsOk: true,
         budgetRemainingUsd: spentUsd == null ? 0 : Math.max(0, liveProductionBudgetUsd(input.email) - spentUsd),
-        estimatedUsd: OPENAI_DALLE3_IMAGE_USD,
+        estimatedUsd: LIVE_IMAGE_EDIT_MAX_USD,
         consentOk: true,
         streetViewIds: streetViewIds(),
         fingerprintInput: {
@@ -1120,7 +1120,7 @@ export async function advanceLiveProduction(input: {
         context: { uploadTarget: "live-production-plate", provider: "vercel_blob" },
       });
       shot.plateUrl = uploaded.url;
-      state.providers.push({ provider: "openai", model: resolveLiveImageEditModel(), purpose: "scene-plate", shotId: shot.id, estimatedUsd: OPENAI_DALLE3_IMAGE_USD, actualUsd: plate.measuredUsd, result: "ok", reused: false });
+      state.providers.push({ provider: "openai", model: resolveLiveImageEditModel(), purpose: "scene-plate", shotId: shot.id, estimatedUsd: LIVE_IMAGE_EDIT_MAX_USD, actualUsd: plate.measuredUsd, result: "ok", reused: false });
       await recordCostEvent({
         provider: "openai",
         actionType: COST_ACTION.OPENAI_SCENE_IMAGE,
@@ -1130,10 +1130,10 @@ export async function advanceLiveProduction(input: {
         status: "completed",
         unitType: COST_UNIT.REQUEST,
         unitsUsed: 1,
-        unitCostUsd: OPENAI_DALLE3_IMAGE_USD,
-        isEstimated: true,
+        unitCostUsd: plate.measuredUsd ?? LIVE_IMAGE_EDIT_MAX_USD,
+        isEstimated: plate.measuredUsd == null,
         skipBillingSync: true,
-        metadataJson: { purpose: "scene-plate", shotId: shot.id, certainty: "estimated" },
+        metadataJson: { purpose: "scene-plate", shotId: shot.id, certainty: plate.measuredUsd == null ? "unknown" : "calculated", ceilingUsd: LIVE_IMAGE_EDIT_MAX_USD },
       }).catch(() => undefined);
       const visualResult = await inspectPlateProduction({
         bytes,
@@ -1152,7 +1152,13 @@ export async function advanceLiveProduction(input: {
       if (paidLiveGenerationAllowed("vision")) {
         const spentUsd = spentUsdFromLogs(state.providers);
         const visionBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: 0.012, budgetUsd: liveProductionBudgetUsd(input.email) });
-        if (visionBudget.allowed) {
+        if (!visionBudget.allowed) {
+          state.status = "needs_review";
+          state.error = visionBudget.reason;
+          await saveState(project.id, state);
+          return progress(project.id, state, 0);
+        }
+        {
           const multimodal = await inspectPlateMultimodal({ bytes, shotId: shot.id, ...shotQcContext(shot) });
           visual.push(...multimodal.findings);
           if (outdoorLeakLocation(nextLocation) && /"indoorPlantVisible"\s*:\s*true/.test(multimodal.raw) && /"livingRoomFurnitureVisible"\s*:\s*true/.test(multimodal.raw)) {
@@ -1168,10 +1174,10 @@ export async function advanceLiveProduction(input: {
             status: "completed",
             unitType: COST_UNIT.REQUEST,
             unitsUsed: 1,
-            unitCostUsd: OPENAI_VISION_BASE_USD,
-            isEstimated: true,
+            unitCostUsd: multimodal.actualUsd ?? OPENAI_VISION_BASE_USD,
+            isEstimated: multimodal.actualUsd == null,
             skipBillingSync: true,
-            metadataJson: { purpose: "multimodal-qc", shotId: shot.id, certainty: "estimated" },
+            metadataJson: { purpose: "multimodal-qc", shotId: shot.id, certainty: multimodal.actualUsd == null ? "unknown" : "calculated" },
           }).catch(() => undefined);
           if (!shot.speech && /"mouthOpenAsIfSpeaking"\s*:\s*true/.test(multimodal.raw)) {
             visual.push({ id: `${shot.id}-silent-mouth`, verdict: "fail", note: "Tijdens een stille scène is een sprekende mond zichtbaar." });
@@ -1283,7 +1289,7 @@ export async function advanceLiveProduction(input: {
       });
       if (endNames.length && requiredIds.some((id) => !id)) throw new Error("REFERENCE_MISSING");
       const spentUsd = spentUsdFromLogs(state.providers);
-      const plateBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: OPENAI_DALLE3_IMAGE_USD, budgetUsd: liveProductionBudgetUsd(input.email) });
+      const plateBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: LIVE_IMAGE_EDIT_MAX_USD, budgetUsd: liveProductionBudgetUsd(input.email) });
       if (!plateBudget.allowed) {
         state.status = "needs_review";
         state.error = plateBudget.reason;
@@ -1308,7 +1314,21 @@ export async function advanceLiveProduction(input: {
         context: { uploadTarget: "live-production-plate", provider: "vercel_blob" },
       });
       shot.endPlateUrl = uploaded.url;
-      state.providers.push({ provider: "openai", model: resolveLiveImageEditModel(), purpose: "end-plate", shotId: shot.id, estimatedUsd: OPENAI_DALLE3_IMAGE_USD, actualUsd: plate.measuredUsd, result: "ok", reused: false });
+      state.providers.push({ provider: "openai", model: resolveLiveImageEditModel(), purpose: "end-plate", shotId: shot.id, estimatedUsd: LIVE_IMAGE_EDIT_MAX_USD, actualUsd: plate.measuredUsd, result: "ok", reused: false });
+      await recordCostEvent({
+        provider: "openai",
+        actionType: COST_ACTION.OPENAI_SCENE_IMAGE,
+        projectId: project.id,
+        userId: input.userId,
+        relatedJobId: `${project.id}:${shot.id}:end-plate`,
+        status: "completed",
+        unitType: COST_UNIT.REQUEST,
+        unitsUsed: 1,
+        unitCostUsd: plate.measuredUsd ?? LIVE_IMAGE_EDIT_MAX_USD,
+        isEstimated: plate.measuredUsd == null,
+        skipBillingSync: true,
+        metadataJson: { purpose: "end-plate", shotId: shot.id, certainty: plate.measuredUsd == null ? "unknown" : "calculated", ceilingUsd: LIVE_IMAGE_EDIT_MAX_USD },
+      }).catch(() => undefined);
       const visualResult = await inspectPlateProduction({
         bytes: plate.bytes,
         shotId: `${shot.id}-end`,
@@ -1324,6 +1344,13 @@ export async function advanceLiveProduction(input: {
       await recordQcCost({ userId: input.userId, projectId: project.id, images: 1, jobId: `${project.id}:${shot.id}:end-qc` });
       const visual = visualResult.findings;
       if (paidLiveGenerationAllowed("vision")) {
+        const visionBudget = budgetAllows({ spentUsd: spentUsdFromLogs(state.providers), reservedUsd: 0, nextUsd: 0.012, budgetUsd: liveProductionBudgetUsd(input.email) });
+        if (!visionBudget.allowed) {
+          state.status = "needs_review";
+          state.error = visionBudget.reason;
+          await saveState(project.id, state);
+          return progress(project.id, state, 0);
+        }
         const multimodal = await inspectPlateMultimodal({ bytes: plate.bytes, shotId: `${shot.id}-end`, ...shotQcContext(shot) });
         visual.push(...multimodal.findings);
         state.providers.push({ provider: "openai", model: "gpt-4o-mini", purpose: "multimodal-qc", shotId: `${shot.id}-end`, estimatedUsd: multimodal.costUsd, actualUsd: multimodal.actualUsd, result: "ok", reused: false });

@@ -44,13 +44,23 @@ export function recordedProviderUsd(value: number | null | undefined): number | 
   return value;
 }
 
-export function spentUsdFromLogs(rows: Array<{ estimatedUsd: number | null; actualUsd?: number | null; reused?: boolean }>): number | null {
+export function spentUsdFromLogs(rows: Array<{ estimatedUsd: number | null; actualUsd?: number | null; reused?: boolean; result?: string }>): number | null {
   let sum = 0;
   for (const row of rows) {
     if (row.reused) continue;
-    const usd = recordedProviderUsd(row.estimatedUsd) ?? recordedProviderUsd(row.actualUsd);
-    if (usd == null) return null;
-    sum += usd;
+    const estimated = recordedProviderUsd(row.estimatedUsd);
+    const actual = recordedProviderUsd(row.actualUsd);
+    if (actual != null) {
+      sum += estimated != null ? Math.max(actual, estimated) : actual;
+      continue;
+    }
+    if (row.result === "started" && estimated != null) {
+      sum += estimated;
+      continue;
+    }
+    if (Object.prototype.hasOwnProperty.call(row, "actualUsd") && actual == null) return null;
+    if (estimated == null) return null;
+    sum += estimated;
   }
   return Math.round(sum * 10000) / 10000;
 }

@@ -14,7 +14,7 @@ import { visualQcFromAnalysis, type VisualDetection } from "@/lib/studio-live-vi
 import { countHangingSugarBalls, foliageScore } from "@/server/studio/live-hanging-count";
 import type { PlateQcFinding } from "@/lib/studio-live-plate-qc";
 import { localQcProductionCost } from "@/lib/studio-live-cost-ledger";
-import { OPENAI_VISION_BASE_USD } from "@/lib/studio-cost-estimates";
+import { OPENAI_VISION_BASE_USD, priceGpt4oMiniUsage } from "@/lib/studio-cost-estimates";
 import { assertPaidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
 import { multimodalFindingsFromObservation } from "@/lib/studio-multimodal-qc-findings";
 
@@ -198,6 +198,7 @@ export async function inspectPlateMultimodal(input: {
     body: JSON.stringify({
       model: "gpt-4o-mini",
       temperature: 0,
+      max_tokens: 500,
       response_format: { type: "json_object" },
       messages: [{
         role: "user",
@@ -209,6 +210,7 @@ export async function inspectPlateMultimodal(input: {
     }),
   });
   const json = await response.json() as { choices?: Array<{ message?: { content?: string } }>; usage?: { prompt_tokens?: number; completion_tokens?: number } };
+  const actualUsd = priceGpt4oMiniUsage(json.usage);
   const raw = json.choices?.[0]?.message?.content ?? "";
   if (!response.ok || !raw) throw new Error(`VISION_${response.status}`);
   const parsed = JSON.parse(raw) as {
@@ -229,5 +231,5 @@ export async function inspectPlateMultimodal(input: {
     garden: input.garden,
     mascot: input.mascot,
   });
-  return { findings, costUsd: OPENAI_VISION_BASE_USD, actualUsd: null, raw };
+  return { findings, costUsd: OPENAI_VISION_BASE_USD, actualUsd, raw };
 }
