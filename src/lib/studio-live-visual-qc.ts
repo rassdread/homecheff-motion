@@ -47,7 +47,7 @@ const MINIATURE_HEIGHT = 0.3;
 const SERIES_HEIGHT = 0.5;
 
 export function outdoorLeakLocation(locationId?: string | null): boolean {
-  if (!locationId || locationId === "living-room" || locationId === "series-ending") return false;
+  if (!locationId || locationId === "living-room" || locationId === "series-ending" || locationId === "cheff-opening") return false;
   if (/^scene-location-\d+$/.test(locationId) || /end-card|eindkaart/.test(locationId)) return false;
   return true;
 }

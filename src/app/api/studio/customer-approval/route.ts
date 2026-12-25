@@ -76,7 +76,9 @@ export async function GET(request: Request) {
     qcRecords: live.qcRecords ?? [],
     qcSummary: live.error === "PLATE_QC_FAILED" && !(live.qcRecords ?? []).some((record) => record.result === "PROVEN_FAIL")
       ? "De productie stopte bij de plaatcontrole. De oorspronkelijke multimodale foutreden is niet bewaard."
-      : (live.qcRecords ?? []).find((record) => record.result === "PROVEN_FAIL")?.reason ?? null,
+      : live.error === "PLATE_QC_FAILED"
+        ? [...(live.qcRecords ?? [])].reverse().find((record) => record.result === "PROVEN_FAIL")?.reason ?? null
+        : null,
     audioMasterUrl: live.audioMasterUrl ?? null,
     dialogueStemUrl: live.dialogueStemUrl ?? null,
     commercialStemUrl: live.commercialStemUrl ?? null,

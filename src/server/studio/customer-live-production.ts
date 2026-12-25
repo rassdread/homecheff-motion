@@ -91,13 +91,13 @@ function hashQuote(value: string): string {
   return createHash("sha256").update(value).digest("hex").slice(0, 24);
 }
 
-function rememberQcRecords(state: LiveState, projectId: string, shot: LiveState["shots"][number], findings: Array<{ id: string; verdict: string; note: string }>, method: string, model: string | null, providerCostUsd: number | null) {
+function rememberQcRecords(state: LiveState, projectId: string, shot: LiveState["shots"][number], findings: Array<{ id: string; verdict: string; note: string }>, method: string, model: string | null, providerCostUsd: number | null, mediaUrl?: string | null) {
   const records = findings.map((finding) => liveQcRecord({
     jobId: `${projectId}:${shot.id}:${method}`,
     projectId,
     sceneId: shot.id,
     assetId: shot.id,
-    mediaUrl: shot.plateUrl ?? null,
+    mediaUrl: mediaUrl ?? shot.plateUrl ?? null,
     method,
     model,
     properties: [finding.id],
@@ -932,10 +932,66 @@ export async function advanceLiveProduction(input: {
       if (plateQcBlocksMotion(findings) || visualQcBlocksApproval(findings)) blocked = true;
       else if (shot.plateUrl) shot.plateApproved = true;
     }
+    if (!blocked && fase575PaidTestAllowed(input.email)) {
+      for (const shot of state.shots) {
+        if (!(shot.motionMode === "start_end" || shot.id === "scene-1") || !shot.endPlateUrl || shot.endPlateApproved) continue;
+        const endBytes = await download(shot.endPlateUrl);
+        const visualResult = await inspectPlateProduction({
+          bytes: endBytes,
+          shotId: `${shot.id}-end`,
+          expectedHumans: (shot.endCharacters?.length ? shot.endCharacters : shot.characters).length,
+          locationId: shot.locationId ?? "cheff-opening",
+          seriesScale: true,
+          expectedProductCount: null,
+          silentCharacter: true,
+          referenceBytes: null,
+          characters: shot.endCharacters?.length ? shot.endCharacters : shot.characters,
+          clothingStage: "plate",
+          neutralCheffClothing: true,
+        });
+        const findings = [...visualResult.findings];
+        if (paidLiveGenerationAllowed("vision")) {
+          const visionBudget = budgetAllows({ spentUsd: productionSpentUsd(input.email, state), reservedUsd: 0, nextUsd: 0.012, budgetUsd: productionBudgetUsd(input.email, state) });
+          if (!visionBudget.allowed) {
+            blocked = true;
+            state.error = visionBudget.reason;
+            break;
+          }
+          const multimodal = await inspectPlateMultimodal({ bytes: endBytes, shotId: `${shot.id}-end`, ...shotQcContext(shot), neutralCheffClothing: true });
+          findings.push(...multimodal.findings);
+          state.providers.push({ provider: "openai", model: "gpt-4o-mini", purpose: "multimodal-qc", shotId: `${shot.id}-end`, estimatedUsd: multimodal.costUsd, actualUsd: multimodal.actualUsd, result: "ok", reused: false });
+          await recordCostEvent({
+            provider: "openai",
+            actionType: COST_ACTION.OPENAI_VISION,
+            projectId: project.id,
+            userId: input.userId,
+            relatedJobId: `${project.id}:${shot.id}:end-vision-recheck`,
+            status: "completed",
+            unitType: COST_UNIT.REQUEST,
+            unitsUsed: 1,
+            unitCostUsd: multimodal.actualUsd ?? OPENAI_VISION_BASE_USD,
+            isEstimated: multimodal.actualUsd == null,
+            skipBillingSync: true,
+            metadataJson: { purpose: "multimodal-qc-end-recheck", shotId: shot.id, certainty: multimodal.actualUsd == null ? "unknown" : "calculated" },
+          }).catch(() => undefined);
+          const locationId = shot.locationId ?? "cheff-opening";
+          if (outdoorLeakLocation(locationId) && /"indoorPlantVisible"\s*:\s*true/.test(multimodal.raw) && /"livingRoomFurnitureVisible"\s*:\s*true/.test(multimodal.raw)) {
+            findings.push({ id: `${shot.id}-end-location`, verdict: "fail", note: "Een buitenlocatie toont nog woonkamer- of plantkenmerken." });
+          }
+        }
+        rememberQcRecords(state, project.id, shot, findings, "end-plate-recheck", paidLiveGenerationAllowed("vision") ? "gpt-4o-mini" : "rtdetr-tesseract", null, shot.endPlateUrl);
+        if (plateQcBlocksMotion(findings) || visualQcBlocksApproval(findings)) {
+          shot.endPlateApproved = false;
+          blocked = true;
+        } else {
+          shot.endPlateApproved = true;
+        }
+      }
+    }
     state.qcNeedsReview = true;
     state.status = "needs_review";
     state.error = blocked ? "PLATE_QC_FAILED" : "PLATE_QC_NEEDS_REVIEW";
-    if (!blocked && fase575PaidTestAllowed(input.email) && state.shots.some((shot) => (shot.motionMode === "start_end" || shot.id === "scene-1") && shot.plateUrl && !shot.endPlateUrl)) {
+    if (!blocked && fase575PaidTestAllowed(input.email) && state.shots.some((shot) => (shot.motionMode === "start_end" || shot.id === "scene-1") && shot.plateUrl && (!shot.endPlateUrl || shot.endPlateApproved))) {
       const previous = state;
       state = {
         ...previous,
@@ -1450,7 +1506,7 @@ export async function advanceLiveProduction(input: {
         visual.push(...multimodal.findings);
         state.providers.push({ provider: "openai", model: "gpt-4o-mini", purpose: "multimodal-qc", shotId: `${shot.id}-end`, estimatedUsd: multimodal.costUsd, actualUsd: multimodal.actualUsd, result: "ok", reused: false });
       }
-      rememberQcRecords(state, project.id, shot, visual, "end-plate-qc", paidLiveGenerationAllowed("vision") ? "gpt-4o-mini" : "rtdetr-tesseract", null);
+      rememberQcRecords(state, project.id, shot, visual, "end-plate-qc", paidLiveGenerationAllowed("vision") ? "gpt-4o-mini" : "rtdetr-tesseract", null, shot.endPlateUrl);
       if (plateQcBlocksMotion(visual) || visualQcBlocksApproval(visual)) {
         shot.endPlateApproved = false;
         state.status = "needs_review";

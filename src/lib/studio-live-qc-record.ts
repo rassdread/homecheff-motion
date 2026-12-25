@@ -72,8 +72,9 @@ export function liveQcRecord(input: {
 }
 
 export function customerQcSummary(records: LiveQcRecord[] | undefined, error?: string | null): string {
-  const fail = records?.find((record) => record.result === "PROVEN_FAIL");
-  if (fail) return fail.reason;
+  const fail = [...(records ?? [])].reverse().find((record) => record.result === "PROVEN_FAIL");
+  if (fail && error === "PLATE_QC_FAILED") return fail.reason;
+  if (fail && !error) return fail.reason;
   const review = records?.find((record) => record.result === "MANUAL_REVIEW_REQUIRED" || record.result === "INCONCLUSIVE");
   if (review) return review.reason;
   if (error === "PLATE_QC_FAILED") {

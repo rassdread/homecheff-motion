@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { visualQcFromAnalysis } from "./studio-live-visual-qc";
+import { outdoorLeakLocation, visualQcFromAnalysis } from "./studio-live-visual-qc";
 import { multimodalFindingsFromObservation } from "./studio-multimodal-qc-findings";
 import { FASE_575C_ADDITIONAL_USD, fase575CheffOpeningShot, fase575CheffTransformationMotionPrompt } from "./studio-fase575-test-access";
 import { neutralizeCheffClothingLocally } from "../server/studio/cheff-clothing-neutralize";
@@ -31,6 +31,22 @@ test("neutral clothing QC fails leftover CHEF, CHEFF or HomeCheff text", () => {
     neutralCheffClothing: true,
   });
   assert.equal(vision.some((finding) => finding.verdict === "fail" && /neutraal/.test(finding.note)), true);
+});
+
+test("the CHEFF opening is an indoor transformation, not an outdoor leak", () => {
+  assert.equal(outdoorLeakLocation("cheff-opening"), false);
+  assert.equal(outdoorLeakLocation("outdoor-1"), true);
+  const opening = visualQcFromAnalysis({
+    shotId: "scene-1-end",
+    expectedHumans: 1,
+    locationId: "cheff-opening",
+    ocr: [],
+    detections: [{ label: "person", confidence: 0.97, box: { x: 0.2, y: 0.1, width: 0.6, height: 0.8 } }],
+    foliageScore: 0.22,
+    identityScore: 0.8,
+    neutralCheffClothing: true,
+  });
+  assert.equal(opening.some((finding) => finding.id.endsWith("-location") && finding.verdict === "fail"), false);
 });
 
 test("the transformation prompt asks for a gradual change and keeps clothing blank", () => {
@@ -65,6 +81,8 @@ test("local neutralization removes apron lettering without a generator", async (
   assert.match(production, /FASE_575C_ADDITIONAL_USD/);
   assert.match(production, /shot\.motionMode !== "start_end" \|\| Boolean\(shot\.endPlateUrl\)/);
   assert.match(production, /state\.error !== "PLATE_QC_FAILED"/);
+  assert.match(production, /end-plate-recheck/);
+  assert.match(production, /shot\.endPlateApproved/);
   const repair = readFileSync("src/app/api/studio/customer-brand-repair/route.ts", "utf8");
   assert.match(repair, /neutralizeCheffClothingLocally/);
   assert.doesNotMatch(repair, /repairCheffApronLocally/);
