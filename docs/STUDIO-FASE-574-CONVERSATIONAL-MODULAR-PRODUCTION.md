@@ -13,8 +13,8 @@ Historische SHA’s uit 5.73F zijn niet overgenomen. Opnieuw gemeten:
 
 | Controle | Actuele stand |
 |---|---|
-| Frontend | `9aa433161f9a54782c88062f5851196d58163014`, Vercel `dpl_J2JAeH6JFZykmvH1eMwR6cs9RDoT` |
-| Worker | `9aa433161f9a54782c88062f5851196d58163014`, Render Manual Deploy `dep-dcmvj17b9u1s73agr600` |
+| Frontend | `227d1f16dd90f8791d1009ba24387c6ec2a0af74`, Vercel `dpl_GzaZBjdohaNsgzkPb5dB2LSkZ8Tk` |
+| Worker | `227d1f16dd90f8791d1009ba24387c6ec2a0af74`, Render Manual Deploy `dep-dcmvnemi0phs73e7baag` |
 | Compatibility | `ok: true`, `shaMatch: true`, `contractMatch: true`, resolver `574-variant-selection-v2`, QC `real-media-qc-v2` |
 | Worker health / video-health | ok |
 | Account | Steve, `cmszybweq0000jl046b7qqvt5`, `steve@homecheff.eu` |
@@ -198,11 +198,11 @@ Simulatie dekt de filmflow. Live LLM is niet gedraaid. Echte nieuwe media zijn n
 
 ## 12. Gewijzigde bestanden
 
-Zie git `9d492c86..9aa43316`: variantselectie, resolver, generic plan, QC-records, multimodal findings, owned-media, review, proposal/home chat, follow-up, modular film, cinematic appearances, library match, customer intent, release contract, 5.74-tests.
+Zie git `9d492c86..227d1f16`: variantselectie, resolver, generic plan, QC-records, multimodal findings, owned-media, review, proposal/home chat, follow-up, modular film, cinematic appearances, library match, customer intent, release contract, 5.74-tests en dit rapport.
 
 ## 13. Screenshots
 
-- Review 5.73F: eigenaar ziet scene-1-plaat, `PLATE_QC_FAILED`, ontbrekende oorspronkelijke reden, geen eindvideo.
+- Review 5.73F, opnieuw gezien op live `227d1f16`: eigenaar ziet scene-1-plaat via `/api/studio/owned-media`, `PLATE_QC_FAILED`, ontbrekende oorspronkelijke reden, geen eindvideo. De historische plaat toont nog de oorspronkelijke 3D-CHEFF; die productie is niet opnieuw gegenereerd.
 - Proposal na herstel: drie chatberichten, personages inclusief CHEFF Realistisch, wallet 2356 HC.
 
 ## 14. Beveiliging
@@ -221,9 +221,10 @@ Private media blijft private. Unauth geblokkeerd. Publieke paid chat, subscripti
 ## 16. Deployment
 
 Codecommits: `3a5e119c`, `a3ff6211`, `ab7304d3`, `9aa43316`.  
-Frontend: Vercel `dpl_J2JAeH6JFZykmvH1eMwR6cs9RDoT`, SHA `9aa43316`.  
-Worker: Render Manual Deploy `dep-dcmvj17b9u1s73agr600`, SHA `9aa43316`. Auto-Deploy bleef uit.  
-Compatibility groen, SHA en contract gelijk.
+Documentatiecommit: `227d1f16`.  
+Frontend: Vercel `dpl_GzaZBjdohaNsgzkPb5dB2LSkZ8Tk`, SHA `227d1f16`.  
+Worker: Render Manual Deploy `dep-dcmvnemi0phs73e7baag`, SHA `227d1f16`. Auto-Deploy bleef uit.  
+Compatibility groen, SHA en contract gelijk. Een latere documentatiecorrectie van deze SHA-regel wijzigt de runtime niet.
 
 ## 17. Verplichte vlaggen
 
@@ -272,8 +273,8 @@ Compatibility groen, SHA en contract gelijk.
 | PRIVATE_MEDIA_ACCESS_PRESERVED | ja |
 | WALLET_INTEGRITY_VERIFIED | ja, 2356 HC |
 | FRONTEND_DEPLOYED | ja |
-| WORKER_DEPLOYED | ja, `9aa43316` |
-| LIVE_VERSION_CONSISTENCY_VERIFIED | ja, frontend en worker `9aa43316` |
+| WORKER_DEPLOYED | ja, `227d1f16` |
+| LIVE_VERSION_CONSISTENCY_VERIFIED | ja, frontend en worker `227d1f16` |
 | LIVE_CHAT_UI_VERIFIED | ja |
 | LIVE_LLM_CONVERSATION_VERIFIED | nee |
 | SIMULATED_END_TO_END_FILM_FLOW_VERIFIED | ja, mocks/tests |
