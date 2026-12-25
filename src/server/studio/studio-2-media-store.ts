@@ -33,6 +33,8 @@ import {
 import type { StudioLibraryAssetFamily } from "@/lib/studio-library-types";
 import { upsertLibraryAsset, type StudioLibraryAssetRow } from "@/server/studio-library/library-asset-service";
 import { commitUserStorage, releaseUserStorage, reserveUserStorage } from "@/server/studio-account/studio-storage-enforcement";
+import { persistLiveProductionBytes } from "@/server/studio/live-local-media";
+import { isPrivateBlobConfigured } from "@/lib/vercel-blob-config";
 
 const SOURCE_KIND = "customer_upload";
 
@@ -208,8 +210,38 @@ export async function ingestCustomerMedia(input: {
     };
   }
   const fileName = `${hash}.${classified.media.extension}`;
+  let tempProbe: string | null = null;
   try {
-    const file = await writeOwned(input.ownerId, fileName, input.bytes);
+    let file: string | null = null;
+    let storageKey = storageKeyFor(input.ownerId, fileName);
+    let backingStore = "local_media";
+    let previewUrl = "";
+    let downloadUrl = "";
+    if (!isPrivateBlobConfigured()) {
+      try {
+        file = await writeOwned(input.ownerId, fileName, input.bytes);
+      } catch {
+        file = null;
+      }
+    }
+    if (!file) {
+      tempProbe = path.join(tmpdir(), `hc-library-${fileName}`);
+      await writeFile(tempProbe, input.bytes);
+      file = tempProbe;
+      const uploaded = await persistLiveProductionBytes({
+        ownerId: input.ownerId,
+        pathname: `production/${input.ownerId}/library-${hash}.${classified.media.extension}`,
+        body: input.bytes,
+        contentType: classified.media.mimeType,
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        context: { uploadTarget: "library-media", provider: "local" },
+      });
+      storageKey = uploaded.pathname;
+      backingStore = "blob_manifest";
+      previewUrl = uploaded.url;
+      downloadUrl = uploaded.url;
+    }
     const imageSize = classified.media.kind === "image" ? readImageSize(input.bytes) : null;
     const probe = await probeFile(file, classified.media.kind, imageSize);
     const plan = planMediaAnalysis(hash);
@@ -221,11 +253,11 @@ export async function ingestCustomerMedia(input: {
       category: classified.media.kind,
       title: input.fileName.replace(/\.[a-z0-9]+$/i, "").slice(0, 120) || "Bestand",
       origin: "uploaded",
-      previewUrl: "",
-      downloadUrl: "",
-      storageKey: storageKeyFor(input.ownerId, fileName),
+      previewUrl,
+      downloadUrl,
+      storageKey,
       mimeType: classified.media.mimeType,
-      backingStore: "local_media",
+      backingStore,
       sourceKind: SOURCE_KIND,
       sourceId: hash,
       width,
@@ -251,20 +283,24 @@ export async function ingestCustomerMedia(input: {
       },
     });
     const delivery = `/api/studio/library/media/${asset.id}`;
-    const saved = await prisma.studioLibraryAsset.update({
-      where: { id: asset.id },
-      data: { previewUrl: delivery, downloadUrl: `${delivery}?download=1` },
-    });
+    const saved = backingStore === "local_media"
+      ? await prisma.studioLibraryAsset.update({
+          where: { id: asset.id },
+          data: { previewUrl: delivery, downloadUrl: `${delivery}?download=1` },
+        })
+      : asset;
     await commitUserStorage({
       userId: input.ownerId,
       reservationId: hold.reservationId,
       actualBytes: input.bytes.length,
-      storageKey: storageKeyFor(input.ownerId, fileName),
+      storageKey,
     });
     return { ok: true, asset: saved, reused: false };
   } catch {
     await releaseUserStorage(input.ownerId, hold.reservationId);
     return { ok: false, status: 500, code: "STORE_FAILED", messageNl: "Het bestand is niet opgeslagen." };
+  } finally {
+    if (tempProbe) await rm(tempProbe, { force: true }).catch(() => undefined);
   }
 }
 

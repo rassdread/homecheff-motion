@@ -92,6 +92,11 @@ test("chat add menu covers multimedia and local analysis stays unpaid", () => {
   const proposal = readFileSync("src/app/studio/app/proposal/page.tsx", "utf8");
   assert.match(proposal, /StudioChatAddMenu/);
   assert.doesNotMatch(proposal, /Foto's toevoegen/);
+  const addMenu = readFileSync("src/components/studio-2/studio-chat-add-menu.tsx", "utf8");
+  assert.match(addMenu, /REFERENCE_ONLY/);
+  const ingest = readFileSync("src/server/studio/studio-2-media-store.ts", "utf8");
+  assert.match(ingest, /blob_manifest/);
+  assert.match(ingest, /persistLiveProductionBytes/);
   const montage = readFileSync("src/server/studio/chat-media-montage.ts", "utf8");
   assert.match(montage, /requestWorkerReuseMedia/);
   assert.match(montage, /production\/\$\{input.ownerId\}/);

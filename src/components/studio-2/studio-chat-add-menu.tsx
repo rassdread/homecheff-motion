@@ -126,7 +126,7 @@ export function StudioChatAddMenu({
                     className="s2-row"
                     onClick={() => {
                       setOpen(false);
-                      setPicking(kind.id === "characters" ? "PRIMARY_CHARACTER" : "ENVIRONMENT_REFERENCE");
+                      setPicking(kind.id === "characters" ? "PRIMARY_CHARACTER" : "REFERENCE_ONLY");
                     }}
                   >
                     <span>{en ? kind.en : kind.nl}</span>
