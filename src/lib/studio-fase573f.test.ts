@@ -14,6 +14,9 @@ import {
 import { runWithPaidActor } from "./studio-paid-actor";
 import { resolveProductionCharacter } from "./studio-character-resolver";
 import { parentCharacterIdFromRecord, stampParentCharacterId } from "./studio-character-production-lock";
+import { applyTurnToDraft, planCustomerTurn } from "./studio-2-customer-ai";
+import { composeCustomerMessage, emptyDraft } from "./studio-2-customer-draft";
+import { customerChatDestination } from "./studio-2-customer-intent";
 
 const openEnv = {
   STUDIO_PAID_TEST_573F: "1",
@@ -112,4 +115,23 @@ test("CHEFF Realistisch keeps the production parent id and does not replace the 
   assert.equal(resolved?.variantId, variantId);
   assert.equal(resolved?.parentCharacterId, parentId);
   assert.equal(library[0]?.name, "HomeCheff - The Journey - CHEFF");
+});
+
+test("the live trial brief stays a new customer proposal", () => {
+  const brief = "Maak een fotorealistische commercial van 15 seconden voor HomeCheff. HomeCheff - The Journey - CHEFF en CHEFF Realistisch presenteren verse groenten uit eigen tuin in drie samenhangende scènes. Nederlandse stem, lipsync, ondertiteling, bestaande muziek en een verzorgde eindkaart met het HomeCheff-logo. Verticaal 9:16, 1080x1920.";
+  const turn = planCustomerTurn({ message: brief });
+  const draft = applyTurnToDraft({ ...emptyDraft(), prompt: brief }, turn);
+  const message = composeCustomerMessage({
+    title: null,
+    versionNumber: null,
+    prompt: brief,
+    timecode: draft.timecode,
+    spoken: draft.spoken,
+    subtitle: draft.subtitle,
+    onscreen: draft.onscreen,
+    website: draft.website,
+    notes: { ...draft.notes, ...(draft.musicVolume !== 1 ? { Muziekvolume: String(draft.musicVolume) } : {}) },
+  });
+  assert.equal(draft.musicVolume, 1);
+  assert.equal(customerChatDestination(message, false).to, "proposal");
 });

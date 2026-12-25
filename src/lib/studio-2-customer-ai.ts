@@ -749,9 +749,10 @@ export function planCustomerTurn(input: {
     patches.push({ setting: "durationSeconds", value: 28, scope: "video" });
   }
   const repairs = planRepairs(text);
-  if (repairs.length >= 2) {
+  const creatingVideo = /\b(maak(?:en)?|make|create|produceer)\b/.test(text) && /(commercial|video|film|reclame|promo)/.test(text);
+  if (repairs.length >= 2 && !creatingVideo) {
     for (const item of repairs) {
-      if (item.kind === "local-edit" && /muziek/.test(item.text) && !patches.some((patch) => patch.setting === "musicVolume")) {
+      if (item.kind === "local-edit" && /muziek/.test(item.text) && /(zachter|harder|te hard|te zacht|volume|quieter|louder|softer)/.test(item.text) && !patches.some((patch) => patch.setting === "musicVolume")) {
         patches.push({ setting: "musicVolume", value: 0.22, scope: "video" });
       }
       if (/(broek|kleding|schoen)/.test(item.text) && !patches.some((patch) => patch.setting === "outfit")) {

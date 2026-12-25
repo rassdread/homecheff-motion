@@ -105,6 +105,14 @@ test("a fixture scenario is accepted and a clothing rule is not", () => {
   assert.ok(rejected.rejected.includes("duurzame voorkeur niet bevestigd"));
 });
 
+test("a new commercial brief that mentions existing music does not become a volume edit", () => {
+  const brief = "Maak een fotorealistische commercial van 15 seconden voor HomeCheff. HomeCheff - The Journey - CHEFF en CHEFF Realistisch presenteren verse groenten uit eigen tuin in drie samenhangende scènes. Nederlandse stem, lipsync, ondertiteling, bestaande muziek en een verzorgde eindkaart met het HomeCheff-logo. Verticaal 9:16, 1080x1920.";
+  const turn = planCustomerTurn({ message: brief });
+  assert.equal(turn.patches.some((patch) => patch.setting === "musicVolume"), false);
+  const next = applyTurnToDraft(emptyDraft(), turn);
+  assert.equal(next.musicVolume, 1);
+});
+
 test("manual volume follows the same draft", () => {
   const turn = planCustomerTurn({ message: "de muziek mag iets zachter" });
   const next = applyTurnToDraft(emptyDraft("p", "v", 1), turn);
