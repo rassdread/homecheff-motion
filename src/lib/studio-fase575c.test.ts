@@ -6,6 +6,7 @@ import { outdoorLeakLocation, visualQcFromAnalysis } from "./studio-live-visual-
 import { multimodalFindingsFromObservation } from "./studio-multimodal-qc-findings";
 import { FASE_575C_ADDITIONAL_USD, fase575CheffOpeningShot, fase575CheffTransformationMotionPrompt } from "./studio-fase575-test-access";
 import { neutralizeCheffClothingLocally } from "../server/studio/cheff-clothing-neutralize";
+import { readSignedProviderMediaUrl, signProviderMediaUrl } from "./studio-provider-media";
 import sharp from "sharp";
 
 test("neutral clothing QC fails leftover CHEF, CHEFF or HomeCheff text", () => {
@@ -92,6 +93,30 @@ test("the transformation prompt asks for a gradual change and keeps clothing bla
   assert.equal(FASE_575C_ADDITIONAL_USD, 0.587);
 });
 
+test("private plates get a short-lived signed provider URL", () => {
+  const previous = process.env.AUTH_SECRET;
+  process.env.AUTH_SECRET = previous?.trim() || "test-secret-at-least-16chars";
+  const privateUrl = "https://abc.private.blob.vercel-storage.com/studio/plate.png";
+  const signed = signProviderMediaUrl(privateUrl, 1_700_000_000_000);
+  const parsed = new URL(signed);
+  assert.equal(parsed.origin, "https://studio.homecheff.eu");
+  assert.equal(parsed.pathname, "/api/studio/provider-media");
+  assert.equal(readSignedProviderMediaUrl({
+    encodedUrl: parsed.searchParams.get("u"),
+    expiresAt: parsed.searchParams.get("exp"),
+    signature: parsed.searchParams.get("sig"),
+    now: 1_700_000_000_000,
+  }), privateUrl);
+  assert.equal(readSignedProviderMediaUrl({
+    encodedUrl: parsed.searchParams.get("u"),
+    expiresAt: parsed.searchParams.get("exp"),
+    signature: parsed.searchParams.get("sig"),
+    now: 1_700_000_000_000 + 16 * 60 * 1000,
+  }), null);
+  if (previous === undefined) delete process.env.AUTH_SECRET;
+  else process.env.AUTH_SECRET = previous;
+});
+
 test("local neutralization removes apron lettering without a generator", async () => {
   const branded = await sharp({
     create: { width: 200, height: 320, channels: 3, background: { r: 18, g: 72, b: 42 } },
@@ -125,6 +150,11 @@ test("local neutralization removes apron lettering without a generator", async (
   assert.match(owned, /endPlateUrl/);
   const reachable = readFileSync("src/server/studio/live-local-media.ts", "utf8");
   assert.match(reachable, /isPrivateBlobUrl\(url\)/);
-  assert.match(reachable, /inlinePrivateImage/);
+  assert.match(reachable, /signProviderMediaUrl/);
   assert.match(production, /ImageDownloadFailure/);
+  assert.match(production, /failedDownloads < 2/);
+  const providerMedia = readFileSync("src/app/api/studio/provider-media/route.ts", "utf8");
+  assert.match(providerMedia, /readSignedProviderMediaUrl/);
+  assert.doesNotMatch(providerMedia, /requireActiveUser/);
 });
+

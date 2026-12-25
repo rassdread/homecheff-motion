@@ -1647,8 +1647,8 @@ export async function advanceLiveProduction(input: {
       if (status === "failed") {
         const errCode = typeof polled.json.err_code === "string" ? polled.json.err_code : "";
         const credits = typeof polled.json.credits === "number" ? polled.json.credits : null;
-        const alreadyRetriedDownload = state.providers.some((row) => row.purpose === "motion-1080p" && row.shotId === shot.id && row.result === "failed" && row.actualUsd === 0);
-        if (errCode === "ImageDownloadFailure" && credits === 0 && !shot.motionUrl && !alreadyRetriedDownload) {
+        const failedDownloads = state.providers.filter((row) => row.purpose === "motion-1080p" && row.shotId === shot.id && row.result === "failed" && row.actualUsd === 0).length;
+        if (errCode === "ImageDownloadFailure" && credits === 0 && !shot.motionUrl && failedDownloads < 2) {
           const failedTaskId = shot.motionTaskId;
           shot.motionTaskId = undefined;
           const started = [...state.providers].reverse().find((row) => row.purpose === "motion-1080p" && row.shotId === shot.id && row.result === "started");

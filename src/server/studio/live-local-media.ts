@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
+import { signProviderMediaUrl } from "@/lib/studio-provider-media";
 import { classifyExportBlobFailure, downloadStudioMedia, isPrivateBlobConfigured, isPrivateBlobUrl, uploadCustomerMediaBlob, uploadPublicBlob, type BlobUploadParams } from "@/lib/vercel-blob-config";
 
 export const LIVE_LOCAL_MEDIA_PREFIX = "/api/studio/live-local-media/";
@@ -122,18 +123,17 @@ function imageDataUrl(bytes: Buffer, contentType: string): string {
   return `data:${mime};base64,${bytes.toString("base64")}`;
 }
 
-async function inlinePrivateImage(url: string): Promise<string> {
+async function reachablePrivateImage(url: string): Promise<string> {
   const response = await downloadStudioMedia(url);
   if (!response.ok) throw new Error("MEDIA_DOWNLOAD_FAILED");
   const bytes = Buffer.from(await response.arrayBuffer());
-  const contentType = response.headers.get("content-type") || "image/png";
   if (bytes.length >= VIDU_INLINE_IMAGE_MAX_BYTES) throw new Error("VIDU_IMAGE_TOO_LARGE");
-  return imageDataUrl(bytes, contentType);
+  return signProviderMediaUrl(url);
 }
 
 export async function viduReachableMedia(url: string, kind: "image" | "audio" | "video"): Promise<string> {
   if (url.startsWith("data:")) return url;
-  if (kind === "image" && isPrivateBlobUrl(url)) return inlinePrivateImage(url);
+  if (kind === "image" && isPrivateBlobUrl(url)) return reachablePrivateImage(url);
   if (url.startsWith("https://")) return url;
   if (!isLiveLocalMediaUrl(url)) return url;
   const media = await readLiveLocalMedia(url);
