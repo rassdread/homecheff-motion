@@ -1155,6 +1155,7 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
   }
   const exportQc = finalExportQc({
     hasDialogue: state.shots.some((shot) => Boolean(shot.speechUrl || shot.speech)),
+    dialogueRequired: state.shots.some((shot) => Boolean(shot.speech)),
     hasMusic: Boolean(standalone.url),
     hasSubtitles: Boolean(srt.url && subtitled.url),
     hasBranding: Boolean(branded.url),

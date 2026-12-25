@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { customerDeliveryAllowed, finalExportQc } from "./studio-live-qc";
 import { outdoorLeakLocation, visualQcFromAnalysis } from "./studio-live-visual-qc";
 import { multimodalFindingsFromObservation } from "./studio-multimodal-qc-findings";
 import { FASE_575C_ADDITIONAL_USD, fase575CheffOpeningShot, fase575CheffTransformationMotionPrompt } from "./studio-fase575-test-access";
@@ -47,6 +48,36 @@ test("the CHEFF opening is an indoor transformation, not an outdoor leak", () =>
     neutralCheffClothing: true,
   });
   assert.equal(opening.some((finding) => finding.id.endsWith("-location") && finding.verdict === "fail"), false);
+});
+
+test("a silent transformation export does not fail for missing dialogue", () => {
+  const silent = finalExportQc({
+    hasDialogue: false,
+    dialogueRequired: false,
+    hasMusic: true,
+    hasSubtitles: true,
+    hasBranding: true,
+    hasEndCard: true,
+    hasFinalPose: true,
+    finalPoseRequired: false,
+    musicOverDialogue: false,
+  });
+  assert.equal(silent.some((finding) => finding.id === "dialogue" && finding.verdict === "pass"), true);
+  assert.equal(customerDeliveryAllowed(silent), true);
+  const spokenMissing = finalExportQc({
+    hasDialogue: false,
+    hasMusic: true,
+    hasSubtitles: true,
+    hasBranding: true,
+    hasEndCard: true,
+    hasFinalPose: true,
+    finalPoseRequired: false,
+    musicOverDialogue: false,
+  });
+  assert.equal(spokenMissing.some((finding) => finding.id === "dialogue" && finding.verdict === "fail"), true);
+  assert.equal(customerDeliveryAllowed(spokenMissing), false);
+  const montage = readFileSync("src/server/studio/live-montage-job.ts", "utf8");
+  assert.match(montage, /dialogueRequired: state\.shots\.some\(\(shot\) => Boolean\(shot\.speech\)\)/);
 });
 
 test("the transformation prompt asks for a gradual change and keeps clothing blank", () => {

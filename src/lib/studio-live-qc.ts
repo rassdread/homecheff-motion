@@ -235,6 +235,7 @@ export function postLipsyncQc(shot: LiveQcShot, options?: { requireUrl?: boolean
 
 export function finalExportQc(input: {
   hasDialogue: boolean;
+  dialogueRequired?: boolean;
   hasMusic: boolean;
   hasSubtitles: boolean;
   hasBranding: boolean;
@@ -362,7 +363,7 @@ export function finalExportQc(input: {
     }
   }
   return [
-    { id: "dialogue", stage: "final_export", verdict: input.hasDialogue ? "pass" : "fail", note: "Gesproken tekst moet in de eindmix zitten." },
+    { id: "dialogue", stage: "final_export", verdict: input.hasDialogue || input.dialogueRequired === false ? "pass" : "fail", note: input.dialogueRequired === false ? "Deze productie vraagt geen gesproken tekst." : "Gesproken tekst moet in de eindmix zitten." },
     { id: "music", stage: "final_export", verdict: input.hasMusic ? "needs_human" : "fail", note: "Aanwezige muziekbestanden zijn geen bewijs dat de muziek in de export doorloopt." },
     { id: "music-balance", stage: "final_export", verdict: input.musicOverDialogue ? "fail" : "uncertain", note: "Verstaanbaarheid blijft een luistertest." },
     { id: "subtitles", stage: "final_export", verdict: input.hasSubtitles ? "pass" : "fail", note: "Gevraagde ondertiteling moet zichtbaar zijn." },
