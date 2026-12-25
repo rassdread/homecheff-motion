@@ -930,10 +930,35 @@ export async function advanceLiveProduction(input: {
       }
       rememberQcRecords(state, project.id, shot, findings, "local-recheck", "rtdetr-tesseract", 0);
       if (plateQcBlocksMotion(findings) || visualQcBlocksApproval(findings)) blocked = true;
+      else if (shot.plateUrl) shot.plateApproved = true;
     }
     state.qcNeedsReview = true;
     state.status = "needs_review";
     state.error = blocked ? "PLATE_QC_FAILED" : "PLATE_QC_NEEDS_REVIEW";
+    if (!blocked && fase575PaidTestAllowed(input.email) && state.shots.some((shot) => (shot.motionMode === "start_end" || shot.id === "scene-1") && shot.plateUrl && !shot.endPlateUrl)) {
+      const previous = state;
+      state = {
+        ...previous,
+        status: "generating",
+        error: undefined,
+        quoteHash: expected,
+        title: plan.title,
+        messages: input.messages,
+        cursor: 0,
+        shots: plan.shots.map((shot) => {
+          const prior = previous.shots.find((item) => item.id === shot.id);
+          const reuseStartPlate = Boolean(prior?.plateUrl && shot.id === "scene-1");
+          return {
+            ...shot,
+            plateUrl: reuseStartPlate ? prior?.plateUrl : undefined,
+            plateApproved: reuseStartPlate ? prior?.plateApproved : undefined,
+            plateNeutralized: reuseStartPlate ? prior?.plateNeutralized : undefined,
+            endPlateUrl: reuseStartPlate ? prior?.endPlateUrl : undefined,
+            endPlateApproved: reuseStartPlate ? prior?.endPlateApproved : undefined,
+          };
+        }),
+      };
+    }
     await saveState(project.id, state);
   }
   if (state.status === "needs_review" && state.error === "PLATE_QC_NEEDS_REVIEW" && mayStartMotionForCustomer(state)) {
@@ -946,7 +971,7 @@ export async function advanceLiveProduction(input: {
       await saveState(project.id, state);
     }
   }
-  if (state.status === "needs_review" && state.quoteHash !== expected) {
+  if (state.status === "needs_review" && state.error !== "PLATE_QC_FAILED" && state.quoteHash !== expected) {
     const previous = state;
     state = {
       ...previous,
@@ -964,6 +989,10 @@ export async function advanceLiveProduction(input: {
           speechUrl: prior?.speech === shot.speech && prior.speaker === shot.speaker ? prior.speechUrl : undefined,
           speechSeconds: prior?.speech === shot.speech && prior.speaker === shot.speaker ? prior.speechSeconds : undefined,
           plateUrl: samePicture || reuseStartPlate ? prior?.plateUrl : undefined,
+          plateApproved: reuseStartPlate ? prior?.plateApproved : samePicture ? prior?.plateApproved : undefined,
+          plateNeutralized: reuseStartPlate ? prior?.plateNeutralized : samePicture ? prior?.plateNeutralized : undefined,
+          endPlateUrl: reuseStartPlate ? prior?.endPlateUrl : samePicture ? prior?.endPlateUrl : undefined,
+          endPlateApproved: reuseStartPlate ? prior?.endPlateApproved : samePicture ? prior?.endPlateApproved : undefined,
         };
       }),
       cursor: 0,
@@ -973,7 +1002,7 @@ export async function advanceLiveProduction(input: {
   if (state.status === "needs_review" || state.status === "awaiting_first_approval" || state.status === "awaiting_final_approval") {
     return { ok: true as const, reused: false, projectId: project.id, status: state.status, videoUrl: state.fullUrl || state.masterUrl ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: state };
   }
-  if ((state.status === "generating" || !state.firstApproval) && state.shots.every((shot) => shot.plateUrl && (!shot.speech || shot.speechUrl)) && !mayStartMotionForCustomer(state)) {
+  if ((state.status === "generating" || !state.firstApproval) && state.shots.every((shot) => shot.plateUrl && (!shot.speech || shot.speechUrl) && (shot.motionMode !== "start_end" || Boolean(shot.endPlateUrl))) && !mayStartMotionForCustomer(state)) {
     try {
       const done = await finishLiveMontage({ userId: input.userId, projectId: project.id, previewKind: "storyboard", force: true, forceNewVersion: true, versionNote: "Voorlopige storyboardvideo" });
       await publishStudioNotification({
@@ -1479,7 +1508,7 @@ export async function advanceLiveProduction(input: {
       await saveState(project.id, state);
       return progress(project.id, state, 1);
     }
-    if (!mayStartMotionForCustomer(state) && shot.plateUrl && (!shot.speech || shot.speechUrl) && !(shot.motionTaskId && !shot.motionUrl) && !(shot.lipsyncTaskId && !shot.lipsyncUrl)) {
+    if (!mayStartMotionForCustomer(state) && shot.plateUrl && (!shot.speech || shot.speechUrl) && !(shot.motionTaskId && !shot.motionUrl) && !(shot.lipsyncTaskId && !shot.lipsyncUrl) && !(shot.motionMode === "start_end" && !shot.endPlateUrl)) {
       state.cursor += 1;
       await saveState(project.id, state);
       return progress(project.id, state, 0);

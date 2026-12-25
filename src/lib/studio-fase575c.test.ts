@@ -63,6 +63,8 @@ test("local neutralization removes apron lettering without a generator", async (
   assert.match(production, /neutralizeCheffClothingLocally/);
   assert.match(production, /fase575CheffTransformationMotionPrompt/);
   assert.match(production, /FASE_575C_ADDITIONAL_USD/);
+  assert.match(production, /shot\.motionMode !== "start_end" \|\| Boolean\(shot\.endPlateUrl\)/);
+  assert.match(production, /state\.error !== "PLATE_QC_FAILED"/);
   const repair = readFileSync("src/app/api/studio/customer-brand-repair/route.ts", "utf8");
   assert.match(repair, /neutralizeCheffClothingLocally/);
   assert.doesNotMatch(repair, /repairCheffApronLocally/);
