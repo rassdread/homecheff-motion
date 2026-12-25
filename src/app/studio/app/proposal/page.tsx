@@ -883,6 +883,16 @@ export default function CustomerProposalPage() {
       const projectId = ready.projectId || conceptProjectId;
       const videoIds = chatMedia.filter((item) => item.kind === "video" && item.progress === 100).map((item) => item.assetId);
       const audioId = chatMedia.find((item) => item.kind === "audio" && item.progress === 100)?.assetId ?? null;
+      const turnIndex = messages.length;
+      const placeTurnReply = (reply: string) => {
+        setStudioReplies((current) => {
+          const nextReplies = [...current];
+          while (nextReplies.length <= turnIndex) nextReplies.push("");
+          nextReplies[turnIndex] = reply;
+          window.sessionStorage.setItem("hc-studio-chat-replies", JSON.stringify(nextReplies));
+          return nextReplies;
+        });
+      };
       if (videoIds.length && /analys/i.test(next)) {
         const response = await fetch("/api/studio/chat-media", {
           method: "POST",
@@ -890,7 +900,7 @@ export default function CustomerProposalPage() {
           body: JSON.stringify({ action: "analyze", projectId, assetIds: videoIds }),
         });
         const body = await response.json().catch(() => null) as { reply?: string } | null;
-        if (body?.reply) setStudioReplies((current) => [...current, body.reply!]);
+        placeTurnReply(body?.reply || (en ? "The video could not be analyzed. Nothing was charged." : "De video kon niet worden geanalyseerd. Er is niets afgeschreven."));
       } else if (videoIds.length && requestsLocalMontage(next)) {
         const response = await fetch("/api/studio/chat-media", {
           method: "POST",
@@ -898,7 +908,7 @@ export default function CustomerProposalPage() {
           body: JSON.stringify({ action: "montage", projectId, assetIds: videoIds, audioAssetId: audioId }),
         });
         const body = await response.json().catch(() => null) as { reply?: string; previewUrl?: string } | null;
-        if (body?.reply) setStudioReplies((current) => [...current, body.reply!]);
+        placeTurnReply(body?.reply || (en ? "The clips could not be joined. Nothing was charged." : "De fragmenten konden niet worden samengevoegd. Er is niets afgeschreven."));
         if (body?.previewUrl) setChatVideoUrl(body.previewUrl);
       }
     });

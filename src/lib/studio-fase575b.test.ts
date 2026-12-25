@@ -91,9 +91,12 @@ test("chat add menu covers multimedia and local analysis stays unpaid", () => {
   assert.equal(requestsLocalMontage("Voeg deze bestaande fragmenten samen en exporteer de film."), true);
   const proposal = readFileSync("src/app/studio/app/proposal/page.tsx", "utf8");
   assert.match(proposal, /StudioChatAddMenu/);
+  assert.match(proposal, /placeTurnReply/);
+  assert.match(proposal, /nextReplies\[turnIndex\] = reply/);
   assert.doesNotMatch(proposal, /Foto's toevoegen/);
   const addMenu = readFileSync("src/components/studio-2/studio-chat-add-menu.tsx", "utf8");
   assert.match(addMenu, /REFERENCE_ONLY/);
+  assert.match(addMenu, /browserDuration/);
   const ingest = readFileSync("src/server/studio/studio-2-media-store.ts", "utf8");
   assert.match(ingest, /blob_manifest/);
   assert.match(ingest, /persistLiveProductionBytes/);

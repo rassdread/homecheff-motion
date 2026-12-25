@@ -19,16 +19,36 @@ export function StudioChatAddMenu({
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState<StudioAssetRole | null>(null);
 
+  async function browserDuration(file: File): Promise<number | null> {
+    if (!file.type.startsWith("video/") && !file.type.startsWith("audio/")) return null;
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const media = document.createElement(file.type.startsWith("audio/") ? "audio" : "video");
+      media.preload = "metadata";
+      media.onloadedmetadata = () => {
+        const duration = Number.isFinite(media.duration) ? media.duration : null;
+        URL.revokeObjectURL(url);
+        resolve(duration);
+      };
+      media.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(null);
+      };
+      media.src = url;
+    });
+  }
+
   async function uploadFiles(files: File[], kindHint?: ChatMediaCard["kind"]) {
     const next = [...items];
     for (const file of files) {
+      const localDuration = await browserDuration(file);
       const card: ChatMediaCard = {
         assetId: `pending-${file.name}-${file.size}`,
         fileName: file.name,
         kind: kindHint ?? chatMediaKind(file.type, file.name),
         mimeType: file.type || null,
-        durationSeconds: null,
-        previewUrl: file.type.startsWith("image/") ? URL.createObjectURL(file) : null,
+        durationSeconds: localDuration,
+        previewUrl: file.type.startsWith("image/") || file.type.startsWith("video/") ? URL.createObjectURL(file) : null,
         progress: 8,
       };
       next.push(card);
@@ -50,7 +70,7 @@ export function StudioChatAddMenu({
           fileName: payload.asset.title || file.name,
           kind: kindHint ?? chatMediaKind(payload.asset.mimeType, file.name),
           mimeType: payload.asset.mimeType ?? file.type,
-          durationSeconds: payload.asset.durationSeconds ?? null,
+          durationSeconds: payload.asset.durationSeconds ?? localDuration,
           previewUrl: payload.asset.previewUrl ?? card.previewUrl,
           progress: 100,
         };
@@ -84,7 +104,9 @@ export function StudioChatAddMenu({
         <ul className="s2-chat-media-list">
           {items.map((item) => (
             <li key={item.assetId}>
-              {item.previewUrl && item.kind !== "audio" ? (
+              {item.previewUrl && item.kind === "video" ? (
+                <video src={item.previewUrl} width={48} height={48} muted playsInline preload="metadata" />
+              ) : item.previewUrl && item.kind !== "audio" ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={item.previewUrl} alt="" width={48} height={48} />
               ) : <span className="s2-chat-media-kind">{item.kind}</span>}
