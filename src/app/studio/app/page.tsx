@@ -1042,7 +1042,7 @@ export default function StudioHomePage() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               projectId: storedDraft?.projectId ?? undefined,
-              messages: [...earlier, chatText],
+              messages: startsNewProduction ? [chatText] : [...earlier, chatText],
               title: production.summary || "Studio-chatconcept",
               live: true,
             }),
@@ -1053,12 +1053,8 @@ export default function StudioHomePage() {
               if (stored.summary) {
                 const reply = [stored.summary, body.followUpQuestion].filter(Boolean).join(" ");
                 setNotice(reply);
-                try {
-                  const replies = JSON.parse(window.sessionStorage.getItem("hc-studio-chat-replies") ?? "[]") as string[];
-                  window.sessionStorage.setItem("hc-studio-chat-replies", JSON.stringify([...(Array.isArray(replies) ? replies : []), reply]));
-                } catch {
-                  window.sessionStorage.setItem("hc-studio-chat-replies", JSON.stringify([reply]));
-                }
+                const nextReplies = stored.studioReplies?.length ? stored.studioReplies : [reply];
+                window.sessionStorage.setItem("hc-studio-chat-replies", JSON.stringify(nextReplies));
               }
               return stored;
             }

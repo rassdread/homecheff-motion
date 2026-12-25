@@ -17,6 +17,7 @@ import {
 } from "./studio-fase575-test-access";
 import { quoteMotion1080p, quoteViduLipsync } from "./studio-2-customer-prices";
 import { draftFromConversation } from "./studio-chat-production-draft";
+import { classifyChatDirectorIntent } from "./studio-chat-director";
 
 const llmEnv = {
   OPENAI_API_KEY: "sk-test",
@@ -88,6 +89,12 @@ test("the first paid 5.75 shot is a CHEFF start-end transformation", () => {
   assert.equal(shot.lipsync, false);
   assert.match(shot.prompt, /original CHEFF mascot/);
   assert.match(shot.endPrompt, /photorealistic CHEFF/);
+});
+
+test("a full affiliate film request stays a new idea", () => {
+  const brief = "Ik wil een spectaculaire cinematografische affiliatefilm voor HomeCheff maken waarin onze bestaande personages CHEFF, RASTA en DESIGNER vanuit hun originele mascottevorm transformeren naar fotorealistische personages en de echte wereld betreden.";
+  assert.equal(classifyChatDirectorIntent(brief), "new_idea");
+  assert.equal(classifyChatDirectorIntent("Maak een fotorealistische versie van CHEFF."), "style_conversion");
 });
 
 test("studio replies stay beside the customer conversation", () => {

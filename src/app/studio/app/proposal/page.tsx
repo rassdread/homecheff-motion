@@ -352,7 +352,7 @@ export default function CustomerProposalPage() {
       if (stored?.summary) {
         queueMicrotask(() => setProductNote([stored.summary, stored.scenes?.length ? stored.scenes.map((scene) => `${scene.title}: ${scene.action}`).join(" ") : ""].filter(Boolean).join(" ")));
       }
-      if (stored?.conversation?.length && readThread().length === 0) writeThread(stored.conversation);
+      if (stored?.conversation?.length) writeThread(stored.conversation.filter((line) => !stored.studioReplies?.includes(line)));
       if (!stored?.projectId) return;
       const query = `?projectId=${encodeURIComponent(stored.projectId)}`;
       void fetch(`/api/studio/customer-chat-draft${query}`)
@@ -360,7 +360,7 @@ export default function CustomerProposalPage() {
         .then((body: { draft?: { summary?: string; missing?: string[]; conversation?: string[]; studioReplies?: string[]; projectId?: string | null } }) => {
           if (!body.draft) return;
           window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(body.draft.projectId)), JSON.stringify(body.draft));
-          if (body.draft.conversation?.length && readThread().length === 0) writeThread(body.draft.conversation);
+          if (body.draft.conversation?.length) writeThread(body.draft.conversation.filter((line) => !body.draft?.studioReplies?.includes(line)));
           if (body.draft.studioReplies?.length) queueMicrotask(() => setStudioReplies(body.draft!.studioReplies ?? []));
           if (body.draft.projectId) queueMicrotask(() => setConceptProjectId(body.draft!.projectId ?? null));
           if (body.draft.summary) {
