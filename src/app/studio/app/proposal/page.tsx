@@ -1060,7 +1060,7 @@ export default function CustomerProposalPage() {
       {proposal && !savedConcept ? (
         <>
           <section className="s2-chat-thread" aria-label={en ? "Conversation" : "Gesprek"}>
-            {messages.map((line, index) => <p className="s2-chat-line" key={`${index}-${line.slice(0, 24)}`}>{line}</p>)}
+            {messages.map((line, index) => <p className={index % 2 === 0 ? "s2-chat-line s2-chat-customer" : "s2-chat-line s2-chat-studio"} key={`${index}-${line.slice(0, 24)}`}>{line}</p>)}
           </section>
           {plan?.conversation ? (
             <section className="s2-director-cards" aria-label={en ? "Director proposals" : "Voorstellen van de regisseur"}>
@@ -1529,11 +1529,11 @@ export default function CustomerProposalPage() {
           </details>
         </section>
       ) : null}
-      <form className="s2-field" onSubmit={addFollowUp}>
+      <form className="s2-field s2-proposal-composer" onSubmit={addFollowUp}>
         <textarea
           value={followUp}
           onChange={(event) => setFollowUp(event.target.value)}
-          placeholder={en ? "Change one thing" : "Pas één ding aan"}
+          placeholder={en ? "Reply, ask a question, or change the proposal" : "Antwoord, stel een vraag of wijzig het voorstel"}
           style={{ minHeight: 72, border: "1px solid var(--line)", borderRadius: 16, padding: 12, background: "var(--surface)" }}
         />
         <label className="s2-quiet">
@@ -1553,7 +1553,7 @@ export default function CustomerProposalPage() {
             })();
           }} />
         </label>
-        <button className="s2-quiet" type="submit">{en ? "Update the proposal" : "Voorstel bijwerken"}</button>
+        <button className="s2-primary" type="submit">{en ? "Send" : "Stuur"}</button>
       </form>
     </main>
   );

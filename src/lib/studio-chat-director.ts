@@ -29,6 +29,8 @@ export type ChatDirectorIntent =
   | "accept_prepare"
   | "confirm_costs"
   | "start_paid"
+  | "ask_cost"
+  | "ask_status"
   | "other";
 
 export type ChatDirectorTurn = {
@@ -70,6 +72,8 @@ export function classifyChatDirectorIntent(message: string): ChatDirectorIntent 
   if (!creating && /logo toe|voeg mijn logo|mijn logo/.test(text)) return "logo";
   if (!creating && /andere taalversie|taalversie|vertaal/.test(text)) return "language_version";
   if (/grappiger|eigen winkel/.test(text)) return "other";
+  if (/wat kost|hoeveel hc|prijs|begroting|kosten/.test(text)) return "ask_cost";
+  if (/status|waarom.*(gestopt|mislukt)|wat is er mis|productiestatus/.test(text)) return "ask_status";
   if (text.trim().length > 12) return "new_idea";
   return "other";
 }
@@ -118,6 +122,32 @@ export function planChatDirectorTurn(input: {
         : styleKnown
         ? []
         : ["Realistisch", "Animatie"],
+      changesPicture: false,
+      changesVoice: false,
+      changesMusicOnly: false,
+      paidGenerationAllowed: false,
+      prepareTemplate: false,
+    };
+  }
+  if (intent === "ask_cost") {
+    return {
+      intent,
+      summaryNl: "Ik toon de verwachte HC-kosten van het huidige voorstel. Er start geen betaalde productie.",
+      followUpQuestion: "Wil je het voorstel aanpassen voordat je de kosten bevestigt?",
+      choices: ["Voorstel aanpassen", "Kosten bekijken"],
+      changesPicture: false,
+      changesVoice: false,
+      changesMusicOnly: false,
+      paidGenerationAllowed: false,
+      prepareTemplate: false,
+    };
+  }
+  if (intent === "ask_status") {
+    return {
+      intent,
+      summaryNl: "Ik leg de huidige productiestatus en een eventuele stopreden uit. Een onvolledige productie wordt geen eindfilm.",
+      followUpQuestion: "Wil je de afgekeurde scène bekijken of het voorstel wijzigen?",
+      choices: ["Scène bekijken", "Voorstel wijzigen"],
       changesPicture: false,
       changesVoice: false,
       changesMusicOnly: false,

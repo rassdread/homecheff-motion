@@ -70,6 +70,19 @@ export function locationBible(locationId: string): LocationBible {
   if (locationId === "outdoor-stall") return HOMECHEFF_OUTDOOR_STALL;
   if (locationId === "product-closeup") return HOMECHEFF_PRODUCT_CLOSEUP;
   if (locationId === "living-room" || locationId === "series-ending") return HOMECHEFF_LIVING_ROOM;
+  if (/^outdoor-\d+$/.test(locationId) || /garden|tuin|moestuin/.test(locationId)) {
+    return {
+      id: locationId,
+      name: locationId,
+      locationType: "garden",
+      indoorOutdoor: "outdoor",
+      layout: "Outdoor home vegetable garden in natural daylight.",
+      objects: [],
+      requiredEnvironmentElements: [],
+      forbiddenEnvironmentElements: ["living-room furniture"],
+      referenceIds: [],
+    };
+  }
   return {
     id: locationId,
     name: locationId,

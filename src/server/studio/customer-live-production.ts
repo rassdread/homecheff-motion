@@ -21,6 +21,9 @@ import { locationForShot, locationQc, mayReuseContinuityPlate } from "@/lib/stud
 import { mayStartMotion, postLipsyncQc, preAnimationQc, preProductionQc, type QcFinding } from "@/lib/studio-live-qc";
 import { plateQcBlocksMotion } from "@/lib/studio-live-plate-qc";
 import { inspectPlateMultimodal, inspectPlateProduction } from "@/server/studio/live-production-qc";
+import { liveQcRecord } from "@/lib/studio-live-qc-record";
+import { liveFollowUpDecision } from "@/lib/studio-live-follow-up";
+import { namedLibraryCharacters } from "@/lib/studio-character-variant-selection";
 import { paidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
 import { budgetAllows } from "@/lib/studio-live-cost-guard";
 import { assertPaidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
@@ -83,6 +86,33 @@ type LiveState = LiveProductionState;
 
 function hashQuote(value: string): string {
   return createHash("sha256").update(value).digest("hex").slice(0, 24);
+}
+
+function rememberQcRecords(state: LiveState, projectId: string, shot: LiveState["shots"][number], findings: Array<{ id: string; verdict: string; note: string }>, method: string, model: string | null, providerCostUsd: number | null) {
+  const records = findings.map((finding) => liveQcRecord({
+    jobId: `${projectId}:${shot.id}:${method}`,
+    projectId,
+    sceneId: shot.id,
+    assetId: shot.id,
+    mediaUrl: shot.plateUrl ?? null,
+    method,
+    model,
+    properties: [finding.id],
+    verdict: finding.verdict,
+    reason: finding.note,
+    providerCostUsd,
+    userAction: finding.verdict === "fail" ? "review_or_revise" : finding.verdict === "needs_human" ? "manual_review" : null,
+  }));
+  state.qcRecords = [...(state.qcRecords ?? []), ...records];
+}
+
+function shotQcContext(shot: { id: string; prompt: string; characters: string[]; locationId?: string }) {
+  const text = `${shot.id} ${shot.prompt} ${shot.locationId ?? ""}`.toLocaleLowerCase("nl");
+  return {
+    endCard: /eindkaart|end-card|final-pose|effen achtergrond/.test(text),
+    garden: /tuin|garden|moestuin|outdoor-/.test(text),
+    mascot: shot.characters.some((name) => /cheff|rasta|designer|mascotte|realistisch/i.test(name)),
+  };
 }
 
 async function latestVersion(projectId: string): Promise<number> {
@@ -485,6 +515,8 @@ export async function applyLiveSoundEdit(input: { userId: string; projectId: str
   } catch (error) {
     return { ok: false as const, code: error instanceof Error ? error.message : "WORKER_CONTRACT_MISSING" };
   }
+  const followUp = liveFollowUpDecision({ status: state.status, error: state.error, masterUrl: state.masterUrl, instruction: input.instruction });
+  if (!followUp.allowed || !followUp.remount) return { ok: false as const, code: "FOLLOW_UP_NOT_READY", summary: followUp.reason };
   const edit = parseEventSoundInstruction(input.instruction, state.sfxCues ?? []);
   if (!edit) return { ok: false as const, code: "NO_SOUND_EDIT" };
   state.sfxCues = edit.cues;
@@ -516,6 +548,8 @@ export async function applyLiveMusicVolumeEdit(input: { userId: string; projectI
   } catch (error) {
     return { ok: false as const, code: error instanceof Error ? error.message : "WORKER_CONTRACT_MISSING" };
   }
+  const followUp = liveFollowUpDecision({ status: state.status, error: state.error, masterUrl: state.masterUrl, instruction: input.instruction });
+  if (!followUp.allowed || !followUp.remount) return { ok: false as const, code: "FOLLOW_UP_NOT_READY", summary: followUp.reason };
   const quieter = /zachter|softer|quieter/i.test(input.instruction);
   const current = state.audioLayers?.standaloneMusicVolume ?? 0.18;
   const nextVolume = Math.round((quieter ? Math.max(0.06, current * 0.7) : Math.min(0.4, current * 1.25)) * 1000) / 1000;
@@ -542,6 +576,8 @@ export async function applyLiveStyleEdit(input: { userId: string; projectId: str
   if (!project) return { ok: false as const, code: "PROJECT_NOT_FOUND" };
   const state = readState(project.studioHandoffJson);
   if (!state) return { ok: false as const, code: "LIVE_STATE_MISSING" };
+  const followUp = liveFollowUpDecision({ status: state.status, error: state.error, masterUrl: state.masterUrl, instruction: input.instruction });
+  if (!followUp.allowed || !followUp.remount) return { ok: false as const, code: "FOLLOW_UP_NOT_READY", summary: followUp.reason };
   const edit = parseStyleInstruction(input.instruction);
   if (!edit) return { ok: false as const, code: "NO_STYLE_EDIT" };
   state.styleEdit = {
@@ -600,18 +636,22 @@ export async function advanceLiveProduction(input: {
       })),
     });
   const reuseSeries = seriesAppliesToEpisode({ stored: storedSeries, title: input.title, messages: input.messages }) || wantsSameCharacters(message) || wantsSameFinish(message) || isHomeCheffOwnerEmail(input.email);
-  const foldedMessage = message.toLocaleLowerCase("nl");
-  const namedLibraryCharacters = libraryForSeries
-    .filter((ref) => ref.kind === "character" && foldedMessage.includes(ref.name.toLocaleLowerCase("nl")))
-    .sort((left, right) => right.name.length - left.name.length)
-    .filter((ref, index, all) => !all.some((longer, longerIndex) => longerIndex < index && longer.name.toLocaleLowerCase("nl").includes(ref.name.toLocaleLowerCase("nl"))))
-    .map((ref) => ({ id: ref.id, name: ref.name }));
-  const seriesCharacters = reuseSeries
-    ? identity.characters.map((character) => ({ id: character.id, name: character.name }))
-    : namedLibraryCharacters.length
-      ? namedLibraryCharacters
+  const namedFromLibrary = namedLibraryCharacters(
+    message,
+    libraryForSeries.filter((ref) => ref.kind === "character").map((ref) => ({ id: ref.id, name: ref.name })),
+  );
+  const namedVariantRequested = namedFromLibrary.some((character) => /realistisch|realistic|variant/i.test(character.name));
+  const seriesCharacters = namedFromLibrary.length
+    ? namedFromLibrary
+    : reuseSeries
+      ? identity.characters.map((character) => ({ id: character.id, name: character.name }))
       : undefined;
-  const plan = planLiveShots({ messages: input.messages, title: input.title, characters: seriesCharacters, identity: reuseSeries ? identity : null });
+  const plan = planLiveShots({
+    messages: input.messages,
+    title: input.title,
+    characters: seriesCharacters,
+    identity: reuseSeries && !namedVariantRequested ? identity : null,
+  });
   const expected = hashQuote(JSON.stringify({ messages: input.messages, title: plan.title, shots: plan.shots.map((shot) => ({ id: shot.id, prompt: shot.prompt, speech: shot.speech, speaker: shot.speaker, characters: shot.characters, locationId: shot.locationId })) }));
   if (input.quoteHash && input.quoteHash !== expected && input.quoteHash !== "live") {
     // The proposal quote stays authoritative when present. A live start still needs confirmation.
@@ -792,7 +832,7 @@ export async function advanceLiveProduction(input: {
       });
       const findings = [...visualResult.findings];
       if (paidLiveGenerationAllowed("vision")) {
-        const multimodal = await inspectPlateMultimodal({ bytes, shotId: shot.id });
+        const multimodal = await inspectPlateMultimodal({ bytes, shotId: shot.id, ...shotQcContext(shot) });
         findings.push(...multimodal.findings);
         await recordCostEvent({
           provider: "openai",
@@ -813,13 +853,13 @@ export async function advanceLiveProduction(input: {
           findings.push({ id: `${shot.id}-location`, verdict: "fail", note: "Een buitenlocatie toont nog woonkamer- of plantkenmerken." });
         }
       }
+      rememberQcRecords(state, project.id, shot, findings, "local-recheck", "rtdetr-tesseract", 0);
       if (plateQcBlocksMotion(findings) || visualQcBlocksApproval(findings)) blocked = true;
     }
-    if (!blocked) {
-      state.status = "generating";
-      state.error = undefined;
-      await saveState(project.id, state);
-    }
+    state.qcNeedsReview = true;
+    state.status = "needs_review";
+    state.error = blocked ? "PLATE_QC_FAILED" : "PLATE_QC_NEEDS_REVIEW";
+    await saveState(project.id, state);
   }
   if (state.status === "needs_review" && state.error === "PLATE_QC_NEEDS_REVIEW" && mayStartMotionForCustomer(state)) {
     const blocked = state.shots.some((shot) => preAnimationQc(shot).some((finding) => finding.verdict === "fail"));
@@ -1099,12 +1139,12 @@ export async function advanceLiveProduction(input: {
         const spentUsd = spentUsdFromLogs(state.providers);
         const visionBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: 0.012, budgetUsd: liveProductionBudgetUsd(input.email) });
         if (visionBudget.allowed) {
-          const multimodal = await inspectPlateMultimodal({ bytes, shotId: shot.id });
+          const multimodal = await inspectPlateMultimodal({ bytes, shotId: shot.id, ...shotQcContext(shot) });
           visual.push(...multimodal.findings);
           if (outdoorLeakLocation(nextLocation) && /"indoorPlantVisible"\s*:\s*true/.test(multimodal.raw) && /"livingRoomFurnitureVisible"\s*:\s*true/.test(multimodal.raw)) {
             visual.push({ id: `${shot.id}-location`, verdict: "fail", note: "Een buitenlocatie toont nog woonkamer- of plantkenmerken." });
           }
-          state.providers.push({ provider: "openai", model: "gpt-4o-mini", purpose: "multimodal-qc", shotId: shot.id, estimatedUsd: multimodal.costUsd, actualUsd: null, result: "ok", reused: false });
+          state.providers.push({ provider: "openai", model: "gpt-4o-mini", purpose: "multimodal-qc", shotId: shot.id, estimatedUsd: multimodal.costUsd, actualUsd: multimodal.actualUsd, result: "ok", reused: false });
           await recordCostEvent({
             provider: "openai",
             actionType: COST_ACTION.OPENAI_VISION,
@@ -1135,6 +1175,7 @@ export async function advanceLiveProduction(input: {
         verdict: finding.verdict,
         note: finding.note,
       }));
+      rememberQcRecords(state, project.id, shot, visual, "plate-qc", paidLiveGenerationAllowed("vision") ? "gpt-4o-mini" : "rtdetr-tesseract", null);
       if (plateQcBlocksMotion(visual) || visualQcBlocksApproval(visual)) {
         const failNote = visual.find((finding) => finding.verdict === "fail")?.note ?? "plaat";
         const localFirst = planLocalFirstRepair({ defect: failNote, localAttempts: (shot as { repairAttempts?: number }).repairAttempts ?? 0, paidBudgetUsd: 0 });

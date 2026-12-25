@@ -16,6 +16,7 @@ import type { PlateQcFinding } from "@/lib/studio-live-plate-qc";
 import { localQcProductionCost } from "@/lib/studio-live-cost-ledger";
 import { OPENAI_VISION_BASE_USD } from "@/lib/studio-cost-estimates";
 import { assertPaidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
+import { multimodalFindingsFromObservation } from "@/lib/studio-multimodal-qc-findings";
 
 function run(command: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -183,7 +184,10 @@ export async function inspectPlateProduction(input: {
 export async function inspectPlateMultimodal(input: {
   bytes: Buffer;
   shotId: string;
-}): Promise<{ findings: PlateQcFinding[]; costUsd: number; raw: string }> {
+  endCard?: boolean;
+  garden?: boolean;
+  mascot?: boolean;
+}): Promise<{ findings: PlateQcFinding[]; costUsd: number; actualUsd: number | null; raw: string }> {
   assertPaidLiveGenerationAllowed("vision");
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) throw new Error("OPENAI_API_KEY");
@@ -204,7 +208,7 @@ export async function inspectPlateMultimodal(input: {
       }],
     }),
   });
-  const json = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
+  const json = await response.json() as { choices?: Array<{ message?: { content?: string } }>; usage?: { prompt_tokens?: number; completion_tokens?: number } };
   const raw = json.choices?.[0]?.message?.content ?? "";
   if (!response.ok || !raw) throw new Error(`VISION_${response.status}`);
   const parsed = JSON.parse(raw) as {
@@ -218,27 +222,12 @@ export async function inspectPlateMultimodal(input: {
     peopleCount?: number;
     readableText?: string[];
   };
-  const findings: PlateQcFinding[] = [];
-  if (typeof parsed.hangingFriedBalls === "number" && parsed.hangingFriedBalls > 5) {
-    findings.push({ id: `${input.shotId}-products`, verdict: "needs_human", note: "Multimodale telling wijkt af en vraagt menselijke controle voordat een plaat wordt afgekeurd." });
-  }
-  if (parsed.indoorPlantVisible && parsed.outdoorStreetVisible) {
-    findings.push({ id: `${input.shotId}-location`, verdict: "fail", note: "Binnen- en buitenlocatie zijn in hetzelfde beeld vermengd." });
-  }
-  if (parsed.indoorPlantVisible && parsed.livingRoomFurnitureVisible && parsed.outdoorStreetVisible) {
-    findings.push({ id: `${input.shotId}-location`, verdict: "fail", note: "De buitenopname toont nog woonkamerkenmerken." });
-  }
-  if (parsed.apronText && /\bchef\b/i.test(parsed.apronText) && !/\bcheff\b/i.test(parsed.apronText) && !/designer/i.test(parsed.apronText)) {
-    findings.push({ id: `${input.shotId}-apron`, verdict: "fail", note: "Het schort toont CHEF in plaats van CHEFF." });
-  }
-  if (parsed.miniatureOrToyScale) {
-    findings.push({ id: `${input.shotId}-miniature`, verdict: "needs_human", note: "Multimodale schaalinschatting is niet zeker genoeg voor automatische afkeuring." });
-  }
-  if ((parsed.peopleCount ?? 0) === 0 && (parsed.readableText ?? []).some((line) => /homecheff/i.test(line)) && parsed.indoorPlantVisible) {
-    findings.push({ id: `${input.shotId}-endpose`, verdict: "fail", note: "De afsluiting toont geen gezamenlijke eindpose van de personages." });
-  }
-  if (!findings.length) {
-    findings.push({ id: `${input.shotId}-multimodal`, verdict: "needs_human", note: "Multimodale controle vond geen automatische afkeuring. Menselijke interne controle blijft nodig." });
-  }
-  return { findings, costUsd: OPENAI_VISION_BASE_USD, raw };
+  const findings = multimodalFindingsFromObservation({
+    shotId: input.shotId,
+    parsed,
+    endCard: input.endCard,
+    garden: input.garden,
+    mascot: input.mascot,
+  });
+  return { findings, costUsd: OPENAI_VISION_BASE_USD, actualUsd: null, raw };
 }

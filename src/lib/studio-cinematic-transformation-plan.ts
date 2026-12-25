@@ -4,6 +4,7 @@
  */
 
 import { productionLockPromptForCharacters } from "@/lib/studio-character-production-lock";
+import type { CharacterAppearancePlan } from "@/lib/studio-character-variant-selection";
 
 export type CinematicShotKind =
   | "animation-to-photoreal"
@@ -24,14 +25,20 @@ export type CinematicShotPlan = {
   note: string;
 };
 
-export function planCinematicTransformation(kinds: CinematicShotKind[]): {
+export function planCinematicTransformation(kinds: CinematicShotKind[], appearances: CharacterAppearancePlan[] = []): {
   shots: CinematicShotPlan[];
+  appearances: CharacterAppearancePlan[];
   affiliateCommercialProduced: false;
   paidGenerationStarted: false;
 } {
-  const lockPrompt = productionLockPromptForCharacters([
-    { id: "cinematic-character", name: "CHEFF", defaultClothing: "", identityStrength: "strong" },
-  ]);
+  const lockPrompt = productionLockPromptForCharacters(
+    (appearances.length ? appearances : [{ canonicalName: "CHEFF", canonicalCharacterId: "cinematic-character" }]).map((appearance) => ({
+      id: appearance.canonicalCharacterId ?? "cinematic-character",
+      name: appearance.canonicalName,
+      defaultClothing: "",
+      identityStrength: "strong",
+    })),
+  );
   const shots = kinds.map((kind) => ({
     kind,
     characterLockRequired: true as const,
@@ -40,10 +47,10 @@ export function planCinematicTransformation(kinds: CinematicShotKind[]): {
     paidGenerationStarted: false as const,
     lockPrompt,
     note: kind === "animation-to-photoreal"
-      ? "Dezelfde character lock blijft gelden tijdens de stijlwissel. De originele variant blijft staan. Een stijlwissel mag gezicht, kleding of stem niet vervangen."
+      ? "Een bewuste stijlwissel mag de geselecteerde variant wijzigen. Identiteit, kledinglock en stem blijven. De parent levert locks en vervangt het variantportret niet."
       : kind === "website-transition"
         ? "Echte websitebeelden komen uit een geautoriseerde opname, niet uit een verzonnen interface."
         : "Camerabeweging en effecten blijven binnen de bestaande character lock.",
   }));
-  return { shots, affiliateCommercialProduced: false, paidGenerationStarted: false };
+  return { shots, appearances, affiliateCommercialProduced: false, paidGenerationStarted: false };
 }

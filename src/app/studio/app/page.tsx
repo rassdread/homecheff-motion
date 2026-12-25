@@ -1186,7 +1186,7 @@ export default function StudioHomePage() {
                 setMarketplaceNote(en ? "HomeCheff listings could not be loaded." : "HomeCheff-aanbod kon niet worden geladen.");
               });
           }}>{en ? "Use from HomeCheff" : "Gebruik vanuit HomeCheff"}</button>
-          <button className="s2-primary" type="submit">{en ? "Make a proposal" : "Maak een voorstel"}</button>
+          <button className="s2-primary" type="submit">{en ? "Send" : "Stuur"}</button>
         </div>
       </form>
       {notice ? <p>{notice}</p> : null}

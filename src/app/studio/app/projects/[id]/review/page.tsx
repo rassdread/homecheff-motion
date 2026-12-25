@@ -28,6 +28,8 @@ type Review = {
   clothingChoices?: Array<{ characterName: string; garments: string; branded: boolean; reason: string }>;
   clothingRepair?: { paidRequired?: string[]; estimatedUsdMin?: number; estimatedUsdMax?: number; started?: boolean };
   qcBlocked?: boolean;
+  qcSummary?: string | null;
+  qcRecords?: Array<{ sceneId: string; result: string; reason: string; method: string }>;
   v9Concept?: {
     version?: number;
     rendered?: boolean;
@@ -128,6 +130,14 @@ export default function ReviewPage() {
       {review.staleLink ? <p>{say("Deze link hoorde bij een oudere versie. Je ziet nu de laatste actuele versie.", "This link belonged to an older version. You now see the latest current version.")}</p> : null}
       <p className="s2-muted">{resumeLookCheck ? say("Je goedkeuring is bewaard. Animatie kan starten na de kijkcontrole.", "Your approval is saved. Animation can start after the look check.") : review.live?.status === "needs_review" ? say("De automatische controle heeft deze productie stilgezet. Bekijk de beelden voordat er iets nieuws wordt besteld.", "Automatic control stopped this production. Review the pictures before anything new is ordered.") : first ? say("Keur eerst de beelden en het geluid goed. Animatie start daarna.", "Approve the pictures and sound first. Animation starts after that.") : say("Beoordeel de definitieve video.", "Review the final video.")}</p>
       {review.live?.error ? <p className="s2-note">{review.live.error}</p> : null}
+      {review.qcSummary ? <p className="s2-note">{review.qcSummary}</p> : null}
+      {(review.qcRecords ?? []).length ? (
+        <ul className="s2-qc-list">
+          {(review.qcRecords ?? []).map((record, index) => (
+            <li key={`${record.sceneId}-${index}`}>{`${record.sceneId}: ${record.result}. ${record.reason}`}</li>
+          ))}
+        </ul>
+      ) : null}
       {review.qcBlocked ? <p className="s2-note">{say("Interne kwaliteitscontrole is nog niet afgerond. Goedkeuren blijft geblokkeerd tot de verplichte controles klaar zijn.", "Internal quality control is not finished. Approval stays blocked until the mandatory checks are done.")}</p> : null}
       {first && review.qcBlocked !== true ? <p className="s2-note">{say("Automatische controle heeft geen harde fout gevonden. Identiteit, beweging en uitspraak blijven een kijk- en luistercontrole.", "Automatic control found no hard failure. Identity, motion and pronunciation still need a look and listen check.")}</p> : null}
       {review.musicWarning?.shorter ? <p>{en ? review.musicWarning.messageEn : review.musicWarning.messageNl}</p> : null}

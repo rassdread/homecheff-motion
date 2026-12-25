@@ -13,7 +13,10 @@ export type OwnedMediaKind =
   | "clean"
   | "thumb"
   | "export-latest"
-  | "transition-first";
+  | "transition-first"
+  | "live-plate"
+  | "live-speech"
+  | "live-preview";
 
 function https(value: string | null | undefined): string | null {
   const trimmed = value?.trim() ?? "";
@@ -58,6 +61,22 @@ export async function resolveOwnedMediaUrl(input: {
     const version = Number(input.id);
     const row = project.renderVersions.find((item) => item.renderVersionNumber === version || item.id === input.id);
     return input.kind === "render-clean" ? https(row?.cleanVideoUrl) : https(row?.finalVideoUrl);
+  }
+  if (input.kind === "live-plate" || input.kind === "live-speech" || input.kind === "live-preview") {
+    const liveProject = await prisma.animationProject.findFirst({
+      where: { id: input.projectId, ownerId: input.ownerId },
+      select: { studioHandoffJson: true },
+    });
+    const { readLiveProductionState } = await import("@/server/studio/live-montage-job");
+    const live = readLiveProductionState(liveProject?.studioHandoffJson);
+    if (!live) return null;
+    if (input.kind === "live-preview") {
+      if (live.status !== "completed") return null;
+      return live.fullUrl?.trim() || live.masterUrl?.trim() || null;
+    }
+    const shot = live.shots.find((item) => item.id === input.id);
+    const stored = input.kind === "live-speech" ? shot?.speechUrl : shot?.plateUrl;
+    return stored?.trim() || null;
   }
   return null;
 }
@@ -114,7 +133,22 @@ export async function streamOwnedMedia(input: {
   download?: boolean;
 }): Promise<Response> {
   const stored = await resolveOwnedMediaUrl(input);
-  if (!stored || !isBlobStorageUrl(stored)) {
+  if (stored?.startsWith("/api/studio/live-local-media/")) {
+    const { readLiveLocalMedia } = await import("@/server/studio/live-local-media");
+    const media = await readLiveLocalMedia(stored).catch(() => null);
+    if (!media) return Response.json({ error: "Dit bestand is niet beschikbaar." }, { status: 404 });
+    return new Response(new Uint8Array(media.bytes), {
+      headers: {
+        "Content-Type": media.contentType,
+        "Cache-Control": "private, no-store",
+        "Content-Disposition": input.download ? "attachment" : "inline",
+      },
+    });
+  }
+  if (!stored || (!isBlobStorageUrl(stored) && !stored.startsWith("https://"))) {
+    return Response.json({ error: "Dit bestand is niet beschikbaar." }, { status: 404 });
+  }
+  if (!isBlobStorageUrl(stored)) {
     return Response.json({ error: "Dit bestand is niet beschikbaar." }, { status: 404 });
   }
   const upstream = await fetchStudioBlob(stored, input.range);

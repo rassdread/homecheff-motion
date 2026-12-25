@@ -45,7 +45,10 @@ export type CustomerOwnedMediaKind =
   | "clean"
   | "thumb"
   | "export-latest"
-  | "transition-first";
+  | "transition-first"
+  | "live-plate"
+  | "live-speech"
+  | "live-preview";
 
 export function customerOwnedMediaUrl(input: {
   projectId: string;

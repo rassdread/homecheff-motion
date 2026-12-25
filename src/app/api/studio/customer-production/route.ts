@@ -14,14 +14,6 @@ import { prisma } from "@/lib/prisma";
 import { fase573fPaidTestAllowed, fase573fShieldedQuote } from "@/lib/studio-fase573f-paid-test";
 import { planLiveShots } from "@/lib/studio-live-shot-plan";
 
-async function latestLiveVersion(ownerId: string, projectId: string): Promise<number> {
-  const project = await prisma.animationProject.findFirst({
-    where: { id: projectId, ownerId },
-    select: { renderVersions: { select: { renderVersionNumber: true }, orderBy: { renderVersionNumber: "desc" }, take: 1 } },
-  });
-  return project?.renderVersions[0]?.renderVersionNumber ?? 1;
-}
-
 export const maxDuration = 300;
 
 function failure(error: unknown): NextResponse {
@@ -39,7 +31,7 @@ export async function GET(request: Request) {
     const characters = await prisma.studioCharacter.findMany({
       where: { ownerId: user.id },
       select: { id: true, name: true },
-      take: 24,
+      take: 48,
     });
     const plan = planLiveShots({
       messages: messages.length ? messages : ["Maak een video."],
@@ -61,13 +53,14 @@ export async function GET(request: Request) {
   if (!projectId) return NextResponse.json({ ok: false, code: "PROJECT_REQUIRED" }, { status: 400 });
   const live = await readLiveProduction(user.id, projectId);
   if (!live) return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
-  const ready = live.status === "completed" || live.status === "needs_review" || live.status === "awaiting_first_approval" || live.status === "awaiting_final_approval";
+  const complete = live.status === "completed" && Boolean(live.masterUrl || live.fullUrl);
+  const ready = complete || live.status === "needs_review" || live.status === "awaiting_first_approval" || live.status === "awaiting_final_approval";
   return NextResponse.json({
     ok: ready || live.status === "generating" || live.status === "animating",
     projectId,
     status: live.status === "completed" && live.qcNeedsReview ? "needs_review" : live.status,
     code: live.error ?? null,
-    videoUrl: ready ? `/api/studio/creative-production/media?projectId=${projectId}&version=${await latestLiveVersion(user.id, projectId)}` : null,
+    videoUrl: complete ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-preview&id=${encodeURIComponent(projectId)}` : null,
     live,
     providerCalls: 0,
     hcReserved: 0,

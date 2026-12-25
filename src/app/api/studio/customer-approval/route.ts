@@ -65,16 +65,27 @@ export async function GET(request: Request) {
     currentVersion,
     staleLink: stale,
     latestReviewPath: `/studio/app/projects/${encodeURIComponent(projectId)}/review?stage=preproduction`,
-    plates: live.shots.map((shot) => ({ id: shot.id, plateUrl: shot.plateUrl ?? null, speechUrl: shot.speechUrl ?? null, speaker: shot.speaker })),
+    plates: live.shots.map((shot) => ({
+      id: shot.id,
+      plateUrl: shot.plateUrl ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-plate&id=${encodeURIComponent(shot.id)}` : null,
+      speechUrl: shot.speechUrl ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-speech&id=${encodeURIComponent(shot.id)}` : null,
+      speaker: shot.speaker,
+    })),
+    qcRecords: live.qcRecords ?? [],
+    qcSummary: live.error === "PLATE_QC_FAILED" && !(live.qcRecords ?? []).some((record) => record.result === "PROVEN_FAIL")
+      ? "De productie stopte bij de plaatcontrole. De oorspronkelijke multimodale foutreden is niet bewaard."
+      : (live.qcRecords ?? []).find((record) => record.result === "PROVEN_FAIL")?.reason ?? null,
     audioMasterUrl: live.audioMasterUrl ?? null,
     dialogueStemUrl: live.dialogueStemUrl ?? null,
     commercialStemUrl: live.commercialStemUrl ?? null,
     sfxStemUrl: live.sfxStemUrl ?? null,
     musicUrl: live.standaloneMusicUrl ?? null,
-    previewUrl: live.fullUrl || live.masterUrl || null,
+    previewUrl: live.status === "completed" && (live.fullUrl || live.masterUrl)
+      ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-preview&id=${encodeURIComponent(projectId)}`
+      : null,
     subtitleUrl: live.srtUrl ?? live.vttUrl ?? null,
     subtitledUrl: live.subtitledUrl ?? null,
-    endPoseUrl: endPose,
+    endPoseUrl: endPose ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-plate&id=${encodeURIComponent(live.shots.find((shot) => shot.id.includes("final-pose"))?.id ?? "")}` : null,
     previousPreviewUrl: previousSnapshot?.fullUrl ?? previousSnapshot?.liveMasterUrl ?? null,
     previousVersion: previous?.renderVersionNumber ?? null,
     musicWarning: warning,

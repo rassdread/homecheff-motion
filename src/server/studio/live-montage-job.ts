@@ -89,6 +89,7 @@ export type LiveProductionState = {
   vttUrl?: string;
   subtitledUrl?: string;
   qcNeedsReview?: boolean;
+  qcRecords?: import("@/lib/studio-live-qc-record").LiveQcRecord[];
   dialogueStemUrl?: string;
   commercialStemUrl?: string;
   sfxStemUrl?: string;

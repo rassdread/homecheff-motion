@@ -69,7 +69,10 @@ export function resolveCharacterRecord<T extends ResolvableCharacter>(
   }
   for (const preferredId of query.preferredIds ?? []) {
     const preferred = inherited.find((row) => row.id === preferredId);
-    if (preferred && (!query.name || folded(preferred.name) === folded(query.name) || canonicalCharacterName(preferred.name) === canonicalCharacterName(query.name))) {
+    if (preferred && (!query.name || folded(preferred.name) === folded(query.name) || (
+      canonicalCharacterName(preferred.name) === canonicalCharacterName(query.name)
+      && characterVariantKind(preferred.name) === characterVariantKind(query.name)
+    ))) {
       return preferred;
     }
   }
@@ -79,7 +82,8 @@ export function resolveCharacterRecord<T extends ResolvableCharacter>(
   if (exact) return exact;
   const canonical = inherited.find((row) => canonicalCharacterName(row.name) === canonicalCharacterName(name) && characterVariantKind(row.name) === characterVariantKind(name));
   if (canonical) return canonical;
-  return inherited.find((row) => folded(row.name).includes(folded(name)) || folded(name).includes(folded(row.name))) ?? null;
+  const fallback = inherited.filter((row) => folded(row.name).includes(folded(name)) || folded(name).includes(folded(row.name)));
+  return fallback.find((row) => characterVariantKind(row.name) === characterVariantKind(name)) ?? fallback[0] ?? null;
 }
 
 export function resolveProductionCharacter<T extends ResolvableCharacter>(input: {

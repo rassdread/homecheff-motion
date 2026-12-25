@@ -11,6 +11,7 @@ import { normalizeHomeCheffSpelling } from "@/lib/studio-brand-spelling";
 import { applyLiveConversationDirection } from "@/lib/studio-live-conversation-director";
 import { applyLockedObjectPrompts, inferLockedObjects } from "@/lib/studio-live-object-continuity";
 import { isCommercialSpeaker } from "@/lib/studio-homecheff-brand-voice";
+import { requestedVisualStyle, selectSceneCharacters, selectVisualCharacter } from "@/lib/studio-character-variant-selection";
 
 export type GenericPlanCharacter = { id: string; name: string };
 
@@ -34,7 +35,7 @@ function requestedSceneCount(text: string): number | null {
 }
 
 function commercialSceneLines(text: string, characters: GenericPlanCharacter[], count: number): string[] {
-  const lead = characters.find((character) => text.toLocaleLowerCase("nl").includes(character.name.toLocaleLowerCase("nl")))?.name
+  const lead = selectVisualCharacter({ text, library: characters })?.name
     ?? characters[0]?.name
     ?? null;
   const wantsSpeech = /stem|lipsync|praat|zegt/i.test(text);
@@ -69,12 +70,21 @@ export function planGenericLiveShots(input: {
     const parsed = parseDialogueLine(line);
     if (parsed.speech) parsed.speech = normalizeHomeCheffSpelling(parsed.speech);
     if (parsed.speech && spokenTextForbidden(parsed.speech)) throw new Error("FORBIDDEN_SPOKEN_WORD");
-    const visibleOnLine = known.filter((character) => line.toLocaleLowerCase("nl").includes(character.name.toLocaleLowerCase("nl"))).map((character) => character.name);
-    const visibleInRequest = known.filter((character) => text.toLocaleLowerCase("nl").includes(character.name.toLocaleLowerCase("nl"))).map((character) => character.name);
-    const visible = visibleOnLine.length ? visibleOnLine : visibleInRequest;
     const endCard = /eindkaart|effen achtergrond/i.test(line);
+    const selected = selectSceneCharacters({ text, line, library: known, endCard });
+    const visibleOnLine = known.filter((character) => line.toLocaleLowerCase("nl").includes(character.name.toLocaleLowerCase("nl"))).map((character) => character.name);
+    const visible = selected.length ? selected.map((character) => character.name) : visibleOnLine;
+    const transformation = requestedVisualStyle(text) === "transformation";
+    const sceneCast = transformation && !endCard
+      ? selectSceneCharacters({
+        text: index === 0 ? `${text} mascotte` : `${text} fotorealistisch`,
+        line,
+        library: known,
+        endCard: false,
+      }).map((character) => character.name)
+      : visible;
     const outdoor = !endCard && /buiten|straat|winkelstraat|outdoor|street|plein|tuin|garden|moestuin/i.test(`${line}\n${text}`);
-    const clothingChoices = visible.map((name) => selectOutfit(name, {
+    const clothingChoices = sceneCast.map((name) => selectOutfit(name, {
       location: outdoor ? "outdoor" : "indoor",
       occasion: text,
       activity: clothingInstruction.otherOutfit ? line : text,
@@ -85,7 +95,7 @@ export function planGenericLiveShots(input: {
     for (const choice of clothingChoices) lockedOutfitIds.set(canonicalCharacterName(choice.characterName), choice.outfitId);
     const clothing = [
       clothingPrompt(clothingChoices),
-      characterLockPrompt(visible.map((name) => buildCharacterProductionLock({
+      characterLockPrompt(sceneCast.map((name) => buildCharacterProductionLock({
         character: { id: name, name },
         customerInstruction: text,
         previousOutfitId: lockedOutfitIds.get(canonicalCharacterName(name)) ?? null,
@@ -93,10 +103,10 @@ export function planGenericLiveShots(input: {
       }))),
     ].join(" ");
     const speakerKnown = parsed.speaker ? known.find((character) => character.name.toLocaleLowerCase("nl") === parsed.speaker!.toLocaleLowerCase("nl")) : null;
-    const speakerVisible = Boolean(parsed.speaker && (visible.includes(parsed.speaker) || speakerKnown));
+    const speakerVisible = Boolean(parsed.speaker && (sceneCast.includes(parsed.speaker) || speakerKnown));
     const offScreen = !parsed.speaker || isCommercialSpeaker(parsed.speaker) || /voice-over|commercial/i.test(parsed.speaker);
-    const characters = visible.length
-      ? visible
+    const characters = sceneCast.length
+      ? sceneCast
       : speakerKnown
         ? [speakerKnown.name]
         : [];

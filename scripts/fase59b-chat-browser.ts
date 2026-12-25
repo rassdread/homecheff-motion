@@ -39,7 +39,7 @@ async function main() {
   const page = await context.newPage();
   await page.goto(`${BASE}/studio/app`, { waitUntil: "domcontentloaded" });
   await page.getByPlaceholder("Wat wil je maken?").fill("Ik heb een eigen bakkerij en wil meer klanten.");
-  await page.getByRole("button", { name: "Maak een voorstel" }).click();
+  await page.getByRole("button", { name: "Stuur" }).click();
   await page.waitForURL(/\/studio\/app\/proposal/, { timeout: 8000 }).catch(() => undefined);
   await page.waitForTimeout(800);
   const afterIdea = `${page.url()}\n${await page.locator("body").innerText()}`;
