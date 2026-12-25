@@ -104,12 +104,14 @@ export function fase575CheffOpeningShot(input: {
       "Vertical 9:16 cinematic opening still.",
       "The official original CHEFF mascot stands in a mysterious professional kitchen at the start of a transformation.",
       "Keep the canonical CHEFF identity, white chef hat, white jacket, green tie, green apron, navy trousers, black shoes and white gloves.",
-      "No extra people, no invented logos, no readable brand text, mouth closed.",
+      "Copy the authorized apron branding from the CHEFF reference portrait. Do not invent, redraw or respell the brand name.",
+      "No extra people, no invented logos, mouth closed.",
     ].join(" "),
     endPrompt: [
       "Vertical 9:16 cinematic opening still.",
       "The same CHEFF after a conscious transformation into the approved photorealistic CHEFF variant.",
       "Keep the canonical CHEFF identity, clothing colors and accessories. Do not invent a generic unrelated man.",
+      "Copy the authorized apron branding from the CHEFF Realistisch reference. Do not invent, redraw or respell the brand name.",
       "Same kitchen, same camera axis, no extra people, no invented logos, mouth closed.",
     ].join(" "),
   };

@@ -323,6 +323,7 @@ export function clothingQcFromOcr(input: {
   characters: string[];
   choices?: ClothingChoice[];
   stage?: "plate" | "video";
+  authorizedApronText?: string | null;
 }): PlateQcFinding[] {
   const text = input.ocr.join(" ").toLocaleLowerCase("nl");
   const findings: PlateQcFinding[] = [];
@@ -362,10 +363,14 @@ export function clothingQcFromOcr(input: {
     });
   }
   if (input.characters.includes("CHEFF") && cheff?.allowedLogos.includes("CHEFF") && /\bchef\b/.test(text) && !/\bcheff\b/.test(text)) {
+    const authorized = (input.authorizedApronText ?? "").toLocaleLowerCase("nl");
+    const authorizedShowsChef = /\bchef\b/.test(authorized) && !/\bcheff\b/.test(authorized);
     findings.push({
       id: `${input.shotId}-clothing-logo`,
-      verdict: "fail",
-      note: "CHEFF-schort toont CHEF in plaats van de goedgekeurde CHEFF-tekst.",
+      verdict: authorizedShowsChef ? "needs_human" : "fail",
+      note: authorizedShowsChef
+        ? "CHEFF-schort volgt de geautoriseerde portretten met CHEF. De kledingregel eist CHEFF. De controle blijft aan."
+        : "CHEFF-schort toont CHEF in plaats van de goedgekeurde CHEFF-tekst.",
     });
   }
   if (input.characters.includes("Rasta") && !findings.some((finding) => finding.id.endsWith("clothing-logo"))) {

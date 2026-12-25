@@ -35,6 +35,7 @@ export type VisualQcInput = {
   characters?: string[];
   clothingChoices?: ClothingChoice[];
   clothingStage?: "plate" | "video";
+  authorizedApronText?: string | null;
   wallIntersectionSuspected?: boolean | null;
   handoverPlausible?: boolean | null;
   rejectedAsset?: boolean;
@@ -106,9 +107,20 @@ export function visualQcFromAnalysis(input: VisualQcInput): PlateQcFinding[] {
   }
 
   if (/\bchef\b/.test(ocr) && !/\bcheff\b/.test(ocr)) {
-    findings.push({ id: `${input.shotId}-apron`, verdict: "fail", note: "Het schort toont CHEF in plaats van CHEFF." });
+    const authorized = (input.authorizedApronText ?? "").toLocaleLowerCase("nl");
+    const authorizedShowsChef = /\bchef\b/.test(authorized) && !/\bcheff\b/.test(authorized);
+    findings.push({
+      id: `${input.shotId}-apron`,
+      verdict: authorizedShowsChef ? "needs_human" : "fail",
+      note: authorizedShowsChef
+        ? "De startplaat volgt de geautoriseerde CHEFF-portretten. Die portretten tonen CHEF, terwijl de kledingregel CHEFF eist. De controle blijft aan."
+        : "Het schort toont CHEF in plaats van CHEFF.",
+    });
   } else if (input.expectCheffText && !/\bcheff\b/.test(ocr)) {
     findings.push({ id: `${input.shotId}-apron`, verdict: "needs_human", note: "CHEFF staat niet leesbaar op het schort. Menselijke controle blijft nodig." });
+  }
+  if (/home\s*che(?:f\b|tt|ck)|homechett/.test(ocr) && !/homecheff/.test(ocr)) {
+    findings.push({ id: `${input.shotId}-wordmark`, verdict: "fail", note: "Het schort spelt HomeCheff niet zoals het officiële woordmerk." });
   }
 
   if (input.plateOcr && /dennenbo|afleveri|hangen er maar|zijn dat nou|ontdek wat|ook zin in olie/.test(ocr)) {
@@ -182,6 +194,7 @@ export function visualQcFromAnalysis(input: VisualQcInput): PlateQcFinding[] {
       characters: input.characters,
       choices: input.clothingChoices,
       stage: input.clothingStage ?? "plate",
+      authorizedApronText: input.authorizedApronText,
     }));
   }
   return findings;

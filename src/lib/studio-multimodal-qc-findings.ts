@@ -39,6 +39,9 @@ export function multimodalFindingsFromObservation(input: {
   if (parsed.apronText && /\bchef\b/i.test(parsed.apronText) && !/\bcheff\b/i.test(parsed.apronText) && !/designer/i.test(parsed.apronText)) {
     findings.push({ id: `${input.shotId}-apron`, verdict: "fail", note: "Het schort toont CHEF in plaats van CHEFF." });
   }
+  if (parsed.apronText && /home\s*che(?:f\b|tt)|homechett/i.test(parsed.apronText) && !/homecheff/i.test(parsed.apronText)) {
+    findings.push({ id: `${input.shotId}-wordmark`, verdict: "fail", note: "Het schort spelt HomeCheff niet zoals het officiële woordmerk." });
+  }
   if (parsed.miniatureOrToyScale) {
     findings.push({ id: `${input.shotId}-miniature`, verdict: "needs_human", note: "Multimodale schaalinschatting is niet zeker genoeg voor automatische afkeuring." });
   }

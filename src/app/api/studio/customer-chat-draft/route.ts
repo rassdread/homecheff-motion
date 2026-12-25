@@ -84,7 +84,23 @@ export async function POST(request: Request) {
   const draft = body?.draft && !messages.length
     ? { ...body.draft, projectId, paidStarted: false as const }
     : draftFromConversation(messages, previous ?? body?.draft ?? null, proposal);
-  const studioReply = [proposal?.summary, followUpQuestion].filter(Boolean).join(" ");
+  const lastMessage = messages[messages.length - 1] ?? "";
+  const { brandRepairChatReply, confirmFilmDurationReply } = await import("@/lib/studio-cheff-brand");
+  const { montageCostNote, requestsLocalMontage } = await import("@/lib/studio-chat-media");
+  let deterministic = "";
+  if (/chef|schort|homecheff|merk|kwaliteit|qc/i.test(lastMessage) && /cheff|plaat|schort|merk/i.test(messages.join("\n"))) {
+    deterministic = brandRepairChatReply({
+      plateText: "HomeCheff CHEF",
+      authorizedReferenceText: "HomeCheff CHEF",
+      localRepairPossible: true,
+      paidRegenHc: 12,
+    });
+  } else if (/45\s*seconden|filmduur|volledige productie/i.test(lastMessage) || (/bevestig/i.test(lastMessage) && /45/.test(messages.join("\n")))) {
+    deterministic = confirmFilmDurationReply();
+  } else if (requestsLocalMontage(lastMessage)) {
+    deterministic = montageCostNote();
+  }
+  const studioReply = [proposal?.summary, followUpQuestion, deterministic].filter(Boolean).join(" ");
   if (studioReply) {
     const replies = [...(draft.studioReplies ?? [])];
     if (replies[replies.length - 1] !== studioReply) replies.push(studioReply);

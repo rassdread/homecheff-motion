@@ -37,6 +37,8 @@ import { readRememberedMusic, readRememberedMusicConceptId, rememberMusicConcept
 import type { MusicStoryboard } from "@/lib/studio-music-storyboard";
 import type { MusicConceptRecord } from "@/lib/studio-music-concept";
 import { StudioMusicStoryboardPanel } from "@/components/studio-2/studio-music-storyboard-panel";
+import { StudioChatAddMenu } from "@/components/studio-2/studio-chat-add-menu";
+import { requestsLocalMontage, type ChatMediaCard } from "@/lib/studio-chat-media";
 
 const MIX_LABELS: Record<string, string> = {
   "complete-v4": "Versie 4, volledige montage",
@@ -281,6 +283,7 @@ export default function CustomerProposalPage() {
   const [studioReplies, setStudioReplies] = useState<string[]>([]);
   const [productLayout, setProductLayout] = useState<ProductLayout>(() => emptyLayout(LAMP_PRODUCTS));
   const [productNote, setProductNote] = useState("");
+  const [chatMedia, setChatMedia] = useState<ChatMediaCard[]>([]);
   const [noteHistory, setNoteHistory] = useState<NoteHistory>(emptyNoteHistory);
   const [plan, setPlan] = useState<PlanResponse | null>(null);
   const [selectedMusic, setSelectedMusic] = useState<SelectedMusic | null>(null);
@@ -876,7 +879,29 @@ export default function CustomerProposalPage() {
       void persistChat.then((ready) => router.push(filledTemplateHref(ready)));
       return;
     }
-    void persistChat;
+    void persistChat.then(async (ready) => {
+      const projectId = ready.projectId || conceptProjectId;
+      const videoIds = chatMedia.filter((item) => item.kind === "video" && item.progress === 100).map((item) => item.assetId);
+      const audioId = chatMedia.find((item) => item.kind === "audio" && item.progress === 100)?.assetId ?? null;
+      if (videoIds.length && /analys/i.test(next)) {
+        const response = await fetch("/api/studio/chat-media", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "analyze", projectId, assetIds: videoIds }),
+        });
+        const body = await response.json().catch(() => null) as { reply?: string } | null;
+        if (body?.reply) setStudioReplies((current) => [...current, body.reply!]);
+      } else if (videoIds.length && requestsLocalMontage(next)) {
+        const response = await fetch("/api/studio/chat-media", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "montage", projectId, assetIds: videoIds, audioAssetId: audioId }),
+        });
+        const body = await response.json().catch(() => null) as { reply?: string; previewUrl?: string } | null;
+        if (body?.reply) setStudioReplies((current) => [...current, body.reply!]);
+        if (body?.previewUrl) setChatVideoUrl(body.previewUrl);
+      }
+    });
     if (directed.intent === "other" || /einde grappiger|medewerker de laatste zin/i.test(next)) {
       rememberNote(`${production.summary} Laatste scène: ${production.scenes.at(-1)?.speaker ?? "niemand"} zegt “${production.scenes.at(-1)?.line ?? ""}”. Er start geen betaalde productie.`, next);
       return;
@@ -1572,23 +1597,7 @@ export default function CustomerProposalPage() {
           placeholder={en ? "Reply, ask a question, or change the proposal" : "Antwoord, stel een vraag of wijzig het voorstel"}
           style={{ minHeight: 72, border: "1px solid var(--line)", borderRadius: 16, padding: 12, background: "var(--surface)" }}
         />
-        <label className="s2-quiet">
-          {en ? "Add photos" : "Foto's toevoegen"}
-          <input type="file" accept="image/*" multiple hidden onChange={(event) => {
-            const files = [...(event.target.files ?? [])];
-            event.target.value = "";
-            void (async () => {
-              let saved = 0;
-              for (const file of files) {
-                const body = new FormData();
-                body.set("file", file);
-                const response = await fetch("/api/studio/library/media", { method: "POST", body });
-                if (response.ok) saved += 1;
-              }
-              setProductNote(saved ? `${saved} bestand${saved === 1 ? "" : "en"} in je bibliotheek. Het origineel blijft staan.` : "Het bestand is niet opgeslagen.");
-            })();
-          }} />
-        </label>
+        <StudioChatAddMenu en={en} items={chatMedia} onItems={setChatMedia} onNote={setProductNote} />
         <button className="s2-primary" type="submit">{en ? "Send" : "Stuur"}</button>
       </form>
     </main>

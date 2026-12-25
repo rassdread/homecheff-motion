@@ -1202,7 +1202,7 @@ export async function advanceLiveProduction(input: {
         const repair = planTargetedRepair(failNote);
         const attempts = ((shot as { repairAttempts?: number }).repairAttempts ?? 0) + 1;
         (shot as { repairAttempts?: number }).repairAttempts = attempts;
-        if (/overlap|tekstkaart|voice-over|grimas|logo|praxis|letters|masker|plakrand/i.test(failNote) && !localFirst.pictureRegen) {
+        if (/overlap|tekstkaart|voice-over|grimas|logo|praxis|letters|masker|plakrand|schort|chef|homecheff|merk/i.test(failNote) && !localFirst.pictureRegen) {
           shot.plateApproved = false;
           state.status = "needs_review";
           state.error = "LOCAL_REPAIR_FIRST";

@@ -407,6 +407,12 @@
 .s2-chat-customer { justify-self: end; background: #eef6ef; }
 .s2-chat-studio { justify-self: start; }
 .s2-proposal-composer { position: sticky; bottom: var(--nav-h, 58px); background: var(--surface, #fff); padding-top: 8px; z-index: 2; }
+.s2-chat-add { display: grid; gap: 8px; }
+.s2-chat-media-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.s2-chat-media-list li { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--line, #ddd); border-radius: 12px; }
+.s2-chat-media-list img { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; }
+.s2-chat-media-list small { display: block; color: var(--muted, #3e4c55); }
+.s2-chat-media-kind { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 8px; background: var(--green-soft, #e5f4ef); font-size: 11px; }
 .s2-chat-advanced { margin: 8px 0 12px; }
 .s2-chat-advanced > summary { cursor: pointer; color: var(--muted, #3e4c55); }
 .s2-director-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }

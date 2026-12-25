@@ -4,6 +4,8 @@ Herstelpunt na de vastloper van 17 december 2026. Geen sleutels, geen klantgegev
 
 ## Laatst afgerond
 
+5.75B onderzocht de CHEF-schortfout, hield QC aan, zette lokaal merkherstel en multimedia-toevoegen in dezelfde chat, en startte geen nieuwe betaalde generatie. Rapport: `docs/STUDIO-FASE-575B-BRAND-CONSISTENCY-MULTIMEDIA-CHAT.md`.
+
 5.75 zette Customer LLM tijdelijk aan voor Steve, voerde het affiliategesprek voor *HomeCheff: The Transformation* en startte alleen de CHEFF-startplaat. Die plaat stopte op `PLATE_QC_FAILED` omdat het schort CHEF toont. Geen master. Wallet bleef 2356 HC. Tijdelijke vlaggen zijn ingetrokken. Rapport: `docs/STUDIO-FASE-575-LIVE-INTELLIGENT-STUDIO-AFFILIATE-FILM.md`.
 
 5.74 herstelde variantselectie, QC-diagnostiek, private reviewmedia en de gesprekscontext. Live frontend en worker `227d1f16`. Wallet bleef 2356 HC. Geen nieuwe betaalde generatie. Customer LLM bleef uit. Rapport: `docs/STUDIO-FASE-574-CONVERSATIONAL-MODULAR-PRODUCTION.md`.

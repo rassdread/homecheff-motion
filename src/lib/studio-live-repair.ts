@@ -87,7 +87,7 @@ export function planLocalFirstRepair(input: {
   if (/reactie|tussenbeeld|luister/.test(text) && attempts < 2) {
     return { step: "reuse_reaction", pictureRegen: false, speechRegen: false, needsHuman: false, reason: "Bestaande reactiebeelden hergebruiken." };
   }
-  if (/logo|praxis|gevel|letters|merk|masker|plakrand/.test(text) && attempts < 3) {
+  if (/logo|praxis|gevel|letters|merk|masker|plakrand|schort|cheff|chef|homecheff/.test(text) && attempts < 3) {
     return { step: "local_image_correction", pictureRegen: false, speechRegen: false, needsHuman: true, reason: "Lokale beeldcorrectie vóór regeneratie." };
   }
   if (attempts < 4) {

@@ -187,7 +187,13 @@ function applyFollowUp(draft: ChatProductionDraft, text: string): ChatProduction
     next.visualMix = "realistische eigenaar, cartoonmascottes";
   }
   const durationMatch = text.match(/maximaal\s+(\d+)\s+seconden|(\d+)\s+seconden/i);
-  if (durationMatch) next.durationSeconds = Number(durationMatch[1] || durationMatch[2]);
+  if (durationMatch) {
+    const seconds = Number(durationMatch[1] || durationMatch[2]);
+    const openingFragment = /opening|fragment|eerste shot|transformatieclip/i.test(text) && seconds <= 8;
+    if (!openingFragment || next.durationSeconds == null || next.durationSeconds <= 8) {
+      next.durationSeconds = openingFragment && next.durationSeconds && next.durationSeconds > 8 ? next.durationSeconds : seconds;
+    }
+  }
   if (/vrouw inspreken|laatste zin door een vrouw|vrouw zegt de laatste zin/i.test(text) && next.scenes.length) {
     const last = next.scenes[next.scenes.length - 1]!;
     last.speaker = "vrouw";

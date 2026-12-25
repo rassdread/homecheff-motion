@@ -104,6 +104,7 @@ export async function inspectPlateProduction(input: {
   referenceBytes?: Buffer | null;
   characters?: string[];
   clothingStage?: "plate" | "video";
+  authorizedApronText?: string | null;
 }): Promise<{ findings: PlateQcFinding[]; costUsd: number; detections: VisualDetection[]; ocr: string[] }> {
   const dir = await mkdtemp(path.join(tmpdir(), "hc-prod-qc-"));
   try {
@@ -135,8 +136,28 @@ export async function inspectPlateProduction(input: {
     .toFile(apronPath);
   ocr.push(...await ocrFile(apronPath));
   let identityScore: number | null = null;
+  let authorizedApronText = input.authorizedApronText ?? null;
   if (input.referenceBytes) {
     identityScore = cosine(await histogram(input.bytes), await histogram(input.referenceBytes));
+    if (!authorizedApronText) {
+      const refPath = path.join(dir, `${safeId}-reference-apron.png`);
+      const refMeta = await sharp(input.referenceBytes).metadata();
+      const refWidth = refMeta.width ?? 1024;
+      const refHeight = refMeta.height ?? 1024;
+      await sharp(input.referenceBytes)
+        .extract({
+          left: Math.round(refWidth * 0.18),
+          top: Math.round(refHeight * 0.42),
+          width: Math.round(refWidth * 0.64),
+          height: Math.round(refHeight * 0.28),
+        })
+        .resize({ width: 1200, withoutEnlargement: false })
+        .grayscale()
+        .normalize()
+        .png()
+        .toFile(refPath);
+      authorizedApronText = (await ocrFile(refPath)).join(" ");
+    }
   }
   const people = detections.filter((item) => item.label === "person");
   const tallest = people.reduce((max, item) => Math.max(max, item.box.height), 0);
@@ -170,6 +191,7 @@ export async function inspectPlateProduction(input: {
                   : []
     ),
     clothingStage: input.clothingStage ?? "plate",
+    authorizedApronText,
     rejectedAsset: /handover/.test(input.shotId),
   });
   if (detected.failed) {
