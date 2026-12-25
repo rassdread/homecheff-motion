@@ -19,7 +19,7 @@ import { recordedProviderUsd } from "./studio-live-cost-guard";
 import { visualQcFromAnalysis } from "./studio-live-visual-qc";
 import { plateQcBlocksMotion } from "./studio-live-plate-qc";
 import { draftFromConversation } from "./studio-chat-production-draft";
-import { currentProposalMessages } from "./studio-2-customer-intent";
+import { currentProposalMessages, readCustomerIntent } from "./studio-2-customer-intent";
 
 const FASE_573F_BRIEF = "Maak een fotorealistische commercial van 15 seconden voor HomeCheff. HomeCheff - The Journey - CHEFF en CHEFF Realistisch presenteren verse groenten uit eigen tuin in drie samenhangende scènes. Nederlandse stem, lipsync, ondertiteling, bestaande muziek en een verzorgde eindkaart met het HomeCheff-logo. Verticaal 9:16, 1080x1920.";
 
@@ -189,6 +189,8 @@ test("natural chat keeps free text, optional suggestions and unpaid follow-up", 
   assert.equal(kept.length, 2);
   assert.match(kept[0] ?? "", /RASTA/);
   assert.match(kept[1] ?? "", /CHEFF Realistisch/);
+  const filmFollowUp = readCustomerIntent(`${kept.join("\n")}\nHoud de opening mysterieus en laat RASTA in de kas beginnen.`);
+  assert.equal(filmFollowUp.workflow, "new_video");
   const status = planChatDirectorTurn({ message: "Waarom is de productie gestopt?" });
   assert.equal(status.intent, "ask_status");
   const home = readFileSync("src/app/studio/app/page.tsx", "utf8");

@@ -201,14 +201,14 @@ function mentionedCount(text: string): number | null {
 
 function createsVideo(text: string): boolean {
   if (has(text, /(achtergrondmuziek|background music|muziek|music)/) && has(text, /(zachter|softer|harder|louder|quieter|volume)/) && has(text, /(deze|this|bestaande|existing)/)) return false;
-  if (has(text, /(personage|character)/) && has(text, /(foto|photo)/) && !has(text, /(promotievideo|reclamevideo|instagramvideo|bedrijfsfilm|fotorealistische video|realistische video|video vanuit|\bfilmpje\b|een video|a video|een film|a film|nieuwe aflevering|new episode)/)) {
+  if (has(text, /(personage|character)/) && has(text, /(foto|photo)/) && !has(text, /(promotievideo|reclamevideo|instagramvideo|bedrijfsfilm|fotorealistische video|realistische video|video vanuit|\bfilmpje\b|een video|a video|een film|a film|\bfilm\b|nieuwe aflevering|new episode)/)) {
     return false;
   }
   const made =
-    /(promotievideo|reclamevideo|instagramvideo|bedrijfsfilm|bedrijfsvideo|productvideo|promotiefilm|productcommercial|fotorealistische video|realistische video|video vanuit een foto|\bfilmpje\b|\been video\b|\ba video\b|\bnieuwe video\b|\been film\b|\ba film\b|commercial|\breclame\b|\bpromo\b|\bpromotion\b|\bpromotie\b|\baflevering\b|\bepisode\b|\bgesprek\b|\bconversation\b)/.test(
+    /(promotievideo|reclamevideo|instagramvideo|bedrijfsfilm|bedrijfsvideo|productvideo|promotiefilm|productcommercial|fotorealistische video|realistische video|video vanuit een foto|\bfilmpje\b|\been video\b|\ba video\b|\bnieuwe video\b|\been film\b|\ba film\b|\bfilm\b|affiliatefilm|commercial|\breclame\b|\bpromo\b|\bpromotion\b|\bpromotie\b|\baflevering\b|\bepisode\b|\bgesprek\b|\bconversation\b)/.test(
       text,
     );
-  const verb = /\b(maak(?:en)?|make|create|produceer|laat|have|let)\b/.test(text);
+  const verb = /\b(maak(?:en)?|make|create|produceer|laat|have|let|wil|willen|want)\b/.test(text);
   return made && verb;
 }
 
@@ -262,7 +262,7 @@ function newCharacter(text: string): boolean {
   if (createsVideo(text) || explainsAfterPhoto(text) || has(text, /(zonder personages|without characters|geen personages)/)) return false;
   if (styleConversion(text)) return true;
   if (has(text, /(gezicht|face|kapsel|hair|kleding|clothes)/) && has(text, /(foto|photo)/)) return true;
-  if (has(text, /(personage|character)/) && has(text, /\b(maak(?:en)?|make|create|turn|gebruik|use)\b/)) return true;
+  if (has(text, /(personage|character)/) && has(text, /\b(maak(?:en)?|make|create|turn)\b/)) return true;
   if (has(text, /(kok|cook|koksmuts)/) && has(text, /\b(maak(?:en)?|make|create)\b/)) return true;
   if (has(text, /(tweede outfit|second outfit|dezelfde kleding|same clothes|same outfit)/)) return true;
   return false;
