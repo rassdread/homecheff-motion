@@ -4,6 +4,10 @@ Herstelpunt na de vastloper van 17 december 2026. Geen sleutels, geen klantgegev
 
 ## Laatst afgerond
 
+5.74 herstelde variantselectie, QC-diagnostiek, private reviewmedia en de gesprekscontext. Live frontend `9aa43316`. Wallet bleef 2356 HC. Geen nieuwe betaalde generatie. Customer LLM bleef uit. Rapport: `docs/STUDIO-FASE-574-CONVERSATIONAL-MODULAR-PRODUCTION.md`.
+
+5.73F is live gevalideerd tot de plaat-QC. Project `cmy28gz210003p202bzeoec6m` stopte op `PLATE_QC_FAILED` na de scene-1-plaat. Wallet bleef 2356 HC. Tijdelijke testautorisatie is ingetrokken. Rapport: `docs/STUDIO-FASE-573F-FULL-LIVE-VALIDATION.md`.
+
 4F.19 is gerenderd vanaf de schone 4F.17. De Studio-vermelding staat linksboven, 5 procent marge, en is weg zodra het grote eindlogo verschijnt (29,125 s). Duur 35,733 s. Audio is gekopieerd, niet opnieuw gemengd.
 
 ## Films, niet overschrijven
