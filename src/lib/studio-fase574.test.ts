@@ -4,7 +4,7 @@ import test from "node:test";
 import { customerOwnedMediaUrl, isCustomerMediaPath } from "./studio-media-classification";
 import { inheritCharacterLocks, stampParentCharacterId } from "./studio-character-production-lock";
 import { resolveProductionCharacter, resolveShotCharacterIds } from "./studio-character-resolver";
-import { planCharacterAppearances, requestedVisualStyle, selectVisualCharacter } from "./studio-character-variant-selection";
+import { namedLibraryCharacters, planCharacterAppearances, proposalCharactersFromLibrary, requestedVisualStyle, selectSceneCharacters, selectVisualCharacter } from "./studio-character-variant-selection";
 import { planCinematicTransformation } from "./studio-cinematic-transformation-plan";
 import { planChatDirectorTurn } from "./studio-chat-director";
 import { customerLlmLiveAllowed } from "./studio-2-customer-ai";
@@ -190,6 +190,24 @@ test("natural chat keeps free text, optional suggestions and unpaid follow-up", 
   assert.match(proposal, /Antwoord, stel een vraag of wijzig het voorstel/);
   assert.equal(customerLlmLiveAllowed({}), false);
   assert.equal(customerLlmLiveAllowed({ STUDIO_CUSTOMER_LLM: "1" }), false);
+});
+
+test("short official names resolve the production library and keep the selected variant", () => {
+  const productionLibrary = [
+    { id: "cmxgs7c7h000xkw08txg58duk", name: "HomeCheff - The Journey - CHEFF" },
+    { id: "cmy1tpn0f00012j15czoyx3t1", name: "CHEFF Realistisch" },
+    { id: "rasta", name: "HomeCheff - The Journey - Rasta Entrepreneur" },
+    { id: "designer", name: "HomeCheff - The Journey - DESIGNER" },
+  ];
+  const affiliate = "Ik wil een cinematografische affiliatefilm voor HomeCheff waarin CHEFF, RASTA en DESIGNER vanuit hun originele mascottevorm transformeren naar fotorealistische personages en uiteindelijk samenkomen.";
+  assert.deepEqual(namedLibraryCharacters(affiliate, productionLibrary).map((item) => item.id).sort(), ["cmxgs7c7h000xkw08txg58duk", "cmy1tpn0f00012j15czoyx3t1", "designer", "rasta"].sort());
+  assert.equal(proposalCharactersFromLibrary(affiliate, productionLibrary).some((item) => item.id === "cmy1tpn0f00012j15czoyx3t1"), true);
+  assert.equal(selectVisualCharacter({ text: `${FASE_573F_BRIEF}`, library: productionLibrary })?.id, "cmy1tpn0f00012j15czoyx3t1");
+  assert.equal(selectSceneCharacters({ text: `${affiliate} mascotte`, line: "opening", library: productionLibrary }).some((item) => item.id === "cmxgs7c7h000xkw08txg58duk"), true);
+  assert.equal(selectSceneCharacters({ text: `${affiliate} fotorealistisch`, line: "later", library: productionLibrary }).some((item) => item.id === "cmy1tpn0f00012j15czoyx3t1"), true);
+  const later = planLiveShots({ messages: [affiliate, "Drie scènes."], characters: productionLibrary });
+  assert.equal(later.shots[0]?.characters.includes("HomeCheff - The Journey - CHEFF"), true);
+  assert.equal(later.shots[1]?.characters.includes("CHEFF Realistisch"), true);
 });
 
 test("one initial request plans a modular film in a single project without paid generation", () => {

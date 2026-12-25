@@ -8,6 +8,7 @@ import { isSecondEpisodeRequest } from "@/lib/studio-2-episode-plan";
 import { readCustomerIntent } from "@/lib/studio-2-customer-intent";
 import type { ProposalReference } from "@/lib/studio-2-customer-proposal";
 import { HOMECHEFF_SERIES_CHARACTER_IDS, isHomeCheffOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
+import { namedLibraryCharacters, proposalCharactersFromLibrary } from "@/lib/studio-character-variant-selection";
 
 export async function matchOwnedEpisodeLibrary(ownerId: string, text: string): Promise<ProposalReference[]> {
   const intent = readCustomerIntent(text);
@@ -15,7 +16,6 @@ export async function matchOwnedEpisodeLibrary(ownerId: string, text: string): P
     || intent.parts.includes("episode_reuse")
     || /nieuwe aflevering|volgende aflevering|vervolg op|bestaande personages|dezelfde personages|alles uit eigen tuin/i.test(text);
   const branded = /huisstijl|logo|commercial|reclame|eigen stem|ondertitel/i.test(text);
-  if (!sequel && !branded) return [];
   const owner = await prisma.user.findUnique({ where: { id: ownerId }, select: { email: true } });
   const characterWhere = isHomeCheffOwnerEmail(owner?.email)
     ? { OR: [{ ownerId }, { id: { in: [...HOMECHEFF_SERIES_CHARACTER_IDS] } }] }
@@ -29,17 +29,20 @@ export async function matchOwnedEpisodeLibrary(ownerId: string, text: string): P
     }),
   ]);
   const folded = text.toLocaleLowerCase("nl");
-  const named = characters.filter((character) => {
-    const slug = character.slug.toLocaleLowerCase("nl");
-    const name = character.name.toLocaleLowerCase("nl");
-    return folded.includes(slug) || folded.includes(name);
-  });
+  const named = namedLibraryCharacters(text, characters);
+  const selected = proposalCharactersFromLibrary(text, characters);
   const fallback = /^(cheff|designer|rasta|sergio|tuin)$/;
   const references: ProposalReference[] = [];
+  const chosen = selected.length > 0
+    ? selected
+    : sequel
+      ? (named.length > 0 ? named : characters.filter((character) => fallback.test(character.slug)))
+      : [];
+  for (const character of chosen) {
+    references.push({ kind: "character", id: character.id, name: character.name });
+  }
+  if (!sequel && !branded && chosen.length === 0) return [];
   if (sequel) {
-    for (const character of named.length > 0 ? named : characters.filter((character) => fallback.test(character.slug))) {
-      references.push({ kind: "character", id: character.id, name: character.name });
-    }
     for (const location of locations) {
       if (location.slug === "tuin" && /tuin|garden/.test(folded)) references.push({ kind: "location", id: location.id, name: location.name });
     }

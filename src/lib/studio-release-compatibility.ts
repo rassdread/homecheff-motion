@@ -4,7 +4,7 @@
  * every shared contract version matches. HTTP 200 alone is not enough.
  */
 
-export const CHARACTER_RESOLVER_VERSION = "574-variant-selection-v1";
+export const CHARACTER_RESOLVER_VERSION = "574-variant-selection-v2";
 export const JOB_PAYLOAD_CONTRACT_VERSION = "live-production-job-v1";
 export const MEDIA_PIPELINE_CONTRACT_VERSION = "private-blob-live-montage-v1";
 export const QC_CONTRACT_VERSION = "real-media-qc-v2";

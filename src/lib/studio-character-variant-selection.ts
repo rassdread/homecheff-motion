@@ -35,12 +35,56 @@ export function requestedVisualStyle(text: string): RequestedVisualStyle {
   return "unspecified";
 }
 
-export function namedLibraryCharacters(text: string, characters: VariantLibraryCharacter[]): VariantLibraryCharacter[] {
+function sceneVisualStyle(text: string): RequestedVisualStyle {
   const foldedText = folded(text);
+  const briefStyle = requestedVisualStyle(text);
+  if (briefStyle === "transformation" && /\soriginele mascotte$|\smascotte$/.test(foldedText)) return "original";
+  if (briefStyle === "transformation" && /\sfotorealistisch$/.test(foldedText)) return "realistic";
+  return briefStyle;
+}
+
+function mentionedAsWord(text: string, token: string): boolean {
+  const needle = folded(token);
+  if (!needle) return false;
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^\\p{L}\\p{N}])${escaped}(?:$|[^\\p{L}\\p{N}])`, "u").test(folded(text));
+}
+
+function characterMentioned(text: string, character: VariantLibraryCharacter): boolean {
+  const foldedText = folded(text);
+  if (foldedText.includes(folded(character.name))) return true;
+  const canonical = canonicalCharacterName(character.name);
+  if (mentionedAsWord(text, canonical)) return true;
+  if (canonical === "Rasta" && mentionedAsWord(text, "rasta entrepreneur")) return true;
+  return false;
+}
+
+export function namedLibraryCharacters(text: string, characters: VariantLibraryCharacter[]): VariantLibraryCharacter[] {
   return characters
-    .filter((character) => foldedText.includes(folded(character.name)))
+    .filter((character) => characterMentioned(text, character))
     .sort((left, right) => right.name.length - left.name.length)
-    .filter((character, index, all) => !all.some((longer, longerIndex) => longerIndex < index && folded(longer.name).includes(folded(character.name))));
+    .filter((character, index, all) => all.findIndex((item) => item.id === character.id) === index);
+}
+
+export function proposalCharactersFromLibrary(text: string, characters: VariantLibraryCharacter[]): VariantLibraryCharacter[] {
+  const named = namedLibraryCharacters(text, characters);
+  if (!named.length) return [];
+  const style = requestedVisualStyle(text);
+  const canonicals = [...new Set(named.map((character) => canonicalCharacterName(character.name)))];
+  const selected: VariantLibraryCharacter[] = [];
+  for (const canonical of canonicals) {
+    const family = named.filter((character) => canonicalCharacterName(character.name) === canonical);
+    const original = family.find((character) => characterVariantKind(character.name) === "original") ?? family[0] ?? null;
+    const realistic = family.find((character) => characterVariantKind(character.name) === "realistic") ?? null;
+    if (style === "transformation") {
+      if (original) selected.push(original);
+      if (realistic && realistic.id !== original?.id) selected.push(realistic);
+      continue;
+    }
+    const active = selectVisualCharacter({ text, library: characters, named, canonicalName: canonical }) ?? original;
+    if (active) selected.push(active);
+  }
+  return selected.filter((character, index, all) => all.findIndex((item) => item.id === character.id) === index);
 }
 
 function variantsForCanonical(characters: VariantLibraryCharacter[], canonical: string): VariantLibraryCharacter[] {
@@ -54,7 +98,7 @@ export function selectVisualCharacter(input: {
   canonicalName?: string;
 }): VariantLibraryCharacter | null {
   const named = input.named ?? namedLibraryCharacters(input.text, input.library);
-  const style = requestedVisualStyle(input.text);
+  const style = sceneVisualStyle(input.text);
   const pool = input.canonicalName
     ? variantsForCanonical(input.library, input.canonicalName)
     : named.length
@@ -73,8 +117,15 @@ export function selectVisualCharacter(input: {
       ?? pool[0]
       ?? null;
   }
-  const explicitVariant = named.find((character) => characterVariantKind(character.name) !== "original");
+  const explicitVariant = named.find((character) => characterVariantKind(character.name) !== "original" && folded(input.text).includes(folded(character.name)));
   if (explicitVariant) return explicitVariant;
+  if (style === "transformation" || style === "unspecified") {
+    return pool.find((character) => characterVariantKind(character.name) === "original")
+      ?? named.find((character) => characterVariantKind(character.name) === "original")
+      ?? named[0]
+      ?? pool[0]
+      ?? null;
+  }
   return named[0] ?? pool[0] ?? null;
 }
 
@@ -85,20 +136,31 @@ export function selectSceneCharacters(input: {
   endCard?: boolean;
 }): VariantLibraryCharacter[] {
   const named = namedLibraryCharacters(input.text, input.library);
-  const style = requestedVisualStyle(input.text);
+  const style = sceneVisualStyle(input.text);
+  const canonicals = [...new Set(named.map((character) => canonicalCharacterName(character.name)))];
+  const chosenFor = (sceneStyle: RequestedVisualStyle) => canonicals
+    .map((canonical) => selectVisualCharacter({
+      text: sceneStyle === "realistic" ? `${input.text} fotorealistisch` : sceneStyle === "original" ? `${input.text} originele mascotte` : input.text,
+      library: input.library,
+      named,
+      canonicalName: canonical,
+    }))
+    .filter((character): character is VariantLibraryCharacter => Boolean(character));
   if (input.endCard) {
-    if (style === "realistic") {
-      const realistic = named
-        .map((character) => selectVisualCharacter({ text: input.text, library: input.library, named, canonicalName: canonicalCharacterName(character.name) }))
-        .filter((character): character is VariantLibraryCharacter => Boolean(character));
+    if (style === "realistic" || requestedVisualStyle(input.text) === "transformation") {
+      const realistic = chosenFor("realistic");
       const originals = named.filter((character) => characterVariantKind(character.name) === "original");
       return [...originals, ...realistic].filter((character, index, all) => all.findIndex((item) => item.id === character.id) === index);
     }
     return named;
   }
-  if (style === "transformation") {
-    const original = selectVisualCharacter({ text: `${input.text} mascotte`, library: input.library, named, canonicalName: named[0] ? canonicalCharacterName(named[0].name) : undefined });
-    return original ? [original] : named.slice(0, 1);
+  if (style === "transformation" || style === "original") {
+    const originals = chosenFor("original");
+    return originals.length ? originals : named.slice(0, 1);
+  }
+  if (style === "realistic" && canonicals.length > 1) {
+    const realistic = chosenFor("realistic");
+    return realistic.length ? realistic : named.slice(0, 1);
   }
   const lead = selectVisualCharacter({ text: input.text, library: input.library, named });
   return lead ? [lead] : named.slice(0, 1);
