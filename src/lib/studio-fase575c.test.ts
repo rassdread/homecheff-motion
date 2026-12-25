@@ -151,6 +151,7 @@ test("local neutralization removes apron lettering without a generator", async (
   const reachable = readFileSync("src/server/studio/live-local-media.ts", "utf8");
   assert.match(reachable, /isPrivateBlobUrl\(url\)/);
   assert.match(reachable, /signProviderMediaUrl/);
+  assert.match(reachable, /PROVIDER_MEDIA_UNREACHABLE/);
   assert.match(production, /ImageDownloadFailure/);
   assert.match(production, /failedDownloads < 2/);
   const providerMedia = readFileSync("src/app/api/studio/provider-media/route.ts", "utf8");

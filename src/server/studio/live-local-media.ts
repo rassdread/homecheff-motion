@@ -128,7 +128,10 @@ async function reachablePrivateImage(url: string): Promise<string> {
   if (!response.ok) throw new Error("MEDIA_DOWNLOAD_FAILED");
   const bytes = Buffer.from(await response.arrayBuffer());
   if (bytes.length >= VIDU_INLINE_IMAGE_MAX_BYTES) throw new Error("VIDU_IMAGE_TOO_LARGE");
-  return signProviderMediaUrl(url);
+  const signed = signProviderMediaUrl(url);
+  const probe = await fetch(signed, { redirect: "error", signal: AbortSignal.timeout(20_000) });
+  if (!probe.ok) throw new Error("PROVIDER_MEDIA_UNREACHABLE");
+  return signed;
 }
 
 export async function viduReachableMedia(url: string, kind: "image" | "audio" | "video"): Promise<string> {
