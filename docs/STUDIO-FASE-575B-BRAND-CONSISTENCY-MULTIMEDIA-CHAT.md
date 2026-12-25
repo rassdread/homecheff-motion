@@ -74,6 +74,7 @@ Wat is hersteld, zonder tweede editor:
 - Meerdere bestanden, thumbnails, type, videoduur, voortgang, verwijderen.
 - Lokale videoanalyse: duur, verhouding, scènes, audio, ondertitelsporen, lokale labels. 0 HC.
 - Lokale montage van eigen fragmenten plus bestaande audio. 0 HC. Export via private bibliotheekroute.
+- Op Vercel gaat dezelfde chatmontage naar de bestaande reuse-media worker, omdat de Next-host geen FFmpeg heeft.
 - Uploads blijven privé. Ongeautoriseerde media gaf 401.
 
 Praktische lokale regressie met geautoriseerde fixtures:
@@ -93,6 +94,6 @@ Niet live uitgevoerd in deze fase: betaalde eindplaat, transformatieclip, inhoud
 | Lint | 0 errors, 602 warnings |
 | Build | geslaagd |
 | SOFTWARE_VERIFIED | ja |
-| LIVE_VERIFIED | UI en media-integratie lokaal; live deploy volgt na push |
+| LIVE_VERIFIED | UI live; chatmontage via worker volgt na deze push |
 | MEDIA_VERIFIED | lokale fixturemontage; affiliate-eindplaat niet gemaakt |
 | BLOCKED | betaalde transformatie wacht op eigenaarsgoedkeuring |

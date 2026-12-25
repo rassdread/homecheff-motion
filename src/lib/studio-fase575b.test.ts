@@ -92,6 +92,10 @@ test("chat add menu covers multimedia and local analysis stays unpaid", () => {
   const proposal = readFileSync("src/app/studio/app/proposal/page.tsx", "utf8");
   assert.match(proposal, /StudioChatAddMenu/);
   assert.doesNotMatch(proposal, /Foto's toevoegen/);
+  const montage = readFileSync("src/server/studio/chat-media-montage.ts", "utf8");
+  assert.match(montage, /requestWorkerReuseMedia/);
+  assert.match(montage, /production\/\$\{input.ownerId\}/);
+  assert.match(montage, /\/api\/studio\/library\/media\/\$\{asset.id\}/);
 });
 
 test("transformation clip estimate reuses the start plate and does not debit HC", () => {
