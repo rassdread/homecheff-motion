@@ -36,6 +36,7 @@ export type VisualQcInput = {
   clothingChoices?: ClothingChoice[];
   clothingStage?: "plate" | "video";
   authorizedApronText?: string | null;
+  neutralCheffClothing?: boolean;
   wallIntersectionSuspected?: boolean | null;
   handoverPlausible?: boolean | null;
   rejectedAsset?: boolean;
@@ -106,7 +107,13 @@ export function visualQcFromAnalysis(input: VisualQcInput): PlateQcFinding[] {
     findings.push({ id: `${input.shotId}-identity`, verdict: "pass", note: "Identiteit komt overeen met de goedgekeurde referentie." });
   }
 
-  if (/\bchef\b/.test(ocr) && !/\bcheff\b/.test(ocr)) {
+  if (input.neutralCheffClothing) {
+    if (/\bchef\b/.test(ocr) || /\bcheff\b/.test(ocr) || /home\s*che(?:f{1,2}|tt|ck)/.test(ocr)) {
+      findings.push({ id: `${input.shotId}-apron`, verdict: "fail", note: "Op de kleding staat nog CHEF, CHEFF of HomeCheff-tekst. Het schort moet neutraal blijven." });
+    } else {
+      findings.push({ id: `${input.shotId}-apron`, verdict: "pass", note: "Er is geen CHEF-, CHEFF- of HomeCheff-tekst op de kleding gelezen." });
+    }
+  } else if (/\bchef\b/.test(ocr) && !/\bcheff\b/.test(ocr)) {
     const authorized = (input.authorizedApronText ?? "").toLocaleLowerCase("nl");
     const authorizedShowsChef = /\bchef\b/.test(authorized) && !/\bcheff\b/.test(authorized);
     findings.push({

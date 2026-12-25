@@ -30,7 +30,8 @@ import { assertPaidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
 import { certification573bAllowed, liveProductionBudgetUsd } from "@/lib/studio-certification-573b";
 import { enterPaidActor } from "@/lib/studio-paid-actor";
 import { fase573fPaidTestAllowed, fase573fShieldedQuote } from "@/lib/studio-fase573f-paid-test";
-import { fase575CheffOpeningShot, fase575PaidTestAllowed, fase575ShieldedQuote, fase575TransformationOnly } from "@/lib/studio-fase575-test-access";
+import { FASE_575C_ADDITIONAL_USD, fase575CheffOpeningShot, fase575CheffTransformationMotionPrompt, fase575PaidTestAllowed, fase575ShieldedQuote, fase575TransformationOnly } from "@/lib/studio-fase575-test-access";
+import { neutralizeCheffClothingLocally } from "@/server/studio/cheff-clothing-neutralize";
 import { buildViduStartEndRequestBody } from "@/lib/vidu-start-end-request";
 import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
 import { mayStartMotionForCustomer } from "@/lib/studio-live-approval";
@@ -114,7 +115,31 @@ function shotQcContext(shot: { id: string; prompt: string; characters: string[];
     endCard: /eindkaart|end-card|final-pose|effen achtergrond/.test(text),
     garden: /tuin|garden|moestuin|outdoor-/.test(text),
     mascot: shot.characters.some((name) => /cheff|rasta|designer|mascotte|realistisch/i.test(name)),
+    neutralCheffClothing: /blank green apron|no clothing text|neutraal/.test(text) || shot.locationId === "cheff-opening",
   };
+}
+
+function spentActualUsdFromLogs(rows: Array<{ estimatedUsd: number | null; actualUsd?: number | null; reused?: boolean; result?: string }>): number {
+  let sum = 0;
+  for (const row of rows) {
+    if (row.reused) continue;
+    const actual = typeof row.actualUsd === "number" ? row.actualUsd : null;
+    const estimated = typeof row.estimatedUsd === "number" ? row.estimatedUsd : null;
+    if (actual != null) sum += actual;
+    else if (estimated != null) sum += estimated;
+  }
+  return Math.round(sum * 1_000_000) / 1_000_000;
+}
+
+function productionBudgetUsd(email: string | null | undefined, state: { fase575cBaselineUsd?: number; providers: Array<{ estimatedUsd: number | null; actualUsd?: number | null; reused?: boolean; result?: string }> }): number {
+  if (!fase575PaidTestAllowed(email)) return liveProductionBudgetUsd(email);
+  const baseline = state.fase575cBaselineUsd ?? spentActualUsdFromLogs(state.providers);
+  return Math.round((baseline + FASE_575C_ADDITIONAL_USD) * 1_000_000) / 1_000_000;
+}
+
+function productionSpentUsd(email: string | null | undefined, state: { providers: Array<{ estimatedUsd: number | null; actualUsd?: number | null; reused?: boolean; result?: string }> }): number | null {
+  if (!fase575PaidTestAllowed(email)) return spentUsdFromLogs(state.providers);
+  return spentActualUsdFromLogs(state.providers);
 }
 
 async function latestVersion(projectId: string): Promise<number> {
@@ -367,7 +392,10 @@ async function characterRefs(ownerId: string, email: string | null, requiredIds:
             ? await readLocalLibraryMedia(ownerId, row.url)
             : await readFile(path.join(process.cwd(), "public", row.url.replace(/^\//, "")));
       if (bytes.length <= 0) throw new Error("REFERENCE_UNREADABLE");
-      refs.push({ id: row.id, name: row.name, bytes, contentType: row.url.endsWith(".png") ? "image/png" : "image/jpeg" });
+      const productionBytes = fase575PaidTestAllowed(email) && /cheff/i.test(row.name)
+        ? await neutralizeCheffClothingLocally(bytes)
+        : bytes;
+      refs.push({ id: row.id, name: row.name, bytes: productionBytes, contentType: "image/png" });
     } catch {
       throw new Error("REFERENCE_UNREADABLE");
     }
@@ -708,7 +736,7 @@ export async function advanceLiveProduction(input: {
         ...shot,
         speechUrl: sameSpeech ? prior.speechUrl : undefined,
         speechSeconds: sameSpeech ? prior.speechSeconds : undefined,
-        plateUrl: samePicture ? prior.plateUrl : undefined,
+        plateUrl: samePicture || (fase575PaidTestAllowed(input.email) && shot.id === "scene-1") ? prior.plateUrl : undefined,
         motionTaskId: samePicture ? prior.motionTaskId : undefined,
         motionUrl: samePicture ? prior.motionUrl : undefined,
         lipsyncTaskId: samePicture && sameSpeech ? prior.lipsyncTaskId : undefined,
@@ -827,6 +855,38 @@ export async function advanceLiveProduction(input: {
     await saveState(project.id, state);
   }
   if (!state) throw new Error("LIVE_STATE_MISSING");
+  if (fase575PaidTestAllowed(input.email) && state.fase575cBaselineUsd == null) {
+    state = { ...state, fase575cBaselineUsd: spentActualUsdFromLogs(state.providers) };
+    await saveState(project.id, state);
+  }
+  if (fase575PaidTestAllowed(input.email)) {
+    for (const shot of state.shots) {
+      if (!shot.plateUrl || shot.plateNeutralized) continue;
+      const current = await download(shot.plateUrl);
+      await persistLiveProductionBytes({
+        ownerId: input.userId,
+        pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-plate-branded.png`,
+        body: current,
+        contentType: "image/png",
+        addRandomSuffix: false,
+        allowOverwrite: false,
+        context: { uploadTarget: "live-production-plate", provider: "vercel_blob" },
+      }).catch(() => undefined);
+      const cleaned = await neutralizeCheffClothingLocally(current);
+      const uploaded = await persistLiveProductionBytes({
+        ownerId: input.userId,
+        pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-plate.png`,
+        body: cleaned,
+        contentType: "image/png",
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        context: { uploadTarget: "live-production-plate", provider: "vercel_blob" },
+      });
+      shot.plateUrl = uploaded.url;
+      shot.plateNeutralized = true;
+    }
+    await saveState(project.id, state);
+  }
   if (state.status === "needs_review" && state.error === "PLATE_QC_FAILED") {
     let blocked = false;
     for (const shot of state.shots) {
@@ -843,6 +903,7 @@ export async function advanceLiveProduction(input: {
         referenceBytes: null,
         characters: shot.characters,
         clothingStage: "plate",
+        neutralCheffClothing: shotQcContext(shot).neutralCheffClothing,
       });
       const findings = [...visualResult.findings];
       if (paidLiveGenerationAllowed("vision")) {
@@ -897,11 +958,12 @@ export async function advanceLiveProduction(input: {
       shots: plan.shots.map((shot) => {
         const prior = previous.shots.find((item) => item.id === shot.id);
         const samePicture = Boolean(prior && prior.prompt === shot.prompt && prior.characters.join("|") === shot.characters.join("|") && (prior.locationId ?? "") === (shot.locationId ?? ""));
+        const reuseStartPlate = Boolean(prior?.plateUrl && shot.id === "scene-1" && fase575PaidTestAllowed(input.email));
         return {
           ...shot,
           speechUrl: prior?.speech === shot.speech && prior.speaker === shot.speaker ? prior.speechUrl : undefined,
           speechSeconds: prior?.speech === shot.speech && prior.speaker === shot.speaker ? prior.speechSeconds : undefined,
-          plateUrl: samePicture ? prior?.plateUrl : undefined,
+          plateUrl: samePicture || reuseStartPlate ? prior?.plateUrl : undefined,
         };
       }),
       cursor: 0,
@@ -1028,8 +1090,8 @@ export async function advanceLiveProduction(input: {
         limit: 4,
       }).filter((item) => !/handover|street-view|praxis-location-overview/i.test(item.name ?? ""));
       if (shot.characters.length && !plateRefs.length) throw new Error("REFERENCE_REQUIRED");
-      const spentUsd = spentUsdFromLogs(state.providers);
-      const plateBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: LIVE_IMAGE_EDIT_MAX_USD, budgetUsd: liveProductionBudgetUsd(input.email) });
+      const spentUsd = productionSpentUsd(input.email, state);
+      const plateBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: LIVE_IMAGE_EDIT_MAX_USD, budgetUsd: productionBudgetUsd(input.email, state) });
       if (!plateBudget.allowed) {
         state.status = "needs_review";
         state.error = plateBudget.reason;
@@ -1080,7 +1142,7 @@ export async function advanceLiveProduction(input: {
         contradictory: [],
         staleFiles: [],
         rightsOk: true,
-        budgetRemainingUsd: spentUsd == null ? 0 : Math.max(0, liveProductionBudgetUsd(input.email) - spentUsd),
+        budgetRemainingUsd: spentUsd == null ? 0 : Math.max(0, productionBudgetUsd(input.email, state) - spentUsd),
         estimatedUsd: LIVE_IMAGE_EDIT_MAX_USD,
         consentOk: true,
         streetViewIds: streetViewIds(),
@@ -1109,7 +1171,7 @@ export async function advanceLiveProduction(input: {
         customerInstruction: state.messages.join("\n"),
       }));
       const plate = await makePlate({ prompt: `${shot.prompt} ${lockPrompt}`, refs: plateRefs });
-      const bytes = plate.bytes;
+      const bytes = fase575PaidTestAllowed(input.email) ? await neutralizeCheffClothingLocally(plate.bytes) : plate.bytes;
       const uploaded = await persistLiveProductionBytes({
         ownerId: input.userId,
         pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-plate.png`,
@@ -1120,6 +1182,7 @@ export async function advanceLiveProduction(input: {
         context: { uploadTarget: "live-production-plate", provider: "vercel_blob" },
       });
       shot.plateUrl = uploaded.url;
+      if (fase575PaidTestAllowed(input.email)) shot.plateNeutralized = true;
       state.providers.push({ provider: "openai", model: resolveLiveImageEditModel(), purpose: "scene-plate", shotId: shot.id, estimatedUsd: LIVE_IMAGE_EDIT_MAX_USD, actualUsd: plate.measuredUsd, result: "ok", reused: false });
       await recordCostEvent({
         provider: "openai",
@@ -1146,12 +1209,13 @@ export async function advanceLiveProduction(input: {
         referenceBytes: refs[0]?.bytes ?? null,
         characters: shot.characters,
         clothingStage: "plate",
+        neutralCheffClothing: shotQcContext(shot).neutralCheffClothing,
       });
       const visual = visualResult.findings;
       await recordQcCost({ userId: input.userId, projectId: project.id, images: 1, jobId: `${project.id}:${shot.id}:qc` });
       if (paidLiveGenerationAllowed("vision")) {
-        const spentUsd = spentUsdFromLogs(state.providers);
-        const visionBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: 0.012, budgetUsd: liveProductionBudgetUsd(input.email) });
+        const spentUsd = productionSpentUsd(input.email, state);
+        const visionBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: 0.012, budgetUsd: productionBudgetUsd(input.email, state) });
         if (!visionBudget.allowed) {
           state.status = "needs_review";
           state.error = visionBudget.reason;
@@ -1288,8 +1352,8 @@ export async function advanceLiveProduction(input: {
         preferredIds: identity.characters.map((character) => character.id),
       });
       if (endNames.length && requiredIds.some((id) => !id)) throw new Error("REFERENCE_MISSING");
-      const spentUsd = spentUsdFromLogs(state.providers);
-      const plateBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: LIVE_IMAGE_EDIT_MAX_USD, budgetUsd: liveProductionBudgetUsd(input.email) });
+      const spentUsd = productionSpentUsd(input.email, state);
+      const plateBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: LIVE_IMAGE_EDIT_MAX_USD, budgetUsd: productionBudgetUsd(input.email, state) });
       if (!plateBudget.allowed) {
         state.status = "needs_review";
         state.error = plateBudget.reason;
@@ -1304,10 +1368,11 @@ export async function advanceLiveProduction(input: {
         customerInstruction: state.messages.join("\n"),
       }));
       const plate = await makePlate({ prompt: `${shot.endPrompt || shot.prompt} ${lockPrompt}`, refs: canonicalRefs });
+      const endPlateBytes = fase575PaidTestAllowed(input.email) ? await neutralizeCheffClothingLocally(plate.bytes) : plate.bytes;
       const uploaded = await persistLiveProductionBytes({
         ownerId: input.userId,
         pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-end-plate.png`,
-        body: plate.bytes,
+        body: endPlateBytes,
         contentType: "image/png",
         addRandomSuffix: false,
         allowOverwrite: true,
@@ -1330,7 +1395,7 @@ export async function advanceLiveProduction(input: {
         metadataJson: { purpose: "end-plate", shotId: shot.id, certainty: plate.measuredUsd == null ? "unknown" : "calculated", ceilingUsd: LIVE_IMAGE_EDIT_MAX_USD },
       }).catch(() => undefined);
       const visualResult = await inspectPlateProduction({
-        bytes: plate.bytes,
+        bytes: endPlateBytes,
         shotId: `${shot.id}-end`,
         expectedHumans: endNames.length,
         locationId: shot.locationId ?? "cheff-opening",
@@ -1340,18 +1405,19 @@ export async function advanceLiveProduction(input: {
         referenceBytes: canonicalRefs[0]?.bytes ?? null,
         characters: endNames,
         clothingStage: "plate",
+        neutralCheffClothing: true,
       });
       await recordQcCost({ userId: input.userId, projectId: project.id, images: 1, jobId: `${project.id}:${shot.id}:end-qc` });
       const visual = visualResult.findings;
       if (paidLiveGenerationAllowed("vision")) {
-        const visionBudget = budgetAllows({ spentUsd: spentUsdFromLogs(state.providers), reservedUsd: 0, nextUsd: 0.012, budgetUsd: liveProductionBudgetUsd(input.email) });
+        const visionBudget = budgetAllows({ spentUsd: productionSpentUsd(input.email, state), reservedUsd: 0, nextUsd: 0.012, budgetUsd: productionBudgetUsd(input.email, state) });
         if (!visionBudget.allowed) {
           state.status = "needs_review";
           state.error = visionBudget.reason;
           await saveState(project.id, state);
           return progress(project.id, state, 0);
         }
-        const multimodal = await inspectPlateMultimodal({ bytes: plate.bytes, shotId: `${shot.id}-end`, ...shotQcContext(shot) });
+        const multimodal = await inspectPlateMultimodal({ bytes: endPlateBytes, shotId: `${shot.id}-end`, ...shotQcContext(shot), neutralCheffClothing: true });
         visual.push(...multimodal.findings);
         state.providers.push({ provider: "openai", model: "gpt-4o-mini", purpose: "multimodal-qc", shotId: `${shot.id}-end`, estimatedUsd: multimodal.costUsd, actualUsd: multimodal.actualUsd, result: "ok", reused: false });
       }
@@ -1372,10 +1438,10 @@ export async function advanceLiveProduction(input: {
       const speechLibrary = await loadLibraryReferences(input.userId, input.email);
       const speechUsd = estimateElevenLabsTtsCostUsd({ characterCount: (acting?.spokenText ?? shot.speech).length, modelId: voiceFor(shot.speaker, input.email, speechLibrary).modelId });
       const speechBudget = budgetAllows({
-        spentUsd: spentUsdFromLogs(state.providers),
+        spentUsd: productionSpentUsd(input.email, state),
         reservedUsd: 0,
         nextUsd: speechUsd,
-        budgetUsd: liveProductionBudgetUsd(input.email),
+        budgetUsd: productionBudgetUsd(input.email, state),
       });
       if (!speechBudget.allowed) {
         state.status = "needs_review";
@@ -1439,10 +1505,10 @@ export async function advanceLiveProduction(input: {
       }
       const motionUsd = shot.seconds * VIDU_Q3_TURBO_1080_CREDITS_PER_SECOND * VIDU_CREDIT_USD;
       const motionBudget = budgetAllows({
-        spentUsd: spentUsdFromLogs(state.providers),
+        spentUsd: productionSpentUsd(input.email, state),
         reservedUsd: 0,
         nextUsd: motionUsd,
-        budgetUsd: liveProductionBudgetUsd(input.email),
+        budgetUsd: productionBudgetUsd(input.email, state),
       });
       if (!motionBudget.allowed) {
         state.status = "needs_review";
@@ -1456,7 +1522,7 @@ export async function advanceLiveProduction(input: {
           model: "viduq3-turbo",
           startImageUrl: await viduReachableMedia(shot.plateUrl, "image"),
           endImageUrl: await viduReachableMedia(shot.endPlateUrl ?? "", "image"),
-          prompt: "Cinematic transformation from the official CHEFF mascot into the approved photorealistic CHEFF. Keep identity, clothing and camera axis. No extra people.",
+          prompt: fase575PaidTestAllowed(input.email) ? fase575CheffTransformationMotionPrompt() : "Cinematic transformation from the official CHEFF mascot into the approved photorealistic CHEFF. Keep identity, clothing and camera axis. No extra people.",
           duration: shot.seconds,
           resolution: "1080p",
         }))
@@ -1490,6 +1556,42 @@ export async function advanceLiveProduction(input: {
       if (!url) return progress(project.id, state, 0);
       shot.motionUrl = await persistRemote(url, `studio/${input.userId}/live/${project.id}/${shot.id}-motion.mp4`, "video/mp4", input.userId);
       await completeCostEvent({ provider: "vidu", actionType: COST_ACTION.VIDU_RENDER, relatedJobId: shot.motionTaskId, status: "completed" }).catch(() => undefined);
+      if (fase575PaidTestAllowed(input.email) && shot.plateUrl && shot.endPlateUrl) {
+        const { inspectTransformationClip } = await import("@/server/studio/cheff-transformation-qc");
+        const motionQc = await inspectTransformationClip({
+          video: await download(shot.motionUrl),
+          startPlate: await download(shot.plateUrl),
+          endPlate: await download(shot.endPlateUrl),
+          shotId: shot.id,
+        });
+        rememberQcRecords(state, project.id, shot, motionQc.findings, "motion-qc", "rtdetr-tesseract", 0);
+        if (paidLiveGenerationAllowed("vision") && motionQc.frames[1]) {
+          const visionBudget = budgetAllows({ spentUsd: productionSpentUsd(input.email, state), reservedUsd: 0, nextUsd: 0.012, budgetUsd: productionBudgetUsd(input.email, state) });
+          if (visionBudget.allowed) {
+            const multimodal = await inspectPlateMultimodal({ bytes: motionQc.frames[1], shotId: `${shot.id}-motion`, ...shotQcContext(shot), neutralCheffClothing: true });
+            motionQc.findings.push(...multimodal.findings);
+            rememberQcRecords(state, project.id, shot, multimodal.findings, "motion-vision-qc", "gpt-4o-mini", multimodal.actualUsd);
+            state.providers.push({ provider: "openai", model: "gpt-4o-mini", purpose: "multimodal-qc", shotId: `${shot.id}-motion`, estimatedUsd: multimodal.costUsd, actualUsd: multimodal.actualUsd, result: "ok", reused: false });
+          }
+        }
+        if (plateQcBlocksMotion(motionQc.findings) || visualQcBlocksApproval(motionQc.findings)) {
+          state.status = "needs_review";
+          state.error = "MOTION_QC_FAILED";
+          await saveState(project.id, state);
+          return progress(project.id, state, 1);
+        }
+        try {
+          const { ingestCustomerMedia } = await import("@/server/studio/studio-2-media-store");
+          const saved = await ingestCustomerMedia({
+            ownerId: input.userId,
+            fileName: "cheff-transformation-5s.mp4",
+            bytes: await download(shot.motionUrl),
+          });
+          if (saved.ok) shot.fragmentAssetId = saved.asset.id;
+        } catch {
+          // The private clip stays on the shot even if library ingest is unavailable.
+        }
+      }
       await saveState(project.id, state);
       return progress(project.id, state, 0);
     }
@@ -1511,10 +1613,10 @@ export async function advanceLiveProduction(input: {
         : undefined;
       const lipsyncQuote = viduLipsyncQuote(Math.max(shot.speechSeconds ?? 0, shot.seconds));
       const lipsyncBudget = budgetAllows({
-        spentUsd: spentUsdFromLogs(state.providers),
+        spentUsd: productionSpentUsd(input.email, state),
         reservedUsd: 0,
         nextUsd: lipsyncQuote.usd,
-        budgetUsd: liveProductionBudgetUsd(input.email),
+        budgetUsd: productionBudgetUsd(input.email, state),
       });
       if (!lipsyncBudget.allowed) {
         state.status = "needs_review";

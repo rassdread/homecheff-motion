@@ -48,7 +48,8 @@ export type CustomerOwnedMediaKind =
   | "transition-first"
   | "live-plate"
   | "live-speech"
-  | "live-preview";
+  | "live-preview"
+  | "live-motion";
 
 export function customerOwnedMediaUrl(input: {
   projectId: string;

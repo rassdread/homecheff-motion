@@ -88,7 +88,10 @@ test("the first paid 5.75 shot is a CHEFF start-end transformation", () => {
   assert.deepEqual(shot.endCharacters, ["CHEFF Realistisch"]);
   assert.equal(shot.lipsync, false);
   assert.match(shot.prompt, /original CHEFF mascot/);
+  assert.match(shot.prompt, /blank green apron/);
+  assert.match(shot.prompt, /no clothing text/);
   assert.match(shot.endPrompt, /photorealistic CHEFF/);
+  assert.match(shot.endPrompt, /blank green apron/);
 });
 
 test("a full affiliate film request stays a new idea", () => {

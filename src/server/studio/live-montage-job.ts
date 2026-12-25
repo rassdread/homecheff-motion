@@ -56,6 +56,8 @@ export type LiveShotState = LiveShot & {
   motionUrl?: string;
   lipsyncTaskId?: string;
   lipsyncUrl?: string;
+  plateNeutralized?: boolean;
+  fragmentAssetId?: string;
 };
 
 export type LiveProviderLog = {
@@ -135,6 +137,7 @@ export type LiveProductionState = {
   repairHcReserved?: number;
   repairHcCaptured?: number;
   repairAttemptsProject?: number;
+  fase575cBaselineUsd?: number;
 };
 
 export function readLiveProductionState(raw: unknown): LiveProductionState | null {

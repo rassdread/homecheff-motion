@@ -23,6 +23,7 @@ export function multimodalFindingsFromObservation(input: {
   endCard?: boolean;
   garden?: boolean;
   mascot?: boolean;
+  neutralCheffClothing?: boolean;
 }): PlateQcFinding[] {
   const parsed = input.parsed;
   const findings: PlateQcFinding[] = [];
@@ -36,7 +37,9 @@ export function multimodalFindingsFromObservation(input: {
   if (parsed.indoorPlantVisible && parsed.livingRoomFurnitureVisible && parsed.outdoorStreetVisible) {
     findings.push({ id: `${input.shotId}-location`, verdict: "fail", note: "De buitenopname toont nog woonkamerkenmerken." });
   }
-  if (parsed.apronText && /\bchef\b/i.test(parsed.apronText) && !/\bcheff\b/i.test(parsed.apronText) && !/designer/i.test(parsed.apronText)) {
+  if (input.neutralCheffClothing && parsed.apronText && (/\bchef\b/i.test(parsed.apronText) || /\bcheff\b/i.test(parsed.apronText) || /home\s*che(?:f{1,2})/i.test(parsed.apronText))) {
+    findings.push({ id: `${input.shotId}-apron`, verdict: "fail", note: "Op de kleding staat nog CHEF, CHEFF of HomeCheff-tekst. Het schort moet neutraal blijven." });
+  } else if (parsed.apronText && /\bchef\b/i.test(parsed.apronText) && !/\bcheff\b/i.test(parsed.apronText) && !/designer/i.test(parsed.apronText)) {
     findings.push({ id: `${input.shotId}-apron`, verdict: "fail", note: "Het schort toont CHEF in plaats van CHEFF." });
   }
   if (parsed.apronText && /home\s*che(?:f\b|tt)|homechett/i.test(parsed.apronText) && !/homecheff/i.test(parsed.apronText)) {

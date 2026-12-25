@@ -143,3 +143,23 @@ export function transformationClipCostEstimate(): {
 export function confirmFilmDurationReply(): string {
   return "De filmkeuze blijft ongeveer 45 seconden: CHEFF transformeert eerst, RASTA en DESIGNER blijven mascottes, Eva legt het affiliateprogramma uit, en de CTA is Ontdek het affiliateprogramma. Bevestig je die 45 seconden voordat een volledige productie start? De opening blijft eerst een aparte proef. Er start nu geen betaalde generatie.";
 }
+
+export function neutralCheffClothingFindings(input: {
+  shotId: string;
+  text: string | null | undefined;
+}): BrandQcFinding[] {
+  const reading = readBrandText(input.text);
+  const folded = (input.text ?? "").toLocaleLowerCase("nl");
+  if (reading.roleChef || reading.roleCheff || reading.homecheff || reading.misspelledHomecheff || /home\s*chef/.test(folded)) {
+    return [{
+      id: `${input.shotId}-neutral-clothing`,
+      verdict: "fail",
+      note: "Op de kleding staat nog CHEF, CHEFF of HomeCheff-tekst. Het schort moet neutraal blijven.",
+    }];
+  }
+  return [{
+    id: `${input.shotId}-neutral-clothing`,
+    verdict: "pass",
+    note: "Er is geen CHEF-, CHEFF- of HomeCheff-tekst op de kleding gelezen.",
+  }];
+}

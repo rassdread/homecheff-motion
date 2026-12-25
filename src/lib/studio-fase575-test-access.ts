@@ -15,6 +15,7 @@ export const FASE_575_PAID_EXPIRES = "STUDIO_PAID_TEST_575_EXPIRES";
 export const FASE_575_CHAT_CEILING_USD = 0.5;
 export const FASE_575_MEDIA_CEILING_USD = 2.5;
 export const FASE_575_CUMULATIVE_CEILING_USD = 3;
+export const FASE_575C_ADDITIONAL_USD = 0.587;
 
 const FASE_575_PAID_KINDS = new Set(["plate", "vision", "motion"]);
 
@@ -103,16 +104,29 @@ export function fase575CheffOpeningShot(input: {
     prompt: [
       "Vertical 9:16 cinematic opening still.",
       "The official original CHEFF mascot stands in a mysterious professional kitchen at the start of a transformation.",
-      "Keep the canonical CHEFF identity, white chef hat, white jacket, green tie, green apron, navy trousers, black shoes and white gloves.",
-      "Copy the authorized apron branding from the CHEFF reference portrait. Do not invent, redraw or respell the brand name.",
-      "No extra people, no invented logos, mouth closed.",
+      "Keep the canonical CHEFF identity, white chef hat, white jacket, green tie, blank green apron, navy trousers, black shoes and white gloves.",
+      "The apron and hat stay neutral: no CHEF, no CHEFF, no HomeCheff, no HomeChef, no clothing text and no clothing logo.",
+      "Do not invent, redraw or respell any brand name. No extra people, no invented logos, mouth closed.",
     ].join(" "),
     endPrompt: [
       "Vertical 9:16 cinematic opening still.",
       "The same CHEFF after a conscious transformation into the approved photorealistic CHEFF variant.",
       "Keep the canonical CHEFF identity, clothing colors and accessories. Do not invent a generic unrelated man.",
-      "Copy the authorized apron branding from the CHEFF Realistisch reference. Do not invent, redraw or respell the brand name.",
+      "Use the same neutral clothing: white chef hat, white jacket, green tie, blank green apron, navy trousers and black shoes.",
+      "The apron and hat stay neutral: no CHEF, no CHEFF, no HomeCheff, no HomeChef, no clothing text and no clothing logo.",
       "Same kitchen, same camera axis, no extra people, no invented logos, mouth closed.",
     ].join(" "),
   };
+}
+
+export function fase575CheffTransformationMotionPrompt(): string {
+  return [
+    "Cinematic 5-second transformation.",
+    "The official CHEFF mascot steps through a mysterious magical passage and gradually becomes the approved photorealistic CHEFF.",
+    "Show the transformation continuously in face, skin, hair and clothing materials.",
+    "Keep identity, blank green apron, white chef hat, white jacket, green tie, navy trousers and black shoes.",
+    "No clothing text, no CHEF, no CHEFF, no HomeCheff lettering.",
+    "Volumetric light, energy, light particles, subtle environment distortion, natural body movement, smooth camera, cinematic depth.",
+    "No hard cut, no simple crossfade, no sudden replacement by another person. No extra people. No speech.",
+  ].join(" ");
 }

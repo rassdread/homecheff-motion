@@ -67,13 +67,18 @@ export async function GET(request: Request) {
   const live = await readLiveProduction(user.id, projectId);
   if (!live) return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
   const complete = live.status === "completed" && Boolean(live.masterUrl || live.fullUrl);
+  const clipShot = live.shots.find((shot) => shot.motionUrl);
   const ready = complete || live.status === "needs_review" || live.status === "awaiting_first_approval" || live.status === "awaiting_final_approval";
   return NextResponse.json({
     ok: ready || live.status === "generating" || live.status === "animating",
     projectId,
     status: live.status === "completed" && live.qcNeedsReview ? "needs_review" : live.status,
     code: live.error ?? null,
-    videoUrl: complete ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-preview&id=${encodeURIComponent(projectId)}` : null,
+    videoUrl: complete
+      ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-preview&id=${encodeURIComponent(projectId)}`
+      : clipShot
+        ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-motion&id=${encodeURIComponent(clipShot.id)}`
+        : null,
     live,
     providerCalls: 0,
     hcReserved: 0,

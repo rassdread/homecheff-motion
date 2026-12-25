@@ -16,7 +16,8 @@ export type OwnedMediaKind =
   | "transition-first"
   | "live-plate"
   | "live-speech"
-  | "live-preview";
+  | "live-preview"
+  | "live-motion";
 
 function https(value: string | null | undefined): string | null {
   const trimmed = value?.trim() ?? "";
@@ -62,7 +63,7 @@ export async function resolveOwnedMediaUrl(input: {
     const row = project.renderVersions.find((item) => item.renderVersionNumber === version || item.id === input.id);
     return input.kind === "render-clean" ? https(row?.cleanVideoUrl) : https(row?.finalVideoUrl);
   }
-  if (input.kind === "live-plate" || input.kind === "live-speech" || input.kind === "live-preview") {
+  if (input.kind === "live-plate" || input.kind === "live-speech" || input.kind === "live-preview" || input.kind === "live-motion") {
     const liveProject = await prisma.animationProject.findFirst({
       where: { id: input.projectId, ownerId: input.ownerId },
       select: { studioHandoffJson: true },
@@ -71,8 +72,16 @@ export async function resolveOwnedMediaUrl(input: {
     const live = readLiveProductionState(liveProject?.studioHandoffJson);
     if (!live) return null;
     if (input.kind === "live-preview") {
-      if (live.status !== "completed") return null;
-      return live.fullUrl?.trim() || live.masterUrl?.trim() || null;
+      if (live.status === "completed") return live.fullUrl?.trim() || live.masterUrl?.trim() || null;
+      return live.shots.find((item) => item.motionUrl)?.motionUrl?.trim() || null;
+    }
+    if (input.kind === "live-motion") {
+      const shot = live.shots.find((item) => item.id === input.id) ?? live.shots[0];
+      return shot?.motionUrl?.trim() || null;
+    }
+    if (input.kind === "live-plate" && input.id.endsWith("-end")) {
+      const shot = live.shots.find((item) => item.id === input.id.slice(0, -4));
+      return shot?.endPlateUrl?.trim() || null;
     }
     const shot = live.shots.find((item) => item.id === input.id);
     const stored = input.kind === "live-speech" ? shot?.speechUrl : shot?.plateUrl;

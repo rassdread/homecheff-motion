@@ -105,6 +105,7 @@ export async function inspectPlateProduction(input: {
   characters?: string[];
   clothingStage?: "plate" | "video";
   authorizedApronText?: string | null;
+  neutralCheffClothing?: boolean;
 }): Promise<{ findings: PlateQcFinding[]; costUsd: number; detections: VisualDetection[]; ocr: string[] }> {
   const dir = await mkdtemp(path.join(tmpdir(), "hc-prod-qc-"));
   try {
@@ -192,6 +193,7 @@ export async function inspectPlateProduction(input: {
     ),
     clothingStage: input.clothingStage ?? "plate",
     authorizedApronText,
+    neutralCheffClothing: input.neutralCheffClothing,
     rejectedAsset: /handover/.test(input.shotId),
   });
   if (detected.failed) {
@@ -209,6 +211,7 @@ export async function inspectPlateMultimodal(input: {
   endCard?: boolean;
   garden?: boolean;
   mascot?: boolean;
+  neutralCheffClothing?: boolean;
 }): Promise<{ findings: PlateQcFinding[]; costUsd: number; actualUsd: number | null; raw: string }> {
   assertPaidLiveGenerationAllowed("vision");
   const apiKey = process.env.OPENAI_API_KEY?.trim();
@@ -252,6 +255,7 @@ export async function inspectPlateMultimodal(input: {
     endCard: input.endCard,
     garden: input.garden,
     mascot: input.mascot,
+    neutralCheffClothing: input.neutralCheffClothing,
   });
   return { findings, costUsd: OPENAI_VISION_BASE_USD, actualUsd, raw };
 }

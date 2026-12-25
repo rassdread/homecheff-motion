@@ -55,10 +55,11 @@ test("misspelled HomeCheff still fails and local repair stays first", () => {
   assert.match(reply, /controle blijft aan/);
 });
 
-test("opening prompt copies authorized branding and does not ask the generator to design the name", () => {
+test("opening prompt keeps a blank apron and does not ask the generator to design a brand name", () => {
   const shot = fase575CheffOpeningShot({ originalName: "CHEFF", realisticName: "CHEFF Realistisch" });
-  assert.match(shot.prompt, /authorized apron branding/);
-  assert.doesNotMatch(shot.prompt, /no readable brand text/);
+  assert.match(shot.prompt, /blank green apron/);
+  assert.match(shot.prompt, /no clothing text/);
+  assert.doesNotMatch(shot.prompt, /authorized apron branding/);
 });
 
 test("film duration stays about 45 seconds when the opening fragment is 5 seconds", () => {

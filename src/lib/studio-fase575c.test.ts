@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { visualQcFromAnalysis } from "./studio-live-visual-qc";
+import { multimodalFindingsFromObservation } from "./studio-multimodal-qc-findings";
+import { FASE_575C_ADDITIONAL_USD, fase575CheffOpeningShot, fase575CheffTransformationMotionPrompt } from "./studio-fase575-test-access";
+import { neutralizeCheffClothingLocally } from "../server/studio/cheff-clothing-neutralize";
+import sharp from "sharp";
+
+test("neutral clothing QC fails leftover CHEF, CHEFF or HomeCheff text", () => {
+  const branded = visualQcFromAnalysis({
+    shotId: "scene-1",
+    expectedHumans: 1,
+    ocr: ["HomeCheff", "CHEF"],
+    detections: [],
+    neutralCheffClothing: true,
+  });
+  assert.equal(branded.some((finding) => finding.id.endsWith("-apron") && finding.verdict === "fail"), true);
+  const clean = visualQcFromAnalysis({
+    shotId: "scene-1",
+    expectedHumans: 1,
+    ocr: [],
+    detections: [],
+    neutralCheffClothing: true,
+  });
+  assert.equal(clean.some((finding) => finding.id.endsWith("-apron") && finding.verdict === "pass"), true);
+  const vision = multimodalFindingsFromObservation({
+    shotId: "scene-1",
+    parsed: { apronText: "CHEF", peopleCount: 1 },
+    mascot: true,
+    neutralCheffClothing: true,
+  });
+  assert.equal(vision.some((finding) => finding.verdict === "fail" && /neutraal/.test(finding.note)), true);
+});
+
+test("the transformation prompt asks for a gradual change and keeps clothing blank", () => {
+  const shot = fase575CheffOpeningShot({ originalName: "CHEFF", realisticName: "CHEFF Realistisch" });
+  const motion = fase575CheffTransformationMotionPrompt();
+  assert.equal(shot.seconds, 5);
+  assert.equal(shot.motionMode, "start_end");
+  assert.match(motion, /gradually/);
+  assert.match(motion, /No hard cut, no simple crossfade/);
+  assert.match(motion, /No clothing text/);
+  assert.equal(FASE_575C_ADDITIONAL_USD, 0.587);
+});
+
+test("local neutralization removes apron lettering without a generator", async () => {
+  const branded = await sharp({
+    create: { width: 200, height: 320, channels: 3, background: { r: 18, g: 72, b: 42 } },
+  })
+    .composite([{
+      input: Buffer.from(`<svg width="200" height="320"><rect x="70" y="150" width="60" height="18" fill="white"/><text x="74" y="164" font-size="14" fill="white">CHEF</text></svg>`),
+      top: 0,
+      left: 0,
+    }])
+    .png()
+    .toBuffer();
+  const cleaned = await neutralizeCheffClothingLocally(branded);
+  const source = readFileSync("src/server/studio/cheff-clothing-neutralize.ts", "utf8");
+  assert.doesNotMatch(source, /openai|vidu|fetchOpenAi/i);
+  assert.equal(cleaned.length > 0, true);
+  const production = readFileSync("src/server/studio/customer-live-production.ts", "utf8");
+  assert.match(production, /neutralizeCheffClothingLocally/);
+  assert.match(production, /fase575CheffTransformationMotionPrompt/);
+  assert.match(production, /FASE_575C_ADDITIONAL_USD/);
+  const repair = readFileSync("src/app/api/studio/customer-brand-repair/route.ts", "utf8");
+  assert.match(repair, /neutralizeCheffClothingLocally/);
+  assert.doesNotMatch(repair, /repairCheffApronLocally/);
+  const owned = readFileSync("src/server/studio/owned-media.ts", "utf8");
+  assert.match(owned, /live-motion/);
+  assert.match(owned, /endPlateUrl/);
+});

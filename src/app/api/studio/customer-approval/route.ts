@@ -68,6 +68,8 @@ export async function GET(request: Request) {
     plates: live.shots.map((shot) => ({
       id: shot.id,
       plateUrl: shot.plateUrl ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-plate&id=${encodeURIComponent(shot.id)}` : null,
+      endPlateUrl: shot.endPlateUrl ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-plate&id=${encodeURIComponent(`${shot.id}-end`)}` : null,
+      motionUrl: shot.motionUrl ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-motion&id=${encodeURIComponent(shot.id)}` : null,
       speechUrl: shot.speechUrl ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-speech&id=${encodeURIComponent(shot.id)}` : null,
       speaker: shot.speaker,
     })),
@@ -82,7 +84,9 @@ export async function GET(request: Request) {
     musicUrl: live.standaloneMusicUrl ?? null,
     previewUrl: live.status === "completed" && (live.fullUrl || live.masterUrl)
       ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-preview&id=${encodeURIComponent(projectId)}`
-      : null,
+      : live.shots.find((shot) => shot.motionUrl)
+        ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-motion&id=${encodeURIComponent(live.shots.find((shot) => shot.motionUrl)?.id ?? "scene-1")}`
+        : null,
     subtitleUrl: live.srtUrl ?? live.vttUrl ?? null,
     subtitledUrl: live.subtitledUrl ?? null,
     endPoseUrl: endPose ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-plate&id=${encodeURIComponent(live.shots.find((shot) => shot.id.includes("final-pose"))?.id ?? "")}` : null,
