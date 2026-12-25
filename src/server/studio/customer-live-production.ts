@@ -1074,8 +1074,15 @@ export async function advanceLiveProduction(input: {
       });
       return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}`, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
     } catch (error) {
+      const code = error instanceof Error ? error.message : "MONTAGE_FAILED";
+      if (code === "FFMPEG_MISSING") {
+        state.status = "generating";
+        state.error = undefined;
+        await saveState(project.id, state);
+        return { ok: true as const, reused: false, projectId: project.id, status: "generating", videoUrl: null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: state };
+      }
       state.status = "failed";
-      state.error = error instanceof Error ? error.message : "MONTAGE_FAILED";
+      state.error = code;
       await saveState(project.id, state);
       return { ok: false as const, status: 502, code: state.error, projectId: project.id, providerCalls: state.providers.length, hcReserved: 0, hcConsumed: 0 };
     }
