@@ -16,11 +16,11 @@ export const LIVE_UNPRICED_ACTIONS = [
   "lipsync_5s",
 ] as const;
 
-export function activeIntroPricing(env: NodeJS.ProcessEnv = process.env): boolean {
+export function activeIntroPricing(env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): boolean {
   return introPricingIsActive(env);
 }
 
-export function activeActionHc(action: string, env: NodeJS.ProcessEnv = process.env): number | null {
+export function activeActionHc(action: string, env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): number | null {
   if (introPricingIsActive(env)) {
     const intro = (STUDIO_INTRO_HC_CATALOG as Record<string, number>)[action];
     if (typeof intro === "number") return intro;
@@ -29,7 +29,7 @@ export function activeActionHc(action: string, env: NodeJS.ProcessEnv = process.
   return typeof live === "number" ? live : null;
 }
 
-export function activePresetHc(presetId: string, env: NodeJS.ProcessEnv = process.env): number | null {
+export function activePresetHc(presetId: string, env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): number | null {
   if (presetId === "business-series-guest") return null;
   if (!introPricingIsActive(env)) return null;
   const hc = introPresetHc(presetId);
@@ -37,7 +37,38 @@ export function activePresetHc(presetId: string, env: NodeJS.ProcessEnv = proces
   return hc;
 }
 
-export function liveCatalogStillActive(env: NodeJS.ProcessEnv = process.env): boolean {
+/** HC for one motion project: 5-second catalog units times transitions. */
+export function quoteMotionProjectHc(input: {
+  resolution?: string | null;
+  durationSeconds?: number | null;
+  transitions?: number | null;
+  env?: NodeJS.ProcessEnv | Record<string, string | undefined>;
+}): number | null {
+  const env = input.env ?? process.env;
+  const hd = String(input.resolution ?? "").includes("1080");
+  const unit = activeActionHc(hd ? "motion_render_5s_1080p_turbo" : "motion_render_5s_720p_turbo", env);
+  if (unit == null) return null;
+  const seconds = Math.max(1, Number(input.durationSeconds) || 5);
+  const blocks = Math.max(1, Math.ceil(seconds / 5));
+  const transitions = Math.max(1, Math.floor(Number(input.transitions) || 1));
+  return blocks * transitions * unit;
+}
+
+export function quoteLipsyncHc(
+  durationSeconds?: number | null,
+  kind: "talking_avatar" | "lipsync_5s" = "talking_avatar",
+  env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
+): number | null {
+  if (kind === "talking_avatar") {
+    return activeActionHc("lipsync_talking_avatar", env);
+  }
+  const unit = activeActionHc("lipsync_5s", env);
+  if (unit == null) return null;
+  const seconds = Math.max(1, Number(durationSeconds) || 5);
+  return Math.max(1, Math.ceil(seconds / 5)) * unit;
+}
+
+export function liveCatalogStillActive(env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): boolean {
   return (
     !introPricingIsActive(env) &&
     activeActionHc("image_generation", env) === 12 &&

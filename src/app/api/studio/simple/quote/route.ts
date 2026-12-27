@@ -15,6 +15,7 @@ import {
   getLipsyncProviderId,
   isTrueLipsyncConfigured,
 } from "@/lib/lipsync/config";
+import { quoteLipsyncHc } from "@/lib/studio-production-price-catalog";
 import { usdToCredits } from "@/lib/studio-credit-constants";
 
 export async function POST(request: Request) {
@@ -71,7 +72,7 @@ export async function POST(request: Request) {
     if (!STUDIO_ACTION_TYPES.includes(actionType as StudioActionType)) continue;
     let overrideCredits: number | undefined;
     if (actionType === "lipsync_talking_avatar") {
-      overrideCredits = usdToCredits(
+      overrideCredits = quoteLipsyncHc(plan.durationSeconds) ?? usdToCredits(
         estimateLipsyncReservedUsd({
           provider: getLipsyncProviderId(),
           durationSeconds: plan.durationSeconds,

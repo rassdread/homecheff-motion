@@ -27,7 +27,6 @@ import {
 import type { AssistantContextSnapshot } from "@/lib/assistant-context-layer";
 import { fetchRecentLibraryAdditions } from "@/lib/library-consistency-client";
 import { fetchStudioAccountJson } from "@/lib/studio-account-client";
-import { legacyStudioBalanceCoversOriginalPrice } from "@/server/studio-account/studio-legacy-spend";
 import type { AssistantSessionMemory } from "@/lib/assistant-session-memory";
 import { rememberAssistantWizard } from "@/lib/assistant-session-memory";
 import type { AssistantRecommendation } from "@/types/assistant-recommendation";
@@ -436,19 +435,6 @@ function HomeCheffAssistantProviderCore({ children }: { children: ReactNode }) {
       };
 
       if (isAssistantAiInterpretationEnabled()) {
-        const interpretCredits =
-          pricingCatalog.find((row) => row.actionType === "assistant_interpret")?.creditCost ?? 1;
-        const legacyAvailable = billingContext?.legacyStudioAvailable ?? 0;
-        const canCallLlmInterpret = legacyStudioBalanceCoversOriginalPrice(
-          legacyAvailable,
-          interpretCredits,
-        );
-
-        if (!canCallLlmInterpret) {
-          runTurn(null);
-          return;
-        }
-
         if (interpretInFlightRef.current === trimmed) {
           return;
         }

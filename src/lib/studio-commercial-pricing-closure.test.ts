@@ -32,6 +32,8 @@ test("the six remaining actions have a central HC classification", () => {
     assert.equal(activeActionHc("subtitle_transcription"), 4);
     assert.equal(activeActionHc("translation_export"), 9);
     assert.equal(activeActionHc("transformation_session"), 6);
+    assert.equal(activeActionHc("assistant_interpret"), 0);
+    assert.equal(activeActionHc("ocr_scan"), 3);
     assert.equal(activeActionHc("publish_mp4_export"), 0);
     assert.equal(activeActionHc("montage_local"), 0);
     assert.equal(activeActionHc("language_version_local"), 0);

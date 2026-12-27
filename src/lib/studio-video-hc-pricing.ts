@@ -1,4 +1,5 @@
 import { STUDIO_NL_HC_ACTION_TARGETS } from "@/lib/studio-nl-b2c-catalog";
+import { quoteMotionProjectHc } from "@/lib/studio-production-price-catalog";
 import { resolveAuthoritativeHcForAction } from "@/server/studio-account/hc-central-adapter";
 import { getActionCost } from "@/server/studio-account/studio-action-cost-registry";
 
@@ -7,8 +8,17 @@ export function legacyMotionRenderCreditsEstimate(estimatedCredits: number): num
   return estimatedCredits;
 }
 
-/** When central HC ready, return certified 80 HC for 5s 720p turbo action. */
-export function motionRenderAuthoritativeCredits(legacyEstimate: number): number {
+/** When central HC ready, return the catalog HC for this resolution and duration. */
+export function motionRenderAuthoritativeCredits(
+  legacyEstimate: number,
+  input?: { resolution?: string | null; durationSeconds?: number | null; transitions?: number | null },
+): number {
+  const quoted = quoteMotionProjectHc({
+    resolution: input?.resolution,
+    durationSeconds: input?.durationSeconds,
+    transitions: input?.transitions,
+  });
+  if (quoted != null) return quoted;
   const hc = resolveAuthoritativeHcForAction("motion_render_5s_720p_turbo");
   if (hc != null) return hc;
   return legacyMotionRenderCreditsEstimate(legacyEstimate);

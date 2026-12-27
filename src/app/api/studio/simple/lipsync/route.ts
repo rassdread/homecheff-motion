@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { withStudioCreditGate } from "@/server/studio-account/with-studio-credit-gate";
+import { quoteLipsyncHc } from "@/lib/studio-production-price-catalog";
 import { usdToCredits } from "@/lib/studio-credit-constants";
 import {
   estimateLipsyncReservedUsd,
@@ -54,7 +55,7 @@ export async function POST(request: Request) {
   const provider = getLipsyncProviderId();
   const durationSeconds = Math.min(35, Math.max(3, Number(body.durationSeconds) || 15));
   const reservedUsd = estimateLipsyncReservedUsd({ provider, durationSeconds });
-  const overrideCredits = usdToCredits(reservedUsd, 50);
+  const overrideCredits = quoteLipsyncHc(durationSeconds) ?? usdToCredits(reservedUsd, 50);
 
   const gated = await withStudioCreditGate({
     storage: { kind: "none" },

@@ -28,6 +28,7 @@ import { writeActiveInstantProjectId } from "@/lib/instant-premium-progress-cach
 import { postProjectExportRetry } from "@/lib/post-project-export-retry";
 import { MAX_RAW_ANIMATION_IMAGE_BYTES } from "@/lib/animation-upload-limits";
 import { defaultIntentForPreset, type AnimationIntentId } from "@/lib/animation-intents";
+import { quoteMotionProjectHc } from "@/lib/studio-production-price-catalog";
 import type {
   AnimationImage,
   AnimationTransition,
@@ -202,6 +203,7 @@ export function useAnimationWorkflow() {
   const [suggestedIntent, setSuggestedIntent] = useState<AnimationIntentId | null>(null);
   const [intentManuallyChanged, setIntentManuallyChanged] = useState(false);
   const [userPrompt, setUserPrompt] = useState("");
+  const [introCatalogActive, setIntroCatalogActive] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [isAuthResolved, setIsAuthResolved] = useState<boolean>(false);
   const [accountInactive, setAccountInactive] = useState(false);
@@ -260,6 +262,23 @@ export function useAnimationWorkflow() {
     () => getAnimationPreset(selectedPresetId),
     [selectedPresetId]
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/billing/pricing-catalog")
+      .then((res) => res.json())
+      .then((data: { items?: Array<{ actionType?: string; creditCost?: number }> }) => {
+        if (cancelled) return;
+        const image = data.items?.find((row) => row.actionType === "image_generation");
+        setIntroCatalogActive(image?.creditCost === 8);
+      })
+      .catch(() => {
+        if (!cancelled) setIntroCatalogActive(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const minImages = MIN_ANIMATION_IMAGES;
 
   const useAdvancedOverrides =
@@ -284,6 +303,15 @@ export function useAnimationWorkflow() {
   const transitionCount = Math.max(0, images.length - 1);
 
   const estimatedProjectCredits = useMemo(() => {
+    if (introCatalogActive) {
+      const quoted = quoteMotionProjectHc({
+        resolution: useAdvancedOverrides ? advancedResolution : activePreset.resolution,
+        durationSeconds: useAdvancedOverrides ? advancedDuration : activePreset.durationSeconds,
+        transitions: Math.max(1, transitionCount),
+        env: { ...process.env, STUDIO_INTRO_PRICING_V567C: "on" },
+      });
+      if (quoted != null) return quoted;
+    }
     if (useAdvancedOverrides) {
       return estimateAdvancedCredits(
         advancedModel,
@@ -294,6 +322,7 @@ export function useAnimationWorkflow() {
     }
     return estimateProjectCredits(images.length, activePreset);
   }, [
+    introCatalogActive,
     useAdvancedOverrides,
     advancedModel,
     advancedResolution,

@@ -335,7 +335,11 @@ export async function POST(request: Request) {
     advancedSettingsEnabled = false;
   }
 
-  estimatedCredits = motionRenderAuthoritativeCredits(estimatedCredits);
+  estimatedCredits = motionRenderAuthoritativeCredits(estimatedCredits, {
+    resolution: viduResolution,
+    durationSeconds: viduDurationSeconds,
+    transitions: Math.max(1, images.length - 1),
+  });
 
   const storedIntent = normalizeAnimationIntent(payload.intent);
 

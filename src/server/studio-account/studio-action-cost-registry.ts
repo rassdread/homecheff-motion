@@ -190,7 +190,7 @@ export const STUDIO_ACTION_COST_REGISTRY: Record<StudioActionType, StudioActionC
     "openai",
     0.003
   ),
-  ocr_scan: entry("ocr_scan", "account.action.ocrScan", "editor", "vision", 0.008),
+  ocr_scan: entry("ocr_scan", "account.action.ocrScan", "editor", "vision", 0.012),
   vision_analysis: entry(
     "vision_analysis",
     "account.action.visionAnalysis",

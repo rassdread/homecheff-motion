@@ -82,6 +82,10 @@ export const STUDIO_INTRO_HC_CATALOG = {
   translation_export: 9,
   /** Registry $0.06 Replicate segmentation, 30% contribution floor. */
   transformation_session: 6,
+  /** Included in the existing AI chat budget. No extra HC. */
+  assistant_interpret: 0,
+  /** Inventory $0.012 OpenAI/Google OCR, 65% contribution. */
+  ocr_scan: 3,
 } as const;
 
 export const STUDIO_INTRO_PRESET_HC: Record<string, number> = {
@@ -157,7 +161,7 @@ export const STUDIO_INTRO_PRESET_HC: Record<string, number> = {
   "business-series-guest": 0,
 };
 
-export function introPricingIsActive(env: NodeJS.ProcessEnv = process.env): boolean {
+export function introPricingIsActive(env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): boolean {
   return env[INTRO_PRICING_FLAG] === "on" || env[INTRO_PRICING_FLAG] === "1";
 }
 

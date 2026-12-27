@@ -5,6 +5,7 @@ import { buildEditorInstructionPromptV2 } from "@/lib/editor-instruction-prompt-
 import { buildVariantRouteValidationError } from "@/lib/editor-instruction-variant-client";
 import { receivedKeysFromVariantPayload } from "@/lib/editor-instruction-variant-preflight";
 import { validateEditorInstructionVariantRequest } from "@/lib/editor-instruction-variant-validation";
+import { activeActionHc } from "@/lib/studio-production-price-catalog";
 import { getActionCost } from "@/server/studio-account/studio-action-cost-registry";
 import { runBilledProviderRoute, withEstimatedCredits } from "@/server/studio-account/studio-billed-route";
 import { executeEditorInstructionVariant } from "@/server/editor/editor-instruction-variant-service";
@@ -104,7 +105,7 @@ export async function POST(request: Request) {
     references: body.references,
   });
 
-  const unitCost = getActionCost("image_generation")?.defaultCreditCost ?? 1;
+  const unitCost = activeActionHc("image_generation") ?? getActionCost("image_generation")?.defaultCreditCost ?? 1;
 
   return runBilledProviderRoute({
     storage: { kind: "none" },

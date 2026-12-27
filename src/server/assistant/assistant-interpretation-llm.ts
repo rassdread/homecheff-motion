@@ -47,13 +47,28 @@ Rules:
 - Do NOT suggest generation, rendering, or provider calls.
 - For sports/action clips, note feasibility limits for complex motion.`;
 
+export const ASSISTANT_INTERPRET_WORST_USD = 0.003;
+
+export type AssistantInterpretLlmResult = {
+  interpretation: AssistantInterpretation | null;
+  usage: { model: string; inputTokens: number; outputTokens: number; cachedTokens: number } | null;
+};
+
 export async function interpretAssistantRequestWithLlm(input: {
   message: string;
   locale?: "nl" | "en";
 }): Promise<AssistantInterpretation | null> {
+  const result = await interpretAssistantRequestWithLlmUsage(input);
+  return result.interpretation;
+}
+
+export async function interpretAssistantRequestWithLlmUsage(input: {
+  message: string;
+  locale?: "nl" | "en";
+}): Promise<AssistantInterpretLlmResult> {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) {
-    return null;
+    return { interpretation: null, usage: null };
   }
 
   const locale = input.locale ?? "en";
@@ -78,22 +93,31 @@ export async function interpretAssistantRequestWithLlm(input: {
   });
 
   if (!res.ok) {
-    return null;
+    return { interpretation: null, usage: null };
   }
 
   const payload = (await res.json()) as {
     choices?: Array<{ message?: { content?: string } }>;
+    usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } };
   };
+  const usage = payload.usage
+    ? {
+        model: DEFAULT_MODEL,
+        inputTokens: payload.usage.prompt_tokens ?? 0,
+        outputTokens: payload.usage.completion_tokens ?? 0,
+        cachedTokens: payload.usage.prompt_tokens_details?.cached_tokens ?? 0,
+      }
+    : null;
   const content = payload.choices?.[0]?.message?.content;
   if (!content?.trim()) {
-    return null;
+    return { interpretation: null, usage };
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(content);
   } catch {
-    return null;
+    return { interpretation: null, usage };
   }
 
   const row = parsed as Record<string, unknown>;
@@ -101,7 +125,7 @@ export async function interpretAssistantRequestWithLlm(input: {
     row.originalMessage = input.message.trim();
   }
 
-  return validateAssistantInterpretation(row);
+  return { interpretation: validateAssistantInterpretation(row), usage };
 }
 
 export function resolveAssistantInterpretation(input: {

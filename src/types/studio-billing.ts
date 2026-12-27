@@ -194,7 +194,7 @@ export type ExtendedStudioWalletSnapshot = {
 
 export type AssistantBillingContext = {
   walletAvailableCredits?: number;
-  /** Legacy Studio credits. assistant_interpret bills this meter, not central HC. */
+  /** Remaining legacy Studio credits. Assistant interpretation uses the chat budget, not this meter. */
   legacyStudioAvailable?: number;
   studioPlan?: string;
 };

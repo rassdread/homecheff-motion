@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { getAnimationProjectByIdForOwner } from "@/server/animation-projects/queries";
 import { retryInstantPremiumSegment } from "@/server/instant-premium/retry-segment";
+import { quoteMotionProjectHc } from "@/lib/studio-production-price-catalog";
 import { runBilledProviderRoute, withEstimatedCredits } from "@/server/studio-account/studio-billed-route";
 
 type RouteContext = {
@@ -33,6 +34,7 @@ export async function POST(_: Request, context: RouteContext) {
     actionType: "motion_render",
     projectId: id,
     relatedJobId: `${id}-segment-${order}`,
+    overrideCredits: quoteMotionProjectHc({ resolution: "1080p", durationSeconds: 5, transitions: 1 }) ?? undefined,
     execute: async () => {
       try {
         const status = await retryInstantPremiumSegment(id, order);

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { geminiTrialRouteAllowed } from "@/lib/studio-gemini-trial-access";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { runApprovedOpeningScene, sceneTrialDir } from "@/server/studio/gemini-scene-regeneration";
 
@@ -35,6 +36,9 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const user = await requireActiveUser();
   if (user instanceof NextResponse) return user;
+  if (!geminiTrialRouteAllowed(user.email)) {
+    return NextResponse.json({ ok: false, code: "UNAVAILABLE", sent: false, providerCalls: 0, hcReserved: 0, hcConsumed: 0 }, { status: 403 });
+  }
   const body = await request.json().catch(() => null) as { confirmed?: boolean; projectId?: string; message?: string } | null;
   const result = await runApprovedOpeningScene({
     confirmed: body?.confirmed === true,

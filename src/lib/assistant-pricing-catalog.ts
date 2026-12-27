@@ -25,6 +25,8 @@ const ACTION_KEYWORD_MAP: Array<{ pattern: RegExp; actionType: string }> = [
   { pattern: /\b(fusion)\b/i, actionType: "fusion_render" },
   { pattern: /\b(analyse|analysis)\b/i, actionType: "ai_analysis" },
   { pattern: /\b(segment|vrijstaand|transformatie)\b/i, actionType: "transformation_session" },
+  { pattern: /\b(ocr|tekstherkenning|tekst.?scan)\b/i, actionType: "ocr_scan" },
+  { pattern: /\b(interpretatie|assistant.?interpret)\b/i, actionType: "assistant_interpret" },
   { pattern: /\b(editor|afbeelding|image)\b/i, actionType: "image_generation" },
   { pattern: /\b(publish|export|mp4|photo story)\b/i, actionType: "publish_mp4_export" },
 ];

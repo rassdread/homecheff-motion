@@ -209,7 +209,7 @@ export async function POST(request: Request, context: RouteContext) {
             costActionType: "openai_ocr",
             unitType: "request",
             unitsUsed: 1,
-            unitCostUsd: 0.008,
+            unitCostUsd: 0.012,
             userId: user.id,
             projectId: result.projectId ?? dbImage?.projectId,
             status: "completed",

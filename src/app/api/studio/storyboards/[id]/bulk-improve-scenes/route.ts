@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
+import { activeActionHc } from "@/lib/studio-production-price-catalog";
 import { getActionCost } from "@/server/studio-account/studio-action-cost-registry";
 import { runBilledProviderRoute, withEstimatedCredits } from "@/server/studio-account/studio-billed-route";
 import { bulkImproveScenesWithApproval } from "@/server/studio/studio-improvement-service";
@@ -24,7 +25,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     );
   }
 
-  const unitCost = getActionCost("scene_generation")?.defaultCreditCost ?? 1;
+  const unitCost = activeActionHc("scene_generation") ?? getActionCost("scene_generation")?.defaultCreditCost ?? 1;
 
   return runBilledProviderRoute({
     storage: { kind: "none" },
