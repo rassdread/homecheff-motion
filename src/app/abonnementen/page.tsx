@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { publicMonthlyHcCopy, studioPlanEntitlements, STUDIO_INCLUDED_LOCAL_FEATURES, STUDIO_PAID_AI_FEATURES } from "@/lib/studio-plan-entitlements";
+import { publicMonthlyHcCopy, studioPaidAiFeatures, studioPlanEntitlements, STUDIO_INCLUDED_LOCAL_FEATURES } from "@/lib/studio-plan-entitlements";
+import { introPricingIsActive } from "@/lib/studio-intro-pricing-catalog";
+import { customerLlmLiveAllowed } from "@/lib/studio-2-customer-ai";
 import { quoteProduction } from "@/lib/studio-commercial-quote";
 import { PublicReadablePage } from "@/components/seo/public-readable-page";
 import { buildPageMetadata } from "@/lib/seo/site-metadata";
@@ -62,7 +64,7 @@ export default function SubscriptionsPage() {
       <h1 className="text-3xl font-semibold text-zinc-900">Abonnementen en rechten</h1>
       <p className="mt-3 text-sm leading-relaxed text-zinc-600">
         HomeCheff Studio is de CREATE-laag van HomeCheff. Gratis werk gebruikt bestaand materiaal.
-        Nieuwe AI-generatie gebruikt HC. Maandelijkse catalogus-HC wordt nog niet automatisch bijgeschreven.
+        Nieuwe AI-generatie gebruikt HC. Maandelijkse catalogus-HC komt in de centrale HomeCheff-wallet.
       </p>
       <div className="mt-8 overflow-x-auto">
         <table className="min-w-full border-collapse text-left text-sm">
@@ -108,7 +110,7 @@ export default function SubscriptionsPage() {
             <tr>
               <td className="py-2 pr-4">Betaalde AI-chat</td>
               {plans.map((plan) => (
-                <td key={plan.id} className="py-2 pr-4">Nog niet beschikbaar</td>
+                <td key={plan.id} className="py-2 pr-4">{customerLlmLiveAllowed() ? "Maandbudget, productie pas na goedkeuring" : "Nog niet beschikbaar"}</td>
               ))}
             </tr>
           </tbody>
@@ -120,7 +122,7 @@ export default function SubscriptionsPage() {
       </ul>
       <h2 className="mt-8 text-xl font-semibold">Betaalde AI-handelingen</h2>
       <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
-        {STUDIO_PAID_AI_FEATURES.map((item) => <li key={item.id}>{item.nl}</li>)}
+        {studioPaidAiFeatures().map((item) => <li key={item.id}>{item.nl}{item.availability === "unavailable" ? " — nog niet beschikbaar" : item.availability === "limited" ? " — binnen een maandbudget" : ""}</li>)}
       </ul>
       <h2 className="mt-8 text-xl font-semibold">Praktijkvoorbeelden</h2>
       <div className="mt-4 space-y-4">
@@ -132,8 +134,9 @@ export default function SubscriptionsPage() {
         ))}
       </div>
       <p className="mt-6 text-sm text-zinc-600">
-        Indicatie voor een lokale fotovideo zonder nieuwe AI: {photoQuote.advisedHc} HC in het niet-actieve prijsvoorstel.
-        Live tarieven blijven de bestaande catalogus tot financiële goedkeuring.
+        {introPricingIsActive()
+          ? "De actieve productietarieven staan op de prijspagina, inclusief 1080p, stem, lipsync en geluidseffecten."
+          : `Indicatie voor een lokale fotovideo zonder nieuwe AI: ${photoQuote.advisedHc} HC in het niet-actieve prijsvoorstel. Live tarieven blijven de bestaande catalogus tot financiële goedkeuring.`}
       </p>
       <p className="mt-6 text-sm">
         <Link href="/pricing" className="underline">Naar prijzen</Link>

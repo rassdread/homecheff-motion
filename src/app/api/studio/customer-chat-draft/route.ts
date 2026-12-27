@@ -62,10 +62,10 @@ export async function POST(request: Request) {
       `Beschikbare personages: ${names.join(", ") || "geen"}.`,
       names.some((name) => /CHEFF Realistisch/i.test(name)) ? "CHEFF Realistisch is beschikbaar." : "CHEFF Realistisch ontbreekt.",
       missingRealistic.length ? `Ontbrekende realistische varianten: ${missingRealistic.join(", ")}. Genereer die niet.` : "",
-      "Publieke 1080p- en lipsyncprijzen ontbreken. Verzin geen catalogusprijs.",
-      `Bekende catalogus: beeldgeneratie ${activeActionHc("image_generation") ?? "ongeprijsd"} HC, stem ${activeActionHc("voice_generation") ?? "ongeprijsd"} HC.`,
-      `1080p-beweging catalogHc=${String(quoteMotion1080p(5).catalogHc)}; technische indicatie ${quoteMotion1080p(5).technicalHc} HC voor 5s is geen publieke klantprijs.`,
+      `Bekende catalogus: beeldgeneratie ${activeActionHc("image_generation") ?? "ongeprijsd"} HC, stem ${activeActionHc("voice_generation") ?? "ongeprijsd"} HC, geluidseffect ${activeActionHc("sfx_generation") ?? "ongeprijsd"} HC.`,
+      `1080p-beweging catalogHc=${String(quoteMotion1080p(5).catalogHc)}; een ontbrekende prijs is geen nul en geen technische schatting.`,
       `Lipsync catalogHc=${String(quoteViduLipsync(5).catalogHc)}; een ontbrekende prijs is geen nul.`,
+      "Toon de volledige HC-kosten vóór productie. Start geen productie zonder expliciete goedkeuring.",
       "Vraag de klant niet om een tariefkaart.",
     ].filter(Boolean).join(" ");
     const interpreted = await interpretCreativeProduction({

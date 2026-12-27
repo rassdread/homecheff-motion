@@ -11,7 +11,7 @@ import { prisma } from "@/lib/prisma";
 import { planCreativeProduction } from "@/lib/motion-creative-production-plan";
 import { canonicalPresetInstructionBlock } from "@/lib/motion-preset-engine-orchestrator";
 import { getMotionActionPreset } from "@/lib/motion-action-presets";
-import { STUDIO_NL_HC_ACTION_TARGETS } from "@/lib/studio-nl-b2c-catalog";
+import { activeActionHc, activePresetHc } from "@/lib/studio-production-price-catalog";
 import { buildVoiceRequest } from "@/lib/elevenlabs-voice";
 import { synthesizeElevenLabsSpeech } from "@/lib/elevenlabs-voice";
 import { generateElevenLabsSfx } from "@/lib/elevenlabs-music-sfx";
@@ -39,11 +39,11 @@ import {
 } from "@/lib/forward-production-plan";
 import { decideImageCommercial } from "@/lib/image-edit-commercial";
 
-const IMAGE_HC = STUDIO_NL_HC_ACTION_TARGETS.image_generation;
-const MOTION_HC = STUDIO_NL_HC_ACTION_TARGETS.motion_render_5s_720p_turbo;
-const VOICE_HC = STUDIO_NL_HC_ACTION_TARGETS.voice_generation;
-const SFX_HC = STUDIO_NL_HC_ACTION_TARGETS.sfx_generation;
-const MUSIC_HC = STUDIO_NL_HC_ACTION_TARGETS.music_generation;
+function requiredHc(action: string): number {
+  const hc = activeActionHc(action);
+  if (hc == null) throw new Error(`PRICE_REQUIRED:${action}`);
+  return hc;
+}
 
 type StepName = "image" | "motion" | "voice" | "ambience" | "shutter" | "music";
 
@@ -129,12 +129,17 @@ export function quoteCreativeCustomerProduction(input: {
   change?: "name" | "music" | "background" | "volume" | null;
 }): CreativeQuoteView {
   const name = input.name?.trim() ?? "";
+  const imageHc = requiredHc("image_generation");
+  const motionHc = requiredHc("motion_render_5s_720p_turbo");
+  const voiceHc = requiredHc("voice_generation");
+  const sfxHc = requiredHc("sfx_generation");
+  const musicHc = requiredHc("music_generation");
   if (input.change === "volume") return { presetId: input.presetId, operations: [], totalHc: 0 };
   if (input.change === "name") {
-    return { presetId: input.presetId, operations: name ? [{ action: "voice", hc: VOICE_HC }] : [], totalHc: name ? VOICE_HC : 0 };
+    return { presetId: input.presetId, operations: name ? [{ action: "voice", hc: voiceHc }] : [], totalHc: name ? voiceHc : 0 };
   }
   if (input.change === "music") {
-    return { presetId: input.presetId, operations: [{ action: "music", hc: MUSIC_HC }], totalHc: MUSIC_HC };
+    return { presetId: input.presetId, operations: [{ action: "music", hc: musicHc }], totalHc: musicHc };
   }
   const plan = planCreativeProduction({
     presetId: input.presetId as MotionActionPresetId,
@@ -143,13 +148,18 @@ export function quoteCreativeCustomerProduction(input: {
   });
   const operations: CreativeQuoteView["operations"] = [];
   const needsImage = input.change === "background" || (!input.reusePreparedPlate && plan.preparationRequired);
-  if (needsImage) operations.push({ action: "image", hc: IMAGE_HC });
-  operations.push({ action: "motion", hc: MOTION_HC });
-  if (name) operations.push({ action: "voice", hc: VOICE_HC });
+  if (needsImage) operations.push({ action: "image", hc: imageHc });
+  operations.push({ action: "motion", hc: motionHc });
+  if (name) operations.push({ action: "voice", hc: voiceHc });
   if (input.generateSounds) {
-    operations.push({ action: "ambience", hc: SFX_HC }, { action: "shutter", hc: SFX_HC });
+    operations.push({ action: "ambience", hc: sfxHc }, { action: "shutter", hc: sfxHc });
   }
-  if (input.includeMusic) operations.push({ action: "music", hc: MUSIC_HC });
+  if (input.includeMusic) operations.push({ action: "music", hc: musicHc });
+  const presetHc = input.change ? null : activePresetHc(input.presetId);
+  if (presetHc != null && operations.length > 0) {
+    operations[0]!.hc = presetHc;
+    for (let index = 1; index < operations.length; index += 1) operations[index]!.hc = 0;
+  }
   return {
     presetId: input.presetId,
     operations,
@@ -407,15 +417,17 @@ export async function confirmCreativeCustomerProduction(input: {
           continue;
         }
       }
-      const reservationId = await hold({
-        centralUserId: input.centralUserId,
-        projectId: project.id,
-        step: operation.action,
-        action: operation.action === "image" ? "image_generation" : operation.action === "motion" ? "motion_render_5s_720p_turbo" : operation.action === "voice" ? "voice_generation" : operation.action === "music" ? "music_generation" : "sfx_generation",
-        // image_edit is pending. This reservation stays image_generation so the existing customer HC does not change.
-        provider: operation.action === "motion" ? "vidu" : operation.action === "image" ? "openai" : "elevenlabs",
-        hc: operation.hc,
-      });
+      const reservationId = operation.hc > 0
+        ? await hold({
+          centralUserId: input.centralUserId,
+          projectId: project.id,
+          step: operation.action,
+          action: operation.action === "image" ? "image_generation" : operation.action === "motion" ? "motion_render_5s_720p_turbo" : operation.action === "voice" ? "voice_generation" : operation.action === "music" ? "music_generation" : "sfx_generation",
+          // image_edit is pending. This reservation stays image_generation so the existing customer HC does not change.
+          provider: operation.action === "motion" ? "vidu" : operation.action === "image" ? "openai" : "elevenlabs",
+          hc: operation.hc,
+        })
+        : "";
       state.steps[operation.action] = { status: "succeeded", reservationId, captured: false };
       if (operation.action === "image") {
         const model = resolveLiveImageEditModel();
@@ -463,7 +475,7 @@ export async function confirmCreativeCustomerProduction(input: {
       }
       if (operation.action === "voice") {
         if (input.failAt === "voice") {
-          await settle(input.centralUserId, reservationId, false);
+          if (reservationId) await settle(input.centralUserId, reservationId, false);
           state.steps.voice = { status: "failed", reservationId, captured: false };
           throw new Error("VOICE_FAILED");
         }
@@ -494,7 +506,7 @@ export async function confirmCreativeCustomerProduction(input: {
         if (operation.action === "ambience") state.ambientPath = soundPath;
         else state.shutterPath = soundPath;
       }
-      await settle(input.centralUserId, reservationId, true);
+      if (reservationId) await settle(input.centralUserId, reservationId, true);
       state.steps[operation.action] = { ...state.steps[operation.action]!, captured: true, status: "succeeded" };
       await saveState(project.id, state, "generating");
       if (input.pauseAfter === "image" && operation.action === "image") {

@@ -11,7 +11,7 @@ import { resolveStudioRequestLocale } from "@/i18n/request-locale";
 export const metadata = buildPageMetadata({
   title: "Prijzen",
   description:
-    "HomeCheff Studio prijzen: Creator €15, Pro €29 en Studio €79 per maand, plus losse HC-pakketten. Maandelijkse HC uit de catalogus wordt nog niet automatisch bijgeschreven.",
+    "HomeCheff Studio prijzen: Creator €15, Pro €29 en Studio €79 per maand, plus losse HC-pakketten. Maandelijkse HC komt in de centrale HomeCheff-wallet.",
   path: "/pricing",
   locale: "nl",
 });

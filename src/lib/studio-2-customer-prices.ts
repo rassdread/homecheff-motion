@@ -8,6 +8,7 @@ import { worstGrossEurPerHc } from "@/lib/elevenlabs-audio-pricing";
 import { PRICING_EUR_TO_USD, TARGET_GROSS_MARGIN } from "@/lib/studio-production-pricing-observed";
 import { q3Turbo1080Quote, viduLipsyncQuote } from "@/lib/studio-2-vidu-quote";
 import { STUDIO_NL_HC_ACTION_TARGETS } from "@/lib/studio-nl-b2c-catalog";
+import { activeActionHc } from "@/lib/studio-production-price-catalog";
 
 export const BRANDING_DISCOUNT_PERCENT = 10;
 export const BRANDING_DISCOUNT_ACTIVATED = false;
@@ -23,18 +24,24 @@ export function technicalHcFromProviderUsd(cogsUsd: number): number {
   return Math.max(1, Math.ceil(targetRevenueUsd / revenueUsdPerHc));
 }
 
+function catalogBlocks5s(seconds: number): number {
+  return Math.max(1, Math.ceil(Math.max(1, seconds) / 5));
+}
+
 export function quoteMotion1080p(seconds: number) {
   const provider = q3Turbo1080Quote(seconds);
   const hc = technicalHcFromProviderUsd(provider.usd);
   const revenueEur = round4(hc * worstGrossEurPerHc());
+  const unit = activeActionHc("motion_render_5s_1080p_turbo");
+  const catalogHc = unit == null ? null : catalogBlocks5s(seconds) * unit;
   return {
     seconds,
     providerUsd: provider.usd,
     providerEur: provider.eur,
     technicalHc: hc,
-    catalogHc: null as number | null,
-    customerEur: revenueEur,
-    checkout: "pending_catalog" as const,
+    catalogHc,
+    customerEur: catalogHc == null ? revenueEur : catalogHc * 0.01,
+    checkout: catalogHc == null ? "pending_catalog" as const : "catalog" as const,
     freeBecauseUnpriced: false,
   };
 }
@@ -42,13 +49,15 @@ export function quoteMotion1080p(seconds: number) {
 export function quoteViduLipsync(seconds: number) {
   const provider = viduLipsyncQuote(seconds);
   const hc = technicalHcFromProviderUsd(provider.usd);
+  const unit = activeActionHc("lipsync_5s");
+  const catalogHc = unit == null ? null : catalogBlocks5s(seconds) * unit;
   return {
     seconds,
     providerUsd: provider.usd,
     technicalHc: hc,
-    catalogTalkingAvatarHc: STUDIO_NL_HC_ACTION_TARGETS.lipsync_talking_avatar,
-    catalogHc: null as number | null,
-    checkout: "pending_catalog" as const,
+    catalogTalkingAvatarHc: activeActionHc("lipsync_talking_avatar") ?? STUDIO_NL_HC_ACTION_TARGETS.lipsync_talking_avatar,
+    catalogHc,
+    checkout: catalogHc == null ? "pending_catalog" as const : "catalog" as const,
     freeBecauseUnpriced: false,
   };
 }

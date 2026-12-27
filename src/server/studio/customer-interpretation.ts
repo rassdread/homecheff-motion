@@ -19,7 +19,7 @@ import { runOpenAiGated } from "@/server/openai/openai-request-gate";
 import { creativeSystemPrompt, parseCreativeModelProposal } from "@/lib/studio-chat-creative";
 import type { CreativeModelProposal } from "@/lib/studio-chat-production-draft";
 import {
-  CUSTOMER_LLM_TOTAL_CEILING_USD,
+  customerLlmCeilingUsd,
   readCustomerLlmSpend,
   reserveCustomerLlmBudget,
   settleCustomerLlmBudget,
@@ -42,9 +42,9 @@ export type LiveInterpretation = {
   stopped: null | "not-permitted" | "ceiling" | "http" | "parse";
 };
 
-export async function interpretationSpend(userId: string): Promise<{ spent: number; ceiling: number; dailyUsd: number }> {
+export async function interpretationSpend(userId: string, email?: string | null): Promise<{ spent: number; ceiling: number; dailyUsd: number }> {
   const spend = await readCustomerLlmSpend(userId);
-  return { spent: spend.totalUsd, ceiling: CUSTOMER_LLM_TOTAL_CEILING_USD, dailyUsd: spend.dailyUsd };
+  return { spent: spend.totalUsd, ceiling: await customerLlmCeilingUsd(userId, email), dailyUsd: spend.dailyUsd };
 }
 
 function failed(message: string, earlier: string[] | undefined, model: string, stopped: LiveInterpretation["stopped"]): LiveInterpretation {
@@ -90,7 +90,11 @@ export async function interpretCustomerWithModel(input: {
   }
   const reserved = await reserveCustomerLlmBudget({ userId: input.userId, requestKey: input.requestKey, worstUsd: worst, email: input.email, projectId: input.projectId, purpose: "customer-interpretation" });
   if (!reserved.ok) {
-    return failed(input.message, input.earlier, model.id, reserved.reason === "duplicate" ? "ceiling" : "ceiling");
+    const turn = planCustomerTurn({ message: input.message, earlier: input.earlier, pinned: input.draft?.pinned });
+    turn.summary = reserved.reason === "duplicate"
+      ? turn.summary
+      : "Het maandbudget voor de AI-regisseur is bereikt. De Basisassistent blijft beschikbaar. Er is niets besteld.";
+    return { turn, live: false, usage: null, stopped: reserved.reason === "duplicate" ? "ceiling" : "ceiling" };
   }
   const allowed = studioCapabilityCatalog().functions.filter((item) => item.executable).map((item) => item.id).join(", ");
   const started = Date.now();

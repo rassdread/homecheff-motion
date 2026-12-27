@@ -18,6 +18,7 @@ import {
 import { createCentralPackCheckout, createCentralStudioCheckout } from "@/lib/studio-homecheff-hc-fetch";
 import {
   isNewStudioSubscriptionCheckoutEnabled,
+  isNewStudioYearlyCheckoutEnabled,
   SUBSCRIPTION_CHECKOUT_PAUSED,
 } from "@/lib/studio-subscription-checkout-guard";
 import { readStudioUtmFromCookies } from "@/server/acquisition/read-studio-utm-cookie";
@@ -109,6 +110,15 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "Invalid plan.", code: "INVALID_PLAN" }, { status: 400 });
       }
       const billingInterval = body.billingInterval === "yearly" ? "yearly" : "monthly";
+      if (billingInterval === "yearly" && !isNewStudioYearlyCheckoutEnabled()) {
+        return NextResponse.json(
+          {
+            error: "Jaarabonnementen blijven apart voorbereid. Maandcheckout gebruikt een eigen poort.",
+            code: "YEARLY_CHECKOUT_PAUSED",
+          },
+          { status: 503 },
+        );
+      }
       const central = await createCentralStudioCheckout({
         centralUserId,
         studioUserId: user.id,

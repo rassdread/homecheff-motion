@@ -80,6 +80,8 @@ export type LiveProductionState = {
   chargeHc: false | true;
   hcReserved: number;
   hcConsumed: number;
+  hcReservationId?: string;
+  hcSettled?: boolean;
   customerQuoteHc?: number;
   customerQuoteNote?: string;
   shots: LiveShotState[];

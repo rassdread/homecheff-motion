@@ -113,7 +113,7 @@ export function buildPricingProductJsonLd() {
     "@type": "Product",
     name: "HomeCheff Studio HC-pakketten",
     description:
-      "Losse HC-pakketten voor HomeCheff Studio. Nieuwe abonnementen blijven dicht zolang de live Stripe-prijs niet gelijk is aan de catalogus. Maandelijkse HC wordt nog niet automatisch bijgeschreven.",
+      "Losse HC-pakketten voor HomeCheff Studio. Nieuwe abonnementen blijven dicht tot de commerciële opening. Maandelijkse HC komt in de centrale HomeCheff-wallet.",
     brand: {
       "@type": "Brand",
       name: PARENT_ORG_NAME,

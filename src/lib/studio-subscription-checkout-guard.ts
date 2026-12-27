@@ -9,18 +9,28 @@ import { subscriptionYearlyPriceEur } from "@/lib/studio-subscription-prices";
 export const SUBSCRIPTION_CHECKOUT_PRICE_MISMATCH = "SUBSCRIPTION_CHECKOUT_PRICE_MISMATCH";
 export const SUBSCRIPTION_CHECKOUT_PAUSED = "SUBSCRIPTION_CHECKOUT_PAUSED";
 export const STUDIO_SUBSCRIPTION_CHECKOUT_FLAG = "STUDIO_SUBSCRIPTION_CHECKOUT_ENABLED";
+export const STUDIO_SUBSCRIPTION_YEARLY_CHECKOUT_FLAG = "STUDIO_SUBSCRIPTION_YEARLY_CHECKOUT_ENABLED";
+
+function envFlagOn(value: string | undefined): boolean {
+  const flag = value?.trim().toLowerCase();
+  return flag === "1" || flag === "true" || flag === "on";
+}
 
 /**
- * New subscription checkout stays closed until the owner reopens it.
- * Pack checkout is a separate gate. Public acquisition alone is not enough:
- * catalog HC is not advertised as delivered, yearly central prices are unproven,
- * and remaining privacy blockers still prevent paid-customer certification.
+ * New monthly subscription checkout stays closed until the owner reopens it.
+ * Pack checkout is a separate gate. Yearly checkout stays independent so a
+ * missing annual Price ID cannot block the monthly opening.
  */
 export function isNewStudioSubscriptionCheckoutEnabled(
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  const flag = env[STUDIO_SUBSCRIPTION_CHECKOUT_FLAG]?.trim().toLowerCase();
-  return flag === "1" || flag === "true" || flag === "on";
+  return envFlagOn(env[STUDIO_SUBSCRIPTION_CHECKOUT_FLAG]);
+}
+
+export function isNewStudioYearlyCheckoutEnabled(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return isNewStudioSubscriptionCheckoutEnabled(env) && envFlagOn(env[STUDIO_SUBSCRIPTION_YEARLY_CHECKOUT_FLAG]);
 }
 
 export function publishedSubscriptionAmountCents(

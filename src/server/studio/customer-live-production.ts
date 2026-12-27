@@ -43,6 +43,8 @@ import { loadOrSeedSeriesLibrary } from "@/server/studio/live-series-store";
 import { seriesAppliesToEpisode } from "@/lib/studio-series-library";
 import { publishStudioNotification } from "@/server/studio/live-notification-store";
 import { recordInfraCost, recordQcCost } from "@/server/studio/live-cost-recorder";
+import { quoteLiveCustomerProduction } from "@/lib/studio-live-customer-quote";
+import { extendLiveCustomerHc, reserveLiveCustomerHc, settleLiveCustomerHc } from "@/server/studio/live-customer-hc";
 import { completeCostEvent } from "@/server/provider-cost/provider-cost-event";
 import { estimateElevenLabsTtsCostUsd, LIVE_IMAGE_EDIT_MAX_USD, OPENAI_VISION_BASE_USD } from "@/lib/studio-cost-estimates";
 import { priceImageEditUsage } from "@/lib/internal-reference-edit";
@@ -157,6 +159,38 @@ function readState(raw: unknown): LiveState | null {
 
 async function saveState(projectId: string, state: LiveState, extra?: Record<string, unknown>) {
   await saveLiveProductionState(projectId, state, extra);
+}
+
+function liveHcFields(state: LiveState) {
+  return {
+    hcReserved: state.hcSettled ? 0 : (state.hcReserved ?? 0),
+    hcConsumed: state.hcConsumed ?? 0,
+  };
+}
+
+async function captureDeliveredLiveHc(userId: string, projectId: string, state: LiveState): Promise<LiveState> {
+  if (!state.chargeHc || !state.hcReservationId || state.hcSettled) return state;
+  if (state.status !== "awaiting_final_approval" && state.status !== "completed") return state;
+  try {
+    await settleLiveCustomerHc({ userId, reservationId: state.hcReservationId, capture: true });
+    const next = {
+      ...state,
+      hcSettled: true,
+      hcConsumed: state.customerQuoteHc ?? state.hcReserved ?? 0,
+      hcReserved: 0,
+    };
+    await saveState(projectId, next);
+    return next;
+  } catch {
+    return state;
+  }
+}
+
+async function releaseFailedLiveHc(userId: string, state: LiveState): Promise<void> {
+  if (!state.chargeHc || !state.hcReservationId || state.hcSettled) return;
+  await settleLiveCustomerHc({ userId, reservationId: state.hcReservationId, capture: false }).catch(() => undefined);
+  state.hcSettled = true;
+  state.hcReserved = 0;
 }
 
 async function assertViduBudget(estimatedCredits: number) {
@@ -488,7 +522,7 @@ async function finish(projectId: string, ownerId: string, state: LiveState): Pro
       });
     }
     await recordInfraCost({ userId: ownerId, projectId, minutes: previewKind === "storyboard" ? 2 : 3, jobId: `${projectId}:infra:${done.previewVersion ?? 1}` });
-    return done;
+    return captureDeliveredLiveHc(ownerId, projectId, done);
   }
   const base = getVideoWorkerBaseUrl();
   const secret = getVideoWorkerSecret();
@@ -521,7 +555,7 @@ async function finish(projectId: string, ownerId: string, state: LiveState): Pro
       });
     }
     await recordInfraCost({ userId: ownerId, projectId, minutes: previewKind === "storyboard" ? 2 : 3, jobId: `${projectId}:infra:${next.previewVersion ?? 1}` });
-    return next;
+    return captureDeliveredLiveHc(ownerId, projectId, next);
   }
   if (body.status === "running") return state;
   throw new Error("WORKER_MONTAGE_INCOMPLETE");
@@ -713,7 +747,8 @@ export async function advanceLiveProduction(input: {
   let state = project ? readState(project.studioHandoffJson) : null;
   const finishedForFollowUp = state?.status === "completed" || state?.status === "awaiting_final_approval";
   if (finishedForFollowUp && project && state && state.quoteHash === expected) {
-    return { ok: true as const, reused: true, projectId: project.id, status: state.status, videoUrl: `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}`, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: state };
+    const delivered = await captureDeliveredLiveHc(input.userId, project.id, state);
+    return { ok: true as const, reused: true, projectId: project.id, status: delivered.status, videoUrl: `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}`, providerCalls: 0, ...liveHcFields(delivered), live: delivered };
   }
   if (finishedForFollowUp && project && state && state.quoteHash !== expected) {
     const previous = state;
@@ -855,6 +890,29 @@ export async function advanceLiveProduction(input: {
     await saveState(project.id, state);
   }
   if (!state) throw new Error("LIVE_STATE_MISSING");
+  if (state.chargeHc && !state.hcReservationId && !state.hcSettled) {
+    const quote = quoteLiveCustomerProduction(state.shots, { sfx: state.sfxCues?.length ?? 0, music: state.musicIntent === "GENERATE_NEW_MUSIC" });
+    if (!quote.priced) {
+      return { ok: false as const, status: 409, code: "PRICE_REQUIRED", reason: "Een noodzakelijk onderdeel heeft nog geen klantprijs. De productie is niet gratis gestart.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
+    }
+    try {
+      const reserved = await reserveLiveCustomerHc({
+        userId: input.userId,
+        projectId: project.id,
+        quoteHash: state.quoteHash,
+        totalHc: quote.totalHc,
+      });
+      state.hcReservationId = reserved.reservationId;
+      state.hcReserved = reserved.hcReserved;
+      state.customerQuoteHc = quote.totalHc;
+      await saveState(project.id, state);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "HC_RESERVE_FAILED";
+      return { ok: false as const, status: 409, code, reason: "De centrale wallet kon de bevestigde HC niet reserveren. Er is niets besteld.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
+    }
+  } else if (state.chargeHc && state.hcReservationId && !state.hcSettled) {
+    await extendLiveCustomerHc({ userId: input.userId, reservationId: state.hcReservationId });
+  }
   if (fase575PaidTestAllowed(input.email) && state.fase575cBaselineUsd == null) {
     state = { ...state, fase575cBaselineUsd: spentActualUsdFromLogs(state.providers) };
     await saveState(project.id, state);
@@ -1056,7 +1114,8 @@ export async function advanceLiveProduction(input: {
     await saveState(project.id, state, { previousLiveProduction: previous });
   }
   if (state.status === "needs_review" || state.status === "awaiting_first_approval" || state.status === "awaiting_final_approval") {
-    return { ok: true as const, reused: false, projectId: project.id, status: state.status, videoUrl: state.fullUrl || state.masterUrl ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: state };
+    const delivered = await captureDeliveredLiveHc(input.userId, project.id, state);
+    return { ok: true as const, reused: false, projectId: project.id, status: delivered.status, videoUrl: delivered.fullUrl || delivered.masterUrl ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, ...liveHcFields(delivered), live: delivered };
   }
   if ((state.status === "generating" || !state.firstApproval) && state.shots.every((shot) => shot.plateUrl && (!shot.speech || shot.speechUrl) && (shot.motionMode !== "start_end" || Boolean(shot.endPlateUrl))) && !mayStartMotionForCustomer(state)) {
     try {
@@ -1072,17 +1131,18 @@ export async function advanceLiveProduction(input: {
         rejected: false,
         previewVersion: done.previewVersion,
       });
-      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}`, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
+      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}`, providerCalls: 0, ...liveHcFields(done), live: done };
     } catch (error) {
       const code = error instanceof Error ? error.message : "MONTAGE_FAILED";
       if (code === "FFMPEG_MISSING") {
         state.status = "generating";
         state.error = undefined;
         await saveState(project.id, state);
-        return { ok: true as const, reused: false, projectId: project.id, status: "generating", videoUrl: null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: state };
+        return { ok: true as const, reused: false, projectId: project.id, status: "generating", videoUrl: null, providerCalls: 0, ...liveHcFields(state), live: state };
       }
       state.status = "failed";
       state.error = code;
+      await releaseFailedLiveHc(input.userId, state);
       await saveState(project.id, state);
       return { ok: false as const, status: 502, code: state.error, projectId: project.id, providerCalls: state.providers.length, hcReserved: 0, hcConsumed: 0 };
     }
@@ -1114,12 +1174,12 @@ export async function advanceLiveProduction(input: {
     await saveState(project.id, state);
     if (state.cursor >= state.shots.length) {
       const done = await finish(project.id, input.userId, state);
-      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" || done.status === "needs_review" || done.status === "awaiting_first_approval" || done.status === "awaiting_final_approval" ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
+      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" || done.status === "needs_review" || done.status === "awaiting_first_approval" || done.status === "awaiting_final_approval" ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, ...liveHcFields(done), live: done };
     }
     const shot = state.shots[state.cursor];
     if (!shot) {
       const done = await finish(project.id, input.userId, state);
-      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" || done.status === "needs_review" || done.status === "awaiting_first_approval" || done.status === "awaiting_final_approval" ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
+      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" || done.status === "needs_review" || done.status === "awaiting_first_approval" || done.status === "awaiting_final_approval" ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, ...liveHcFields(done), live: done };
     }
     if (!shot.plateUrl) {
       const library = await loadLibraryReferences(input.userId, input.email);
@@ -1788,7 +1848,7 @@ export async function advanceLiveProduction(input: {
     await saveState(project.id, state);
     if (state.cursor >= state.shots.length) {
       const done = await finish(project.id, input.userId, state);
-      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" || done.status === "needs_review" || done.status === "awaiting_first_approval" || done.status === "awaiting_final_approval" ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: done };
+      return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" || done.status === "needs_review" || done.status === "awaiting_first_approval" || done.status === "awaiting_final_approval" ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, ...liveHcFields(done), live: done };
     }
     return progress(project.id, state, 0);
   } catch (error) {
@@ -1797,10 +1857,11 @@ export async function advanceLiveProduction(input: {
       state.status = "generating";
       state.error = code;
       await saveState(project.id, state);
-      return { ok: true as const, reused: false, projectId: project.id, status: state.status, videoUrl: null, providerCalls: 0, hcReserved: 0, hcConsumed: 0, live: state };
+      return { ok: true as const, reused: false, projectId: project.id, status: state.status, videoUrl: null, providerCalls: 0, ...liveHcFields(state), live: state };
     }
     state.status = "failed";
     state.error = code;
+    await releaseFailedLiveHc(input.userId, state);
     await saveState(project.id, state);
     return { ok: false as const, status: 502, code: state.error, projectId: project.id, providerCalls: state.providers.length, hcReserved: 0, hcConsumed: 0 };
   }
@@ -1816,8 +1877,7 @@ function progress(projectId: string, state: LiveState, providerCalls: number) {
     shots: state.shots.length,
     videoUrl: null,
     providerCalls,
-    hcReserved: 0,
-    hcConsumed: 0,
+    ...liveHcFields(state),
     live: { status: state.status, cursor: state.cursor, title: state.title, providers: state.providers.length },
     customerProgress: customerProgressText(state.status === "needs_review" ? "needs_review" : state.cursor < state.shots.length ? (state.shots[state.cursor]?.plateUrl ? "bringing_to_life" : "making_images") : "checking"),
   };

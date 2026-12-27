@@ -7,8 +7,9 @@ import { documentedTtsUsd, MEASURED_CHARACTER_USD } from "@/lib/comedy-productio
 import { q3Turbo1080Quote, viduLipsyncQuote } from "@/lib/comedy-cinematic-budget";
 import { estimateShortLampEpisode, estimatedSpeechSeconds, prepareShortLampEpisode } from "@/lib/studio-2-lamp-episode";
 import { overlappingTimeline } from "@/lib/studio-2-overlap";
-import { STUDIO_NL_HC_ACTION_TARGETS, STUDIO_NL_TARGET_CATALOG } from "@/lib/studio-nl-b2c-catalog";
+import { STUDIO_NL_TARGET_CATALOG } from "@/lib/studio-nl-b2c-catalog";
 import { quoteMotion1080p } from "@/lib/studio-2-customer-prices";
+import { activeActionHc } from "@/lib/studio-production-price-catalog";
 import { OFFICIAL_SUBSCRIPTION_MONTHLY_EUR } from "@/lib/studio-subscription-prices";
 
 export type CostStatus = "MEASURED" | "PROVIDER_REPORTED" | "CALCULATED" | "ESTIMATED" | "UNKNOWN";
@@ -151,16 +152,17 @@ export type PlanCapacity = {
   hc: number;
   storageGb: number;
   pricedLocalEdits: "included";
-  motion1080pHc: null;
+  motion1080pHc: number | null;
   examples: Array<{ id: string; hc: number | null; fits: number | null; note: string }>;
 };
 
 const STORAGE_GB = { creator: 5, pro: 25, studio: 100 } as const;
 
 export function subscriptionCapacity(): PlanCapacity[] {
-  const lipsync = STUDIO_NL_HC_ACTION_TARGETS.lipsync_talking_avatar;
-  const voice = STUDIO_NL_HC_ACTION_TARGETS.voice_generation;
-  const image = STUDIO_NL_HC_ACTION_TARGETS.image_generation;
+  const lipsync = activeActionHc("lipsync_talking_avatar") ?? 0;
+  const voice = activeActionHc("voice_generation") ?? 0;
+  const image = activeActionHc("image_generation") ?? 0;
+  const motion1080 = activeActionHc("motion_render_5s_1080p_turbo");
   return (["creator", "pro", "studio"] as const).map((key) => {
     const plan = STUDIO_NL_TARGET_CATALOG[key];
     const hc = plan.monthlyHcGrant;
@@ -172,13 +174,13 @@ export function subscriptionCapacity(): PlanCapacity[] {
       hc,
       storageGb: STORAGE_GB[key],
       pricedLocalEdits: "included" as const,
-      motion1080pHc: null,
+      motion1080pHc: motion1080,
       examples: [
         { id: "local-edit", hc: 0, fits: null, note: "Bestaande video aanpassen en opnieuw exporteren zit in het platform. Geen extra HC." },
-        { id: "image", hc: image, fits: Math.floor(hc / image), note: "Een geprijsde stilstaande generatie van 12 HC. Geen 1080p-beweging." },
-        { id: "talking-existing-voice", hc: talking, fits: Math.floor(hc / talking), note: "Lipsync plus nieuwe spraak. De 1080p-beweging ervoor heeft nog geen HC-prijs en telt hier niet mee." },
-        { id: "motion-1080p", hc: null, fits: null, note: `VidU Q3 Turbo 1080p heeft een technische prijs van ${quoteMotion1080p(5).technicalHc} HC per 5 seconden. De catalogusprijs is nog niet geactiveerd, dus dit wordt niet gratis uitgevoerd.` },
-        { id: "comedy-episode", hc: null, fits: null, note: "Een aflevering met nieuwe beweging is niet als HC-pakket te tellen zolang beweging ongeprijsd is." },
+        { id: "image", hc: image, fits: image > 0 ? Math.floor(hc / image) : null, note: `Een geprijsde stilstaande generatie van ${image} HC.` },
+        { id: "talking-existing-voice", hc: talking, fits: talking > 0 ? Math.floor(hc / talking) : null, note: motion1080 == null ? "Lipsync plus nieuwe spraak. De 1080p-beweging ervoor heeft nog geen HC-prijs en telt hier niet mee." : `Lipsync plus nieuwe spraak. Een 5-seconden 1080p-beweging kost ${motion1080} HC extra.` },
+        { id: "motion-1080p", hc: motion1080, fits: motion1080 ? Math.floor(hc / motion1080) : null, note: motion1080 == null ? `VidU Q3 Turbo 1080p heeft een technische prijs van ${quoteMotion1080p(5).technicalHc} HC per 5 seconden. De catalogusprijs is nog niet geactiveerd, dus dit wordt niet gratis uitgevoerd.` : `5 seconden 1080p-beweging kost ${motion1080} HC.` },
+        { id: "comedy-episode", hc: null, fits: null, note: motion1080 == null ? "Een aflevering met nieuwe beweging is niet als HC-pakket te tellen zolang beweging ongeprijsd is." : "Een aflevering toont de volledige HC-kosten per scène vóór goedkeuring, inclusief 1080p, stem, lipsync en geluidseffecten." },
       ],
     };
   });

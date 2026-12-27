@@ -4,15 +4,30 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { customerChatBudgetAllows, customerChatBudgetFor } from "@/lib/studio-customer-chat-budget";
 import { fase575ChatCeilings } from "@/lib/studio-fase575-test-access";
 
 export const CUSTOMER_LLM_TOTAL_CEILING_USD = 1;
 export const CUSTOMER_LLM_DAILY_CEILING_USD = 0.25;
 export const CUSTOMER_LLM_ACTION = "studio_customer_llm";
 
-function ceilingsFor(email?: string | null): { totalUsd: number; dailyUsd: number } {
+async function planForUser(userId: string): Promise<string> {
+  const account = await prisma.studioAccount.findUnique({
+    where: { userId },
+    select: { studioPlan: true, billingStatus: true },
+  });
+  if (!account || account.billingStatus !== "active") return "free";
+  return account.studioPlan || "free";
+}
+
+export async function customerLlmCeilingUsd(userId: string, email?: string | null): Promise<number> {
   const scoped = fase575ChatCeilings(email);
-  return scoped ?? { totalUsd: CUSTOMER_LLM_TOTAL_CEILING_USD, dailyUsd: CUSTOMER_LLM_DAILY_CEILING_USD };
+  if (scoped) return scoped.totalUsd;
+  return customerChatBudgetFor(await planForUser(userId)).monthlyUsd;
+}
+
+function startOfUtcMonth(now = new Date()): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 }
 
 function roundUsd(value: number): number {
@@ -37,12 +52,13 @@ export async function readCustomerLlmSpend(userId: string): Promise<{
     },
     select: { internalCostUsd: true, unitCostUsd: true, status: true, createdAt: true },
   });
+  const monthStart = startOfUtcMonth();
   let totalUsd = 0;
   let dailyUsd = 0;
   let reservedUsd = 0;
   for (const row of rows) {
     const usd = row.internalCostUsd ?? row.unitCostUsd ?? 0;
-    totalUsd += usd;
+    if (row.createdAt >= monthStart) totalUsd += usd;
     if (row.createdAt >= dayStart) dailyUsd += usd;
     if (row.status === "pending" || row.status === "running") reservedUsd += usd;
   }
@@ -60,7 +76,11 @@ export async function reserveCustomerLlmBudget(input: {
   if (!(input.worstUsd > 0) || !Number.isFinite(input.worstUsd)) {
     return { ok: false as const, reason: "unknown-cost" as const };
   }
-  const ceilings = ceilingsFor(input.email);
+  const scoped = fase575ChatCeilings(input.email);
+  const plan = scoped ? "studio" : await planForUser(input.userId);
+  const budget = scoped
+    ? { monthlyUsd: scoped.totalUsd, dailyUsd: scoped.dailyUsd, monthlyTurns: 10_000, dailyTurns: 10_000 }
+    : customerChatBudgetFor(plan);
   return prisma.$transaction(async (tx) => {
     const existing = await tx.providerCostEvent.findFirst({
       where: { userId: input.userId, relatedJobId: input.requestKey, actionType: CUSTOMER_LLM_ACTION },
@@ -78,10 +98,25 @@ export async function reserveCustomerLlmBudget(input: {
       select: { internalCostUsd: true, unitCostUsd: true, createdAt: true },
     });
     const dayStart = startOfUtcDay();
-    const total = rows.reduce((sum, row) => sum + (row.internalCostUsd ?? row.unitCostUsd ?? 0), 0);
-    const daily = rows.filter((row) => row.createdAt >= dayStart).reduce((sum, row) => sum + (row.internalCostUsd ?? row.unitCostUsd ?? 0), 0);
-    if (total + input.worstUsd > ceilings.totalUsd) return { ok: false as const, reason: "ceiling" as const };
-    if (daily + input.worstUsd > ceilings.dailyUsd) return { ok: false as const, reason: "daily" as const };
+    const monthStart = startOfUtcMonth();
+    const monthRows = rows.filter((row) => row.createdAt >= monthStart);
+    const dayRows = rows.filter((row) => row.createdAt >= dayStart);
+    const total = monthRows.reduce((sum, row) => sum + (row.internalCostUsd ?? row.unitCostUsd ?? 0), 0);
+    const daily = dayRows.reduce((sum, row) => sum + (row.internalCostUsd ?? row.unitCostUsd ?? 0), 0);
+    if (scoped) {
+      if (total + input.worstUsd > budget.monthlyUsd) return { ok: false as const, reason: "ceiling" as const };
+      if (daily + input.worstUsd > budget.dailyUsd) return { ok: false as const, reason: "daily" as const };
+    } else {
+      const allowed = customerChatBudgetAllows({
+        plan,
+        monthlyUsd: total,
+        dailyUsd: daily,
+        monthlyTurns: monthRows.length,
+        dailyTurns: dayRows.length,
+        nextUsd: input.worstUsd,
+      });
+      if (!allowed.ok) return { ok: false as const, reason: allowed.reason === "daily" ? "daily" as const : "ceiling" as const };
+    }
     const created = await tx.providerCostEvent.create({
       data: {
         provider: "openai",
@@ -97,7 +132,7 @@ export async function reserveCustomerLlmBudget(input: {
         startedAt: new Date(),
         metadataJson: {
           purpose: input.purpose ?? "customer-llm",
-          ceilingUsd: ceilings.totalUsd,
+          ceilingUsd: budget.monthlyUsd,
           reservedUsd: input.worstUsd,
         },
       },

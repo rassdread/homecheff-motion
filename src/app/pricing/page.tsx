@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PricingPageClient } from "@/components/billing/pricing-page-client";
-import { publicMonthlyHcCopy, studioHcPacks, studioPlanEntitlements, STUDIO_INCLUDED_LOCAL_FEATURES, STUDIO_PAID_AI_FEATURES } from "@/lib/studio-plan-entitlements";
+import { publicMonthlyHcCopy, studioHcPacks, studioPaidAiFeatures, studioPlanEntitlements, STUDIO_INCLUDED_LOCAL_FEATURES } from "@/lib/studio-plan-entitlements";
+import { activeActionHc, activePresetHc } from "@/lib/studio-production-price-catalog";
+import { introPricingIsActive } from "@/lib/studio-intro-pricing-catalog";
+import { isNewStudioSubscriptionCheckoutEnabled } from "@/lib/studio-subscription-checkout-guard";
 import { buildPageMetadata } from "@/lib/seo/site-metadata";
 
 export const metadata: Metadata = buildPageMetadata({
@@ -21,8 +24,12 @@ export default function PricingPage() {
         <h1 className="text-3xl font-bold text-zinc-900">Prijzen van HomeCheff Studio</h1>
         <p className="mt-2 text-sm leading-relaxed text-zinc-600">
           Abonnementen geven opslag, planvoordelen en maandelijkse HC in de centrale HomeCheff-wallet.
-          Nieuwe abonnementscheckout blijft gepauzeerd.
-          Nieuwe introductieprijzen zijn voorbereid en nog niet geactiveerd.
+          {isNewStudioSubscriptionCheckoutEnabled()
+            ? " Maandabonnementen zijn beschikbaar. Jaarabonnementen blijven apart voorbereid."
+            : " Nieuwe abonnementscheckout blijft gepauzeerd tot de commerciële opening."}
+          {introPricingIsActive()
+            ? " De actieve productietarieven staan hieronder, inclusief 1080p, stem, lipsync en geluidseffecten."
+            : " Nieuwe introductieprijzen zijn voorbereid en nog niet geactiveerd."}
         </p>
         <ul className="mt-4 space-y-2 text-sm text-zinc-800">
           {plans.map((plan) => (
@@ -44,9 +51,21 @@ export default function PricingPage() {
           {STUDIO_INCLUDED_LOCAL_FEATURES.map((item) => (
             <li key={item.id}>{item.nl} — {item.availability === "free" ? "gratis of lokaal" : "binnen een gebruikslimiet"}</li>
           ))}
-          {STUDIO_PAID_AI_FEATURES.map((item) => (
-            <li key={item.id}>{item.nl} — {item.availability === "unavailable" ? "nog niet beschikbaar" : "kost HC"}</li>
+          {studioPaidAiFeatures().map((item) => (
+            <li key={item.id}>{item.nl} — {item.availability === "unavailable" ? "nog niet beschikbaar" : item.availability === "limited" ? "binnen een maandbudget" : "kost HC"}</li>
           ))}
+        </ul>
+        <h2 className="mt-8 text-xl font-semibold text-zinc-900">Wat kosten producties?</h2>
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-zinc-800">
+          <li>Afbeelding: {activeActionHc("image_generation") ?? "ongeprijsd"} HC</li>
+          <li>5 seconden 720p: {activeActionHc("motion_render_5s_720p_turbo") ?? "ongeprijsd"} HC</li>
+          <li>5 seconden 1080p: {activeActionHc("motion_render_5s_1080p_turbo") ?? "nog geen klantprijs"} {activeActionHc("motion_render_5s_1080p_turbo") == null ? "" : "HC"}</li>
+          <li>Stem: {activeActionHc("voice_generation") ?? "ongeprijsd"} HC</li>
+          <li>Kale lipsync 5 seconden: {activeActionHc("lipsync_5s") ?? "nog geen klantprijs"} {activeActionHc("lipsync_5s") == null ? "" : "HC"}</li>
+          <li>Talking avatar: {activeActionHc("lipsync_talking_avatar") ?? "ongeprijsd"} HC</li>
+          <li>Muziek: {activeActionHc("music_generation") ?? "ongeprijsd"} HC</li>
+          <li>Geluidseffect: {activeActionHc("sfx_generation") ?? "ongeprijsd"} HC</li>
+          {introPricingIsActive() ? <li>Presetvoorbeeld Straatinterview: {activePresetHc("street_interview")} HC als bundel, zonder de onderliggende acties opnieuw te tellen.</li> : null}
         </ul>
         <p className="mt-4 text-sm">
           <Link href="/abonnementen" className="underline">Volledige uitleg per abonnement</Link>

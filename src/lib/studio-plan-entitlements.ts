@@ -90,8 +90,17 @@ export const STUDIO_PAID_AI_FEATURES: Array<{ id: string; nl: string; availabili
   { id: "music", nl: "Nieuwe AI-muziek", availability: "hc" },
   { id: "lipsync", nl: "Nieuwe lipsync", availability: "hc" },
   { id: "character", nl: "Nieuwe personages of AI-achtergronden", availability: "hc" },
-  { id: "paid-chat", nl: "Betaalde AI-Studioassistent", availability: "unavailable" },
+  { id: "paid-chat", nl: "Intelligente AI-regisseur met maandbudget en productiegoedkeuring", availability: "unavailable" },
 ];
+
+export function studioPaidAiFeatures(env: NodeJS.ProcessEnv = process.env): Array<{ id: string; nl: string; availability: PlanFeatureAvailability }> {
+  const chatOpen = env.STUDIO_CUSTOMER_LLM === "1";
+  return STUDIO_PAID_AI_FEATURES.map((item) => (
+    item.id === "paid-chat"
+      ? { ...item, availability: chatOpen ? "limited" : "unavailable" }
+      : item
+  ));
+}
 
 export function publicMonthlyHcCopy(plan: StudioPlanEntitlement, locale: "nl" | "en" = "nl"): string {
   if (plan.id === "free") {
