@@ -79,7 +79,7 @@ export const STUDIO_INCLUDED_LOCAL_FEATURES: Array<{ id: string; nl: string; ava
   { id: "subtitles", nl: "Bestaande ondertiteling aanpassen of verplaatsen", availability: "free" },
   { id: "music-volume", nl: "Bestaande muziek zachter of harder zetten", availability: "free" },
   { id: "own-music", nl: "Toegestane eigen muziek of de gratis muziekbibliotheek", availability: "free" },
-  { id: "local-edit", nl: "Lokale overgangen, volgorde, eindkaart en opnieuw downloaden", availability: "limited" },
+  { id: "local-edit", nl: "Lokale overgangen, volgorde, eindkaart, MP4-export en opnieuw downloaden", availability: "free" },
   { id: "basic-assistant", nl: "Basisassistent zonder betaalde AI-aanroep", availability: "free" },
 ];
 
@@ -91,6 +91,8 @@ export const STUDIO_PAID_AI_FEATURES: Array<{ id: string; nl: string; availabili
   { id: "lipsync", nl: "Nieuwe lipsync", availability: "hc" },
   { id: "character", nl: "Nieuwe personages of AI-achtergronden", availability: "hc" },
   { id: "paid-chat", nl: "Intelligente AI-regisseur met maandbudget en productiegoedkeuring", availability: "unavailable" },
+  { id: "storyboard", nl: "Storyboardgeneratie", availability: "hc" },
+  { id: "image-edit", nl: "AI-beeldbewerking", availability: "hc" },
 ];
 
 export function studioPaidAiFeatures(env: NodeJS.ProcessEnv = process.env): Array<{ id: string; nl: string; availability: PlanFeatureAvailability }> {

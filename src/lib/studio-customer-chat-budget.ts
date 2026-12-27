@@ -29,6 +29,18 @@ export function customerChatBudgetFor(plan?: string | null): CustomerChatBudget 
   return CUSTOMER_CHAT_BUDGETS[customerChatPlanId(plan)];
 }
 
+export function publicCustomerChatCopy(plan?: string | null, locale: "nl" | "en" = "nl"): string {
+  const budget = customerChatBudgetFor(plan);
+  if (budget.monthlyTurns <= 0) {
+    return locale === "nl"
+      ? "Basisassistent zonder betaalde AI-aanroep."
+      : "Basic assistant without a paid AI call.";
+  }
+  return locale === "nl"
+    ? `${budget.monthlyTurns} AI-regiebeurten per maand, ${budget.dailyTurns} per dag. Productie pas na jouw goedkeuring.`
+    : `${budget.monthlyTurns} AI director turns a month, ${budget.dailyTurns} a day. Production only after your approval.`;
+}
+
 export function customerChatBudgetAllows(input: {
   plan?: string | null;
   monthlyUsd: number;

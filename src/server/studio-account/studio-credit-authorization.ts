@@ -382,6 +382,20 @@ export async function authorizeStudioAction(input: {
       };
     }
 
+    if (useCentralHc && Math.floor(policy.requiredCredits) <= 0) {
+      return {
+        ok: true,
+        reservation: {
+          reservationId: "central-hc-zero",
+          requiredCredits: 0,
+          service: policy.service,
+          provider: policy.provider,
+          reservedCostUsd: policy.reservedCostUsd,
+          marginEstimate: policy.marginEstimateUsd,
+        },
+      };
+    }
+
     if (useCentralHc) {
       const userRow = await prisma.user.findUnique({
         where: { id: input.user.id },
@@ -546,7 +560,7 @@ export async function captureStudioActionReservation(input: {
   providerCostEventId?: string;
   metadataJson?: Record<string, unknown>;
 }): Promise<void> {
-  if (input.reservation.reservationId === "admin-bypass") {
+  if (input.reservation.reservationId === "admin-bypass" || input.reservation.reservationId === "central-hc-zero") {
     return;
   }
   if (input.reservation.requiredCredits <= 0) {
@@ -587,7 +601,7 @@ export async function refundStudioActionReservation(input: {
   failedGeneration?: boolean;
   metadataJson?: Record<string, unknown>;
 }): Promise<void> {
-  if (input.reservation.reservationId === "admin-bypass") {
+  if (input.reservation.reservationId === "admin-bypass" || input.reservation.reservationId === "central-hc-zero") {
     return;
   }
   if (input.reservation.requiredCredits <= 0) {

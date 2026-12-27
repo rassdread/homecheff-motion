@@ -61,6 +61,15 @@ export const STUDIO_INTRO_HC_CATALOG = {
   language_version_local: 0,
   scene_repair_image: 8,
   scene_repair_motion_5s_1080p: 82,
+  /** Registry $0.02, 65% contribution on the 1000 HC pack. */
+  storyboard_generation: 4,
+  /** Published high-portrait edit $0.165, 30% contribution floor. */
+  image_edit: 14,
+  publish_photo_story: 0,
+  publish_slideshow: 0,
+  publish_voice_message: 0,
+  publish_poster_export: 0,
+  publish_mp4_export: 0,
 } as const;
 
 export const STUDIO_INTRO_PRESET_HC: Record<string, number> = {

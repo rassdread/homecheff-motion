@@ -14,7 +14,6 @@ import {
 export const LIVE_UNPRICED_ACTIONS = [
   "motion_render_5s_1080p_turbo",
   "lipsync_5s",
-  "image_edit",
 ] as const;
 
 export function activeIntroPricing(env: NodeJS.ProcessEnv = process.env): boolean {

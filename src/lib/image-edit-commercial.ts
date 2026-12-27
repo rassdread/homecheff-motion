@@ -1,7 +1,7 @@
 /**
  * Reference-edit price from the OpenAI image guide fetched on 2026-12-16.
  * Token totals for a 1024x1536 Sunburst edit are not on that page.
- * This module does not put a price in the customer catalog.
+ * The live intro catalog prices a customer edit from the published high-portrait output.
  */
 
 import { activeActionHc } from "@/lib/studio-production-price-catalog";
@@ -28,7 +28,6 @@ export type ImageCommercialDecision = {
   quotedHc: number | null;
   executable: boolean;
   mapping: "aligned" | "pending";
-  /** Catalog action reserved while image_edit has no approved price. Keeps the existing 12 HC customer line. */
   reservationAction: "image_generation" | "image_edit";
 };
 
@@ -44,12 +43,23 @@ export function decideImageCommercial(input: { hasSourceImage: boolean }): Image
       reservationAction: "image_generation",
     };
   }
+  const quotedHc = activeActionHc("image_edit");
+  if (quotedHc == null) {
+    return {
+      technicalOperation: "images.edits",
+      quotedAction: "image_edit",
+      quotedHc: null,
+      executable: false,
+      mapping: "pending",
+      reservationAction: "image_edit",
+    };
+  }
   return {
     technicalOperation: "images.edits",
     quotedAction: "image_edit",
-    quotedHc: null,
-    executable: false,
-    mapping: "pending",
+    quotedHc,
+    executable: true,
+    mapping: "aligned",
     reservationAction: "image_edit",
   };
 }

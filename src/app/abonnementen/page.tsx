@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { publicMonthlyHcCopy, studioPaidAiFeatures, studioPlanEntitlements, STUDIO_INCLUDED_LOCAL_FEATURES } from "@/lib/studio-plan-entitlements";
+import { publicCustomerChatCopy } from "@/lib/studio-customer-chat-budget";
 import { introPricingIsActive } from "@/lib/studio-intro-pricing-catalog";
 import { customerLlmLiveAllowed } from "@/lib/studio-2-customer-ai";
 import { quoteProduction } from "@/lib/studio-commercial-quote";
@@ -110,7 +111,7 @@ export default function SubscriptionsPage() {
             <tr>
               <td className="py-2 pr-4">Betaalde AI-chat</td>
               {plans.map((plan) => (
-                <td key={plan.id} className="py-2 pr-4">{customerLlmLiveAllowed() ? "Maandbudget, productie pas na goedkeuring" : "Nog niet beschikbaar"}</td>
+                <td key={plan.id} className="py-2 pr-4">{customerLlmLiveAllowed() || plan.id === "free" ? publicCustomerChatCopy(plan.id, "nl") : "Nog niet beschikbaar"}</td>
               ))}
             </tr>
           </tbody>

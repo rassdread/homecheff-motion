@@ -20,7 +20,6 @@ import {
   inferForwardRequirements,
   lipsyncAwareMotionLines,
 } from "@/lib/forward-production-plan";
-import { STUDIO_NL_HC_PENDING_ACTIONS } from "@/lib/studio-nl-b2c-catalog";
 import { quoteMotion1080p, quoteViduLipsync } from "@/lib/studio-2-customer-prices";
 import { activeActionHc } from "@/lib/studio-production-price-catalog";
 import { interpretCustomerProductionRequest, routeStudioGeneration, type StudioGenerationMethod } from "@/lib/studio-motion-route";
@@ -402,12 +401,13 @@ export function buildCustomerProposal(input: {
     });
   }
   if (imageDecision.quotedAction === "image_edit") {
+    const editHc = imageDecision.quotedHc;
     costs.push({
       id: "image-edit",
       action: "image_edit",
-      status: "unpriced",
-      hc: STUDIO_NL_HC_PENDING_ACTIONS.image_edit.hc,
-      proposalHc: intent.workflow === "new_character" ? CHARACTER_EDIT_PROPOSAL_HC : null,
+      status: editHc == null ? "unpriced" : "priced",
+      hc: editHc,
+      proposalHc: editHc == null && intent.workflow === "new_character" ? CHARACTER_EDIT_PROPOSAL_HC : null,
       executed: false,
     });
   } else if (intent.workflow === "new_image") {

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PricingPageClient } from "@/components/billing/pricing-page-client";
 import { publicMonthlyHcCopy, studioHcPacks, studioPaidAiFeatures, studioPlanEntitlements, STUDIO_INCLUDED_LOCAL_FEATURES } from "@/lib/studio-plan-entitlements";
+import { publicCustomerChatCopy } from "@/lib/studio-customer-chat-budget";
+import { customerLlmLiveAllowed } from "@/lib/studio-2-customer-ai";
 import { activeActionHc, activePresetHc } from "@/lib/studio-production-price-catalog";
 import { introPricingIsActive } from "@/lib/studio-intro-pricing-catalog";
 import { isNewStudioSubscriptionCheckoutEnabled } from "@/lib/studio-subscription-checkout-guard";
@@ -55,6 +57,14 @@ export default function PricingPage() {
             <li key={item.id}>{item.nl} — {item.availability === "unavailable" ? "nog niet beschikbaar" : item.availability === "limited" ? "binnen een maandbudget" : "kost HC"}</li>
           ))}
         </ul>
+        <h2 className="mt-8 text-xl font-semibold text-zinc-900">Inbegrepen chat</h2>
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-zinc-800">
+          {plans.map((plan) => (
+            <li key={plan.id}>
+              {plan.id === "free" ? "Gratis" : plan.id === "creator" ? "Creator" : plan.id === "pro" ? "Pro" : "Studio"}: {customerLlmLiveAllowed() || plan.id === "free" ? publicCustomerChatCopy(plan.id, "nl") : "Basisassistent. De betaalde AI-regisseur is nog niet beschikbaar."}
+            </li>
+          ))}
+        </ul>
         <h2 className="mt-8 text-xl font-semibold text-zinc-900">Wat kosten producties?</h2>
         <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-zinc-800">
           <li>Afbeelding: {activeActionHc("image_generation") ?? "ongeprijsd"} HC</li>
@@ -65,6 +75,10 @@ export default function PricingPage() {
           <li>Talking avatar: {activeActionHc("lipsync_talking_avatar") ?? "ongeprijsd"} HC</li>
           <li>Muziek: {activeActionHc("music_generation") ?? "ongeprijsd"} HC</li>
           <li>Geluidseffect: {activeActionHc("sfx_generation") ?? "ongeprijsd"} HC</li>
+          <li>Storyboardgeneratie: {activeActionHc("storyboard_generation") ?? "ongeprijsd"} HC</li>
+          <li>Storyboardscène: {activeActionHc("scene_generation") ?? "ongeprijsd"} HC</li>
+          <li>AI-beeldbewerking: {activeActionHc("image_edit") ?? "ongeprijsd"} HC</li>
+          <li>Lokale montage, MP4-export en download van een afgeronde productie: {activeActionHc("publish_mp4_export") ?? 0} HC</li>
           {introPricingIsActive() ? <li>Presetvoorbeeld Straatinterview: {activePresetHc("street_interview")} HC als bundel, zonder de onderliggende acties opnieuw te tellen.</li> : null}
         </ul>
         <p className="mt-4 text-sm">
