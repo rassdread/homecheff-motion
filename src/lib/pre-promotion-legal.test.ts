@@ -99,7 +99,8 @@ describe("Studio final legal closeout", () => {
     const blob = PRICING_FAQ_SCHEMA.map((x) => x.answer).join(" ").toLowerCase();
     assert.ok(!blob.includes("subscriptions add monthly credits"));
     const dutch = PRICING_FAQ_SCHEMA_NL.map((x) => x.answer).join(" ").toLowerCase();
-    assert.ok(dutch.includes("niet automatisch bijgeschreven"));
+    assert.ok(dutch.includes("centrale wallet"));
+    assert.ok(!dutch.includes("niet automatisch bijgeschreven"));
   });
 
   it("terms describe Free Music without Content ID guarantees", () => {

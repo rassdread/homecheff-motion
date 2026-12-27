@@ -116,6 +116,7 @@ test("chat estimate never spends HC and reuse stays free", () => {
   assert.equal(presetAgain.totalHc, preset.totalHc);
 });
 
-test("subscription checkout stays paused", () => {
+test("subscription checkout stays closed unless the owner flag is on", () => {
   assert.equal(isNewStudioSubscriptionCheckoutEnabled({}), false);
+  assert.equal(isNewStudioSubscriptionCheckoutEnabled({ STUDIO_SUBSCRIPTION_CHECKOUT_ENABLED: "1" }), true);
 });

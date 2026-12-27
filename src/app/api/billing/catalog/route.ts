@@ -15,6 +15,7 @@ import {
   isCentralStudioTechnicalReady,
 } from "@/lib/studio-central-billing-flags";
 import { isNewStudioSubscriptionCheckoutEnabled, isNewStudioYearlyCheckoutEnabled } from "@/lib/studio-subscription-checkout-guard";
+import { STUDIO_COMMERCIAL_OWNER_APPROVAL } from "@/lib/studio-commercial-owner-approval";
 import { computeSubscriptionYearlySavingsPercent } from "@/lib/studio-subscription-billing";
 
 const CUSTOMER_PLAN_KEYS = ["creator", "pro", "studio"] as const;
@@ -86,12 +87,20 @@ export async function GET() {
       subscriptionCheckoutEnabled,
       yearlyCheckoutEnabled,
     },
+    ownerApproval: {
+      approved: STUDIO_COMMERCIAL_OWNER_APPROVAL.approved,
+      approvedAt: STUDIO_COMMERCIAL_OWNER_APPROVAL.approvedAt,
+      monthlyCheckout: STUDIO_COMMERCIAL_OWNER_APPROVAL.monthlyCheckout,
+      yearlyCheckout: STUDIO_COMMERCIAL_OWNER_APPROVAL.yearlyCheckout,
+      accountantConfirmationReceived: STUDIO_COMMERCIAL_OWNER_APPROVAL.accountantConfirmationReceived,
+      accountantStatus: STUDIO_COMMERCIAL_OWNER_APPROVAL.accountantStatus,
+    },
     nlB2cTarget: technicalReady
       ? Object.values(STUDIO_NL_TARGET_CATALOG).map((p) => ({
           planKey: p.planKey,
           grossConsumerPriceEur: p.grossConsumerPriceEur,
           monthlyHcGrant: p.monthlyHcGrant,
-          vatPresentation: "INCLUSIVE_PENDING_ACCOUNTANT",
+          vatPresentation: STUDIO_COMMERCIAL_OWNER_APPROVAL.vatPresentation,
           checkoutEnabled: subscriptionCheckoutEnabled,
         }))
       : null,

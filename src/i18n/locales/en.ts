@@ -11785,7 +11785,7 @@ export const en: LocaleSchema = {
   "pricing.yearlySeo": "Pay yearly and save about {percent}%.",
   "pricing.plans.sectionTitle": "Subscriptions",
   "pricing.plans.sectionIntro":
-    "Choose monthly or yearly billing. Each plan includes storage, plan benefits and monthly HC in the central wallet. New subscription checkout stays paused. Yearly is priced at 10 months — 2 months free (≈17% savings).",
+    "Choose a monthly plan. Each plan includes storage, plan benefits and monthly HC in the central wallet. Creator €15, Pro €29 and Studio €79 include VAT. Yearly plans stay switched off for now.",
   "pricing.inclusiveVat": "Including VAT",
   "pricing.monthlyHcGrant": "{hc} HC / month",
   "billing.acquisition.notAvailable": "Coming soon",
@@ -11951,7 +11951,7 @@ export const en: LocaleSchema = {
     "Purchased credits do not expire by default. Bonus credits from campaigns may have their own rules, shown when you apply a code.",
   "pricing.faq.q2": "What does a subscription include?",
   "pricing.faq.a2":
-    "Creator, Pro and Studio add storage and plan benefits. The catalog lists 900 / 1,800 / 5,000 HC per month. Those amounts are not automatically credited until the monthly grant is switched on. HC packs remain available.",
+    "Creator, Pro and Studio add storage and plan benefits. Each month 900 / 1,800 / 5,000 HC is added to the central wallet. HC packs remain available.",
   "pricing.faq.q3": "What happens if I cancel my subscription?",
   "pricing.faq.a3":
     "You keep every credit already in your account. Your plan benefits end, but your balance stays available as prepaid credits.",
@@ -15037,11 +15037,11 @@ export const en: LocaleSchema = {
   "faq.q.hc-fail": "What happens to credits if provider generation fails?",
   "faq.a.hc-fail": "Failed generations are typically refunded to your wallet. Successful or partially started work may consume credits as shown in Billing.",
   "faq.q.plans": "What are Creator / Pro / Studio plans?",
-  "faq.a.plans": "Paid subscriptions: Creator €15/mo, Pro €29/mo, Studio €79/mo. Those plans include 900, 1,800 and 5,000 HC a month in the central wallet. New subscription checkout stays paused. See Pricing.",
+  "faq.a.plans": "Paid subscriptions: Creator €15/mo, Pro €29/mo, Studio €79/mo, including VAT. Those plans include 900, 1,800 and 5,000 HC a month in the central wallet. Monthly checkout is available. Yearly plans stay off for now. See Pricing.",
   "faq.q.plan-hc": "How much HC does each plan provide each month?",
-  "faq.a.plan-hc": "The published catalog lists Creator 900 HC/month, Pro 1,800 HC/month and Studio 5,000 HC/month. Those amounts are not automatically credited while the monthly grant remains off. Credit packs still add HC after purchase.",
+  "faq.a.plan-hc": "Creator adds 900 HC/month, Pro 1,800 HC/month and Studio 5,000 HC/month to the central wallet. Credit packs still add HC after purchase.",
   "faq.q.hc-accumulate": "Do credits accumulate?",
-  "faq.a.hc-accumulate": "Purchased packs remain while your account is active. Subscriptions currently add storage and plan benefits. A monthly HC allotment is published in the catalog and is not credited until the grant is switched on.",
+  "faq.a.hc-accumulate": "Purchased packs remain while your account is active. Paid plans add storage, plan benefits and the monthly HC amount in the central wallet.",
   "faq.q.hc-expire": "Do credits expire?",
   "faq.a.hc-expire": "Purchased packs do not expire while your account is active. See Help → Do credits expire?",
   "faq.q.hc-after-cancel": "What happens to credits after cancellation?",

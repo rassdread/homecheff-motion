@@ -11785,7 +11785,7 @@ export const nl = {
   "pricing.yearlySeo": "Betaal jaarlijks en bespaar ongeveer {percent}%.",
   "pricing.plans.sectionTitle": "Abonnementen",
   "pricing.plans.sectionIntro":
-    "Kies maandelijks of jaarlijks. Elk abonnement bevat opslag, planvoordelen en maandelijkse HC in de centrale wallet. Nieuwe abonnementscheckout blijft gepauzeerd. Jaarlijks betaal je voor 10 maanden en krijg je 2 maanden gratis (≈17% korting).",
+    "Kies een maandabonnement. Elk abonnement bevat opslag, planvoordelen en maandelijkse HC in de centrale wallet. Creator €15, Pro €29 en Studio €79 zijn inclusief btw. Jaarabonnementen blijven voorlopig uitgeschakeld.",
   "pricing.inclusiveVat": "Inclusief btw",
   "pricing.monthlyHcGrant": "{hc} HC / maand",
   "billing.acquisition.notAvailable": "Binnenkort beschikbaar",
@@ -11951,7 +11951,7 @@ export const nl = {
     "Gekochte credits verlopen standaard niet. Bonus credits uit campagnes kunnen eigen regels hebben — die zie je bij het toepassen van een code.",
   "pricing.faq.q2": "Wat zit er in een abonnement?",
   "pricing.faq.a2":
-    "Creator, Pro en Studio geven opslag en planvoordelen. De catalogus noemt 900 / 1.800 / 5.000 HC per maand. Die aantallen worden niet automatisch bijgeschreven zolang de maandelijkse toekenning uit staat. HC-pakketten blijven beschikbaar.",
+    "Creator, Pro en Studio geven opslag en planvoordelen. Maandelijks komt 900 / 1.800 / 5.000 HC in de centrale wallet. HC-pakketten blijven beschikbaar.",
   "pricing.faq.q3": "Wat gebeurt er als ik mijn abonnement opzeg?",
   "pricing.faq.a3":
     "Je houdt elk credit dat al op je account staat. Planvoordelen stoppen, maar je saldo blijft beschikbaar als prepaid tegoed.",
@@ -15054,11 +15054,11 @@ export const nl = {
   "faq.q.hc-fail": "Wat gebeurt er met credits als de leverancier faalt?",
   "faq.a.hc-fail": "Mislukte generaties worden doorgaans teruggeboekt naar je wallet. Geslaagd of deels gestart werk kan credits verbruiken zoals Facturatie toont.",
   "faq.q.plans": "Wat zijn de plannen Creator, Pro en Studio?",
-  "faq.a.plans": "Betaalde abonnementen: Creator €15/maand, Pro €29/maand, Studio €79/maand. Die plannen bevatten 900, 1.800 en 5.000 HC per maand in de centrale wallet. Nieuwe abonnementscheckout blijft gepauzeerd. Zie Prijzen.",
+  "faq.a.plans": "Betaalde abonnementen: Creator €15/maand, Pro €29/maand, Studio €79/maand, inclusief btw. Die plannen bevatten 900, 1.800 en 5.000 HC per maand in de centrale wallet. Maandcheckout is beschikbaar. Jaarabonnementen blijven voorlopig uit. Zie Prijzen.",
   "faq.q.plan-hc": "Hoeveel HC levert elk plan per maand?",
-  "faq.a.plan-hc": "De catalogus noemt Creator 900 HC/maand, Pro 1.800 HC/maand en Studio 5.000 HC/maand. Die aantallen worden niet automatisch bijgeschreven zolang de maandelijkse toekenning uit staat. HC-pakketten schrijven na aankoop wel bij.",
+  "faq.a.plan-hc": "Creator krijgt 900 HC/maand, Pro 1.800 HC/maand en Studio 5.000 HC/maand in de centrale wallet. HC-pakketten schrijven na aankoop extra bij.",
   "faq.q.hc-accumulate": "Stapelen credits op?",
-  "faq.a.hc-accumulate": "Gekochte pakketten blijven zolang je account actief is. Abonnementen geven nu opslag en planvoordelen. Een maandelijks HC-quotum staat in de catalogus en wordt niet bijgeschreven tot de toekenning aan staat.",
+  "faq.a.hc-accumulate": "Gekochte pakketten blijven zolang je account actief is. Betaalde plannen geven opslag, planvoordelen en de maandelijkse HC in de centrale wallet.",
   "faq.q.hc-expire": "Verlopen credits?",
   "faq.a.hc-expire": "Gekochte pakketten verlopen niet zolang je account actief is. Zie Help → Verlopen credits?",
   "faq.q.hc-after-cancel": "Wat gebeurt er met credits na opzegging?",

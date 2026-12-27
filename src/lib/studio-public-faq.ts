@@ -1,7 +1,7 @@
 /**
  * Canonical Studio public FAQ — Production-aligned.
  * Free Music: curated CC0 catalog (Quick Video) when feature flag enabled.
- * Catalog HC is published. Automatic monthly grants stay off until separately approved.
+ * Catalog HC is published. Paid monthly plans grant catalog HC to the central wallet.
  * Studio affiliate explanation at /affiliate (pack residual payout ON).
  */
 
@@ -123,20 +123,20 @@ export const STUDIO_PUBLIC_FAQ: StudioFaqItem[] = [
     id: "plans",
     question: "What are Creator / Pro / Studio plans?",
     answer:
-      "Paid subscriptions: Creator €15/mo, Pro €29/mo, Studio €79/mo. The published catalog lists 900, 1,800 and 5,000 HC per month. Automatic monthly HC is not credited until that grant is switched on. See Pricing.",
+      "Paid subscriptions: Creator €15/mo, Pro €29/mo, Studio €79/mo, including VAT. Those plans add 900, 1,800 and 5,000 HC per month to the central wallet. Monthly checkout is available. See Pricing.",
     legalSource: "/pricing",
   },
   {
     id: "plan-hc",
     question: "How much HC does each plan provide each month?",
     answer:
-      "The published catalog lists Creator 900 HC/month, Pro 1,800 HC/month and Studio 5,000 HC/month. Those amounts are not automatically credited while the monthly grant remains off. Credit packs still add HC after purchase.",
+      "Creator adds 900 HC/month, Pro 1,800 HC/month and Studio 5,000 HC/month to the central wallet. Credit packs still add HC after purchase.",
   },
   {
     id: "hc-accumulate",
     question: "Do credits accumulate?",
     answer:
-      "Purchased packs remain while your account is active. Subscriptions currently add storage and plan benefits. A monthly HC allotment is published in the catalog and is not credited until the grant is switched on.",
+      "Purchased packs remain while your account is active. Paid plans add storage, plan benefits and the monthly HC amount in the central wallet.",
   },
   {
     id: "hc-expire",

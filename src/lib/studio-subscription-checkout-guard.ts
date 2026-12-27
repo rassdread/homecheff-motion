@@ -17,7 +17,7 @@ function envFlagOn(value: string | undefined): boolean {
 }
 
 /**
- * New monthly subscription checkout stays closed until the owner reopens it.
+ * New monthly subscription checkout opens when the owner flag is on.
  * Pack checkout is a separate gate. Yearly checkout stays independent so a
  * missing annual Price ID cannot block the monthly opening.
  */

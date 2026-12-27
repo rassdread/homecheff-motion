@@ -274,12 +274,12 @@ export const PRICING_FAQ_SCHEMA: Array<{ question: string; answer: string }> = [
   {
     question: "Do credits expire?",
     answer:
-      "Purchased credit packs do not expire while your account is active. The catalog lists monthly HC for paid plans. Automatic monthly HC is not credited until that grant is switched on.",
+      "Purchased credit packs do not expire while your account is active. Paid plans add the catalog monthly HC to the central wallet.",
   },
   {
     question: "What does a subscription include?",
     answer:
-      "Subscriptions add storage and plan benefits. Catalog prices: Creator €15, Pro €29 and Studio €79 per month. Catalog HC amounts are 900, 1,800 and 5,000. Automatic monthly grants are not active. New subscription checkout stays closed while live Stripe prices differ from the catalog.",
+      "Subscriptions add storage, plan benefits and monthly HC in the central wallet. Catalog prices: Creator €15, Pro €29 and Studio €79 per month, including VAT. Catalog HC amounts are 900, 1,800 and 5,000. Monthly checkout is available. Yearly checkout stays off.",
   },
   {
     question: "What happens if I cancel my subscription?",
@@ -311,7 +311,7 @@ export const PRICING_FAQ_SCHEMA_NL: Array<{ question: string; answer: string }> 
   {
     question: "Wat zit er in een abonnement?",
     answer:
-      "Creator, Pro en Studio geven opslag en planvoordelen. De catalogus noemt 900 / 1.800 / 5.000 HC per maand. Die aantallen worden niet automatisch bijgeschreven zolang de maandelijkse toekenning uit staat. Nieuwe abonnementen blijven dicht zolang de live Stripe-prijs niet gelijk is aan de catalogus. HC-pakketten blijven beschikbaar.",
+      "Creator, Pro en Studio geven opslag, planvoordelen en maandelijkse HC in de centrale wallet. Catalogusprijzen: Creator €15, Pro €29 en Studio €79 per maand, inclusief btw. Catalogus-HC is 900, 1.800 en 5.000. Maandcheckout is beschikbaar. Jaarabonnementen blijven uit. HC-pakketten blijven beschikbaar.",
   },
   {
     question: "Wat gebeurt er als ik mijn abonnement opzeg?",

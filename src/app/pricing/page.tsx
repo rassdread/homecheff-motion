@@ -27,7 +27,7 @@ export default function PricingPage() {
         <p className="mt-2 text-sm leading-relaxed text-zinc-600">
           Abonnementen geven opslag, planvoordelen en maandelijkse HC in de centrale HomeCheff-wallet.
           {isNewStudioSubscriptionCheckoutEnabled()
-            ? " Maandabonnementen zijn beschikbaar. Jaarabonnementen blijven apart voorbereid."
+            ? " Maandabonnementen zijn beschikbaar. Jaarabonnementen blijven voorlopig uitgeschakeld."
             : " Nieuwe abonnementscheckout blijft gepauzeerd tot de commerciële opening."}
           {introPricingIsActive()
             ? " De actieve productietarieven staan hieronder, inclusief 1080p, stem, lipsync en geluidseffecten."
