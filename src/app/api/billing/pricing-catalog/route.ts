@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { activeActionHc } from "@/lib/studio-production-price-catalog";
+import { introPricingIsActive } from "@/lib/studio-intro-pricing-catalog";
+import { studioActionToCentralHcAction } from "@/server/studio-account/studio-central-hc-spend-policy";
 import { listPublicPricingCatalog } from "@/server/studio-account/studio-pricing-rule-service";
 
 export async function GET(request: Request) {
@@ -7,6 +10,14 @@ export async function GET(request: Request) {
   const category = url.searchParams.get("category");
 
   let items = await listPublicPricingCatalog(locale);
+
+  if (introPricingIsActive()) {
+    items = items.map((row) => {
+      const mapped = studioActionToCentralHcAction(row.actionType) ?? row.actionType;
+      const hc = activeActionHc(mapped) ?? activeActionHc(row.actionType);
+      return hc == null ? row : { ...row, creditCost: hc, isFree: hc === 0 };
+    });
+  }
 
   if (category?.trim()) {
     items = items.filter((row) => row.category === category.trim());

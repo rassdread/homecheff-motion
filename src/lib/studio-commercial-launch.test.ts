@@ -10,6 +10,7 @@ import {
   isNewStudioYearlyCheckoutEnabled,
 } from "./studio-subscription-checkout-guard";
 import { liveProductionGate } from "./studio-live-production-gate";
+import { studioActionToCentralHcAction } from "@/server/studio-account/studio-central-hc-spend-policy";
 
 const introEnv = { STUDIO_INTRO_PRICING_V567C: "on" };
 
@@ -26,6 +27,9 @@ test("intro activation prices 1080p, lipsync, voice and sfx for the customer quo
     assert.equal(activeActionHc("lipsync_talking_avatar"), 118);
     assert.equal(activeActionHc("voice_generation"), 8);
     assert.equal(activeActionHc("sfx_generation"), 11);
+    assert.equal(activeActionHc("scene_generation"), 8);
+    assert.equal(studioActionToCentralHcAction("scene_generation"), "image_generation");
+    assert.equal(studioActionToCentralHcAction("character_generation"), "image_generation");
     assert.equal(quoteMotion1080p(5).catalogHc, 82);
     assert.equal(quoteMotion1080p(10).catalogHc, 164);
     assert.equal(quoteViduLipsync(5).catalogHc, 20);

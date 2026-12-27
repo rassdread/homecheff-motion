@@ -35,6 +35,11 @@ export const STUDIO_PROPOSED_INTRO_HC = {
  */
 export const STUDIO_INTRO_HC_CATALOG = {
   image_generation: 8,
+  scene_generation: 8,
+  character_generation: 8,
+  location_generation: 8,
+  prop_generation: 8,
+  world_generation: 8,
   image_repair: 8,
   motion_render_5s_720p_turbo: 75,
   motion_render_5s_1080p_turbo: 82,

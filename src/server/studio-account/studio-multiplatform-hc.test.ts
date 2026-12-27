@@ -23,6 +23,11 @@ describe("Studio multiplatform HC mapping (global)", () => {
     assert.equal(studioActionToCentralHcAction("sfx_generation"), "sfx_generation");
     assert.equal(studioActionToCentralHcAction("voice_clone"), "voice_clone");
     assert.equal(studioActionToCentralHcAction("image_generation"), "image_generation");
+    assert.equal(studioActionToCentralHcAction("scene_generation"), "image_generation");
+    assert.equal(studioActionToCentralHcAction("character_generation"), "image_generation");
+    assert.equal(studioActionToCentralHcAction("location_generation"), "image_generation");
+    assert.equal(studioActionToCentralHcAction("prop_generation"), "image_generation");
+    assert.equal(studioActionToCentralHcAction("world_generation"), "image_generation");
     assert.equal(studioActionToCentralHcAction("image_edit"), "image_edit");
     assert.equal(studioActionToCentralHcAction("fusion_render"), "fusion_render");
     assert.equal(studioActionToCentralHcAction("publish_mp4_export"), "publish_mp4_export");
