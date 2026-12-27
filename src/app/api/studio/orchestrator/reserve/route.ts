@@ -5,6 +5,8 @@ import {
   previewStudioCreditAuthorization,
 } from "@/server/studio-account/studio-credit-authorization";
 import { buildStudioAnalysisPlan, createStudioWorkflowTransactionId } from "@/lib/studio-analysis-planner";
+import { quoteOrchestratorProductionHc } from "@/lib/studio-orchestrator-hc-quote";
+import { introPricingIsActive } from "@/lib/studio-intro-pricing-catalog";
 import { isStudioVideoIntent } from "@/lib/studio-video-intents";
 import { commercialAssetsPresent } from "@/server/studio/studio-commercial-scene-assign";
 import type { HcOrchestratorState, StudioVideoIntent, StudioWorkflowReservation } from "@/types/studio-video-production";
@@ -64,7 +66,9 @@ export async function POST(request: Request) {
     motionReadyCharacterIds: characterId ? [characterId] : [],
     hasCommercialUploads: orchestrator ? commercialAssetsPresent(orchestrator) : false,
   });
-  const requiredCredits = body.totalCredits ?? analysisPlan.totalCredits;
+  const requiredCredits = introPricingIsActive()
+    ? quoteOrchestratorProductionHc(analysisPlan)
+    : (body.totalCredits ?? analysisPlan.totalCredits);
 
   if (!body.authorize) {
     const preview = await previewStudioCreditAuthorization({

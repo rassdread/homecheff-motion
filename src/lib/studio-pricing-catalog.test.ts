@@ -121,7 +121,7 @@ describe("studio pricing catalog", () => {
       locale: "nl",
     });
     assert.ok(reply);
-    assert.match(reply!.replyNl, /475 credits/);
+    assert.match(reply!.replyNl, /475 HC/);
     assert.doesNotMatch(reply!.replyNl, /9999/);
   });
 
@@ -195,6 +195,6 @@ describe("studio pricing catalog", () => {
     });
     assert.ok(reply);
     assert.equal(reply!.creditCost, 400);
-    assert.match(reply!.replyNl, /400 credits/);
+    assert.match(reply!.replyNl, /400 HC/);
   });
 });

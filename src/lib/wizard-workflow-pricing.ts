@@ -38,6 +38,8 @@ export type WizardWorkflowPricingInput = {
   /** Server preview price for one premium vision analysis. Omitted = legacy credit price. */
   analysisUnitPrice?: number;
   analysisUnit?: "HC" | "credits";
+  /** Server preview price for the fusion/image render. */
+  renderUnitPrice?: number;
 };
 
 export type WizardWorkflowPrice = {
@@ -88,15 +90,8 @@ export function quotedWizardTotal(price: WizardWorkflowPrice):
   if (price.adminBypass) {
     return { kind: "admin" };
   }
-  if (price.quotedUnit === "HC" && price.analysisCredits > 0 && price.renderCredits > 0) {
-    return {
-      kind: "mixed",
-      hc: String(price.analysisCredits),
-      credits: String(price.renderCredits),
-    };
-  }
-  if (price.quotedUnit === "HC" && price.analysisCredits > 0) {
-    return { kind: "hc", count: String(price.analysisCredits) };
+  if (price.quotedUnit === "HC") {
+    return { kind: "hc", count: String(price.totalCredits) };
   }
   return { kind: "credits", total: String(price.totalCredits) };
 }
@@ -158,7 +153,7 @@ export function resolveWizardWorkflowPrice(
   const analysisUnitPrice = input.analysisUnitPrice ?? PREMIUM_VISION_ANALYSIS_CREDITS;
   const quotedUnit = input.analysisUnit ?? "credits";
   const analysisCredits = uncachedReferenceCount * analysisUnitPrice;
-  const renderCredits = fusionWorkflowRenderCredits(workflowType);
+  const renderCredits = input.renderUnitPrice ?? fusionWorkflowRenderCredits(workflowType);
   const totalCredits = analysisCredits + renderCredits;
 
   return {
@@ -181,6 +176,7 @@ export function resolveWizardWorkflowPriceFromIntake(input: {
   isAdmin?: boolean;
   analysisUnitPrice?: number;
   analysisUnit?: "HC" | "credits";
+  renderUnitPrice?: number;
 }): WizardWorkflowPrice | null {
   const intent = input.intake.config.intent;
   if (!intent || input.intake.config.workflow !== "combine") {
@@ -231,6 +227,7 @@ export function resolveWizardWorkflowPriceFromIntake(input: {
     workflowType: normalized,
     profiles,
     analysisUnitPrice: input.analysisUnitPrice,
+    renderUnitPrice: input.renderUnitPrice,
   });
 
   const price = resolveWizardWorkflowPrice({
@@ -240,6 +237,7 @@ export function resolveWizardWorkflowPriceFromIntake(input: {
     userIsAdmin: isAdmin,
     analysisUnitPrice: input.analysisUnitPrice,
     analysisUnit: input.analysisUnit,
+    renderUnitPrice: input.renderUnitPrice,
   });
 
   if (isAdmin) {

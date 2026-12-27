@@ -22,7 +22,10 @@ const ACTION_KEYWORD_MAP: Array<{ pattern: RegExp; actionType: string }> = [
   { pattern: /\b(vertaling|translation)\b/i, actionType: "translation_export" },
   { pattern: /\b(storyboard)\b/i, actionType: "storyboard_generation" },
   { pattern: /\b(scène|scene)\b/i, actionType: "scene_generation" },
-  { pattern: /\b(editor|afbeelding|image|fusion)\b/i, actionType: "image_generation" },
+  { pattern: /\b(fusion)\b/i, actionType: "fusion_render" },
+  { pattern: /\b(analyse|analysis)\b/i, actionType: "ai_analysis" },
+  { pattern: /\b(segment|vrijstaand|transformatie)\b/i, actionType: "transformation_session" },
+  { pattern: /\b(editor|afbeelding|image)\b/i, actionType: "image_generation" },
   { pattern: /\b(publish|export|mp4|photo story)\b/i, actionType: "publish_mp4_export" },
 ];
 
@@ -71,6 +74,8 @@ export function buildAssistantPricingCatalogReply(input: {
   }
 
   const credits = fallbackRow.creditCost;
+  const unitNl = fallbackRow.isFree ? "gratis" : `${credits} HC`;
+  const unitEn = fallbackRow.isFree ? "free" : `${credits} HC`;
   const name = fallbackRow.displayName;
 
   const reuseTipNl =
@@ -82,8 +87,8 @@ export function buildAssistantPricingCatalogReply(input: {
     return {
       actionType: fallbackRow.actionType,
       creditCost: credits,
-      replyNl: `Een Motion-render gebruikt ongeveer ${credits} credits.${reuseTipNl}`,
-      replyEn: `A Motion render uses about ${credits} credits.${reuseTipEn}`,
+      replyNl: `Een Motion-render gebruikt ongeveer ${unitNl}.${reuseTipNl}`,
+      replyEn: `A Motion render uses about ${unitEn}.${reuseTipEn}`,
     };
   }
 
@@ -91,15 +96,15 @@ export function buildAssistantPricingCatalogReply(input: {
     return {
       actionType: fallbackRow.actionType,
       creditCost: credits,
-      replyNl: `Een personage genereren kost ongeveer ${credits} credits.${reuseTipNl}`,
-      replyEn: `Generating a character costs about ${credits} credits.${reuseTipEn}`,
+      replyNl: `Een personage genereren kost ongeveer ${unitNl}.${reuseTipNl}`,
+      replyEn: `Generating a character costs about ${unitEn}.${reuseTipEn}`,
     };
   }
 
   return {
     actionType: fallbackRow.actionType,
     creditCost: credits,
-    replyNl: `${name} kost ongeveer ${credits} credits.${reuseTipNl}`,
-    replyEn: `${name} costs about ${credits} credits.${reuseTipEn}`,
+    replyNl: `${name} kost ongeveer ${unitNl}.${reuseTipNl}`,
+    replyEn: `${name} costs about ${unitEn}.${reuseTipEn}`,
   };
 }

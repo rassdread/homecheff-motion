@@ -43,6 +43,12 @@ test("proposed intro rates stay recorded separately from the annual-safe catalog
   assert.equal(STUDIO_INTRO_HC_CATALOG.image_edit, 14);
   assert.equal(STUDIO_INTRO_HC_CATALOG.publish_mp4_export, 0);
   assert.equal(STUDIO_INTRO_HC_CATALOG.montage_local, 0);
+  assert.equal(STUDIO_INTRO_HC_CATALOG.ai_analysis, 8);
+  assert.equal(STUDIO_INTRO_HC_CATALOG.fusion_render, 8);
+  assert.equal(STUDIO_INTRO_HC_CATALOG.studio_orchestrator_production, 0);
+  assert.equal(STUDIO_INTRO_HC_CATALOG.subtitle_transcription, 4);
+  assert.equal(STUDIO_INTRO_HC_CATALOG.translation_export, 9);
+  assert.equal(STUDIO_INTRO_HC_CATALOG.transformation_session, 6);
   assert.equal(talkingAvatarBundleHc(), 118);
 });
 

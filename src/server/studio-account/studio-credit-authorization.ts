@@ -200,9 +200,19 @@ async function buildPolicyEvaluation(input: {
 
   // Catalog rows replace the legacy credit amount. Voice does not fall back to 15 credits.
   // A mapped action with no catalog row is not converted from legacy credits into HC.
+  // A 0 HC orchestrator row is a wrapper: the hold is the already priced production sum.
   let resolvedCreditCost = resolved?.creditCost;
   if (centralReady && hcAction && !legacyCoversOriginalPrice && catalogHc != null) {
-    resolvedCreditCost = catalogHc;
+    if (
+      hcAction === "studio_orchestrator_production" &&
+      catalogHc === 0 &&
+      input.overrideCredits != null &&
+      input.overrideCredits > 0
+    ) {
+      resolvedCreditCost = Math.floor(input.overrideCredits);
+    } else {
+      resolvedCreditCost = catalogHc;
+    }
   }
 
   const spendBalance = legacyCoversOriginalPrice ? legacyAvailable : balance;

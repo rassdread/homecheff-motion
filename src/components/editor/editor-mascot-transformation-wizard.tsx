@@ -306,6 +306,7 @@ export function EditorMascotTransformationWizard({
           isAdmin: access.billingFree,
           analysisUnitPrice: premiumQuote.unitPrice ?? undefined,
           analysisUnit: premiumQuote.unit ?? undefined,
+          renderUnitPrice: renderPreview.preview?.requiredCredits,
         });
 
   const goNext = () => {

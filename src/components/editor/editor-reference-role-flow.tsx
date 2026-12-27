@@ -248,8 +248,9 @@ export function EditorReferenceRoleFlow({
       isAdmin: access.billingFree,
       analysisUnitPrice: premiumQuote.unitPrice ?? undefined,
       analysisUnit: premiumQuote.unit ?? undefined,
+      renderUnitPrice: renderPreview.preview?.requiredCredits,
     });
-  }, [wizardFirstMode, combineIntent, intake, access.billingFree, premiumQuote.status, premiumQuote.unit, premiumQuote.unitPrice]);
+  }, [wizardFirstMode, combineIntent, intake, access.billingFree, premiumQuote.status, premiumQuote.unit, premiumQuote.unitPrice, renderPreview.preview?.requiredCredits]);
 
   const prevStepRef = useRef<FlowStep>(step);
   useEffect(() => {

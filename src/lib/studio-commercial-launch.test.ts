@@ -32,6 +32,12 @@ test("intro activation prices 1080p, lipsync, voice and sfx for the customer quo
     assert.equal(activeActionHc("image_edit"), 14);
     assert.equal(activeActionHc("publish_mp4_export"), 0);
     assert.equal(activeActionHc("montage_local"), 0);
+    assert.equal(activeActionHc("ai_analysis"), 8);
+    assert.equal(activeActionHc("fusion_render"), 8);
+    assert.equal(activeActionHc("studio_orchestrator_production"), 0);
+    assert.equal(activeActionHc("subtitle_transcription"), 4);
+    assert.equal(activeActionHc("translation_export"), 9);
+    assert.equal(activeActionHc("transformation_session"), 6);
     assert.equal(studioActionToCentralHcAction("scene_generation"), "image_generation");
     assert.equal(studioActionToCentralHcAction("character_generation"), "image_generation");
     assert.equal(quoteMotion1080p(5).catalogHc, 82);

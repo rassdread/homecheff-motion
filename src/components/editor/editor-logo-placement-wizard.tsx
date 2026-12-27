@@ -154,8 +154,9 @@ export function EditorLogoPlacementWizard({
       isAdmin: access.billingFree,
       analysisUnitPrice: premiumQuote.unitPrice ?? undefined,
       analysisUnit: premiumQuote.unit ?? undefined,
+      renderUnitPrice: renderPreview.preview?.requiredCredits,
     });
-  }, [intake, access.billingFree, premiumQuote.status, premiumQuote.unit, premiumQuote.unitPrice]);
+  }, [intake, access.billingFree, premiumQuote.status, premiumQuote.unit, premiumQuote.unitPrice, renderPreview.preview?.requiredCredits]);
 
   const placementObjects = useMemo(() => {
     if (!document) {

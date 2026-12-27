@@ -26,6 +26,7 @@ export function buildFusionWizardCreditPreview(input: {
   isAdmin?: boolean;
   analysisUnitPrice?: number;
   analysisUnit?: "HC" | "credits";
+  renderUnitPrice?: number;
 }): FusionWizardCreditPreview | null {
   const price = resolveWizardWorkflowPriceFromIntake(input);
   if (!price) {

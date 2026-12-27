@@ -2,7 +2,8 @@
 
 import { useMemo } from "react";
 import { useActiveTranslator } from "@/i18n/client";
-import { usePremiumAnalysisPriceQuote } from "@/hooks/use-canonical-action-preview";
+import { useCanonicalActionPreview, usePremiumAnalysisPriceQuote } from "@/hooks/use-canonical-action-preview";
+import { fusionWorkflowUsesIntelligence } from "@/lib/editor-fusion-workflow-credits";
 import {
   quotedWizardTotal,
   resolveWizardWorkflowPriceFromIntake,
@@ -25,6 +26,8 @@ type Props = {
 export function EditorWizardWorkflowPricingPanel({ intake, combineIntent, isAdmin }: Props) {
   const t = useActiveTranslator();
   const quote = usePremiumAnalysisPriceQuote(!isAdmin);
+  const renderAction = fusionWorkflowUsesIntelligence(combineIntent) ? "fusion_render" : "image_generation";
+  const renderPreview = useCanonicalActionPreview(renderAction, !isAdmin, renderAction);
   const price = useMemo(
     () =>
       resolveWizardWorkflowPriceFromIntake({
@@ -32,11 +35,12 @@ export function EditorWizardWorkflowPricingPanel({ intake, combineIntent, isAdmi
         isAdmin,
         analysisUnitPrice: quote.unitPrice ?? undefined,
         analysisUnit: quote.unit ?? undefined,
+        renderUnitPrice: renderPreview.preview?.requiredCredits,
       }),
-    [intake, isAdmin, quote.unit, quote.unitPrice]
+    [intake, isAdmin, quote.unit, quote.unitPrice, renderPreview.preview?.requiredCredits]
   );
 
-  if (!isAdmin && quote.status !== "ready" && quote.status !== "admin") {
+  if (!isAdmin && ((quote.status !== "ready" && quote.status !== "admin") || renderPreview.status !== "ready")) {
     return (
       <section
         className={`rounded-xl border border-zinc-200 px-4 py-4 text-sm ${studioVisual.editorSurface}`}

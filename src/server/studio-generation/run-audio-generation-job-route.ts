@@ -44,6 +44,7 @@ export async function runAudioGenerationJobRoute<TResult>(input: {
     | "sfx_generation"
     | "subtitle_transcription"
     | "translation_export"
+    | "publish_mp4_export"
   >;
   idempotencyKey: string;
   storyboardId?: string | null;

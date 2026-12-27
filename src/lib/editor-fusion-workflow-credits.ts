@@ -6,6 +6,7 @@
 import { normalizeFusionIntent } from "@/lib/editor-image-fusion-catalog";
 import { BASE_EDITOR_GENERATION_PROVIDER_COST_USD } from "@/lib/editor-generation-access-config";
 import { PREMIUM_VISION_ANALYSIS_CREDITS } from "@/lib/editor-premium-vision-credits";
+import { activeActionHc } from "@/lib/studio-production-price-catalog";
 import {
   fusionIntentRenderCredits,
   USD_PER_CREDIT,
@@ -46,6 +47,10 @@ export function fusionWorkflowUsesIntelligence(intent: EditorFusionIntent): bool
 }
 
 export function fusionWorkflowRenderCredits(intent: EditorFusionIntent): number {
+  const central = activeActionHc("fusion_render");
+  if (central != null) {
+    return central;
+  }
   return fusionIntentRenderCredits(normalizeFusionIntent(intent));
 }
 
@@ -85,6 +90,7 @@ export function buildFusionIntelligenceCostState(input: {
   workflowType: EditorFusionIntent;
   profiles: ReferenceAnalysisProfile[];
   analysisUnitPrice?: number;
+  renderUnitPrice?: number;
 }): Pick<
   FusionIntelligenceState,
   "analysisCreditsRequired" | "analysisCreditsCached" | "renderCredits"
@@ -97,7 +103,7 @@ export function buildFusionIntelligenceCostState(input: {
   return {
     analysisCreditsRequired: analysis.required,
     analysisCreditsCached: analysis.cached,
-    renderCredits: fusionWorkflowRenderCredits(input.workflowType),
+    renderCredits: input.renderUnitPrice ?? fusionWorkflowRenderCredits(input.workflowType),
   };
 }
 

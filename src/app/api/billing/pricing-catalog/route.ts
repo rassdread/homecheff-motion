@@ -12,10 +12,11 @@ export async function GET(request: Request) {
   let items = await listPublicPricingCatalog(locale);
 
   if (introPricingIsActive()) {
-    items = items.map((row) => {
+    items = items.flatMap((row) => {
       const mapped = studioActionToCentralHcAction(row.actionType) ?? row.actionType;
       const hc = activeActionHc(mapped) ?? activeActionHc(row.actionType);
-      return hc == null ? row : { ...row, creditCost: hc, isFree: hc === 0 };
+      if (hc == null) return [];
+      return [{ ...row, creditCost: hc, isFree: hc === 0 }];
     });
   }
 

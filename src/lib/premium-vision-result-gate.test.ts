@@ -71,7 +71,8 @@ test("wizard analysis prices use the server quote instead of the legacy constant
   assert.equal(central.quotedUnit, "HC");
   assert.notEqual(central.analysisCredits, 5);
   const lines = quotedWizardTotal(central);
-  assert.equal(lines.kind, "mixed");
+  assert.equal(lines.kind, "hc");
+  if (lines.kind === "hc") assert.equal(lines.count, String(central.totalCredits));
 
   const legacy = resolveWizardWorkflowPrice({
     workflowType: "character_fusion",

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { previewStudioCreditAuthorization } from "@/server/studio-account/studio-credit-authorization";
 import { STUDIO_ACTION_TYPES } from "@/server/studio-account/studio-action-cost-registry";
+import { defaultOrchestratorPreviewHc } from "@/lib/studio-orchestrator-hc-quote";
+import { introPricingIsActive } from "@/lib/studio-intro-pricing-catalog";
 
 export async function POST(request: Request) {
   const user = await requireActiveUser();
@@ -25,6 +27,10 @@ export async function POST(request: Request) {
     user,
     actionType,
     projectId: body.projectId,
+    overrideCredits:
+      introPricingIsActive() && actionType === "studio_orchestrator_production"
+        ? defaultOrchestratorPreviewHc()
+        : undefined,
   });
 
   return NextResponse.json({ ok: true, preview }, { status: 200 });

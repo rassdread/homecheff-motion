@@ -2,7 +2,8 @@
 
 import { useMemo } from "react";
 import { useActiveTranslator } from "@/i18n/client";
-import { usePremiumAnalysisPriceQuote } from "@/hooks/use-canonical-action-preview";
+import { useCanonicalActionPreview, usePremiumAnalysisPriceQuote } from "@/hooks/use-canonical-action-preview";
+import { fusionWorkflowUsesIntelligence } from "@/lib/editor-fusion-workflow-credits";
 import { buildFusionWizardCreditPreview } from "@/lib/editor-fusion-wizard-credits";
 import { combineIntentOption } from "@/lib/editor-workflow-product";
 import { studioVisual } from "@/lib/studio-visual-tokens";
@@ -18,6 +19,8 @@ type Props = {
 export function EditorFusionWizardCreditsPanel({ intake, combineIntent, isAdmin }: Props) {
   const t = useActiveTranslator();
   const quote = usePremiumAnalysisPriceQuote(!isAdmin);
+  const renderAction = fusionWorkflowUsesIntelligence(combineIntent) ? "fusion_render" : "image_generation";
+  const renderPreview = useCanonicalActionPreview(renderAction, !isAdmin, renderAction);
   const preview = useMemo(
     () =>
       buildFusionWizardCreditPreview({
@@ -25,10 +28,11 @@ export function EditorFusionWizardCreditsPanel({ intake, combineIntent, isAdmin 
         isAdmin,
         analysisUnitPrice: quote.unitPrice ?? undefined,
         analysisUnit: quote.unit ?? undefined,
+        renderUnitPrice: renderPreview.preview?.requiredCredits,
       }),
-    [intake, isAdmin, quote.unit, quote.unitPrice]
+    [intake, isAdmin, quote.unit, quote.unitPrice, renderPreview.preview?.requiredCredits]
   );
-  if (!isAdmin && quote.status !== "ready" && quote.status !== "admin") {
+  if (!isAdmin && ((quote.status !== "ready" && quote.status !== "admin") || renderPreview.status !== "ready")) {
     return (
       <section className={`rounded-xl border border-zinc-200 px-4 py-3 text-sm ${studioVisual.editorSurface}`} data-testid="fusion-wizard-credits-panel">
         <p className="text-sm text-zinc-600">{t("editor.wizardPricing.priceUnavailable" as never)}</p>

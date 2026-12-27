@@ -70,6 +70,18 @@ export const STUDIO_INTRO_HC_CATALOG = {
   publish_voice_message: 0,
   publish_poster_export: 0,
   publish_mp4_export: 0,
+  /** Same OpenAI analysis class as premium vision. */
+  ai_analysis: 8,
+  /** OpenAI image render after separately billed premium analysis. */
+  fusion_render: 8,
+  /** Wrapper only. The hold is the sum of already priced production steps. */
+  studio_orchestrator_production: 0,
+  /** Registry $0.02, 65% contribution on the 1000 HC pack. */
+  subtitle_transcription: 4,
+  /** Registry $0.05 OpenAI translation, 65% contribution. Local rerender stays 0. */
+  translation_export: 9,
+  /** Registry $0.06 Replicate segmentation, 30% contribution floor. */
+  transformation_session: 6,
 } as const;
 
 export const STUDIO_INTRO_PRESET_HC: Record<string, number> = {

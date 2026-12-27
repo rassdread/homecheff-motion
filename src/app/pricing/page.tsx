@@ -78,7 +78,13 @@ export default function PricingPage() {
           <li>Storyboardgeneratie: {activeActionHc("storyboard_generation") ?? "ongeprijsd"} HC</li>
           <li>Storyboardscène: {activeActionHc("scene_generation") ?? "ongeprijsd"} HC</li>
           <li>AI-beeldbewerking: {activeActionHc("image_edit") ?? "ongeprijsd"} HC</li>
-          <li>Lokale montage, MP4-export en download van een afgeronde productie: {activeActionHc("publish_mp4_export") ?? 0} HC</li>
+          <li>AI-analyse: {activeActionHc("ai_analysis") ?? "ongeprijsd"} HC</li>
+          <li>Fusion-render: {activeActionHc("fusion_render") ?? "ongeprijsd"} HC</li>
+          <li>Ondertiteling transcriberen: {activeActionHc("subtitle_transcription") ?? "ongeprijsd"} HC</li>
+          <li>Vertaling van videoteksten: {activeActionHc("translation_export") ?? "ongeprijsd"} HC</li>
+          <li>Objectselectie of vrijstaand maken: {activeActionHc("transformation_session") ?? "ongeprijsd"} HC</li>
+          <li>Studio-orchestrator: {activeActionHc("studio_orchestrator_production") ?? 0} HC extra; de productie rekent de onderliggende tarieven</li>
+          <li>Lokale montage, MP4-export, lokale taalversie-herrender en download van een afgeronde productie: {activeActionHc("publish_mp4_export") ?? 0} HC</li>
           {introPricingIsActive() ? <li>Presetvoorbeeld Straatinterview: {activePresetHc("street_interview")} HC als bundel, zonder de onderliggende acties opnieuw te tellen.</li> : null}
         </ul>
         <p className="mt-4 text-sm">

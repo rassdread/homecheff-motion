@@ -17,6 +17,8 @@ import { uploadStoryboardExternalAudio } from "@/server/studio/upload-storyboard
 import { createStudioWorkflowTransactionId } from "@/lib/studio-analysis-planner";
 import { buildStudioAnalysisPlan } from "@/lib/studio-analysis-planner";
 import { quoteResumeCredits } from "@/lib/studio-production-pricing-engine";
+import { quoteOrchestratorProductionHc } from "@/lib/studio-orchestrator-hc-quote";
+import { introPricingIsActive } from "@/lib/studio-intro-pricing-catalog";
 import { prisma } from "@/lib/prisma";
 import { isStudioVideoIntent } from "@/lib/studio-video-intents";
 import { createProductionTransactionFromReservation } from "@/lib/studio-production-transaction";
@@ -82,7 +84,9 @@ export async function POST(request: Request) {
             })
           : null;
       const requiredCredits = plan
-        ? quoteResumeCredits(plan.totalCredits, plan.sceneCount, remainingScenes)
+        ? introPricingIsActive()
+          ? quoteOrchestratorProductionHc(plan, remainingScenes)
+          : quoteResumeCredits(plan.totalCredits, plan.sceneCount, remainingScenes)
         : null;
       if (!body.confirmResume || requiredCredits === null) {
         return NextResponse.json(
@@ -217,7 +221,9 @@ export async function POST(request: Request) {
     actionType: "studio_orchestrator_production",
     projectId: body.hcProjectId,
     confirmed: body.confirmed ?? true,
-    overrideCredits: analysisPlan.totalCredits,
+    overrideCredits: introPricingIsActive()
+      ? quoteOrchestratorProductionHc(analysisPlan)
+      : analysisPlan.totalCredits,
     metadataJson: {
       intent: orchestrator.intent,
       hcProjectId: body.hcProjectId,

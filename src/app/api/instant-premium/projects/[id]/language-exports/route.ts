@@ -39,6 +39,7 @@ async function runTranslationJobRoute<T>(input: {
   clientMutationId?: string | null;
   fingerprint: string;
   confirmed?: boolean;
+  actionType?: "translation_export" | "publish_mp4_export";
   execute: () => Promise<T>;
   isFailure: (result: T) => boolean;
   getOutputAssetId: (result: T) => string | null;
@@ -54,14 +55,14 @@ async function runTranslationJobRoute<T>(input: {
   return runAudioGenerationJobRoute({
     user: input.user,
     capability: "TRANSLATE",
-    actionType: "translation_export",
+    actionType: input.actionType ?? "translation_export",
     idempotencyKey,
     projectId: input.projectId,
     confirmed: input.confirmed,
     inputSnapshot: {
       projectId: input.projectId,
       fingerprint: input.fingerprint,
-      action: "translation_export",
+      action: input.actionType ?? "translation_export",
     },
     execute: input.execute,
     isFailure: input.isFailure,
@@ -192,6 +193,7 @@ export async function POST(request: Request, context: RouteContext) {
       projectId,
       clientMutationId,
       confirmed,
+      actionType: "publish_mp4_export",
       fingerprint: `translation_export:rerender:${projectId}:${raw.exportId.trim()}`,
       execute: async () => {
         try {
@@ -356,6 +358,12 @@ export async function POST(request: Request, context: RouteContext) {
   const sceneOverrides = Array.isArray(raw.sceneTexts)
     ? parseSceneTextsJson(raw.sceneTexts)
     : undefined;
+  const existingExports = await listVideoLanguageExports(projectId);
+  const alreadyTranslated = existingExports.some(
+    (row) =>
+      row.languageCode === raw.languageCode &&
+      (row.status === "draft" || (raw.exportId?.trim() && row.id === raw.exportId.trim())),
+  );
 
   return runTranslationJobRoute({
     request,
@@ -363,6 +371,7 @@ export async function POST(request: Request, context: RouteContext) {
     projectId,
     clientMutationId,
     confirmed,
+    actionType: alreadyTranslated ? "publish_mp4_export" : "translation_export",
     fingerprint: `translation_export:render:${projectId}:${raw.languageCode}:${raw.exportId?.trim() ?? "new"}`,
     execute: async () => {
       try {
