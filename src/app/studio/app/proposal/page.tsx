@@ -1177,6 +1177,7 @@ export default function CustomerProposalPage() {
                 <p><a href={`${previewUrl}${previewUrl.includes("?") ? "&" : "?"}download=1`}>{en ? "Download this clip" : "Download dit fragment"}</a></p>
               </div>
             ))}
+            {productNote && selection?.id !== "local-episode-onder-de-lampen" ? <p className="s2-chat-line s2-chat-studio">{productNote}</p> : null}
             {chatReviewHref ? <p className="s2-chat-line s2-chat-studio"><a href={chatReviewHref}>{en ? "Open the review in this project" : "Open de beoordeling in dit project"}</a></p> : null}
           </section>
           <details className="s2-chat-advanced">
@@ -1190,6 +1191,11 @@ export default function CustomerProposalPage() {
                   <div className="s2-actions">
                     <button type="button" className="s2-quiet" onClick={() => {
                       if (item.kind === "conversion" && plan.conversation?.conversion.requested) {
+                        if (!confirmed) {
+                          setProductNote(en ? "Keep the proposal first. Portrait conversion starts only after that approval." : "Houd het voorstel eerst aan. De portretconversie start pas daarna.");
+                          setFollowUp(`${item.acceptLabel}: ${item.title}`);
+                          return;
+                        }
                         const conversionMessage = latestStyleConversionRequest(messages.join("\n"));
                         const named = styleConversionTargets(conversionMessage, plan.memory?.characters ?? []);
                         const fallbackId = proposal.referencesReceived.find((ref) => ref.kind === "character")?.id

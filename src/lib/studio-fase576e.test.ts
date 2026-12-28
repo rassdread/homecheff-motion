@@ -8,6 +8,7 @@ import { quoteLiveCustomerProduction } from "./studio-live-customer-quote";
 import { paidLiveGenerationAllowed } from "./studio-live-paid-gate";
 import { runWithPaidActor } from "./studio-paid-actor";
 import { isolatedCertificationPaidAllowed } from "./studio-fase576d-isolated-certification";
+import { readFileSync } from "node:fs";
 import { ISOLATED_CERT_EMAIL } from "./studio-fase576d-isolated-certification";
 import {
   characterPortraitConverted,
@@ -101,6 +102,15 @@ test("affiliate smoke brief plans two start-end fragments, dialogue, Eva and smo
     });
     assert.equal(older.shots[0]?.id.startsWith("affiliate-"), false);
   });
+});
+
+test("isolated paid certification spends the StudioWallet and leaves central HC untouched", () => {
+  const source = readFileSync(new URL("../server/studio-account/studio-credit-authorization.ts", import.meta.url), "utf8");
+  const paidBranch = source.indexOf("isolatedCertificationPaidAllowed(input.user.email)");
+  const centralGuard = source.indexOf("Central HC adapter is required for this action.");
+  assert.equal(paidBranch > 0, true);
+  assert.equal(source.includes("meter: \"ISOLATED_CERT_WALLET\""), true);
+  assert.equal(paidBranch < centralGuard, true);
 });
 
 test("isolated paid certification opens live generation only for Steve", () => {

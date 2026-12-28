@@ -33,7 +33,7 @@ import {
 } from "@/server/studio-account/studio-central-hc-spend-policy";
 import { legacyStudioBalanceCoversOriginalPrice } from "@/server/studio-account/studio-legacy-spend";
 import { resolveStudioSpendMeter, type StudioSpendMeter } from "@/lib/studio-spend-meter";
-import { isolatedCertificationAllowed } from "@/lib/studio-fase576d-isolated-certification";
+import { isolatedCertificationAllowed, isolatedCertificationPaidAllowed } from "@/lib/studio-fase576d-isolated-certification";
 
 export type CreditAuthorizationPreview = {
   allowed: boolean;
@@ -466,6 +466,34 @@ export async function authorizeStudioAction(input: {
         ok: true,
         reservation: {
           reservationId: `central-hc:${centralUserId}:${reservationId}`,
+          requiredCredits: policy.requiredCredits,
+          service: policy.service,
+          provider: policy.provider,
+          reservedCostUsd: policy.reservedCostUsd,
+          marginEstimate: policy.marginEstimateUsd,
+        },
+      };
+    }
+
+    if (isolatedCertificationPaidAllowed(input.user.email)) {
+      const { reservationId } = await reserveStudioCredits({
+        userId: input.user.id,
+        credits: Math.floor(policy.requiredCredits),
+        service: policy.service,
+        provider: policy.provider,
+        projectId: input.projectId,
+        reservedCostUsd: policy.reservedCostUsd,
+        marginEstimate: policy.marginEstimateUsd,
+        metadataJson: {
+          actionType: policy.actionType,
+          meter: "ISOLATED_CERT_WALLET",
+          ...input.metadataJson,
+        },
+      });
+      return {
+        ok: true,
+        reservation: {
+          reservationId,
           requiredCredits: policy.requiredCredits,
           service: policy.service,
           provider: policy.provider,
