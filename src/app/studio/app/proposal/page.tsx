@@ -38,7 +38,7 @@ import type { MusicStoryboard } from "@/lib/studio-music-storyboard";
 import type { MusicConceptRecord } from "@/lib/studio-music-concept";
 import { StudioMusicStoryboardPanel } from "@/components/studio-2/studio-music-storyboard-panel";
 import { StudioChatAddMenu } from "@/components/studio-2/studio-chat-add-menu";
-import { requestsLocalMontage, type ChatMediaCard } from "@/lib/studio-chat-media";
+import { requestsLocalMontage, requestsSemanticVideoAnalysis, type ChatMediaCard } from "@/lib/studio-chat-media";
 
 const MIX_LABELS: Record<string, string> = {
   "complete-v4": "Versie 4, volledige montage",
@@ -893,7 +893,15 @@ export default function CustomerProposalPage() {
           return nextReplies;
         });
       };
-      if (videoIds.length && /analys/i.test(next)) {
+      if (videoIds.length && requestsSemanticVideoAnalysis(next)) {
+        const response = await fetch("/api/studio/chat-media", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "semantic-plan", projectId, assetIds: videoIds }),
+        });
+        const body = await response.json().catch(() => null) as { reply?: string; replyNl?: string } | null;
+        placeTurnReply(body?.reply || body?.replyNl || (en ? "The semantic analysis was not started. Nothing was charged." : "De inhoudelijke analyse is niet gestart. Er is niets afgeschreven."));
+      } else if (videoIds.length && /analys/i.test(next)) {
         const response = await fetch("/api/studio/chat-media", {
           method: "POST",
           headers: { "Content-Type": "application/json" },

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { buildChatPriceInsight } from "@/lib/studio-chat-price-insight";
 import { planChatDirectorTurn } from "@/lib/studio-chat-director";
+import { planUniversalDirectorTurn } from "@/lib/studio-universal-director";
 import { buildDirectorConversation } from "@/lib/studio-director-conversation";
 import { loadDirectorMemory } from "@/server/studio/director-memory";
 import { buildCustomerProposal, type ProposalReference } from "@/lib/studio-2-customer-proposal";
@@ -115,6 +116,10 @@ export async function POST(request: Request) {
     earlier: thread.slice(0, -1),
     knownStyle: proposal.style[0] ?? null,
   });
+  const universal = planUniversalDirectorTurn({
+    message: thread.at(-1) ?? "",
+    present: { messages: thread, library: merged },
+  });
   const memory = ownerId ? await loadDirectorMemory(ownerId) : null;
   const conversation = buildDirectorConversation({
     proposal,
@@ -130,6 +135,7 @@ export async function POST(request: Request) {
     insight,
     conversation,
     director,
+    universal,
     memory,
     availableHc,
     musicStoryboard,

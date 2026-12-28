@@ -6,6 +6,7 @@ import { serializeLibraryAsset } from "@/server/studio-library/serialize";
 import { readLocalVision } from "@/server/studio/studio-2-media-store";
 import { assembleOwnedChatMedia } from "@/server/studio/chat-media-montage";
 import { saveCustomerChatDraft, readCustomerChatDraft } from "@/server/studio/customer-chat-draft-store";
+import { executeRegisteredStudioCapability } from "@/server/studio/studio-capability-executor";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -18,6 +19,7 @@ export async function POST(request: Request) {
     projectId?: string;
     assetIds?: string[];
     audioAssetId?: string | null;
+    confirmed?: boolean;
   } | null;
   const assetIds = Array.isArray(body?.assetIds) ? body.assetIds.filter((id) => typeof id === "string" && id.trim()) : [];
   if (body?.action === "analyze") {
@@ -52,6 +54,15 @@ export async function POST(request: Request) {
       }
     }
     return NextResponse.json({ ok: true, reply, items, chargedHc: 0, providerCalls: 0, paidStarted: false });
+  }
+  if (body?.action === "semantic-plan" || body?.action === "semantic-analyze") {
+    const result = await executeRegisteredStudioCapability({
+      ownerId: user.id,
+      capabilityId: "semantic_video_analysis",
+      confirmed: body.action === "semantic-analyze" && body.confirmed === true,
+      assetIds,
+    });
+    return NextResponse.json({ ...result, paidStarted: false, providerCalls: 0, hcConsumed: 0 }, { status: result.ok === false ? 409 : 200 });
   }
   if (body?.action === "montage") {
     const result = await assembleOwnedChatMedia({

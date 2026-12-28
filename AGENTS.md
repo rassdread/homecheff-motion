@@ -16,3 +16,14 @@ Vóór commit/push, **in deze volgorde**:
 6. **Return** — commit hash, files changed, build/test/push status
 
 Zie `.cursor/rules/riedel.mdc` voor details.
+
+## Studio AI-regisseur — universeel functiecontract
+
+Nieuwe klantfunctionaliteit in HomeCheff Studio wordt aangesloten via `src/lib/studio-universal-capability-registry.ts`.
+
+- Registreer functie-ID, invoer, uitvoer, providerbeperkingen, goedkeuring, uitvoerder en chat-aansluiting.
+- Haal HC uitsluitend uit de bestaande centrale prijsbron (`activeActionHc` / `classifyCustomerAction`). Maak geen tweede prijscatalogus.
+- De AI-regisseur ontdekt, plant en stuurt alleen geregistreerde, beschikbare en geautoriseerde functies aan.
+- Een chatbericht start geen betaalde mediageneratie. Toon eerst het voorstel en de HC-kosten; start pas na expliciete klantgoedkeuring.
+- Onbekende API-routes zijn geen ontdekte functies.
+- Voeg of behoud de regressietest die voorkomt dat een bereikbare klantactie buiten het register of de centrale prijsarchitectuur valt.

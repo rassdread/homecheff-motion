@@ -87,6 +87,8 @@ export async function POST(request: Request) {
   const lastMessage = messages[messages.length - 1] ?? "";
   const { brandRepairChatReply, confirmFilmDurationReply } = await import("@/lib/studio-cheff-brand");
   const { montageCostNote, requestsLocalMontage } = await import("@/lib/studio-chat-media");
+  const { planUniversalDirectorTurn } = await import("@/lib/studio-universal-director");
+  const { requestsSemanticVideoAnalysis } = await import("@/lib/studio-semantic-video-analysis");
   let deterministic = "";
   if (/chef|schort|homecheff|merk|kwaliteit|qc/i.test(lastMessage) && /cheff|plaat|schort|merk/i.test(messages.join("\n"))) {
     deterministic = brandRepairChatReply({
@@ -99,6 +101,14 @@ export async function POST(request: Request) {
     deterministic = confirmFilmDurationReply();
   } else if (requestsLocalMontage(lastMessage)) {
     deterministic = montageCostNote();
+  } else if (requestsSemanticVideoAnalysis(lastMessage)) {
+    deterministic = planUniversalDirectorTurn({ message: lastMessage, present: {} }).replyNl;
+  } else {
+    const planned = planUniversalDirectorTurn({ message: lastMessage, present: {} });
+    const newlyDirected = new Set(["ocr_scan", "playback_download", "fase576_discovery_probe"]);
+    if (planned.capability && (newlyDirected.has(planned.capability.id) || planned.capability.id.startsWith("fase576_"))) {
+      deterministic = planned.replyNl;
+    }
   }
   const studioReply = [proposal?.summary, followUpQuestion, deterministic].filter(Boolean).join(" ");
   if (studioReply) {

@@ -1,0 +1,65 @@
+import { NextResponse } from "next/server";
+import { requireActiveUser } from "@/server/auth/permissions";
+import { planUniversalDirectorTurn, discoverUniversalDirector } from "@/lib/studio-universal-director";
+import { capabilityInventoryCounts, listStudioCapabilities } from "@/lib/studio-universal-capability-registry";
+import { executeRegisteredStudioCapability } from "@/server/studio/studio-capability-executor";
+
+export const runtime = "nodejs";
+
+export async function GET() {
+  const user = await requireActiveUser();
+  if (user instanceof NextResponse) return user;
+  return NextResponse.json({
+    ok: true,
+    capabilities: listStudioCapabilities(),
+    discovered: discoverUniversalDirector(),
+    counts: capabilityInventoryCounts(),
+    providerCalls: 0,
+    hcReserved: 0,
+    hcConsumed: 0,
+  });
+}
+
+export async function POST(request: Request) {
+  const user = await requireActiveUser();
+  if (user instanceof NextResponse) return user;
+  const body = await request.json().catch(() => null) as {
+    message?: string;
+    capabilityId?: string;
+    confirmed?: boolean;
+    assetIds?: string[];
+    audioAssetId?: string | null;
+    present?: Record<string, unknown>;
+  } | null;
+  if (body?.capabilityId) {
+    try {
+      const result = await executeRegisteredStudioCapability({
+        ownerId: user.id,
+        capabilityId: body.capabilityId,
+        confirmed: body.confirmed === true,
+        assetIds: body.assetIds,
+        audioAssetId: body.audioAssetId,
+        message: body.message,
+      });
+      return NextResponse.json(result, { status: result.ok === false ? 409 : 200 });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "CAPABILITY_FAILED";
+      return NextResponse.json({ ok: false, code, paidStarted: false, providerCalls: 0, hcConsumed: 0 }, { status: 409 });
+    }
+  }
+  const message = body?.message?.trim() ?? "";
+  if (!message) return NextResponse.json({ ok: false, code: "MESSAGE_REQUIRED" }, { status: 400 });
+  const plan = planUniversalDirectorTurn({
+    message,
+    present: body?.present,
+    confirmed: body?.confirmed === true,
+  });
+  return NextResponse.json({
+    ok: true,
+    plan,
+    paidStarted: false,
+    providerCalls: 0,
+    hcReserved: 0,
+    hcConsumed: 0,
+  });
+}

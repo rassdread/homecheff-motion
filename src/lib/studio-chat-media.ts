@@ -71,6 +71,10 @@ export function localVideoAnalysisReply(items: LocalVideoAnalysis[]): string {
   ].join(" ");
 }
 
+export function requestsSemanticVideoAnalysis(text: string): boolean {
+  return /inhoudelijk|wat gebeurt er|zelfde concept|opnieuw maken met|analyseer.*(verhaal|inhoud)|semantisch/i.test(text);
+}
+
 export function requestsLocalMontage(text: string): boolean {
   const value = text.toLocaleLowerCase("nl");
   return (
