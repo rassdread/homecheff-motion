@@ -1,13 +1,32 @@
 /**
- * Central-wallet hold for a confirmed customer live production.
- * Owner and shielded test productions do not debit HC.
+ * Wallet hold for a confirmed customer live production.
+ * Isolated certification spends only the StudioWallet.
+ * Owner and shielded 5.73/5.75 tests do not debit HC.
  */
 
 import { prisma } from "@/lib/prisma";
 import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
+import {
+  isolatedCertificationAllowed,
+  isolatedCertificationReservationId,
+  isIsolatedCertificationReservation,
+} from "@/lib/studio-fase576d-isolated-certification";
 import { captureCentralHc, extendCentralHc, releaseCentralHc, reserveCentralHc } from "@/server/studio-account/hc-central-adapter";
+import { captureStudioCredits, refundStudioReservation, reserveStudioCredits } from "@/server/studio-account/studio-wallet-service";
 
 const LIVE_HC_TTL_MS = 2 * 60 * 60 * 1000;
+
+async function userEmail(userId: string): Promise<string | null> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { email: true },
+  });
+  return user?.email ?? null;
+}
+
+function isolatedLedgerId(reservationId: string): string {
+  return reservationId.slice("isolated-cert:".length).split(":")[0] ?? reservationId;
+}
 
 export async function reserveLiveCustomerHc(input: {
   userId: string;
@@ -18,6 +37,23 @@ export async function reserveLiveCustomerHc(input: {
   if (!(input.totalHc > 0)) throw new Error("PRICE_REQUIRED");
   if (localCreativeFixtureEnabled()) {
     return { reservationId: `local-${input.projectId}`, hcReserved: input.totalHc };
+  }
+  const email = await userEmail(input.userId);
+  if (isolatedCertificationAllowed(email)) {
+    const reserved = await reserveStudioCredits({
+      userId: input.userId,
+      credits: input.totalHc,
+      service: "studio",
+      provider: "studio",
+      projectId: input.projectId,
+      reservedCostUsd: 0,
+      marginEstimate: 0,
+      metadataJson: { meter: "ISOLATED_CERT_WALLET", quoteHash: input.quoteHash },
+    });
+    return {
+      reservationId: isolatedCertificationReservationId(reserved.reservationId, input.quoteHash),
+      hcReserved: input.totalHc,
+    };
   }
   const user = await prisma.user.findUnique({
     where: { id: input.userId },
@@ -44,6 +80,7 @@ export async function extendLiveCustomerHc(input: {
   reservationId?: string | null;
 }): Promise<void> {
   if (!input.reservationId || input.reservationId.startsWith("local-") || localCreativeFixtureEnabled()) return;
+  if (isIsolatedCertificationReservation(input.reservationId)) return;
   const user = await prisma.user.findUnique({
     where: { id: input.userId },
     select: { centralUserId: true },
@@ -59,6 +96,41 @@ export async function settleLiveCustomerHc(input: {
   capture: boolean;
 }): Promise<void> {
   if (!input.reservationId || input.reservationId.startsWith("local-") || localCreativeFixtureEnabled()) return;
+  if (isIsolatedCertificationReservation(input.reservationId)) {
+    const ledgerId = isolatedLedgerId(input.reservationId);
+    const ledger = await prisma.studioLedgerEntry.findUnique({
+      where: { id: ledgerId },
+      select: { creditsDelta: true, service: true, provider: true, projectId: true, metadataJson: true },
+    });
+    const reserved = ledger?.metadataJson && typeof ledger.metadataJson === "object" && "reservedCredits" in ledger.metadataJson
+      ? Number((ledger.metadataJson as { reservedCredits?: unknown }).reservedCredits)
+      : 0;
+    const credits = Math.abs(reserved || ledger?.creditsDelta || 0);
+    if (!(credits > 0)) throw new Error("ISOLATED_RESERVATION_MISSING");
+    if (input.capture) {
+      await captureStudioCredits({
+        userId: input.userId,
+        credits,
+        reservationId: ledgerId,
+        service: ledger?.service ?? "studio",
+        provider: ledger?.provider ?? "studio",
+        projectId: ledger?.projectId,
+        metadataJson: { meter: "ISOLATED_CERT_WALLET" },
+      });
+      return;
+    }
+    await refundStudioReservation({
+      userId: input.userId,
+      credits,
+      reservationId: ledgerId,
+      service: ledger?.service ?? "studio",
+      provider: ledger?.provider ?? "studio",
+      projectId: ledger?.projectId,
+      failedGeneration: true,
+      metadataJson: { meter: "ISOLATED_CERT_WALLET" },
+    });
+    return;
+  }
   const user = await prisma.user.findUnique({
     where: { id: input.userId },
     select: { centralUserId: true },

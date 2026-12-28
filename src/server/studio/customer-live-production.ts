@@ -31,6 +31,7 @@ import { certification573bAllowed, liveProductionBudgetUsd } from "@/lib/studio-
 import { enterPaidActor } from "@/lib/studio-paid-actor";
 import { fase573fPaidTestAllowed, fase573fShieldedQuote } from "@/lib/studio-fase573f-paid-test";
 import { FASE_575C_ADDITIONAL_USD, fase575CheffOpeningShot, fase575CheffTransformationMotionPrompt, fase575PaidTestAllowed, fase575ShieldedQuote, fase575TransformationOnly } from "@/lib/studio-fase575-test-access";
+import { ISOLATED_CERT_MEDIA_CEILING_USD, isolatedCertificationPaidAllowed } from "@/lib/studio-fase576d-isolated-certification";
 import { neutralizeCheffClothingLocally } from "@/server/studio/cheff-clothing-neutralize";
 import { buildViduStartEndRequestBody } from "@/lib/vidu-start-end-request";
 import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
@@ -134,6 +135,7 @@ function spentActualUsdFromLogs(rows: Array<{ estimatedUsd: number | null; actua
 }
 
 function productionBudgetUsd(email: string | null | undefined, state: { fase575cBaselineUsd?: number; providers: Array<{ estimatedUsd: number | null; actualUsd?: number | null; reused?: boolean; result?: string }> }): number {
+  if (isolatedCertificationPaidAllowed(email)) return ISOLATED_CERT_MEDIA_CEILING_USD;
   if (!fase575PaidTestAllowed(email)) return liveProductionBudgetUsd(email);
   const baseline = state.fase575cBaselineUsd ?? spentActualUsdFromLogs(state.providers);
   return Math.round((baseline + FASE_575C_ADDITIONAL_USD) * 1_000_000) / 1_000_000;
@@ -908,7 +910,7 @@ export async function advanceLiveProduction(input: {
       await saveState(project.id, state);
     } catch (error) {
       const code = error instanceof Error ? error.message : "HC_RESERVE_FAILED";
-      return { ok: false as const, status: 409, code, reason: "De centrale wallet kon de bevestigde HC niet reserveren. Er is niets besteld.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
+      return { ok: false as const, status: 409, code, reason: isolatedCertificationPaidAllowed(input.email) ? "De geïsoleerde testwallet kon de bevestigde HC niet reserveren. De centrale wallet blijft onaangeroerd." : "De centrale wallet kon de bevestigde HC niet reserveren. Er is niets besteld.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
     }
   } else if (state.chargeHc && state.hcReservationId && !state.hcSettled) {
     await extendLiveCustomerHc({ userId: input.userId, reservationId: state.hcReservationId });

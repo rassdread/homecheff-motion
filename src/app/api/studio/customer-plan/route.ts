@@ -17,6 +17,8 @@ import { requireUser } from "@/server/auth/permissions";
 import { customerOwnsLibraryReference } from "@/server/studio-library/library-selection-guard";
 import { clipSeconds, parseSelectedMusic } from "@/lib/studio-selected-music";
 import { planMusicStoryboard } from "@/lib/studio-music-storyboard";
+import { isolatedCertificationAllowed } from "@/lib/studio-fase576d-isolated-certification";
+import { affiliateCharacterProposals, affiliateFilmBudgetA, affiliateFilmBudgetB, isAffiliateFilmBrief } from "@/lib/studio-affiliate-film-budget";
 
 export const dynamic = "force-dynamic";
 
@@ -85,7 +87,14 @@ export async function POST(request: Request) {
     : null;
   const runPlan = planCustomerRun({ proposal, messages: thread });
   let availableHc: number | null = null;
-  if (ownerId && isHcCentralAdapterReady()) {
+  const isolatedWallet = Boolean(ownerId && !(user instanceof NextResponse) && isolatedCertificationAllowed(user.email));
+  if (isolatedWallet && ownerId) {
+    const wallet = await prisma.studioWallet.findUnique({
+      where: { userId: ownerId },
+      select: { balance: true, reservedBalance: true },
+    });
+    availableHc = wallet ? Math.max(0, wallet.balance - wallet.reservedBalance) : 0;
+  } else if (ownerId && isHcCentralAdapterReady()) {
     const linked = await prisma.user.findUnique({
       where: { id: ownerId },
       select: { centralUserId: true },
@@ -132,6 +141,12 @@ export async function POST(request: Request) {
   if (/\beva\b/i.test(requestText) && !memoryNames.some((name) => /\beva\b/i.test(name))) {
     proposal.questions.push("Eva staat nog niet als personage in de bibliotheek. Ik stel eerst een stem en, als zij in beeld komt, een referentie voor. Er start nog geen betaalde generatie.");
   }
+  const filmBudgets = isAffiliateFilmBrief(requestText)
+    ? { a: affiliateFilmBudgetA(), b: affiliateFilmBudgetB(), characters: affiliateCharacterProposals() }
+    : null;
+  if (filmBudgets) {
+    proposal.questions.push("Upload een schermopname of screenshot van de echte affiliatewebsite als die nog niet in de bibliotheek staat. Montage daarvan is 0 HC.");
+  }
   const conversation = buildDirectorConversation({
     proposal,
     insight,
@@ -149,6 +164,8 @@ export async function POST(request: Request) {
     universal,
     memory,
     availableHc,
+    isolatedWallet,
+    filmBudgets,
     musicStoryboard,
     runPlan,
     rejected,

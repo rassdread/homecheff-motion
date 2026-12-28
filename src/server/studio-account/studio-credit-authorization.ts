@@ -33,6 +33,7 @@ import {
 } from "@/server/studio-account/studio-central-hc-spend-policy";
 import { legacyStudioBalanceCoversOriginalPrice } from "@/server/studio-account/studio-legacy-spend";
 import { resolveStudioSpendMeter, type StudioSpendMeter } from "@/lib/studio-spend-meter";
+import { isolatedCertificationAllowed } from "@/lib/studio-fase576d-isolated-certification";
 
 export type CreditAuthorizationPreview = {
   allowed: boolean;
@@ -56,12 +57,14 @@ async function buildPolicyEvaluation(input: {
 
   let balance = wallet.balance;
   let reservedBalance = wallet.reservedBalance;
+  const isolatedMeter = isolatedCertificationAllowed(input.user.email);
   const centralMandatory =
+    !isolatedMeter &&
     isStudioCentralHcSpendEnabled() &&
     isHcCentralAdapterReady() &&
     isCentralHcMandatoryAction(String(input.actionType));
 
-  if (isStudioCentralHcSpendEnabled() && isHcCentralAdapterReady()) {
+  if (!isolatedMeter && isStudioCentralHcSpendEnabled() && isHcCentralAdapterReady()) {
     const userRow = await prisma.user.findUnique({
       where: { id: input.user.id },
       select: { centralUserId: true },
@@ -194,7 +197,7 @@ async function buildPolicyEvaluation(input: {
   const centralUnpriced = centralReady && hcAction != null && catalogHc == null;
   const centralVoice = centralReady && hcAction === "voice_generation";
   const legacyCoversOriginalPrice =
-    centralVoice || centralUnpriced
+    isolatedCertificationAllowed(input.user.email) || centralVoice || centralUnpriced
       ? false
       : legacyStudioBalanceCoversOriginalPrice(legacyAvailable, studioCreditCost);
 
@@ -250,7 +253,9 @@ export async function previewStudioCreditAuthorization(input: {
   const legacyCoversOriginalPrice =
     "legacyCoversOriginalPrice" in evaluation && evaluation.legacyCoversOriginalPrice === true;
   const hcAction = studioActionToCentralHcAction(String(policy.actionType));
+  const isolatedMeter = isolatedCertificationAllowed(input.user.email);
   const centralSpendSelected =
+    !isolatedMeter &&
     isStudioCentralHcSpendEnabled() &&
     isHcCentralAdapterReady() &&
     hcAction != null &&
@@ -312,6 +317,7 @@ export async function authorizeStudioAction(input: {
       policyReason: policy.reason,
       legacyCoversOriginalPrice,
       centralSpendSelected:
+        !isolatedCertificationAllowed(input.user.email) &&
         isStudioCentralHcSpendEnabled() &&
         isHcCentralAdapterReady() &&
         hcAction != null &&
@@ -355,6 +361,7 @@ export async function authorizeStudioAction(input: {
   try {
     const hcAction = studioActionToCentralHcAction(String(policy.actionType));
     const useCentralHc =
+      !isolatedCertificationAllowed(input.user.email) &&
       isStudioCentralHcSpendEnabled() &&
       isHcCentralAdapterReady() &&
       hcAction != null;

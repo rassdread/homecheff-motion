@@ -6,6 +6,7 @@
 import { prisma } from "@/lib/prisma";
 import { customerChatBudgetAllows, customerChatBudgetFor } from "@/lib/studio-customer-chat-budget";
 import { fase575ChatCeilings } from "@/lib/studio-fase575-test-access";
+import { isolatedCertificationChatCeilings } from "@/lib/studio-fase576d-isolated-certification";
 
 export const CUSTOMER_LLM_TOTAL_CEILING_USD = 1;
 export const CUSTOMER_LLM_DAILY_CEILING_USD = 0.25;
@@ -21,6 +22,8 @@ async function planForUser(userId: string): Promise<string> {
 }
 
 export async function customerLlmCeilingUsd(userId: string, email?: string | null): Promise<number> {
+  const isolated = isolatedCertificationChatCeilings(email);
+  if (isolated) return isolated.totalUsd;
   const scoped = fase575ChatCeilings(email);
   if (scoped) return scoped.totalUsd;
   return customerChatBudgetFor(await planForUser(userId)).monthlyUsd;
@@ -76,11 +79,14 @@ export async function reserveCustomerLlmBudget(input: {
   if (!(input.worstUsd > 0) || !Number.isFinite(input.worstUsd)) {
     return { ok: false as const, reason: "unknown-cost" as const };
   }
-  const scoped = fase575ChatCeilings(input.email);
-  const plan = scoped ? "studio" : await planForUser(input.userId);
-  const budget = scoped
-    ? { monthlyUsd: scoped.totalUsd, dailyUsd: scoped.dailyUsd, monthlyTurns: 10_000, dailyTurns: 10_000 }
-    : customerChatBudgetFor(plan);
+  const isolated = isolatedCertificationChatCeilings(input.email);
+  const scoped = isolated ? null : fase575ChatCeilings(input.email);
+  const plan = isolated ? isolated.plan : scoped ? "studio" : await planForUser(input.userId);
+  const budget = isolated
+    ? { monthlyUsd: isolated.totalUsd, dailyUsd: isolated.dailyUsd, monthlyTurns: customerChatBudgetFor(isolated.plan).monthlyTurns, dailyTurns: customerChatBudgetFor(isolated.plan).dailyTurns }
+    : scoped
+      ? { monthlyUsd: scoped.totalUsd, dailyUsd: scoped.dailyUsd, monthlyTurns: 10_000, dailyTurns: 10_000 }
+      : customerChatBudgetFor(plan);
   return prisma.$transaction(async (tx) => {
     const existing = await tx.providerCostEvent.findFirst({
       where: { userId: input.userId, relatedJobId: input.requestKey, actionType: CUSTOMER_LLM_ACTION },

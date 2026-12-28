@@ -19,6 +19,7 @@ import { QUALITY_CHECKS } from "@/lib/studio-2-quality-review";
 import { applyProductSentence, type CatalogProduct, type ProductLayout } from "@/lib/studio-2-product-placement";
 import { readContinuityRequest } from "@/lib/studio-2-continuity";
 import { fase575CustomerLlmAllowed } from "@/lib/studio-fase575-test-access";
+import { isolatedCertificationAllowed } from "@/lib/studio-fase576d-isolated-certification";
 
 /** Official list prices, developers.openai.com, 17 December 2026. Per 1M tokens. */
 export const INTERPRETATION_PRICES = {
@@ -55,6 +56,7 @@ export function customerLlmAllowedFor(
 ): boolean {
   if (!env.OPENAI_API_KEY?.trim()) return false;
   if (customerLlmLiveAllowed(env)) return true;
+  if (isolatedCertificationAllowed(email, env as NodeJS.ProcessEnv)) return true;
   return fase575CustomerLlmAllowed(email, env as NodeJS.ProcessEnv);
 }
 

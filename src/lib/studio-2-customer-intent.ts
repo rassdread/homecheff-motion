@@ -309,7 +309,7 @@ export function readCustomerIntent(requestText: string, localeHint?: "nl" | "en"
   if (has(request, /(personages|characters|cartoonpersonages|mascotte|mascot|mijzelf|myself)/) && !has(request, /(zonder personages|without characters|geen personages)/)) parts.add("characters");
   if (has(request, /(eigen stem|own voice|mijn stem|my voice|dezelfde stem|\bstem\b|\bstemmen\b|\bvoices\b)/)) parts.add("voice");
   if (has(request, /(voice-over|voice over)/)) parts.add("voice_over");
-  if (has(request, /(praten|praat|pratend|spreek|spreken|uitleg|explain|talk|talking|speak|gesprek|conversation)/) || changesSpokenLine(request)) parts.add("speak");
+  if (has(request, /(praten|praat|pratend|spreek|spreken|uitleg|explain|talk|talking|speak|gesprek|conversation)/) || has(request, /(legt|leggen).{0,48}uit/) || changesSpokenLine(request)) parts.add("speak");
   if (has(request, /(muziek|music|reggae)/) && !adjustsExistingMusic(request)) parts.add("music");
   if (adjustsExistingMusic(request) || (has(request, /(muziek|music)/) && has(request, /(zachter|softer|harder|louder|quieter|stoppen|pauze)/))) parts.add("music_level");
   if (has(request, /(ondertitel|subtitle)/)) parts.add("subtitles");
@@ -318,7 +318,7 @@ export function readCustomerIntent(requestText: string, localeHint?: "nl" | "en"
   if (has(request, /\blogo\b/)) parts.add("logo");
   if (has(request, /(\btuin\b|\blocatie\b|\brestaurant\b|\bwinkel\b|\blocation\b|\bgarden\b)/)) parts.add("location");
   if (has(request, /(kleding|outfit|koksmuts|\bclothes\b|\bclothing\b)/)) parts.add("outfit");
-  if (has(request, /(gesprek|conversation|dialoog|dialogue)/) || (has(request, /(praten|praat|talk|speak)/) && has(request, /(elkaar|each other|samen)/))) parts.add("dialogue");
+  if (has(request, /(gesprek|conversation|dialoog|dialogue)/) || (has(request, /(praten|praat|talk|speak)/) && has(request, /(elkaar|each other|samen)/)) || (/\beva\b/.test(request) && /affiliate/.test(request))) parts.add("dialogue");
   if (has(request, /(dans|dance)/)) parts.add("dance");
   if (has(request, /\b(loop|lopen|walk|wandel)\b/)) parts.add("walk");
   if (has(request, /(parfum|perfume|gerecht|dish|\bproduct(?:en)?\b|productfoto|productvideo)/)) parts.add("product");

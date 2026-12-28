@@ -38,6 +38,7 @@ import type { StudioCreativeExperienceId } from "@/lib/studio-prompt-matrix/expe
 import { buildDirectorCameraPrompt } from "@/lib/studio-scene-director";
 import { actingPromptFor, savedActingForCharacter } from "@/lib/studio-2-acting-profile";
 import { chooseCustomerProduction, customerShots, directionChecks, performanceClause, prepareProvenViduSpeech, spokenLinesFrom, type CustomerProductionChoice, type DirectionCheck, type DirectionShot, type SpokenLine, type ViduSpeechDryRun } from "@/lib/studio-2-customer-direction";
+import { affiliateFilmProposalCosts, affiliateFilmShots, isAffiliateFilmBrief } from "@/lib/studio-affiliate-film-budget";
 
 /** Discussed character-edit proposal. Not a catalog price and not added to the bill. */
 export const CHARACTER_EDIT_PROPOSAL_HC = 40;
@@ -269,6 +270,11 @@ function questionsFor(intent: CustomerIntent, references: ProposalReference[]): 
   if (intent.parts.includes("voice_clone")) {
     questions.push(nl ? "Bevestig dat dit je eigen stem is. Klonen kost het bestaande tarief en wordt pas na jouw bevestiging voorbereid. Er gaat nog niets naar de aanbieder." : "Confirm this is your own voice. Cloning uses the existing rate and is only prepared after you confirm. Nothing is sent yet.");
   }
+  if (isAffiliateFilmBrief(intent.requestText) && countKind(references, "image") === 0 && countKind(references, "video") === 0) {
+    questions.push(nl
+      ? "Upload een schermopname of screenshot van de echte affiliatewebsite. Ik neem die daarna zelf op in de montage. Automatische websitecapture is niet nodig."
+      : "Upload a recording or screenshot of the real affiliate website. I will place it in the montage. Automatic website capture is not required.");
+  }
   return questions;
 }
 
@@ -387,19 +393,20 @@ export function buildCustomerProposal(input: {
       ? prepareSecondEpisode(intent, references.map((reference) => reference.name ?? ""))
       : null;
   const lines = episode && episode.script.length > 0 ? episode.script : spokenLinesFrom(intent.requestText);
-  const shots = episode && episode.shots.length > 0 ? episode.shots : customerShots(intent, lines);
+  const affiliateFilm = isAffiliateFilmBrief(intent.requestText);
+  const shots = episode && episode.shots.length > 0 ? episode.shots : affiliateFilm ? affiliateFilmShots() : customerShots(intent, lines);
   const expandedQuote = intent.workflow === "new_video" && (intent.seconds ?? 0) > 5;
   const plateCount = expandedQuote ? Math.max(1, shots.filter((shot) => !shot.reuse).length) : 1;
-  const costs: ProposalCost[] = [];
-  if (intent.parts.includes("characters") || intent.parts.includes("episode_reuse") || intent.parts.includes("voice") || intent.parts.includes("episode_reuse")) {
+  const costs: ProposalCost[] = affiliateFilm ? affiliateFilmProposalCosts() : [];
+  if (!affiliateFilm && (intent.parts.includes("characters") || intent.parts.includes("episode_reuse") || intent.parts.includes("voice") || intent.parts.includes("episode_reuse"))) {
     if (intent.parts.includes("characters") || intent.parts.includes("episode_reuse")) {
       costs.push({ id: "characters", action: "character_reuse", status: "reuse", hc: 0, proposalHc: null, executed: false });
     }
   }
-  if (intent.parts.includes("voice") || intent.parts.includes("episode_reuse")) {
+  if (!affiliateFilm && (intent.parts.includes("voice") || intent.parts.includes("episode_reuse"))) {
     costs.push({ id: "voice", action: "voice_reuse", status: "reuse", hc: 0, proposalHc: null, executed: false });
   }
-  if (intent.parts.includes("voice_over")) {
+  if (!affiliateFilm && intent.parts.includes("voice_over")) {
     costs.push({
       id: "voice-over",
       action: "voice_generation",
@@ -409,7 +416,7 @@ export function buildCustomerProposal(input: {
       executed: false,
     });
   }
-  if (imageDecision.quotedAction === "image_edit") {
+  if (!affiliateFilm && imageDecision.quotedAction === "image_edit") {
     const editHc = imageDecision.quotedHc;
     costs.push({
       id: "image-edit",
@@ -419,7 +426,7 @@ export function buildCustomerProposal(input: {
       proposalHc: editHc == null && intent.workflow === "new_character" ? CHARACTER_EDIT_PROPOSAL_HC : null,
       executed: false,
     });
-  } else if (intent.workflow === "new_image") {
+  } else if (!affiliateFilm && intent.workflow === "new_image") {
     costs.push({
       id: "image",
       action: "image_generation",
@@ -428,7 +435,7 @@ export function buildCustomerProposal(input: {
       proposalHc: null,
       executed: false,
     });
-  } else if (expandedQuote) {
+  } else if (!affiliateFilm && expandedQuote) {
     const sceneHc = activeActionHc("scene_generation") ?? activeActionHc("image_generation");
     costs.push({
       id: "scene-plates",
@@ -455,7 +462,7 @@ export function buildCustomerProposal(input: {
   const speaksOnCamera = intent.parts.includes("speak") || intent.parts.includes("dialogue") || intent.parts.includes("reveal") || intent.parts.includes("image_then_speak") || (intent.parts.includes("voice") && intent.parts.includes("characters"));
   const motionBlockCount = motionBlocks(intent);
   const needsProvenMotion = motionBlockCount > 0;
-  if (needsProvenMotion) {
+  if (!affiliateFilm && needsProvenMotion) {
     const motionHc = activeActionHc("motion_render_5s_1080p_turbo");
     costs.push({
       id: "proven-motion",
@@ -467,7 +474,7 @@ export function buildCustomerProposal(input: {
     });
   }
   const speakingFaces = Math.max(speaksOnCamera && needsProvenMotion ? 1 : 0, shots.filter((shot) => shot.lipsync === "one-face").length);
-  if (expandedQuote && speakingFaces > 0 && countKind(references, "audio") === 0 && !intent.parts.includes("voice_over")) {
+  if (!affiliateFilm && expandedQuote && speakingFaces > 0 && countKind(references, "audio") === 0 && !intent.parts.includes("voice_over")) {
     const voiceHc = activeActionHc("voice_generation");
     costs.push({
       id: "dialogue-voices",
@@ -478,7 +485,7 @@ export function buildCustomerProposal(input: {
       executed: false,
     });
   }
-  for (let index = 0; index < speakingFaces; index += 1) {
+  for (let index = 0; !affiliateFilm && index < speakingFaces; index += 1) {
     const lipsyncHc = activeActionHc("lipsync_5s");
     costs.push({
       id: `lipsync-${index + 1}`,
@@ -489,7 +496,7 @@ export function buildCustomerProposal(input: {
       executed: false,
     });
   }
-  if (expandedQuote && intent.parts.includes("music")) {
+  if (!affiliateFilm && expandedQuote && intent.parts.includes("music")) {
     const musicHc = activeActionHc("music_generation");
     costs.push({
       id: "music",
@@ -500,7 +507,7 @@ export function buildCustomerProposal(input: {
       executed: false,
     });
   }
-  if (expandedQuote && /(geluidseffect|sound design|sounddesign|\bsfx\b)/i.test(intent.requestText)) {
+  if (!affiliateFilm && expandedQuote && /(geluidseffect|sound design|sounddesign|\bsfx\b)/i.test(intent.requestText)) {
     const sfxHc = activeActionHc("sfx_generation");
     costs.push({
       id: "sfx",
@@ -511,7 +518,7 @@ export function buildCustomerProposal(input: {
       executed: false,
     });
   }
-  if (intent.parts.includes("voice_clone")) {
+  if (!affiliateFilm && intent.parts.includes("voice_clone")) {
     costs.push({
       id: "clone",
       action: "voice_clone",
@@ -521,7 +528,7 @@ export function buildCustomerProposal(input: {
       executed: false,
     });
   }
-  if (intent.parts.includes("music") || intent.parts.includes("music_level") || intent.parts.includes("subtitles") || intent.parts.includes("website") || intent.parts.includes("logo") || intent.workflow === "combine_media" || intent.workflow === "language_version" || intent.workflow === "edit_video") {
+  if (!affiliateFilm && (intent.parts.includes("music") || intent.parts.includes("music_level") || intent.parts.includes("subtitles") || intent.parts.includes("website") || intent.parts.includes("logo") || intent.workflow === "combine_media" || intent.workflow === "language_version" || intent.workflow === "edit_video")) {
     costs.push({ id: "timeline", action: "local_edit", status: "local", hc: 0, proposalHc: null, executed: false });
   }
   const totalKnown = !costs.some((line) => line.status === "unpriced");
