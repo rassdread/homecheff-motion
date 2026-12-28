@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  STUDIO_CHARACTER_APPEARANCE_MEMORY_MAX,
   validateStudioCharacterCreateInput,
   validateStudioCharacterUpdateInput,
 } from "@/lib/studio-character-validation";
@@ -71,5 +72,14 @@ describe("studio character validation", () => {
       personality: "Calm and focused",
     });
     assert.equal(ok.ok, true);
+  });
+
+  it("keeps stored looks when appearance memory exceeds the old 4000 character cap", () => {
+    const appearanceMemory = `[identity:looks]${"x".repeat(4200)}`;
+    assert.equal(appearanceMemory.length > 4000, true);
+    assert.equal(appearanceMemory.length < STUDIO_CHARACTER_APPEARANCE_MEMORY_MAX, true);
+    const ok = validateStudioCharacterUpdateInput({ appearanceMemory });
+    assert.equal(ok.ok, true);
+    if (ok.ok) assert.equal(ok.value.appearanceMemory, appearanceMemory);
   });
 });

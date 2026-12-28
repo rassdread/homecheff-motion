@@ -10,6 +10,7 @@ import { findOwnedRealisticVariant } from "@/lib/studio-character-production-loc
 import { loadDirectorMemory } from "@/server/studio/director-memory";
 import { storedImageStorageKey, storedImageUrl } from "@/server/studio/studio-character-media-data";
 import { updateStudioCharacter } from "@/server/studio/studio-character-service";
+import { STUDIO_CHARACTER_APPEARANCE_MEMORY_MAX } from "@/lib/studio-character-validation";
 import type { SessionUser } from "@/server/auth/session";
 
 export async function approveCanonicalCharacterLook(input: {
@@ -81,7 +82,7 @@ export async function approveCanonicalCharacterLook(input: {
     isDefault: false,
     name: look.name.replace(/ ter beoordeling(?: [a-z0-9]+)?$/i, " goedgekeurd"),
   });
-  if (nextMemory.length > 4000) {
+  if (nextMemory.length > STUDIO_CHARACTER_APPEARANCE_MEMORY_MAX) {
     return { ok: false, code: "MEMORY_FULL", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
   }
   let realisticMemory = [look.hair, look.clothing].filter(Boolean).join(". ") || realistic.appearanceMemory || "";
@@ -106,7 +107,7 @@ export async function approveCanonicalCharacterLook(input: {
       });
     }
   }
-  if (realisticMemory.length > 4000) {
+  if (realisticMemory.length > STUDIO_CHARACTER_APPEARANCE_MEMORY_MAX) {
     return { ok: false, code: "MEMORY_FULL", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
   }
   const realisticUpdated = await updateStudioCharacter(realistic.id, input.viewer, {

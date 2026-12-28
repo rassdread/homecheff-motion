@@ -11,6 +11,7 @@ import {
   type CharacterVariantCandidate,
 } from "@/lib/studio-character-identity-variants";
 import { LIVE_IMAGE_EDIT_MAX_USD } from "@/lib/studio-cost-estimates";
+import { STUDIO_CHARACTER_APPEARANCE_MEMORY_MAX } from "@/lib/studio-character-validation";
 import { isolatedCertificationAllowed, isolatedCertificationPaidAllowed } from "@/lib/studio-fase576d-isolated-certification";
 import { activeActionHc } from "@/lib/studio-production-price-catalog";
 import { isBlobStorageUrl } from "@/lib/studio-media-classification";
@@ -225,7 +226,7 @@ export async function executeTargetedCharacterVariantEdit(input: {
     createdAt: new Date().toISOString(),
     sourceCharacterId: turn.selected.characterId ?? identity.id,
   });
-  if (projected.length > 4000) {
+  if (projected.length > STUDIO_CHARACTER_APPEARANCE_MEMORY_MAX) {
     return { ok: false, code: "MEMORY_FULL", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
   }
   let clothingUrl: string | null = null;
@@ -291,7 +292,7 @@ export async function executeTargetedCharacterVariantEdit(input: {
     createdAt: new Date().toISOString(),
     sourceCharacterId: turn.selected.characterId ?? identity.id,
   });
-  if (nextMemory.length > 4000) {
+  if (nextMemory.length > STUDIO_CHARACTER_APPEARANCE_MEMORY_MAX) {
     return { ok: false, code: "MEMORY_FULL", paidGenerationStarted: true, providerCalls: 1, hcConsumed: billed.billing.estimatedCredits };
   }
   const updated = await updateStudioCharacter(identity.id, input.viewer, { appearanceMemory: nextMemory });

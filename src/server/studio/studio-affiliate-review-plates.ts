@@ -18,6 +18,7 @@ import { loadDirectorMemory } from "@/server/studio/director-memory";
 import { ensureIsolatedCertificationWallet } from "@/server/studio/isolated-cert-wallet";
 import { storedImageDataUrl } from "@/server/studio/studio-character-media-data";
 import { updateStudioCharacter } from "@/server/studio/studio-character-service";
+import { STUDIO_CHARACTER_APPEARANCE_MEMORY_MAX } from "@/lib/studio-character-validation";
 import type { SessionUser } from "@/server/auth/session";
 
 const PLATE_IDS = ["affiliate-plate-walk", "affiliate-plate-smoke", "affiliate-plate-reveal"] as const;
@@ -166,7 +167,7 @@ export async function executeAffiliateReviewPlates(input: {
       createdAt: new Date().toISOString(),
       sourceCharacterId: plateOwnerId,
     });
-    if (projected.length > 4000) {
+    if (projected.length > STUDIO_CHARACTER_APPEARANCE_MEMORY_MAX) {
       return { ok: false, code: "MEMORY_FULL", paidGenerationStarted: calls > 0, providerCalls: calls, hcConsumed: spent };
     }
     const refs = index === 2 ? humanRefs : mascotRefs;
@@ -225,7 +226,7 @@ export async function executeAffiliateReviewPlates(input: {
       createdAt: new Date().toISOString(),
       sourceCharacterId: plateOwnerId,
     });
-    if (nextMemory.length > 4000) {
+    if (nextMemory.length > STUDIO_CHARACTER_APPEARANCE_MEMORY_MAX) {
       return { ok: false, code: "MEMORY_FULL", paidGenerationStarted: true, providerCalls: calls, hcConsumed: spent };
     }
     const updated = await updateStudioCharacter(plateOwnerId, input.viewer, { appearanceMemory: nextMemory });

@@ -25,6 +25,7 @@ function isAcceptedReferenceUrl(value: string): boolean {
 
 export const STUDIO_CHARACTER_NAME_MAX = 120;
 export const STUDIO_CHARACTER_TEXT_MAX = 4000;
+export const STUDIO_CHARACTER_APPEARANCE_MEMORY_MAX = 12000;
 
 export type StudioCharacterVoiceInput = {
   voiceEnabled?: boolean;
@@ -127,7 +128,7 @@ function parseCharacterVoiceFields(raw: StudioCharacterVoiceInput) {
 
 function parseCharacterMemoryFields(raw: StudioCharacterMemoryInput) {
   return {
-    appearanceMemory: trimMemoryText(raw.appearanceMemory, STUDIO_CHARACTER_TEXT_MAX),
+    appearanceMemory: trimMemoryText(raw.appearanceMemory, STUDIO_CHARACTER_APPEARANCE_MEMORY_MAX),
     personalityMemory: trimMemoryText(raw.personalityMemory, STUDIO_CHARACTER_TEXT_MAX),
     continuityNotes: trimMemoryText(raw.continuityNotes, STUDIO_CHARACTER_TEXT_MAX),
     defaultClothing: trimMemoryText(raw.defaultClothing, STUDIO_CHARACTER_TEXT_MAX),
