@@ -20,6 +20,7 @@ import { planMusicStoryboard } from "@/lib/studio-music-storyboard";
 import { isolatedCertificationAllowed, isolatedCertificationPaidAllowed } from "@/lib/studio-fase576d-isolated-certification";
 import { ensureIsolatedCertificationWallet } from "@/server/studio/isolated-cert-wallet";
 import { affiliateCharacterProposals, affiliateFilmBudgetA, affiliateFilmBudgetB, isAffiliateFilmBrief } from "@/lib/studio-affiliate-film-budget";
+import { characterVariantKind, findOwnedRealisticVariant, officialCanonicalCharacterName, ownedRealisticVariantReady } from "@/lib/studio-character-production-lock";
 
 export const dynamic = "force-dynamic";
 
@@ -138,12 +139,22 @@ export async function POST(request: Request) {
   const memory = ownerId ? await loadDirectorMemory(ownerId) : null;
   const memoryNames = memory?.characters.map((item) => item.name) ?? [];
   const requestText = thread.join("\n");
-  const convertedPortrait = (needle: RegExp) => memory?.characters.some((item) => needle.test(item.name) && /realist/i.test(item.name) && item.portraitConverted) === true;
-  if (/(designer)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && !convertedPortrait(/designer/i)) {
+  const convertedPortrait = (canonical: string) => {
+    const original = memory?.characters.find((item) => officialCanonicalCharacterName(item.name) === canonical && characterVariantKind(item.name) !== "realistic")
+      ?? { id: "", name: canonical };
+    return ownedRealisticVariantReady(findOwnedRealisticVariant(memory?.characters ?? [], original));
+  };
+  if (/(designer)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && !convertedPortrait("DESIGNER")) {
     proposal.questions.push("DESIGNER Realistisch ontbreekt. Ik stel die variant eerst voor. Er start nog geen betaalde generatie.");
   }
-  if (/(rasta)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && !convertedPortrait(/rasta/i)) {
+  if (/(rasta)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && !convertedPortrait("Rasta")) {
     proposal.questions.push("RASTA Realistisch ontbreekt. Ik stel die variant eerst voor. Er start nog geen betaalde generatie.");
+  }
+  if (/(designer)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && convertedPortrait("DESIGNER")) {
+    proposal.questions.push("DESIGNER Realistisch staat al in de bibliotheek. Toon dat bestaande portret eerst. Er start geen nieuwe generatie.");
+  }
+  if (/(rasta)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && convertedPortrait("Rasta")) {
+    proposal.questions.push("RASTA Realistisch staat al in de bibliotheek. Toon dat bestaande portret eerst. Er start geen nieuwe generatie.");
   }
   if (/\beva\b/i.test(requestText) && !memoryNames.some((name) => /\beva\b/i.test(name))) {
     proposal.questions.push("Eva staat nog niet als personage in de bibliotheek. Ik stel eerst een stem en, als zij in beeld komt, een referentie voor. Er start nog geen betaalde generatie.");

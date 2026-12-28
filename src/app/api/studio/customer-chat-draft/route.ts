@@ -6,6 +6,7 @@ import { quoteMotion1080p, quoteViduLipsync } from "@/lib/studio-2-customer-pric
 import { activeActionHc } from "@/lib/studio-production-price-catalog";
 import { ensureCustomerChatProject, readCustomerChatDraft, readLatestCustomerChatDraft, saveCustomerChatDraft } from "@/server/studio/customer-chat-draft-store";
 import { interpretCreativeProduction } from "@/server/studio/customer-interpretation";
+import { characterPortraitConverted, characterVariantKind, findOwnedRealisticVariant, officialCanonicalCharacterName, ownedRealisticVariantReady } from "@/lib/studio-character-production-lock";
 
 export const runtime = "nodejs";
 
@@ -53,15 +54,21 @@ export async function POST(request: Request) {
     const { prisma } = await import("@/lib/prisma");
     const library = await prisma.studioCharacter.findMany({
       where: { ownerId: user.id },
-      select: { id: true, name: true },
-      take: 48,
+      select: { id: true, name: true, description: true, visualKeywords: true },
+      take: 80,
     });
     const names = library.map((item) => item.name);
-    const missingRealistic = ["RASTA", "DESIGNER"].filter((canonical) => !names.some((name) => name.toLocaleLowerCase("nl").includes(canonical.toLocaleLowerCase("nl")) && /realist/i.test(name)));
+    const realisticReady = (canonical: string) => {
+      const original = library.find((item) => officialCanonicalCharacterName(item.name) === canonical && characterVariantKind(item.name) !== "realistic")
+        ?? { id: "", name: canonical };
+      const variant = findOwnedRealisticVariant(library, original);
+      return ownedRealisticVariantReady(variant ? { ...variant, portraitConverted: characterPortraitConverted(variant.description) } : null);
+    };
+    const missingRealistic = ["RASTA", "DESIGNER", "CHEFF"].filter((canonical) => !realisticReady(canonical === "RASTA" ? "Rasta" : canonical));
     const libraryNote = [
       `Beschikbare personages: ${names.join(", ") || "geen"}.`,
-      names.some((name) => /CHEFF Realistisch/i.test(name)) ? "CHEFF Realistisch is beschikbaar." : "CHEFF Realistisch ontbreekt.",
-      missingRealistic.length ? `Ontbrekende realistische varianten: ${missingRealistic.join(", ")}. Genereer die niet.` : "",
+      realisticReady("CHEFF") ? "CHEFF Realistisch is beschikbaar." : "CHEFF Realistisch ontbreekt.",
+      missingRealistic.length ? `Ontbrekende realistische varianten: ${missingRealistic.join(", ")}. Zoek eerst bestaande goedgekeurde varianten. Genereer die niet opnieuw.` : "Bestaande realistische varianten worden hergebruikt.",
       `Bekende catalogus: beeldgeneratie ${activeActionHc("image_generation") ?? "ongeprijsd"} HC, stem ${activeActionHc("voice_generation") ?? "ongeprijsd"} HC, geluidseffect ${activeActionHc("sfx_generation") ?? "ongeprijsd"} HC.`,
       `1080p-beweging catalogHc=${String(quoteMotion1080p(5).catalogHc)}; een ontbrekende prijs is geen nul en geen technische schatting.`,
       `Lipsync catalogHc=${String(quoteViduLipsync(5).catalogHc)}; een ontbrekende prijs is geen nul.`,

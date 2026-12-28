@@ -109,7 +109,43 @@ export function styleConversionTargets<T extends { id: string; name: string }>(m
 
 export function characterPortraitConverted(description: string | null | undefined): boolean {
   const text = description ?? "";
-  return /fotorealistische (stijl)?variant/i.test(text) && !/wacht op betaalde goedkeuring/i.test(text);
+  return /(fotorealistische|realistische|realistic|photoreal(?:istic)?)\s+(stijl)?variant/i.test(text)
+    && !/wacht op betaalde goedkeuring/i.test(text);
+}
+
+export type RealisticVariantLookupRow = {
+  id: string;
+  name: string;
+  description?: string | null;
+  visualKeywords?: string | null;
+  parentCharacterId?: string | null;
+  referenceStorageKey?: string | null;
+  portraitConverted?: boolean;
+};
+
+/** Find an existing realistic variant for this owner before any new portrait is generated. */
+export function findOwnedRealisticVariant<T extends RealisticVariantLookupRow>(
+  rows: T[],
+  original: { id: string; name: string },
+): T | null {
+  const canonical = officialCanonicalCharacterName(original.name) ?? canonicalCharacterName(original.name);
+  const matches = rows.filter((row) => {
+    if (!row.id || row.id === original.id) return false;
+    if (characterVariantKind(row.name) !== "realistic") return false;
+    const parentId = parentCharacterIdFromRecord(row);
+    if (parentId && original.id && parentId === original.id) return true;
+    const rowCanonical = officialCanonicalCharacterName(row.name) ?? canonicalCharacterName(row.name);
+    return Boolean(canonical) && rowCanonical === canonical;
+  });
+  return matches.find((row) => row.portraitConverted === true || characterPortraitConverted(row.description))
+    ?? matches[0]
+    ?? null;
+}
+
+export function ownedRealisticVariantReady(row: RealisticVariantLookupRow | null | undefined): boolean {
+  if (!row) return false;
+  if (/wacht op betaalde goedkeuring/i.test(row.description ?? "")) return false;
+  return row.portraitConverted === true || characterPortraitConverted(row.description);
 }
 
 export function styleVariantPortraitPending(input: {

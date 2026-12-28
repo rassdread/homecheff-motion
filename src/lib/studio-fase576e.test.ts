@@ -12,7 +12,9 @@ import { readFileSync } from "node:fs";
 import { ISOLATED_CERT_EMAIL } from "./studio-fase576d-isolated-certification";
 import {
   characterPortraitConverted,
+  findOwnedRealisticVariant,
   latestStyleConversionRequest,
+  ownedRealisticVariantReady,
   styleConversionTargets,
   styleVariantPortraitPending,
 } from "./studio-character-production-lock";
@@ -58,6 +60,33 @@ test("style conversion targets only the named originals and ignores HomeCheff br
     { id: "sergio", name: "HomeCheff - The Journey - Sergio" },
   ]);
   assert.deepEqual(targets.map((row) => row.id), ["designer", "rasta"]);
+});
+
+test("existing realistic variants are found by parent identity before a new portrait is generated", () => {
+  const original = { id: "cmxgs7h62001xkw08ipk56exl", name: "HomeCheff - The Journey - DESIGNER" };
+  const recovered = findOwnedRealisticVariant([
+    { id: original.id, name: original.name, description: "Warm, elegant, confident, playful, sharp humor." },
+    {
+      id: "cmy1tq1vz000j2j15l176uehd",
+      name: "DESIGNER Realistisch",
+      description: "Realistische variant van DESIGNER. Het oorspronkelijke personage blijft staan.",
+      visualKeywords: "photorealistic [identity:parent:cmxgs7h62001xkw08ipk56exl]",
+    },
+  ], original);
+  assert.equal(recovered?.id, "cmy1tq1vz000j2j15l176uehd");
+  assert.equal(characterPortraitConverted("Realistische variant van DESIGNER. Het oorspronkelijke personage blijft staan."), true);
+  assert.equal(ownedRealisticVariantReady(recovered), true);
+  const pending = findOwnedRealisticVariant([
+    {
+      id: "pending-designer",
+      name: "DESIGNER Realistisch",
+      description: "Stijlvariant van HomeCheff - The Journey - DESIGNER. Het oorspronkelijke personage blijft staan. De portretconversie wacht op betaalde goedkeuring.",
+    },
+  ], original);
+  assert.equal(ownedRealisticVariantReady(pending), false);
+  const source = readFileSync(new URL("../app/api/studio/customer-plan/route.ts", import.meta.url), "utf8");
+  assert.equal(source.includes("findOwnedRealisticVariant"), true);
+  assert.equal(source.includes("Er start geen nieuwe generatie."), true);
 });
 
 test("an unpaid copied portrait stays pending until the photoreal conversion finishes", () => {

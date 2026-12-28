@@ -5,7 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { characterPortraitConverted, inheritCharacterLocks, officialCanonicalCharacterName, stampParentCharacterId, styleConversionRequestedCanonicalNames, styleVariantPortraitPending, variantRecordName } from "@/lib/studio-character-production-lock";
+import { characterPortraitConverted, findOwnedRealisticVariant, inheritCharacterLocks, officialCanonicalCharacterName, stampParentCharacterId, styleConversionRequestedCanonicalNames, styleVariantPortraitPending, variantRecordName } from "@/lib/studio-character-production-lock";
 import { planCharacterStyleConversion, type CharacterStyleTarget } from "@/lib/studio-character-style-conversion";
 import { isolatedCertificationAllowed, isolatedCertificationPaidAllowed } from "@/lib/studio-fase576d-isolated-certification";
 import { isHomeCheffOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
@@ -77,10 +77,14 @@ export async function prepareInheritedStyleVariant(input: {
   });
   if (!plan.requested) return { ok: false, code: "CONVERSION_NOT_REQUESTED" };
   const variantName = variantRecordName(original.name, input.toStyle ?? plan.toStyle);
-  const existing = await prisma.studioCharacter.findFirst({
-    where: { ownerId: input.viewer.id, name: variantName },
-    select: { id: true, name: true, referenceImageUrl: true, referenceStorageKey: true },
+  const owned = await prisma.studioCharacter.findMany({
+    where: { ownerId: input.viewer.id },
+    select: { id: true, name: true, referenceImageUrl: true, referenceStorageKey: true, description: true, visualKeywords: true },
+    take: 80,
   });
+  const targetStyle = input.toStyle ?? plan.toStyle;
+  const existing = owned.find((row) => row.name === variantName)
+    ?? (targetStyle === "photoreal-human" ? findOwnedRealisticVariant(owned, { id: original.id, name: original.name }) : null);
   let variantId = existing?.id ?? "";
   let reused = Boolean(existing);
   if (!existing) {

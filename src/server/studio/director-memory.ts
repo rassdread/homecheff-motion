@@ -4,11 +4,20 @@
  */
 
 import { prisma } from "@/lib/prisma";
-import { characterPortraitConverted } from "@/lib/studio-character-production-lock";
+import { characterPortraitConverted, characterVariantKind, ownedRealisticVariantReady } from "@/lib/studio-character-production-lock";
 import { HOMECHEFF_SERIES_CHARACTER_IDS, isHomeCheffSeriesOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
 
 export type DirectorMemorySnapshot = {
-  characters: Array<{ id: string; name: string; role: string; slug: string; voiceId: string | null; portraitConverted: boolean }>;
+  characters: Array<{
+    id: string;
+    name: string;
+    role: string;
+    slug: string;
+    voiceId: string | null;
+    portraitConverted: boolean;
+    description: string;
+    visualKeywords: string;
+  }>;
   voices: Array<{ id: string; title: string; voiceId: string | null }>;
   brands: Array<{ id: string; name: string }>;
   productions: Array<{ id: string; title: string | null; status: string; versions: number }>;
@@ -23,9 +32,9 @@ export async function loadDirectorMemory(ownerId: string): Promise<DirectorMemor
   const [characters, voices, brands, productions] = await Promise.all([
     prisma.studioCharacter.findMany({
       where: characterWhere,
-      select: { id: true, name: true, role: true, slug: true, voiceProfile: true, description: true },
+      select: { id: true, name: true, role: true, slug: true, voiceProfile: true, description: true, visualKeywords: true, referenceImageUrl: true },
       orderBy: { name: "asc" },
-      take: 40,
+      take: 80,
     }),
     prisma.studioLibraryAsset.findMany({
       where: { ownerId, family: "voice", status: "active" },
@@ -57,7 +66,16 @@ export async function loadDirectorMemory(ownerId: string): Promise<DirectorMemor
       role: character.role,
       slug: character.slug,
       voiceId: character.voiceProfile?.replace(/^library:/, "").trim() || null,
-      portraitConverted: characterPortraitConverted(character.description),
+      description: character.description ?? "",
+      visualKeywords: character.visualKeywords ?? "",
+      portraitConverted: ownedRealisticVariantReady({
+        id: character.id,
+        name: character.name,
+        description: character.description,
+        visualKeywords: character.visualKeywords,
+        portraitConverted: characterPortraitConverted(character.description)
+          || (characterVariantKind(character.name) === "realistic" && Boolean(character.referenceImageUrl) && !/wacht op betaalde goedkeuring/i.test(character.description ?? "")),
+      }),
     })),
     voices: voices.map((voice) => ({
       id: voice.id,
