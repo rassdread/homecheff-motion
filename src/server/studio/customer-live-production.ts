@@ -604,6 +604,49 @@ export async function readLiveProduction(userId: string, projectId: string) {
   return readState(project.studioHandoffJson);
 }
 
+async function remountLiveMontageForEdit(input: { userId: string; projectId: string; versionNote: string }): Promise<LiveState> {
+  const before = await readLiveProduction(input.userId, input.projectId);
+  const previousVersion = before?.previewVersion ?? 0;
+  const previousMaster = before?.masterUrl ?? null;
+  const bins = await resolveFfmpegBinaries();
+  if (bins.ffmpegExists) {
+    return finishLiveMontage({
+      userId: input.userId,
+      projectId: input.projectId,
+      previewKind: "final",
+      force: true,
+      forceNewVersion: true,
+      versionNote: input.versionNote,
+    });
+  }
+  const base = getVideoWorkerBaseUrl();
+  const secret = getVideoWorkerSecret();
+  if (!base || !secret) throw new Error("WORKER_MONTAGE_UNAVAILABLE");
+  const res = await fetch(`${base}/jobs/live-montage/process`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      userId: input.userId,
+      projectId: input.projectId,
+      previewKind: "final",
+      force: true,
+      forceNewVersion: true,
+      versionNote: input.versionNote,
+    }),
+    signal: AbortSignal.timeout(270_000),
+  });
+  const body = (await res.json().catch(() => ({}))) as { ok?: boolean; code?: string };
+  if (!res.ok || body.ok === false) throw new Error(body.code || "WORKER_MONTAGE_FAILED");
+  const waitUntil = Date.now() + 240_000;
+  while (Date.now() < waitUntil) {
+    const next = await readLiveProduction(input.userId, input.projectId);
+    if (next && ((next.previewVersion ?? 0) > previousVersion || (next.masterUrl && next.masterUrl !== previousMaster))) return next;
+    if (next?.status === "failed") throw new Error(next.error || "WORKER_MONTAGE_FAILED");
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
+  throw new Error("WORKER_MONTAGE_INCOMPLETE");
+}
+
 export async function applyLiveSoundEdit(input: { userId: string; projectId: string; instruction: string }) {
   const { parseEventSoundInstruction } = await import("@/lib/studio-event-sfx");
   const { defaultAudioLayers } = await import("@/lib/studio-audio-layers");
@@ -623,19 +666,23 @@ export async function applyLiveSoundEdit(input: { userId: string; projectId: str
   state.sfxCues = edit.cues;
   state.audioLayers = { ...(state.audioLayers ?? defaultAudioLayers(edit.cues)), cues: edit.cues, musicReturnAfterCueId: edit.musicReturn ? (edit.cues.find((cue) => cue.family === "reggae_drumfill")?.id ?? null) : state.audioLayers?.musicReturnAfterCueId ?? null };
   await saveState(project.id, state);
-  const done = await finishLiveMontage({ userId: input.userId, projectId: input.projectId, force: true, forceNewVersion: true, versionNote: "Geluidslaag aangepast" });
-  await publishStudioNotification({
-    ownerId: input.userId,
-    email: "",
-    projectId: input.projectId,
-    kind: "preview_changed",
-    eventKey: `${input.projectId}:preview:${done.previewVersion ?? done.quoteHash}`,
-    internalQcPassed: done.internalQcPassed === true,
-    incomplete: false,
-    rejected: false,
-    previewVersion: done.previewVersion,
-  });
-  return { ok: true as const, pictureRegen: false, live: done, summary: edit.summary };
+  try {
+    const done = await remountLiveMontageForEdit({ userId: input.userId, projectId: input.projectId, versionNote: "Geluidslaag aangepast" });
+    await publishStudioNotification({
+      ownerId: input.userId,
+      email: "",
+      projectId: input.projectId,
+      kind: "preview_changed",
+      eventKey: `${input.projectId}:preview:${done.previewVersion ?? done.quoteHash}`,
+      internalQcPassed: done.internalQcPassed === true,
+      incomplete: false,
+      rejected: false,
+      previewVersion: done.previewVersion,
+    });
+    return { ok: true as const, pictureRegen: false, live: done, summary: edit.summary };
+  } catch (error) {
+    return { ok: false as const, code: error instanceof Error ? error.message : "WORKER_MONTAGE_FAILED", summary: "De geluidswijziging is niet afgerond. Het beeld blijft staan." };
+  }
 }
 
 export async function applyLiveMusicVolumeEdit(input: { userId: string; projectId: string; instruction: string }) {
@@ -657,7 +704,7 @@ export async function applyLiveMusicVolumeEdit(input: { userId: string; projectI
   state.audioLayers = { ...(state.audioLayers ?? defaultAudioLayers(state.sfxCues ?? [])), standaloneMusicVolume: nextVolume };
   state.musicVolumeAdjusted = true;
   await saveState(project.id, state);
-  const done = await finishLiveMontage({ userId: input.userId, projectId: input.projectId, force: true, forceNewVersion: true, versionNote: "Muziekvolume aangepast" });
+  const done = await remountLiveMontageForEdit({ userId: input.userId, projectId: input.projectId, versionNote: "Muziekvolume aangepast" });
   await publishStudioNotification({
     ownerId: input.userId,
     email: "",

@@ -489,9 +489,12 @@ app.post("/jobs/live-montage/process", requireWorkerAuth, async (req, res) => {
   }
   RUNNING.add(jobKey);
   const previewKind = req.body?.previewKind === "storyboard" ? "storyboard" : "final";
+  const force = req.body?.force === true;
+  const forceNewVersion = req.body?.forceNewVersion === true;
+  const versionNote = typeof req.body?.versionNote === "string" ? req.body.versionNote : undefined;
   res.status(200).json({ ok: true, status: "running" });
   try {
-    await finishLiveMontage({ userId, projectId, previewKind });
+    await finishLiveMontage({ userId, projectId, previewKind, force, forceNewVersion, versionNote });
   } catch (error) {
     const code = error instanceof Error ? error.message : "LIVE_MONTAGE_FAILED";
     await failLiveMontage({ userId, projectId, error: code }).catch(() => undefined);

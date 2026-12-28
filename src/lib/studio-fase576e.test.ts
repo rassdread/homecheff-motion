@@ -196,6 +196,9 @@ test("a failed live reservation is reserved again and a finished storyboard prev
   assert.equal(proposal.includes("soundProjectId"), true);
   assert.equal(proposal.includes("conceptProjectId || new URLSearchParams(window.location.search).get(\"projectId\")"), true);
   assert.equal(proposal.indexOf("isEventSoundInstruction(next)") < proposal.indexOf("directed.intent === \"other\""), true);
+  assert.equal(proposal.includes("isEventSoundInstruction(next) || isMusicVolumeInstruction(next)"), true);
+  assert.equal(production.includes("remountLiveMontageForEdit"), true);
+  assert.equal(production.includes("forceNewVersion: true"), true);
   const studioApp = readFileSync(new URL("../app/studio/app/page.tsx", import.meta.url), "utf8");
   assert.equal(studioApp.includes("get(\"edit\")"), true);
   assert.equal(studioApp.includes("soundProjectId"), true);
@@ -220,6 +223,7 @@ test("a failed live reservation is reserved again and a finished storyboard prev
   const worker = readFileSync(new URL("../../worker/video-worker.ts", import.meta.url), "utf8");
   assert.equal(worker.includes("failLiveMontage"), true);
   assert.equal(worker.includes("status: \"running\""), true);
+  assert.equal(worker.includes("forceNewVersion"), true);
   assert.equal(montage.includes("export async function failLiveMontage"), true);
   const resume = "Hervat de gezamenlijke rooktransformatie. Gebruik de goedgekeurde mascottebeelden. Dialogen en Eva volgen na beoordeling. Akkoord met 191 HC. Geen automatische retries.";
   assert.equal(isAffiliateTransformationOnlyRequest([FILM_BRIEF, resume]), true);

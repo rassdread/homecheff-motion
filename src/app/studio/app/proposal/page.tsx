@@ -890,9 +890,11 @@ export default function CustomerProposalPage() {
       if (body.draft) {
         const stored = { ...body.draft, projectId: body.projectId ?? body.draft.projectId };
         rememberActiveChatDraft(stored);
-        if (stored.summary) rememberNote([stored.summary, body.followUpQuestion].filter(Boolean).join(" "), next);
+        if (!(isEventSoundInstruction(next) || isMusicVolumeInstruction(next))) {
+          if (stored.summary) rememberNote([stored.summary, body.followUpQuestion].filter(Boolean).join(" "), next);
+          if (stored.studioReplies?.length) setStudioReplies(stored.studioReplies);
+        }
         if (stored.projectId) setConceptProjectId(stored.projectId);
-        if (stored.studioReplies?.length) setStudioReplies(stored.studioReplies);
         return stored;
       }
       return production;
