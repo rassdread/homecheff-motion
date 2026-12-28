@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { classifyChatDirectorIntent } from "./studio-chat-director";
 import { detectCharacterStyleConversion } from "./studio-character-style-conversion";
-import { isAffiliateSmokeFilmBrief, planAffiliateLiveShots } from "./studio-affiliate-live-plan";
+import { isAffiliateSmokeFilmBrief, isAffiliateTransformationOnlyRequest, planAffiliateLiveShots } from "./studio-affiliate-live-plan";
+import { applyApprovedAffiliatePlates, selectApprovedAffiliateLooks } from "./studio-affiliate-approved-plates";
 import { planLiveShots } from "./studio-live-shot-plan";
 import { quoteLiveCustomerProduction } from "./studio-live-customer-quote";
 import { paidLiveGenerationAllowed } from "./studio-live-paid-gate";
@@ -125,6 +126,31 @@ test("affiliate smoke brief plans two start-end fragments, dialogue, Eva and smo
     assert.equal(quote.priced, true);
     assert.equal(quote.totalHc <= 659, true);
     assert.equal(quote.lines.some((line) => line.id.startsWith("end-plate-")), true);
+    const transformationMessage = "Start nu de gezamenlijke rooktransformatie volgens de eerder goedgekeurde regie. Gebruik de goedgekeurde mascotte-startplaat. Na beoordeling gaan we verder met de dialogen en Eva's affiliate-uitleg.";
+    assert.equal(isAffiliateTransformationOnlyRequest([FILM_BRIEF, transformationMessage]), true);
+    const transformation = planLiveShots({ messages: [FILM_BRIEF, transformationMessage], characters: library });
+    assert.equal(transformation.shots.length, 2);
+    assert.equal(transformation.shots[0]?.id, "affiliate-walk-smoke");
+    assert.equal(transformation.shots[1]?.id, "affiliate-smoke-reveal");
+    assert.equal(transformation.sfxCues?.some((cue) => /footsteps/i.test(cue.label)), true);
+    const reused = applyApprovedAffiliatePlates(transformation.shots, {
+      walkUrl: "https://example.test/walk.png",
+      smokeUrl: "https://example.test/smoke.png",
+      revealUrl: "https://example.test/reveal.png",
+    });
+    const reusedQuote = quoteLiveCustomerProduction(reused, { sfx: 1, music: false });
+    assert.equal(reusedQuote.lines.filter((line) => line.action === "image_reuse").length, 4);
+    assert.equal(reusedQuote.totalHc <= 207, true);
+    const selected = selectApprovedAffiliateLooks([
+      { id: "affiliate-plate-walk", name: "Gezamenlijke startplaat mascottes", clothing: "", hair: "", accessories: "", isDefault: false, imageUrl: "https://example.test/old-walk.png", createdAt: "2026-12-28T14:44:00.000Z" },
+      { id: "targeted-review-74cbe995", name: "Gezamenlijke startplaat mascottes ter beoordeling cbe995", clothing: "", hair: "", accessories: "", isDefault: false, imageUrl: "https://example.test/walk.png", createdAt: "2026-12-28T16:41:00.000Z" },
+      { id: "affiliate-plate-smoke", name: "Volledige rookbedekking", clothing: "", hair: "", accessories: "", isDefault: false, imageUrl: "https://example.test/smoke.png", createdAt: "2026-12-28T15:44:00.000Z" },
+      { id: "affiliate-plate-reveal", name: "Gezamenlijke eindplaat fotorealistisch", clothing: "", hair: "", accessories: "", isDefault: false, imageUrl: "https://example.test/old-reveal.png", createdAt: "2026-12-28T15:45:00.000Z" },
+      { id: "targeted-review-2f156900", name: "Gezamenlijke eindplaat fotorealistisch ter beoordeling 156900", clothing: "", hair: "", accessories: "", isDefault: false, imageUrl: "https://example.test/reveal.png", createdAt: "2026-12-28T16:23:00.000Z" },
+    ]);
+    assert.equal(selected.walk?.id, "targeted-review-74cbe995");
+    assert.equal(selected.reveal?.id, "targeted-review-2f156900");
+    assert.equal(selected.smoke?.id, "affiliate-plate-smoke");
     const older = planLiveShots({
       messages: ["Ik wil een cinematografische affiliatefilm voor HomeCheff waarin CHEFF, RASTA en DESIGNER vanuit hun originele mascottevorm transformeren naar fotorealistische personages en uiteindelijk samenkomen.", "Drie scènes."],
       characters: library,

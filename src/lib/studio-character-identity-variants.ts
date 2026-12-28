@@ -205,6 +205,15 @@ export function latestReviewLook(group: CharacterIdentityGroup): CharacterVarian
   return reviews.sort((left, right) => (left.createdAt ?? "").localeCompare(right.createdAt ?? "")).at(-1) ?? null;
 }
 
+export function latestPortraitReviewLook(group: CharacterIdentityGroup): CharacterVariantCandidate | null {
+  const reviews = group.variants.filter((variant) => (
+    Boolean(variant.lookId)
+    && (/^targeted-review/.test(variant.lookId ?? "") || /ter beoordeling/i.test(variant.name))
+    && !/startplaat|eindplaat|rookbedekking|mascotte/i.test(`${variant.name} ${variant.lookId}`)
+  ));
+  return reviews.sort((left, right) => (left.createdAt ?? "").localeCompare(right.createdAt ?? "")).at(-1) ?? null;
+}
+
 export function namedLookFromMessage(group: CharacterIdentityGroup, message: string): CharacterVariantCandidate | null {
   const text = message.toLocaleLowerCase("nl");
   const aliasId = /affiliate-plate-walk|mascotte-startplaat|originele mascotte-startplaat|startplaat mascottes/.test(text)
@@ -431,7 +440,10 @@ export function planCharacterVariantTurn(input: {
   const named = group ? (namedLookFromMessage(group, input.message) ?? selectCanonicalPortraitFromMessage(group, input.message) ?? selectVariantCandidate(group, input.message)) : null;
   const clothingReference = group ? selectClothingReferenceVariant(group, input.message) : null;
   const approveCanonical = Boolean(group && wantsCanonicalApproval(input.message));
-  const selected = named ?? (group && (approveCanonical || wantsReviewPlates(input.message)) ? latestReviewLook(group) : null)
+  const portraitApproval = Boolean(approveCanonical && /portret|canonieke fotorealistische referentie/i.test(input.message));
+  const selected = named
+    ?? (group && portraitApproval ? latestPortraitReviewLook(group) : null)
+    ?? (group && (approveCanonical || wantsReviewPlates(input.message)) ? latestReviewLook(group) : null)
     ?? (group && (followUp || changes.hair.length || changes.clothing.length || changes.appearance.length || wantsImageCorrection(input.message)) ? latestReviewLook(group) : null);
   const alreadyCanonical = Boolean(approveCanonical && selected?.approval === "approved");
   const reviewPlates = Boolean(wantsReviewPlates(input.message) && (!approveCanonical || alreadyCanonical) && !wantsImageCorrection(input.message));

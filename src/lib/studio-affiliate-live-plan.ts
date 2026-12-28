@@ -20,6 +20,14 @@ export function isAffiliateSmokeFilmBrief(text: string): boolean {
   return isAffiliateFilmBrief(value) && /(rook|smoke|eva|transformatieplek|verdwijnen volledig)/.test(value);
 }
 
+export function isAffiliateTransformationOnlyRequest(messages: string[]): boolean {
+  const last = folded(messages.at(-1) ?? "");
+  if (!last) return false;
+  const startsTransformation = /start nu de gezamenlijke rooktransformatie|alleen de gezamenlijke rooktransformatie|start nu de rooktransformatie/.test(last);
+  const holdsDialogue = /na beoordeling|nog geen dialoog|dialogen en eva/.test(last);
+  return startsTransformation || (/rooktransformatie/.test(last) && holdsDialogue);
+}
+
 function pickCharacter(characters: NamedCharacter[], key: "cheff" | "designer" | "rasta", realistic: boolean): string {
   const matches = characters.filter((item) => folded(item.name).includes(key));
   const preferred = matches.find((item) => realistic === /realist|fotorealist/.test(folded(item.name)));
@@ -36,7 +44,7 @@ function pickEva(characters: NamedCharacter[]): string {
   return characters.find((item) => /\beva\b/.test(folded(item.name)))?.name ?? "Eva";
 }
 
-export function planAffiliateLiveShots(characters: NamedCharacter[] = []): {
+export function planAffiliateLiveShots(characters: NamedCharacter[] = [], options?: { transformationOnly?: boolean }): {
   title: string;
   shots: LiveShot[];
   sfxCues: EventSfxCue[];
@@ -144,32 +152,111 @@ export function planAffiliateLiveShots(characters: NamedCharacter[] = []): {
     },
   ];
 
-  const sfxCues: EventSfxCue[] = [
-    {
-      id: "affiliate-smoke-burst",
-      kind: "reveal",
-      shotId: "affiliate-walk-smoke",
-      label: "Rook, lichtflitsen en vonken",
-      family: "custom",
-      pitch: "mid",
-      afterSpeech: false,
-      offsetSeconds: 3.2,
-      durationSeconds: 1.8,
-      volume: 0.86,
-    },
-    {
-      id: "affiliate-reveal-whoosh",
-      kind: "scene_change",
-      shotId: "affiliate-smoke-reveal",
-      label: "Rook trekt op",
-      family: "whoosh",
-      pitch: "low",
-      afterSpeech: false,
-      offsetSeconds: 1.4,
-      durationSeconds: 1.2,
-      volume: 0.7,
-    },
-  ];
+  const sfxCues: EventSfxCue[] = options?.transformationOnly
+    ? [
+      {
+        id: "affiliate-walk-footsteps",
+        kind: "movement",
+        shotId: "affiliate-walk-smoke",
+        label: "Synchronized footsteps of three people walking toward an energy source, close cinematic, no voice",
+        family: "custom",
+        pitch: "mid",
+        afterSpeech: false,
+        offsetSeconds: 0.15,
+        durationSeconds: 2.8,
+        volume: 0.78,
+      },
+      {
+        id: "affiliate-energy-charge",
+        kind: "surprise",
+        shotId: "affiliate-walk-smoke",
+        label: "Rising electrical energy discharge with crackling sparks, cinematic, no voice",
+        family: "custom",
+        pitch: "high",
+        afterSpeech: false,
+        offsetSeconds: 2.5,
+        durationSeconds: 1.4,
+        volume: 0.82,
+      },
+      {
+        id: "affiliate-smoke-burst",
+        kind: "reveal",
+        shotId: "affiliate-walk-smoke",
+        label: "Powerful smoke burst, light flashes and transformation impact, cinematic, no voice",
+        family: "custom",
+        pitch: "low",
+        afterSpeech: false,
+        offsetSeconds: 3.3,
+        durationSeconds: 1.7,
+        volume: 0.9,
+      },
+      {
+        id: "affiliate-smoke-whoosh",
+        kind: "scene_change",
+        shotId: "affiliate-smoke-reveal",
+        label: "Rookovergang",
+        family: "whoosh",
+        pitch: "low",
+        afterSpeech: false,
+        offsetSeconds: 0.1,
+        durationSeconds: 1.1,
+        volume: 0.72,
+      },
+      {
+        id: "affiliate-reveal-whoosh",
+        kind: "scene_change",
+        shotId: "affiliate-smoke-reveal",
+        label: "Rook trekt op",
+        family: "whoosh",
+        pitch: "mid",
+        afterSpeech: false,
+        offsetSeconds: 1.3,
+        durationSeconds: 1.2,
+        volume: 0.74,
+      },
+      {
+        id: "affiliate-reveal-footsteps",
+        kind: "movement",
+        shotId: "affiliate-smoke-reveal",
+        label: "Three people walking toward camera after smoke clears, synchronized footsteps, cinematic, no voice",
+        family: "custom",
+        pitch: "mid",
+        afterSpeech: false,
+        offsetSeconds: 2.1,
+        durationSeconds: 2.6,
+        volume: 0.8,
+      },
+    ]
+    : [
+      {
+        id: "affiliate-smoke-burst",
+        kind: "reveal",
+        shotId: "affiliate-walk-smoke",
+        label: "Rook, lichtflitsen en vonken",
+        family: "custom",
+        pitch: "mid",
+        afterSpeech: false,
+        offsetSeconds: 3.2,
+        durationSeconds: 1.8,
+        volume: 0.86,
+      },
+      {
+        id: "affiliate-reveal-whoosh",
+        kind: "scene_change",
+        shotId: "affiliate-smoke-reveal",
+        label: "Rook trekt op",
+        family: "whoosh",
+        pitch: "low",
+        afterSpeech: false,
+        offsetSeconds: 1.4,
+        durationSeconds: 1.2,
+        volume: 0.7,
+      },
+    ];
 
-  return { title: AFFILIATE_LIVE_TITLE, shots, sfxCues };
+  return {
+    title: AFFILIATE_LIVE_TITLE,
+    shots: options?.transformationOnly ? shots.filter((shot) => shot.id === "affiliate-walk-smoke" || shot.id === "affiliate-smoke-reveal") : shots,
+    sfxCues,
+  };
 }

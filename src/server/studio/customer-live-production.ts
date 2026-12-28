@@ -45,6 +45,8 @@ import { seriesAppliesToEpisode } from "@/lib/studio-series-library";
 import { publishStudioNotification } from "@/server/studio/live-notification-store";
 import { recordInfraCost, recordQcCost } from "@/server/studio/live-cost-recorder";
 import { quoteLiveCustomerProduction } from "@/lib/studio-live-customer-quote";
+import { applyApprovedAffiliatePlates } from "@/lib/studio-affiliate-approved-plates";
+import { loadApprovedAffiliatePlates } from "@/server/studio/studio-affiliate-approved-plates";
 import { extendLiveCustomerHc, reserveLiveCustomerHc, settleLiveCustomerHc } from "@/server/studio/live-customer-hc";
 import { completeCostEvent } from "@/server/provider-cost/provider-cost-event";
 import { estimateElevenLabsTtsCostUsd, LIVE_IMAGE_EDIT_MAX_USD, OPENAI_VISION_BASE_USD } from "@/lib/studio-cost-estimates";
@@ -902,8 +904,17 @@ export async function advanceLiveProduction(input: {
     await saveState(project.id, state);
   }
   if (!state) throw new Error("LIVE_STATE_MISSING");
+  if (state.shots.some((shot) => shot.id.startsWith("affiliate-"))) {
+    const plates = await loadApprovedAffiliatePlates(input.userId);
+    if (!plates) {
+      return { ok: false as const, status: 409, code: "APPROVED_PLATES_REQUIRED", reason: "De goedgekeurde startplaat, rookplaat en eindplaat ontbreken. Er is niets besteld.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
+    }
+    state.shots = applyApprovedAffiliatePlates(state.shots, plates);
+    await saveState(project.id, state);
+  }
   if (state.chargeHc && !state.hcReservationId && !state.hcSettled) {
-    const quote = quoteLiveCustomerProduction(state.shots, { sfx: state.sfxCues?.length ?? 0, music: state.musicIntent === "GENERATE_NEW_MUSIC" });
+    const affiliateSfx = state.shots.some((shot) => shot.id.startsWith("affiliate-"));
+    const quote = quoteLiveCustomerProduction(state.shots, { sfx: affiliateSfx ? Math.min(1, state.sfxCues?.length ?? 0) : (state.sfxCues?.length ?? 0), music: state.musicIntent === "GENERATE_NEW_MUSIC" });
     if (!quote.priced) {
       return { ok: false as const, status: 409, code: "PRICE_REQUIRED", reason: "Een noodzakelijk onderdeel heeft nog geen klantprijs. De productie is niet gratis gestart.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
     }

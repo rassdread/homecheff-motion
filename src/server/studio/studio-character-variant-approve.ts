@@ -48,9 +48,18 @@ export async function approveCanonicalCharacterLook(input: {
     select: { id: true, name: true, appearanceMemory: true, voiceProfile: true, referenceImageUrl: true },
   });
   if (!identity) return { ok: false, code: "CHARACTER_NOT_FOUND", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
-  const look = parseCharacterLooks(identity.appearanceMemory).looks.find((item) => item.id === turn.selected?.lookId);
+  const storeId = turn.selected.characterId ?? identity.id;
+  const store = storeId === identity.id
+    ? identity
+    : await prisma.studioCharacter.findFirst({
+      where: { id: storeId, ownerId: input.viewer.id },
+      select: { id: true, name: true, appearanceMemory: true, voiceProfile: true, referenceImageUrl: true },
+    });
+  if (!store) return { ok: false, code: "CHARACTER_NOT_FOUND", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
+  const look = parseCharacterLooks(store.appearanceMemory ?? "").looks.find((item) => item.id === turn.selected?.lookId)
+    ?? parseCharacterLooks(identity.appearanceMemory ?? "").looks.find((item) => item.id === turn.selected?.lookId);
   if (!look?.imageUrl) return { ok: false, code: "LOOK_NOT_FOUND", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
-  const previewUrl = `/api/studio/characters/${identity.id}/media?kind=look&refId=${look.id}`;
+  const previewUrl = `/api/studio/characters/${store.id}/media?kind=look&refId=${look.id}`;
   if (input.confirmed !== true) {
     return {
       ok: true,
@@ -76,16 +85,20 @@ export async function approveCanonicalCharacterLook(input: {
   });
   const realistic = findOwnedRealisticVariant(owned, { id: identity.id, name: identity.name });
   if (!realistic) return { ok: false, code: "REALISTIC_VARIANT_MISSING", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
-  const nextMemory = upsertCharacterLook(identity.appearanceMemory, {
+  const approvedLook = {
     ...look,
-    status: "approved",
+    status: "approved" as const,
     isDefault: false,
     name: look.name.replace(/ ter beoordeling(?: [a-z0-9]+)?$/i, " goedgekeurd"),
-  });
+  };
+  const nextMemory = upsertCharacterLook(identity.appearanceMemory, approvedLook);
   if (nextMemory.length > STUDIO_CHARACTER_APPEARANCE_MEMORY_MAX) {
     return { ok: false, code: "MEMORY_FULL", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
   }
-  let realisticMemory = [look.hair, look.clothing].filter(Boolean).join(". ") || realistic.appearanceMemory || "";
+  let realisticMemory = realistic.appearanceMemory || [look.hair, look.clothing].filter(Boolean).join(". ") || "";
+  if (parseCharacterLooks(realisticMemory).looks.some((item) => item.id === look.id)) {
+    realisticMemory = upsertCharacterLook(realisticMemory, approvedLook);
+  }
   if (realistic.referenceImageUrl && realistic.referenceImageUrl !== imageUrl) {
     const previousId = `${realistic.id}-previous`;
     const alreadyKept = parseCharacterLooks(realisticMemory).looks.some((item) => item.id === previousId || item.imageUrl === realistic.referenceImageUrl)

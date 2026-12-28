@@ -527,3 +527,61 @@ test("variant selection, private media and comparison stay on authenticated Stud
   assert.equal(imageCore.includes("referenceImages: params.referenceImages"), true);
   assert.equal(CHARACTER_RESOLVER_VERSION, "575-identity-variant-v1");
 });
+
+test("canonical DESIGNER portrait approval selects the improved portrait, not the latest plate correction", () => {
+  const withPortraitAndPlates = [
+    designer,
+    {
+      ...designerRealistic,
+      appearanceMemory: upsertCharacterLook(upsertCharacterLook(upsertCharacterLook("", {
+        id: "targeted-review-2a0f0f35",
+        name: "DESIGNER Realistisch ter beoordeling 0f0f35",
+        clothing: "lila blouse, nette pantalon",
+        hair: "lange volle natuurlijke krullen met subtiele honingblonde highlights",
+        accessories: "",
+        isDefault: false,
+        status: "candidate",
+        imageUrl: "/api/studio/library/media/portraitasset",
+        style: "fotorealistisch",
+        origin: "gerichte bewerking ter beoordeling",
+        createdAt: "2026-12-28T16:20:45.392Z",
+      }), {
+        id: "targeted-review-2f156900",
+        name: "Gezamenlijke eindplaat fotorealistisch ter beoordeling 156900",
+        clothing: "goedgekeurde realistische kleding, blanco CHEFF-schort",
+        hair: "",
+        accessories: "",
+        isDefault: false,
+        status: "candidate",
+        imageUrl: "/api/studio/library/media/revealasset",
+        style: "fotorealistisch",
+        origin: "gerichte bewerking ter beoordeling",
+        createdAt: "2026-12-28T16:23:43.752Z",
+      }), {
+        id: "targeted-review-74cbe995",
+        name: "Gezamenlijke startplaat mascottes ter beoordeling cbe995",
+        clothing: "originele mascottekleding, blanco CHEFF-schort",
+        hair: "",
+        accessories: "",
+        isDefault: false,
+        status: "candidate",
+        imageUrl: "/api/studio/library/media/walkasset",
+        style: "originele mascotte",
+        origin: "gerichte bewerking ter beoordeling",
+        createdAt: "2026-12-28T16:41:06.490Z",
+      }),
+    },
+    library[2]!,
+  ];
+  const turn = planCharacterVariantTurn({
+    message: "Leg het verbeterde DESIGNER-portret definitief vast als canonieke fotorealistische referentie.",
+    characters: withPortraitAndPlates,
+  });
+  assert.equal(turn.approveCanonical, true);
+  assert.equal(turn.selected?.lookId, "targeted-review-2a0f0f35");
+  assert.equal(turn.selected?.characterId, designerRealistic.id);
+  assert.equal(turn.hc, 0);
+  const approve = readFileSync(new URL("../server/studio/studio-character-variant-approve.ts", import.meta.url), "utf8");
+  assert.equal(approve.includes("turn.selected.characterId"), true);
+  assert.equal(approve.includes("realistic.appearanceMemory"), true);
+});

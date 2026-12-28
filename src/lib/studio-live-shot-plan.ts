@@ -16,7 +16,7 @@ import { customerFinalPose, finalPosePrompt, homecheffFinalPose } from "@/lib/st
 import type { SeriesIdentity } from "@/lib/studio-series-identity";
 import { clothingPrompt, episode3ChristmasVisitChoices, selectOutfit } from "@/lib/studio-live-clothing";
 import { applyLockedObjectPrompts, inferLockedObjects } from "@/lib/studio-live-object-continuity";
-import { isAffiliateSmokeFilmBrief, planAffiliateLiveShots } from "@/lib/studio-affiliate-live-plan";
+import { isAffiliateSmokeFilmBrief, isAffiliateTransformationOnlyRequest, planAffiliateLiveShots } from "@/lib/studio-affiliate-live-plan";
 
 export type LiveShot = {
   id: string;
@@ -168,7 +168,9 @@ export function planLiveShots(input: { messages: string[]; title?: string | null
     return { title: EPISODE_3_TITLE, catalogPriced: liveCatalogPriced(locked), shots: locked, sfxCues: chatSfx?.cues ?? episode3SfxCues() };
   }
   if (isAffiliateSmokeFilmBrief(input.messages.join("\n"))) {
-    const affiliate = planAffiliateLiveShots(input.characters ?? []);
+    const affiliate = planAffiliateLiveShots(input.characters ?? [], {
+      transformationOnly: isAffiliateTransformationOnlyRequest(input.messages),
+    });
     const chatSfx = parseEventSoundInstruction(input.messages.join("\n"), affiliate.sfxCues);
     return {
       title: input.title?.trim() || affiliate.title,
