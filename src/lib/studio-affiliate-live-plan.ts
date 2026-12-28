@@ -4,6 +4,7 @@
  */
 
 import { isAffiliateFilmBrief } from "@/lib/studio-affiliate-film-budget";
+import { affiliateFloorContacts, placeContactFootsteps } from "@/lib/studio-contact-sfx";
 import type { EventSfxCue } from "@/lib/studio-event-sfx";
 import type { LiveShot } from "@/lib/studio-live-shot-plan";
 
@@ -69,6 +70,66 @@ export function planAffiliateLiveShots(characters: NamedCharacter[] = [], option
 
   const shots: LiveShot[] = [
     {
+      id: "affiliate-pre-designer",
+      seconds: 5,
+      speaker: designer,
+      speech: "Hoe zou het zijn om écht mens te zijn?",
+      subtitle: "Hoe zou het zijn om écht mens te zijn?",
+      lipsync: true,
+      offScreen: false,
+      characters: mascots,
+      locationId: "affiliate-energy",
+      prompt: [
+        "Vertical 9:16 cinematic still.",
+        "The original mascots CHEFF, DESIGNER and RASTA stand together near a mysterious energy source.",
+        "DESIGNER looks curious and asks the question. CHEFF and RASTA listen and react.",
+        "Natural expressions: curiosity and light wonder. No oversized permanent smile.",
+        "Keep adult human scale and the canonical clothing of each mascot.",
+        "One mouth moves later in lipsync. Listeners keep closed mouths.",
+        noPortal,
+      ].join(" "),
+    },
+    {
+      id: "affiliate-pre-rasta",
+      seconds: 5,
+      speaker: rasta,
+      speech: "Zullen we het ontdekken?",
+      subtitle: "Zullen we het ontdekken?",
+      lipsync: true,
+      offScreen: false,
+      characters: mascots,
+      locationId: "affiliate-energy",
+      prompt: [
+        "Vertical 9:16 cinematic still.",
+        "The original mascots CHEFF, DESIGNER and RASTA stand together near a mysterious energy source.",
+        "RASTA answers with eager curiosity. DESIGNER and CHEFF react.",
+        "Natural expressions: curiosity, wonder and light tension. No oversized permanent smile.",
+        "Keep adult human scale and the canonical clothing of each mascot.",
+        "One mouth moves later in lipsync. Listeners keep closed mouths.",
+        noPortal,
+      ].join(" "),
+    },
+    {
+      id: "affiliate-pre-cheff",
+      seconds: 5,
+      speaker: cheff,
+      speech: "Kom, we gaan!",
+      subtitle: "Kom, we gaan!",
+      lipsync: true,
+      offScreen: false,
+      characters: mascots,
+      locationId: "affiliate-energy",
+      prompt: [
+        "Vertical 9:16 cinematic still.",
+        "The original mascots CHEFF, DESIGNER and RASTA stand together near a mysterious energy source.",
+        "CHEFF is determined and invites the others to go. DESIGNER and RASTA react.",
+        "Natural expressions: determination and tension. No oversized permanent smile.",
+        "Keep adult human scale and the canonical clothing of each mascot.",
+        "One mouth moves later in lipsync. Listeners keep closed mouths.",
+        noPortal,
+      ].join(" "),
+    },
+    {
       id: "affiliate-walk-smoke",
       seconds: 5,
       speaker: null,
@@ -127,14 +188,15 @@ export function planAffiliateLiveShots(characters: NamedCharacter[] = [], option
       id: "affiliate-dialogue",
       seconds: 5,
       speaker: rastaReal,
-      speech: "We zijn écht! Maar hoe gaan we geld verdienen?",
-      subtitle: "We zijn écht! Maar hoe gaan we geld verdienen?",
+      speech: "Wauw! Maar hoe gaan we nu geld verdienen?",
+      subtitle: "Wauw! Maar hoe gaan we nu geld verdienen?",
       lipsync: true,
       offScreen: false,
       characters: humans,
       locationId: "affiliate-energy",
       prompt: [
         "Vertical 9:16 cinematic still.",
+        "Photorealistic CHEFF, DESIGNER and RASTA look surprised at themselves and at each other.",
         "Photorealistic RASTA speaks. Photorealistic CHEFF and DESIGNER listen with closed mouths.",
         "One mouth moves later in lipsync. Keep canonical clothing.",
         noPortal,
@@ -142,10 +204,10 @@ export function planAffiliateLiveShots(characters: NamedCharacter[] = [], option
     },
     {
       id: "affiliate-eva",
-      seconds: 5,
+      seconds: 8,
       speaker: eva,
-      speech: "Je verdient commissie bij iedere geldige betaalde aankoop, niet bij een klik of aanmelding alleen.",
-      subtitle: "Commissie alleen bij een geldige betaalde aankoop.",
+      speech: "Word HomeCheff-affiliate. Deel onze video's met je persoonlijke link en verdien commissie bij betaald gebruik dat meetelt.",
+      subtitle: "Word HomeCheff-affiliate. Deel je persoonlijke link en verdien commissie bij betaald gebruik dat meetelt.",
       lipsync: true,
       offScreen: false,
       characters: [eva, cheffReal],
@@ -159,20 +221,10 @@ export function planAffiliateLiveShots(characters: NamedCharacter[] = [], option
     },
   ];
 
+  const contactSteps = placeContactFootsteps(affiliateFloorContacts());
   const sfxCues: EventSfxCue[] = options?.transformationOnly
     ? [
-      {
-        id: "affiliate-walk-footsteps",
-        kind: "movement",
-        shotId: "affiliate-walk-smoke",
-        label: "Synchronized footsteps of three people walking toward an energy source, close cinematic, no voice",
-        family: "custom",
-        pitch: "mid",
-        afterSpeech: false,
-        offsetSeconds: 0.15,
-        durationSeconds: 2.8,
-        volume: 0.78,
-      },
+      ...contactSteps.filter((cue) => cue.shotId === "affiliate-walk-smoke" || cue.shotId === "affiliate-smoke-reveal"),
       {
         id: "affiliate-energy-charge",
         kind: "surprise",
@@ -221,20 +273,9 @@ export function planAffiliateLiveShots(characters: NamedCharacter[] = [], option
         durationSeconds: 1.2,
         volume: 0.74,
       },
-      {
-        id: "affiliate-reveal-footsteps",
-        kind: "movement",
-        shotId: "affiliate-smoke-reveal",
-        label: "Three people walking toward camera after smoke clears, synchronized footsteps, cinematic, no voice",
-        family: "custom",
-        pitch: "mid",
-        afterSpeech: false,
-        offsetSeconds: 2.1,
-        durationSeconds: 2.6,
-        volume: 0.8,
-      },
     ]
     : [
+      ...contactSteps,
       {
         id: "affiliate-smoke-burst",
         kind: "reveal",

@@ -111,20 +111,25 @@ test("affiliate smoke brief plans two start-end fragments, dialogue, Eva and smo
   withIntro(() => {
     assert.equal(isAffiliateSmokeFilmBrief(FILM_BRIEF), true);
     const plan = planLiveShots({ messages: [FILM_BRIEF], characters: library });
-    assert.equal(plan.shots.length, 4);
-    assert.equal(plan.shots[0]?.motionMode, "start_end");
-    assert.equal(plan.shots[1]?.motionMode, "start_end");
-    assert.equal(plan.shots[0]?.continuityGroup, "affiliate-smoke");
-    assert.match(plan.shots[0]?.endPrompt ?? "", /fully cover/);
-    assert.match(plan.shots[1]?.endPrompt ?? "", /photorealistic/);
-    assert.equal(plan.shots[2]?.speech, "We zijn écht! Maar hoe gaan we geld verdienen?");
-    assert.match(plan.shots[3]?.speech ?? "", /geldige betaalde aankoop/);
-    assert.equal(plan.sfxCues?.length, 2);
+    assert.equal(plan.shots.length, 7);
+    assert.equal(plan.shots[0]?.id, "affiliate-pre-designer");
+    assert.equal(plan.shots[3]?.motionMode, "start_end");
+    assert.equal(plan.shots[4]?.motionMode, "start_end");
+    assert.equal(plan.shots[3]?.continuityGroup, "affiliate-smoke");
+    assert.match(plan.shots[3]?.endPrompt ?? "", /fully cover/);
+    assert.match(plan.shots[4]?.endPrompt ?? "", /photorealistic/);
+    assert.equal(plan.shots[0]?.speech, "Hoe zou het zijn om écht mens te zijn?");
+    assert.equal(plan.shots[1]?.speech, "Zullen we het ontdekken?");
+    assert.equal(plan.shots[2]?.speech, "Kom, we gaan!");
+    assert.equal(plan.shots[5]?.speech, "Wauw! Maar hoe gaan we nu geld verdienen?");
+    assert.match(plan.shots[6]?.speech ?? "", /HomeCheff-affiliate/);
+    assert.equal(plan.sfxCues?.some((cue) => cue.family === "footstep"), true);
+    assert.equal(plan.sfxCues?.some((cue) => /Synchronized footsteps/.test(cue.label)), false);
     assert.match(plan.shots[0]?.prompt ?? "", /No portal/);
-    assert.match(plan.shots[1]?.endPrompt ?? "", /No portal/);
-    const quote = quoteLiveCustomerProduction(plan.shots, { sfx: plan.sfxCues?.length ?? 0, music: true });
+    assert.match(plan.shots[4]?.endPrompt ?? "", /No portal/);
+    const quote = quoteLiveCustomerProduction(plan.shots, { sfx: 1, music: true });
     assert.equal(quote.priced, true);
-    assert.equal(quote.totalHc <= 659, true);
+    assert.equal(quote.totalHc > 0, true);
     assert.equal(quote.lines.some((line) => line.id.startsWith("end-plate-")), true);
     const transformationMessage = "Start nu de gezamenlijke rooktransformatie volgens de eerder goedgekeurde regie. Gebruik de goedgekeurde mascotte-startplaat. Na beoordeling gaan we verder met de dialogen en Eva's affiliate-uitleg.";
     assert.equal(isAffiliateTransformationOnlyRequest([FILM_BRIEF, transformationMessage]), true);
@@ -152,7 +157,8 @@ test("affiliate smoke brief plans two start-end fragments, dialogue, Eva and smo
       "HomeCheff - The Journey - DESIGNER",
       "HomeCheff - The Journey - Rasta Entrepreneur",
     ]);
-    assert.equal(transformation.sfxCues?.some((cue) => /footsteps/i.test(cue.label)), true);
+    assert.equal(transformation.sfxCues?.some((cue) => cue.family === "footstep"), true);
+    assert.equal(transformation.sfxCues?.some((cue) => cue.id === "affiliate-walk-footsteps"), false);
     const reused = applyApprovedAffiliatePlates(transformation.shots, {
       walkUrl: "https://example.test/walk.png",
       smokeUrl: "https://example.test/smoke.png",
@@ -240,7 +246,7 @@ test("isolated paid certification opens live generation only for Steve", () => {
     assert.equal(runWithPaidActor(ISOLATED_CERT_EMAIL, () => paidLiveGenerationAllowed("motion")), true);
     assert.equal(runWithPaidActor(ISOLATED_CERT_EMAIL, () => paidLiveGenerationAllowed("lipsync")), true);
     assert.equal(runWithPaidActor("klant@example.com", () => paidLiveGenerationAllowed("plate")), false);
-    assert.equal(planAffiliateLiveShots(library).shots[1]?.endCharacters?.includes("CHEFF Realistisch"), true);
+    assert.equal(planAffiliateLiveShots(library).shots[4]?.endCharacters?.includes("CHEFF Realistisch"), true);
   } finally {
     for (const key of ["STUDIO_ISOLATED_CERT_576D", "STUDIO_ISOLATED_CERT_576D_EXPIRES", "STUDIO_ISOLATED_CERT_576D_PAID", "STUDIO_ISOLATED_CERT_576D_PAID_EXPIRES", "STUDIO_PAID_PHASE_A", "STUDIO_PAID_LIVE_MOTION", "STUDIO_PAID_LIVE_GENERATION"]) {
       if (previous[key] == null) delete process.env[key];

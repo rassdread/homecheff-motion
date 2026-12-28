@@ -28,7 +28,7 @@ export function liveFollowUpDecision(input: {
 } {
   const status = (input.status ?? "draft") as LiveFollowUpStatus;
   const incomplete = !input.masterUrl || status === "needs_review" || status === "failed" || status === "generating" || status === "animating" || status === "awaiting_first_approval";
-  const musicOrStyle = /muziek|ondertitel|logo|volume|geluid/i.test(input.instruction);
+  const musicOrStyle = /muziek|ondertitel|logo|volume|geluid|voetstap|footstep|sfx/i.test(input.instruction);
   if (incomplete && musicOrStyle) {
     return {
       allowed: false,
@@ -45,7 +45,7 @@ export function liveFollowUpDecision(input: {
       reason: "De productie is gestopt. Studio kan de oorzaak bespreken en een nieuw voorstel maken. Er start geen automatische betaalde hergeneratie.",
     };
   }
-  if (status === "completed" && input.masterUrl) {
+  if ((status === "completed" || status === "awaiting_final_approval") && input.masterUrl) {
     return {
       allowed: true,
       remount: musicOrStyle,

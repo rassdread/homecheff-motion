@@ -23,6 +23,7 @@ import { generateElevenLabsMusic, generateElevenLabsSfx } from "@/lib/elevenlabs
 import { paidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
 import { enterPaidActor } from "@/lib/studio-paid-actor";
 import { whooshFfmpegFilter } from "@/lib/studio-live-whoosh";
+import { footstepFfmpegFilter, shoeFromCueLabel } from "@/lib/studio-live-footstep";
 import { musicRightsFor } from "@/lib/studio-music-rights";
 import { musicReuseDecision, musicWishFromMessages, type MusicIntent } from "@/lib/studio-music-intent";
 import { fase511MusicAllows, estimatedMusicUsd, readFase511MusicLedger } from "@/lib/studio-fase511-music-budget";
@@ -570,7 +571,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   }
   const plannedCues = (state.sfxCues?.length ? state.sfxCues : planLiveShots({ messages: state.messages, title: state.title }).sfxCues ?? []).map((cue) => ({
     ...cue,
-    volume: cue.family === "whoosh" ? cue.volume : Math.max(cue.volume, cue.family === "chew" ? 2.4 : cue.family === "reggae_drumfill" ? 0.72 : /zak|bag|ritsel/i.test(cue.label) ? 3.2 : cue.pitch === "low" ? 0.74 : 0.78),
+    volume: cue.family === "whoosh" || cue.family === "footstep" ? cue.volume : Math.max(cue.volume, cue.family === "chew" ? 2.4 : cue.family === "reggae_drumfill" ? 0.72 : /zak|bag|ritsel/i.test(cue.label) ? 3.2 : cue.pitch === "low" ? 0.74 : 0.78),
   }));
   await restoreUploadedSfxCueUrls(state, plannedCues);
   const layers = {
@@ -593,6 +594,12 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     if (cue.family === "whoosh") {
       const cuePath = path.join(dir, `${cue.id}.wav`);
       await run(bins.ffmpegPath, ["-y", "-f", "lavfi", "-i", whooshFfmpegFilter(cue.pitch === "low" ? "back" : "out"), cuePath]);
+      resolvedCues.push({ ...cue, url: cuePath });
+      continue;
+    }
+    if (cue.family === "footstep") {
+      const cuePath = path.join(dir, `${cue.id}.wav`);
+      await run(bins.ffmpegPath, ["-y", "-f", "lavfi", "-i", footstepFfmpegFilter(shoeFromCueLabel(cue.label), Math.round(cue.offsetSeconds * 10)), cuePath]);
       resolvedCues.push({ ...cue, url: cuePath });
       continue;
     }
@@ -646,7 +653,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
       const timing = shotStarts.get(cue.shotId);
       const start = timing ? cueStartSeconds({ shotStart: timing.start, shotSeconds: timing.seconds, speechSeconds: timing.speechSeconds, cue }) : cue.offsetSeconds;
       const delayMs = Math.round(start * 1000);
-      filters.push(`[${index + 1}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${(cue.volume * layers.sfxVolume).toFixed(3)},adelay=${delayMs}|${delayMs}[s${index}]`);
+      filters.push(`[${index + 1}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${(cue.volume * layers.sfxVolume).toFixed(3)}${cuePanFilter(cue.pan)},adelay=${delayMs}|${delayMs}[s${index}]`);
     });
     const mixInputs = resolvedCues.map((_, index) => `[s${index}]`).join("");
     filters.push(`[0:a]volume=${layers.dialogueVolume.toFixed(3)},loudnorm=I=-16:TP=-1.5:LRA=11[dlg]`);
@@ -665,7 +672,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
       sfxOnly.push("-i", cue.url!);
       const timing = shotStarts.get(cue.shotId);
       const start = timing ? cueStartSeconds({ shotStart: timing.start, shotSeconds: timing.seconds, speechSeconds: timing.speechSeconds, cue }) : cue.offsetSeconds;
-      sfxFilters.push(`[${index}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${cue.volume.toFixed(3)},adelay=${Math.round(start * 1000)}|${Math.round(start * 1000)},apad,atrim=duration=${cursor}[s${index}]`);
+      sfxFilters.push(`[${index}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${cue.volume.toFixed(3)}${cuePanFilter(cue.pan)},adelay=${Math.round(start * 1000)}|${Math.round(start * 1000)},apad,atrim=duration=${cursor}[s${index}]`);
     });
     sfxFilters.push(`${resolvedCues.map((_, index) => `[s${index}]`).join("")}amix=inputs=${resolvedCues.length}:duration=longest:dropout_transition=0:normalize=0[sfx]`);
     await run(bins.ffmpegPath, [...sfxOnly, "-filter_complex", sfxFilters.join(";"), "-map", "[sfx]", "-c:a", "aac", "-t", String(cursor), sfxStem]);
@@ -1102,6 +1109,14 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     unexpectedSilenceCount: unexpected.length,
     commercialCards: sequentialFinish ? commercialCardsFromPlan(sequentialFinish).filter((card) => card.id !== "emma") : undefined,
   };
+}
+
+function cuePanFilter(pan?: number): string {
+  if (typeof pan !== "number" || !Number.isFinite(pan) || pan === 0) return "";
+  const clamped = Math.max(-1, Math.min(1, pan));
+  const left = (1 - clamped) / 2 + 0.15;
+  const right = (1 + clamped) / 2 + 0.15;
+  return `,pan=stereo|c0=${left.toFixed(3)}*c0+${(0.18 * (1 - Math.abs(clamped))).toFixed(3)}*c1|c1=${right.toFixed(3)}*c1+${(0.18 * (1 - Math.abs(clamped))).toFixed(3)}*c0`;
 }
 
 function sfxPrompt(cue: EventSfxCue): string {

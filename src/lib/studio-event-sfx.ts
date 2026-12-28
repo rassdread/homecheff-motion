@@ -3,6 +3,8 @@
  * A sound change stays on the audio layers and does not start a new picture generation.
  */
 
+import { affiliateFloorContacts, isFootstepBedCue, replaceFootstepBedsWithContacts } from "@/lib/studio-contact-sfx";
+
 export type EventSfxKind =
   | "reveal"
   | "reaction"
@@ -18,12 +20,13 @@ export type EventSfxCue = {
   kind: EventSfxKind;
   shotId: string;
   label: string;
-  family: "christmas_bell" | "reggae_drumfill" | "chew" | "whoosh" | "custom";
+  family: "christmas_bell" | "reggae_drumfill" | "chew" | "whoosh" | "custom" | "footstep";
   pitch: "high" | "mid" | "low";
   afterSpeech: boolean;
   offsetSeconds: number;
   durationSeconds: number;
   volume: number;
+  pan?: number;
   url?: string | null;
 };
 
@@ -131,6 +134,7 @@ export function isEventSoundInstruction(message: string): boolean {
     || (/muziek/.test(text) && /(terugkomen|daarna weer)/.test(text))
     || (/(bel|dong|geluid|drum|whoosh|overgang)/.test(text) && /(harder|zachter|lager|later|halve seconde)/.test(text))
     || /(whoosh|futuristisch geluid|overgangsgeluid|zelfde overgang)/.test(text)
+    || (/(voetstap|voetstappen|footstep)/.test(text) && /(synchron|vloercontact|verwijder|rustig|zachter|looppas|contact)/.test(text))
   );
 }
 
@@ -139,6 +143,22 @@ export function parseEventSoundInstruction(message: string, existing: EventSfxCu
   const cues = existing.map((cue) => ({ ...cue }));
   let changed = false;
   let musicReturn = false;
+
+  if (/(voetstap|voetstappen|footstep)/.test(text) && /(synchron|vloercontact|verwijder|rustig|zachter|looppas|contact)/.test(text)) {
+    const affiliate = cues.some((cue) => cue.shotId.startsWith("affiliate-"));
+    const next = affiliate
+      ? replaceFootstepBedsWithContacts(cues, affiliateFloorContacts())
+      : cues.filter((cue) => !isFootstepBedCue(cue) && cue.family !== "footstep");
+    return {
+      local: true,
+      pictureRegen: false,
+      summary: affiliate
+        ? "Alleen de geluidslaag verandert. De oude voetstappenbedden zijn vervangen door zachte stappen op het echte vloercontact. Beeld en beweging blijven staan."
+        : "Alleen de geluidslaag verandert. De oude voetstappenbedden zijn verwijderd. Nieuwe stappen volgen pas na gemeten vloercontact. Beeld en beweging blijven staan.",
+      cues: next,
+      musicReturn: false,
+    };
+  }
 
   if (/(belletje|kerstbel|ding)/.test(text) && /(ontdekt|ontdekking|boom|plant|ziet)/.test(text)) {
     const first = cues.find((cue) => cue.id === "ep3-ding") ?? cues.find((cue) => cue.family === "christmas_bell" && cue.pitch === "high");

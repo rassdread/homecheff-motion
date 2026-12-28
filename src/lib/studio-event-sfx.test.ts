@@ -18,6 +18,25 @@ test("chat can bind a reveal bell, a lower second discovery and a drumfill witho
   assert.equal(generic?.cues.some((cue) => cue.id === "chat-ding"), true);
   assert.equal(generic?.cues.some((cue) => cue.id.startsWith("ep3-")), false);
   assert.equal(isEventSoundInstruction("Geef die tweede ontdekking een lagere klank."), true);
+  assert.equal(isEventSoundInstruction("Verwijder de bestaande voetstappenlaag en synchroniseer rustige voetstappen op het echte vloercontact."), true);
+  const footsteps = parseEventSoundInstruction(
+    "Verwijder de bestaande voetstappenlaag en synchroniseer rustige voetstappen op het echte vloercontact.",
+    [{
+      id: "affiliate-walk-footsteps",
+      kind: "movement",
+      shotId: "affiliate-walk-smoke",
+      label: "Synchronized footsteps of three people walking toward an energy source, close cinematic, no voice",
+      family: "custom",
+      pitch: "mid",
+      afterSpeech: false,
+      offsetSeconds: 0.15,
+      durationSeconds: 2.8,
+      volume: 0.78,
+    }],
+  );
+  assert.equal(footsteps?.pictureRegen, false);
+  assert.equal(footsteps?.cues.some((cue) => cue.id === "affiliate-walk-footsteps"), false);
+  assert.equal(footsteps?.cues.some((cue) => cue.family === "footstep"), true);
   assert.equal(soundEditRequiresPictureRegen(first), false);
   assert.equal(pictureRegenForAudioLayerChange(), false);
   assert.equal(tiktokPreviewMayBakeIntoMp4("tiktok_cml"), false);

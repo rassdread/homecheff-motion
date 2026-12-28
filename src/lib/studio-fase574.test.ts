@@ -165,6 +165,14 @@ test("failed and incomplete productions do not remount or start paid generation"
   assert.equal(failed.remount, false);
   assert.equal(failed.startPaidGeneration, false);
   assert.equal(incompleteProductionHasNoFinalVideo({ status: "needs_review", masterUrl: null }), true);
+  const reviewSound = liveFollowUpDecision({
+    status: "awaiting_final_approval",
+    masterUrl: "https://example.test/master.mp4",
+    instruction: "Verwijder de bestaande voetstappenlaag en synchroniseer rustige voetstappen op het echte vloercontact.",
+  });
+  assert.equal(reviewSound.allowed, true);
+  assert.equal(reviewSound.remount, true);
+  assert.equal(reviewSound.startPaidGeneration, false);
   const source = readFileSync("src/server/studio/customer-live-production.ts", "utf8");
   assert.match(source, /FOLLOW_UP_NOT_READY/);
   assert.match(source, /PLATE_QC_NEEDS_REVIEW/);
