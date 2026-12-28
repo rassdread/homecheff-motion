@@ -174,9 +174,15 @@ export async function POST(request: Request) {
     memoryNames,
     allowProtectedVariant: Boolean(ownerId),
   });
-  const latestMessage = thread.at(-1) ?? "";
+  const recentMessages = Array.isArray(body?.recentMessages)
+    ? body.recentMessages.filter((item: unknown): item is string => typeof item === "string" && item.trim().length > 0)
+    : [];
+  const latestMessage = typeof body?.latestMessage === "string" && body.latestMessage.trim()
+    ? body.latestMessage.trim()
+    : (recentMessages.at(-1) ?? thread.at(-1) ?? "");
+  const variantHistory = recentMessages.length ? recentMessages.join("\n") : requestText;
   const variantTurn = planCharacterVariantTurn({
-    message: findIdentityGroup(memory?.characters ?? [], latestMessage) ? latestMessage : requestText,
+    message: findIdentityGroup(memory?.characters ?? [], latestMessage) ? latestMessage : `${variantHistory}\n${latestMessage}`.trim(),
     characters: memory?.characters ?? [],
   });
   if (variantTurn.replyNl) proposal.questions.push(variantTurn.replyNl);

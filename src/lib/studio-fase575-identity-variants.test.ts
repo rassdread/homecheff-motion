@@ -221,5 +221,10 @@ test("variant selection, private media and comparison stay on authenticated Stud
   assert.equal(compare.includes("getAuthenticatedUser"), true);
   assert.equal(compare.includes("collectIdentityVariants"), true);
   assert.equal(plan.includes("planCharacterVariantTurn"), true);
+  assert.equal(plan.includes("latestMessage"), true);
+  assert.equal(plan.includes("recentMessages"), true);
+  const proposal = readFileSync(new URL("../app/studio/app/proposal/page.tsx", import.meta.url), "utf8");
+  assert.equal(proposal.includes("latestMessage: messages.at(-1)"), true);
+  assert.equal(proposal.includes("recentMessages: messages.slice(-8)"), true);
   assert.equal(CHARACTER_RESOLVER_VERSION, "575-identity-variant-v1");
 });

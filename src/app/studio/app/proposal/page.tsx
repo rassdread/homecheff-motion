@@ -812,6 +812,8 @@ export default function CustomerProposalPage() {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         messages: currentKey ? currentKey.split("\n") : [savedConcept?.request || music?.title || "Muziekconcept"],
+        latestMessage: messages.at(-1) ?? "",
+        recentMessages: messages.slice(-8),
         references,
         locale: en ? "en" : "nl",
         conceptId: window.sessionStorage.getItem(STUDIO_FILM_CONCEPT_KEY),

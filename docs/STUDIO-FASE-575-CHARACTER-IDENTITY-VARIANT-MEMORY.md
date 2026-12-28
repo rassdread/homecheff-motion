@@ -101,6 +101,7 @@ Nieuw of uitgebreid:
 - Direct geheugen levert `identities` naast de bestaande personagelijst.
 - Klantplan voegt een `variantTurn` toe: hergebruik eerst, geen automatische generatie.
 - De laatst genoemde personage-identiteit wint, zodat een DESIGNER-opdracht in een CHEFF-gesprek niet bij CHEFF blijft hangen.
+- Het klantplan gebruikt daarvoor het laatste chronologische chatbericht, niet de ingekorte voorstelvolgorde.
 - Chat toont beschikbare portretten en laat de klant kiezen.
 - Selectie via `/api/studio/characters/variant-select` start geen generatie en kost 0 HC.
 - Bibliotheek groepeert uitvoeringen onder de canonieke naam.
