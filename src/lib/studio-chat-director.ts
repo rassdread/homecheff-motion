@@ -53,7 +53,9 @@ export function classifyChatDirectorIntent(message: string, earlier?: string[]):
   const text = folded(message);
   if (/akkoord,? zet klaar|zet klaar/.test(text)) return "accept_prepare";
   if (/bevestig.*(kosten|prijs)|kosten bevestig/.test(text)) return "confirm_costs";
-  if (/start.*(productie|animatie)|maak de video nu|start de video/.test(text)) return "start_paid";
+  if (/start nog geen|geen productie|niet starten|nog niet starten|start geen/.test(text)) {
+    /* A refused start is not permission to generate. */
+  } else if (/start.*(productie|animatie)|maak de video nu|start de video/.test(text)) return "start_paid";
   if (/maximaal\s+\d+\s+seconden|maak de video maximaal/.test(text)) return "other";
   if (/andere (outfit|kleding)|geen werkkleding|geen logo|zelfde kleding|kerstbezoek/.test(text)) return "clothing";
   if (parseFlashbackInstruction(message)) return "flashback";

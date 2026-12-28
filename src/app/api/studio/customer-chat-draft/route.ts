@@ -91,14 +91,14 @@ export async function POST(request: Request) {
   const { presentForDirectorPlan } = await import("@/server/studio/director-plan-present");
   const { requestsSemanticVideoAnalysis } = await import("@/lib/studio-semantic-video-analysis");
   let deterministic = "";
-  if (/chef|schort|homecheff|merk|kwaliteit|qc/i.test(lastMessage) && /cheff|plaat|schort|merk/i.test(messages.join("\n"))) {
+  if (/schort|apron/i.test(lastMessage) && /chef|cheff|plaat|qc|kwaliteit/i.test(lastMessage)) {
     deterministic = brandRepairChatReply({
       plateText: "HomeCheff CHEF",
       authorizedReferenceText: "HomeCheff CHEF",
       localRepairPossible: true,
       paidRegenHc: 12,
     });
-  } else if (/45\s*seconden|filmduur|volledige productie/i.test(lastMessage) || (/bevestig/i.test(lastMessage) && /45/.test(messages.join("\n")))) {
+  } else if (/45\s*seconden/i.test(lastMessage) && /bevestig|filmduur|volledige productie/i.test(lastMessage)) {
     deterministic = confirmFilmDurationReply();
   } else if (requestsLocalMontage(lastMessage)) {
     deterministic = montageCostNote();

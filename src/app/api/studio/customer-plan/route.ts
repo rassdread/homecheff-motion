@@ -121,12 +121,23 @@ export async function POST(request: Request) {
     present: { messages: thread, library: merged },
   });
   const memory = ownerId ? await loadDirectorMemory(ownerId) : null;
+  const memoryNames = memory?.characters.map((item) => item.name) ?? [];
+  const requestText = thread.join("\n");
+  if (/(designer)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && !memoryNames.some((name) => /designer/i.test(name) && /realist/i.test(name))) {
+    proposal.questions.push("DESIGNER Realistisch ontbreekt. Ik stel die variant eerst voor. Er start nog geen betaalde generatie.");
+  }
+  if (/(rasta)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && !memoryNames.some((name) => /rasta/i.test(name) && /realist/i.test(name))) {
+    proposal.questions.push("RASTA Realistisch ontbreekt. Ik stel die variant eerst voor. Er start nog geen betaalde generatie.");
+  }
+  if (/\beva\b/i.test(requestText) && !memoryNames.some((name) => /\beva\b/i.test(name))) {
+    proposal.questions.push("Eva staat nog niet als personage in de bibliotheek. Ik stel eerst een stem en, als zij in beeld komt, een referentie voor. Er start nog geen betaalde generatie.");
+  }
   const conversation = buildDirectorConversation({
     proposal,
     insight,
     director,
     availableHc,
-    memoryNames: memory?.characters.map((item) => item.name) ?? [],
+    memoryNames,
     allowProtectedVariant: Boolean(ownerId),
   });
   return NextResponse.json({

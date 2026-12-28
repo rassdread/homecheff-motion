@@ -114,8 +114,8 @@ function motionBlocks(intent: CustomerIntent): number {
     return 0;
   }
   if (intent.parts.includes("replace_scene")) return 1;
-  if (intent.parts.includes("dialogue")) return 2;
   if (intent.seconds) return Math.ceil(intent.seconds / 5);
+  if (intent.parts.includes("dialogue")) return 2;
   return 1;
 }
 
@@ -260,7 +260,7 @@ function questionsFor(intent: CustomerIntent, references: ProposalReference[]): 
   if (intent.parts.includes("location") && countKind(references, "location") === 0 && intent.workflow === "new_video") {
     questions.push(nl ? "Welke locatie gebruik ik?" : "Which location should I use?");
   }
-  if ((intent.workflow === "new_character" || intent.workflow === "new_image" || intent.parts.includes("image_then_speak") || intent.parts.includes("product") || /(foto|photo)/i.test(intent.requestText)) && countKind(references, "image") === 0 && countKind(references, "character") === 0 && !fictionalCharacterRequest(intent.requestText) && !isLampEpisodeRequest(intent.requestText)) {
+  if ((intent.workflow === "new_character" || intent.workflow === "new_image" || intent.parts.includes("image_then_speak") || intent.parts.includes("product") || /\b(foto|photo)\b/i.test(intent.requestText)) && countKind(references, "image") === 0 && countKind(references, "character") === 0 && !fictionalCharacterRequest(intent.requestText) && !isLampEpisodeRequest(intent.requestText)) {
     questions.push(nl ? "Welke foto stuur ik mee?" : "Which photo should I use?");
   }
   if (isSecondEpisodeRequest(intent) && /designer/i.test(intent.requestText) && !isLampEpisodeRequest(intent.requestText)) {
@@ -381,6 +381,15 @@ export function buildCustomerProposal(input: {
     startFrame: countKind(references, "character") + countKind(references, "image") > 0 ? "selected-still" : null,
   });
   const imageDecision = decideImageCommercial({ hasSourceImage: needsImageEdit(intent, references) });
+  const episode = isLampEpisodeRequest(intent.requestText)
+    ? prepareLampEpisode(intent)
+    : isSecondEpisodeRequest(intent)
+      ? prepareSecondEpisode(intent, references.map((reference) => reference.name ?? ""))
+      : null;
+  const lines = episode && episode.script.length > 0 ? episode.script : spokenLinesFrom(intent.requestText);
+  const shots = episode && episode.shots.length > 0 ? episode.shots : customerShots(intent, lines);
+  const expandedQuote = intent.workflow === "new_video" && (intent.seconds ?? 0) > 5;
+  const plateCount = expandedQuote ? Math.max(1, shots.filter((shot) => !shot.reuse).length) : 1;
   const costs: ProposalCost[] = [];
   if (intent.parts.includes("characters") || intent.parts.includes("episode_reuse") || intent.parts.includes("voice") || intent.parts.includes("episode_reuse")) {
     if (intent.parts.includes("characters") || intent.parts.includes("episode_reuse")) {
@@ -406,7 +415,7 @@ export function buildCustomerProposal(input: {
       id: "image-edit",
       action: "image_edit",
       status: editHc == null ? "unpriced" : "priced",
-      hc: editHc,
+      hc: editHc == null ? null : editHc * plateCount,
       proposalHc: editHc == null && intent.workflow === "new_character" ? CHARACTER_EDIT_PROPOSAL_HC : null,
       executed: false,
     });
@@ -419,14 +428,17 @@ export function buildCustomerProposal(input: {
       proposalHc: null,
       executed: false,
     });
+  } else if (expandedQuote) {
+    const sceneHc = activeActionHc("scene_generation") ?? activeActionHc("image_generation");
+    costs.push({
+      id: "scene-plates",
+      action: "scene_generation",
+      status: sceneHc == null ? "unpriced" : "priced",
+      hc: sceneHc == null ? null : sceneHc * plateCount,
+      proposalHc: null,
+      executed: false,
+    });
   }
-  const episode = isLampEpisodeRequest(intent.requestText)
-    ? prepareLampEpisode(intent)
-    : isSecondEpisodeRequest(intent)
-      ? prepareSecondEpisode(intent, references.map((reference) => reference.name ?? ""))
-      : null;
-  const lines = episode && episode.script.length > 0 ? episode.script : spokenLinesFrom(intent.requestText);
-  const shots = episode && episode.shots.length > 0 ? episode.shots : customerShots(intent, lines);
   const assignments = referenceAssignments(intent.requestText);
   const referencePlan = assignments.length === 0
     ? null
@@ -441,19 +453,31 @@ export function buildCustomerProposal(input: {
   });
   const production = chooseCustomerProduction(intent);
   const speaksOnCamera = intent.parts.includes("speak") || intent.parts.includes("dialogue") || intent.parts.includes("reveal") || intent.parts.includes("image_then_speak") || (intent.parts.includes("voice") && intent.parts.includes("characters"));
-  const needsProvenMotion = motionBlocks(intent) > 0;
+  const motionBlockCount = motionBlocks(intent);
+  const needsProvenMotion = motionBlockCount > 0;
   if (needsProvenMotion) {
     const motionHc = activeActionHc("motion_render_5s_1080p_turbo");
     costs.push({
       id: "proven-motion",
       action: "vidu_q3_turbo_1080p_5s",
       status: motionHc == null ? "unpriced" : "priced",
-      hc: motionHc,
-      proposalHc: motionHc ?? quoteMotion1080p(5).technicalHc,
+      hc: motionHc == null ? null : motionHc * (expandedQuote ? motionBlockCount : 1),
+      proposalHc: (motionHc ?? quoteMotion1080p(5).technicalHc) * (expandedQuote ? motionBlockCount : 1),
       executed: false,
     });
   }
   const speakingFaces = Math.max(speaksOnCamera && needsProvenMotion ? 1 : 0, shots.filter((shot) => shot.lipsync === "one-face").length);
+  if (expandedQuote && speakingFaces > 0 && countKind(references, "audio") === 0 && !intent.parts.includes("voice_over")) {
+    const voiceHc = activeActionHc("voice_generation");
+    costs.push({
+      id: "dialogue-voices",
+      action: "voice_generation",
+      status: voiceHc == null ? "unpriced" : "priced",
+      hc: voiceHc == null ? null : voiceHc * speakingFaces,
+      proposalHc: null,
+      executed: false,
+    });
+  }
   for (let index = 0; index < speakingFaces; index += 1) {
     const lipsyncHc = activeActionHc("lipsync_5s");
     costs.push({
@@ -462,6 +486,28 @@ export function buildCustomerProposal(input: {
       status: lipsyncHc == null ? "unpriced" : "priced",
       hc: lipsyncHc,
       proposalHc: lipsyncHc ?? quoteViduLipsync(5).technicalHc,
+      executed: false,
+    });
+  }
+  if (expandedQuote && intent.parts.includes("music")) {
+    const musicHc = activeActionHc("music_generation");
+    costs.push({
+      id: "music",
+      action: "music_generation",
+      status: musicHc == null ? "unpriced" : "priced",
+      hc: musicHc,
+      proposalHc: null,
+      executed: false,
+    });
+  }
+  if (expandedQuote && /(geluidseffect|sound design|sounddesign|\bsfx\b)/i.test(intent.requestText)) {
+    const sfxHc = activeActionHc("sfx_generation");
+    costs.push({
+      id: "sfx",
+      action: "sfx_generation",
+      status: sfxHc == null ? "unpriced" : "priced",
+      hc: sfxHc,
+      proposalHc: null,
       executed: false,
     });
   }
