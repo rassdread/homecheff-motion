@@ -10,6 +10,7 @@ import {
   identityPreservedQcPlan,
   planCharacterVariantTurn,
   requestedVariantChanges,
+  selectClothingReferenceVariant,
 } from "./studio-character-identity-variants";
 import { canonicalCharacterName, findOwnedRealisticVariant } from "./studio-character-production-lock";
 import { CHARACTER_RESOLVER_VERSION } from "./studio-release-compatibility";
@@ -139,6 +140,42 @@ test("explicit variant selection keeps identity and asks for confirmation before
   assert.match(turn.replyNl, /akkoord/);
 });
 
+test("candidate C is the photoreal identity base and candidate D is clothing only", () => {
+  const withLooks = [
+    {
+      ...designer,
+      appearanceMemory: upsertCharacterLook(historicalLookMemory, {
+        id: "designer-lila-3d",
+        name: "DESIGNER lila look",
+        clothing: "lila blouse, navy pantalon, enkellaarsjes, navy baret",
+        hair: "lange golvende bruine haren met honingblonde highlights",
+        accessories: "baret",
+        isDefault: false,
+        status: "candidate",
+        imageUrl: "/api/studio/library/media/lila3dasset",
+        assetId: "lila3dasset",
+        style: "3D-mascotte",
+        origin: "twee-beelden-echt",
+      }),
+    },
+    designerRealistic,
+    library[2]!,
+  ];
+  const message = "Gebruik kandidaat C als fotorealistische identiteitsbasis en kandidaat D uitsluitend als kledingreferentie. Pas DESIGNER aan met lange volle bruine krullen, meer haarvolume, subtiele blonde highlights, een lila blouse en een nette pantalon.";
+  const turn = planCharacterVariantTurn({ message, characters: withLooks });
+  const group = findIdentityGroup(withLooks, message);
+  assert.equal(turn.selected?.characterId, designerRealistic.id);
+  assert.equal(turn.selected?.lookId, null);
+  assert.equal(turn.clothingReference?.lookId, "designer-lila-3d");
+  assert.equal(selectClothingReferenceVariant(group!, message)?.lookId, "designer-lila-3d");
+  assert.equal(turn.targetedEdit, true);
+  assert.equal(turn.paidGenerationStarted, false);
+  assert.equal(turn.hc, 14);
+  assert.match(turn.replyNl, /identiteitsbasis/);
+  assert.match(turn.replyNl, /kledingreferentie/);
+  assert.match(turn.replyNl, /akkoord/);
+});
+
 test("follow-up instructions stay on the same identity and voice", () => {
   assert.equal(classifyVariantFollowUp("Maak haar haar voller."), "fuller-hair");
   assert.equal(classifyVariantFollowUp("Geef haar een andere blouse."), "change-clothing");
@@ -226,5 +263,17 @@ test("variant selection, private media and comparison stay on authenticated Stud
   const proposal = readFileSync(new URL("../app/studio/app/proposal/page.tsx", import.meta.url), "utf8");
   assert.equal(proposal.includes("latestMessage: messages.at(-1)"), true);
   assert.equal(proposal.includes("recentMessages: messages.slice(-8)"), true);
+  assert.equal(proposal.includes("/api/studio/characters/variant-edit"), true);
+  assert.equal(proposal.includes("confirmed: true"), true);
+  const editRoute = readFileSync(new URL("../app/api/studio/characters/variant-edit/route.ts", import.meta.url), "utf8");
+  const editService = readFileSync(new URL("../server/studio/studio-character-variant-edit.ts", import.meta.url), "utf8");
+  const imageCore = readFileSync(new URL("../server/studio/studio-image-generation-core.ts", import.meta.url), "utf8");
+  assert.equal(editRoute.includes("requireActiveUser"), true);
+  assert.equal(editRoute.includes("confirmed: body?.confirmed === true"), true);
+  assert.equal(editService.includes("canonicalSaved: false"), true);
+  assert.equal(editService.includes("isDefault: false"), true);
+  assert.equal(editService.includes("STYLE_REFERENCE_ONLY"), true);
+  assert.equal(editService.includes("targeted-review"), true);
+  assert.equal(imageCore.includes("referenceImages: params.referenceImages"), true);
   assert.equal(CHARACTER_RESOLVER_VERSION, "575-identity-variant-v1");
 });

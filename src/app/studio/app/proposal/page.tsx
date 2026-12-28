@@ -81,6 +81,8 @@ type PlanResponse = {
     replyNl: string;
     variants: Array<{ id: string; name: string; portraitUrl: string; approval: string; style: string }>;
     selected: { id: string; name: string; portraitUrl: string } | null;
+    clothingReference?: { id: string; name: string; portraitUrl: string } | null;
+    targetedEdit?: boolean;
     keep: string[];
     change: string[];
     hc: number | null;
@@ -297,6 +299,8 @@ export default function CustomerProposalPage() {
   const [chatMedia, setChatMedia] = useState<ChatMediaCard[]>([]);
   const [noteHistory, setNoteHistory] = useState<NoteHistory>(emptyNoteHistory);
   const [plan, setPlan] = useState<PlanResponse | null>(null);
+  const [variantEditPreview, setVariantEditPreview] = useState<string | null>(null);
+  const [variantEditNote, setVariantEditNote] = useState("");
   const [selectedMusic, setSelectedMusic] = useState<SelectedMusic | null>(null);
   const [savedConcept, setSavedConcept] = useState<MusicConceptRecord | null>(null);
   const [editedStoryboard, setEditedStoryboard] = useState<MusicStoryboard | null>(null);
@@ -1212,6 +1216,29 @@ export default function CustomerProposalPage() {
                   ))}
                 </div>
                 {plan.variantTurn.change.length ? <p>{en ? "Keep" : "Behouden"}: {plan.variantTurn.keep.join(", ")}. {en ? "Change" : "Aanpassen"}: {plan.variantTurn.change.join(", ")}. {plan.variantTurn.hc ?? 0} HC. {en ? "Paid editing starts only after approval." : "De betaalde bewerking start pas na akkoord."}</p> : null}
+                {plan.variantTurn.targetedEdit && plan.variantTurn.selected ? (
+                  <p>
+                    <button type="button" className="s2-primary" disabled={chatBusy} onClick={() => {
+                      const message = messages.at(-1) ?? "";
+                      if (!message.trim()) return;
+                      setChatBusy(true);
+                      void fetch("/api/studio/characters/variant-edit", {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({ message, confirmed: true }),
+                      }).then((response) => response.json()).then((body: { ok?: boolean; reply?: string; previewUrl?: string | null; hcConsumed?: number }) => {
+                        setVariantEditNote(body.reply || (body.ok
+                          ? (en ? "The portrait is ready for review." : "Het portret staat klaar ter beoordeling.")
+                          : (en ? "The edit did not start. Nothing was retried." : "De bewerking is niet gestart. Er is geen nieuwe poging gedaan.")));
+                        if (body.previewUrl) setVariantEditPreview(body.previewUrl);
+                      }).finally(() => setChatBusy(false));
+                    }}>{en ? "Approve this edit" : "Keur deze bewerking goed"}{plan.variantTurn.hc ? ` (${plan.variantTurn.hc} HC)` : ""}</button>
+                  </p>
+                ) : null}
+                {variantEditNote ? <p>{variantEditNote}</p> : null}
+                {variantEditPreview ? (
+                  <img src={variantEditPreview} alt={en ? "Portrait for review" : "Portret ter beoordeling"} style={{ width: "100%", maxWidth: 720, objectFit: "contain" }} />
+                ) : null}
               </div>
             ) : null}
           </section>

@@ -217,6 +217,7 @@ export function requestedVariantChanges(message: string): { hair: string[]; clot
   if (/highlight|blonde/.test(text)) hair.push("subtiele blonde highlights");
   if (/lila|paars/.test(text) && /blouse/.test(text)) clothing.push("lila blouse");
   else if (/blouse/.test(text)) clothing.push("blouse");
+  if (/pantalon|nette broek/.test(text)) clothing.push("nette pantalon");
   const style = /realist|fotorealist|mens/.test(text) ? "fotorealistisch" : /cartoon|animatie|mascotte/.test(text) ? "cartoon" : null;
   return { hair, clothing, style };
 }
@@ -234,13 +235,61 @@ export function classifyVariantFollowUp(message: string): CharacterVariantFollow
   return null;
 }
 
+function comparisonLetter(message: string): "a" | "b" | "c" | "d" | null {
+  const text = message.toLocaleLowerCase("nl");
+  if (/kandidaat\s*c|candidate\s*c|identiteitsbasis/.test(text)) return "c";
+  if (/kandidaat\s*b|candidate\s*b/.test(text)) return "b";
+  if (/kandidaat\s*a|candidate\s*a/.test(text)) return "a";
+  if (/kandidaat\s*d|candidate\s*d/.test(text) && !/kledingreferentie/.test(text)) return "d";
+  return null;
+}
+
+function variantForComparisonLetter(
+  group: CharacterIdentityGroup,
+  letter: "a" | "b" | "c" | "d",
+): CharacterVariantCandidate | null {
+  if (letter === "a") {
+    return group.variants.find((variant) => !variant.lookId && variant.characterId === group.identityId) ?? null;
+  }
+  if (letter === "b") {
+    return group.variants.find((variant) => variant.lookId === "designer-573b" || /5\.73b|atelier|historisch/i.test(`${variant.name} ${variant.origin}`)) ?? null;
+  }
+  if (letter === "c") {
+    return group.variants.find((variant) => (
+      Boolean(variant.characterId)
+      && !variant.lookId
+      && /realistisch|realistic|fotorealist/i.test(variant.name)
+      && !/5\.73b/i.test(variant.name)
+    )) ?? null;
+  }
+  return group.variants.find((variant) => variant.lookId === "designer-lila-3d" || /lila look/i.test(variant.name)) ?? null;
+}
+
+export function selectClothingReferenceVariant(
+  group: CharacterIdentityGroup,
+  message: string,
+): CharacterVariantCandidate | null {
+  const text = message.toLocaleLowerCase("nl");
+  if (/kandidaat\s*d|candidate\s*d/.test(text) || (/kledingreferentie/.test(text) && /lila|pantalon|blouse/.test(text))) {
+    return variantForComparisonLetter(group, "d");
+  }
+  return null;
+}
+
 export function selectVariantCandidate(
   group: CharacterIdentityGroup,
   message: string,
 ): CharacterVariantCandidate | null {
   const text = message.toLocaleLowerCase("nl");
-  const explicitChoice = /ik kies|als basis|gebruik deze|deze uitvoering|variant /.test(text);
+  const clothingOnly = selectClothingReferenceVariant(group, message);
+  const letter = comparisonLetter(message);
+  if (letter) {
+    const chosen = variantForComparisonLetter(group, letter);
+    if (chosen && chosen.id !== clothingOnly?.id) return chosen;
+  }
+  const explicitChoice = /ik kies|als basis|gebruik deze|deze uitvoering|variant |identiteitsbasis/.test(text);
   const named = group.variants.find((variant) => {
+    if (clothingOnly && variant.id === clothingOnly.id) return false;
     const name = variant.name.toLocaleLowerCase("nl");
     if (text.includes(variant.id.toLocaleLowerCase("nl"))) return true;
     if (!text.includes(name)) return false;
@@ -261,6 +310,7 @@ export function planCharacterVariantTurn(input: {
   identityName: string | null;
   variants: CharacterVariantCandidate[];
   selected: CharacterVariantCandidate | null;
+  clothingReference: CharacterVariantCandidate | null;
   reuse: boolean;
   targetedEdit: boolean;
   needsGeneration: boolean;
@@ -275,6 +325,7 @@ export function planCharacterVariantTurn(input: {
   const changes = requestedVariantChanges(input.message);
   const followUp = classifyVariantFollowUp(input.message);
   const selected = group ? selectVariantCandidate(group, input.message) : null;
+  const clothingReference = group ? selectClothingReferenceVariant(group, input.message) : null;
   const variants = group?.variants ?? [];
   const realistic = variants.filter((variant) => /realist|fotorealist|atelier|5\.73b/i.test(`${variant.style} ${variant.name} ${variant.origin}`));
   const wantsRealistic = changes.style === "fotorealistisch" || Boolean(followUp && followUp !== "original-voice" && followUp !== "save-extra-variant" && followUp !== "default-for-business");
@@ -295,7 +346,10 @@ export function planCharacterVariantTurn(input: {
   } else if (group && reuse && !selected) {
     replyNl = `Ik heb al uitvoeringen van ${group.identityName} gevonden. Wil je een bestaande uitvoering gebruiken of deze aanpassen? Er start nog geen betaalde generatie.`;
   } else if (group && selected && targetedEdit) {
-    replyNl = `Ik behoud haar gezicht, identiteit en stem. Ik pas alleen ${change.join(", ") || "de gevraagde uiterlijke kenmerken"} aan. Geschatte kosten ${hc ?? "ongeprijsd"} HC. De bewerking start pas na jouw akkoord.`;
+    const clothingNote = clothingReference
+      ? ` ${clothingReference.name} gebruik ik alleen als kledingreferentie.`
+      : "";
+    replyNl = `Ik gebruik ${selected.name} als identiteitsbasis.${clothingNote} Ik behoud haar gezicht, identiteit en stem. Ik pas alleen ${change.join(", ") || "de gevraagde uiterlijke kenmerken"} aan. Geschatte kosten ${hc ?? "ongeprijsd"} HC. De bewerking start pas na jouw akkoord.`;
   } else if (group && targetedEdit && !selected) {
     replyNl = `Ik heb al uitvoeringen van ${group.identityName} gevonden. Wil je een bestaande uitvoering gebruiken of deze aanpassen? Daarna kan ik ${change.join(", ") || "de gevraagde kenmerken"} gericht aanpassen. Er start nog geen betaalde generatie.`;
   } else if (group && selected) {
@@ -305,6 +359,7 @@ export function planCharacterVariantTurn(input: {
     identityName: group?.identityName ?? null,
     variants,
     selected,
+    clothingReference,
     reuse,
     targetedEdit,
     needsGeneration: false,

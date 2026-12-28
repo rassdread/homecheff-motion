@@ -15,6 +15,13 @@ export async function generateImageBuffersFromPrompt(params: {
   sourceImageUrl?: string;
   generationIntent?: AssetGenerationIntent;
   identityLockLevel?: AssetIdentityLockLevel;
+  referenceImages?: Array<{
+    url: string;
+    entityId: string;
+    role: string;
+    exactness?: "MUST_PRESERVE" | "SHOULD_MATCH" | "STYLE_REFERENCE_ONLY";
+  }>;
+  aspectRatio?: "9:16" | "16:9";
 }): Promise<SceneImageGenerateResult> {
   const provider = getSceneImageProvider();
   return provider.generate({
@@ -27,5 +34,7 @@ export async function generateImageBuffersFromPrompt(params: {
     sourceImageUrl: params.sourceImageUrl,
     generationIntent: params.generationIntent,
     identityLockLevel: params.identityLockLevel,
+    referenceImages: params.referenceImages,
+    aspectRatio: params.aspectRatio,
   });
 }
