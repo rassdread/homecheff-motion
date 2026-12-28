@@ -1188,24 +1188,33 @@ export default function CustomerProposalPage() {
                   <div className="s2-actions">
                     <button type="button" className="s2-quiet" onClick={() => {
                       if (item.kind === "conversion" && plan.conversation?.conversion.requested) {
-                        const characterId = proposal.referencesReceived.find((ref) => ref.kind === "character")?.id
+                        const named = (plan.memory?.characters ?? []).filter((row) => {
+                          const text = messages.join("\n").toLocaleLowerCase("nl");
+                          return (/designer/.test(text) && /designer/i.test(row.name) && !/realist/i.test(row.name))
+                            || (/rasta/.test(text) && /rasta/i.test(row.name) && !/realist/i.test(row.name))
+                            || (/cheff/.test(text) && /cheff/i.test(row.name) && !/realist/i.test(row.name));
+                        });
+                        const fallbackId = proposal.referencesReceived.find((ref) => ref.kind === "character")?.id
                           ?? plan.memory?.characters.find((row) => row.name === plan.conversation?.conversion.characterName)?.id;
-                        if (characterId) {
-                          void fetch("/api/studio/characters/style-variant", {
-                            method: "POST",
-                            headers: { "content-type": "application/json" },
-                            body: JSON.stringify({
-                              characterId,
-                              message: messages.join("\n"),
-                              toStyle: plan.conversation.conversion.toStyle,
-                            }),
-                          }).then(async (response) => {
-                            const body = await response.json().catch(() => null) as { ok?: boolean; variantName?: string; code?: string } | null;
-                            setProductNote(body?.ok
-                              ? (en ? `Variant ${body.variantName} is saved. Paid portrait conversion has not started.` : `Variant ${body.variantName} is opgeslagen. De betaalde portretconversie is niet gestart.`)
-                              : (en ? "The variant could not be saved." : "De variant kon niet worden opgeslagen."));
-                          }).catch(() => setProductNote(en ? "The variant could not be saved." : "De variant kon niet worden opgeslagen."));
-                        }
+                        const targets = named.length ? named : fallbackId ? [{ id: fallbackId, name: plan.conversation.conversion.characterName ?? "" }] : [];
+                        void Promise.all(targets.map((character) => fetch("/api/studio/characters/style-variant", {
+                          method: "POST",
+                          headers: { "content-type": "application/json" },
+                          body: JSON.stringify({
+                            characterId: character.id,
+                            message: messages.join("\n"),
+                            toStyle: plan.conversation?.conversion.toStyle,
+                            confirmed: confirmed,
+                          }),
+                        }).then((response) => response.json()))).then((bodies: Array<{ ok?: boolean; variantName?: string; previewUrl?: string | null; paidGenerationStarted?: boolean; hcConsumed?: number }>) => {
+                          const saved = bodies.filter((body) => body.ok);
+                          const paid = saved.filter((body) => body.paidGenerationStarted);
+                          setProductNote(saved.length
+                            ? (paid.length
+                              ? (en ? `Photoreal variants ready for review: ${saved.map((body) => body.variantName).join(", ")}.` : `Fotorealistische varianten klaar voor beoordeling: ${saved.map((body) => body.variantName).join(", ")}.`)
+                              : (en ? `Variant ${saved.map((body) => body.variantName).join(", ")} is saved. Paid portrait conversion has not started.` : `Variant ${saved.map((body) => body.variantName).join(", ")} is opgeslagen. De betaalde portretconversie is niet gestart.`))
+                            : (en ? "The variant could not be saved." : "De variant kon niet worden opgeslagen."));
+                        }).catch(() => setProductNote(en ? "The variant could not be saved." : "De variant kon niet worden opgeslagen."));
                       }
                       setFollowUp(`${item.acceptLabel}: ${item.title}`);
                     }}>{item.acceptLabel}</button>

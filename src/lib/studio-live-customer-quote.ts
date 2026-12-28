@@ -13,6 +13,8 @@ export type LiveCustomerQuoteShot = {
   speechUrl?: string | null;
   motionUrl?: string | null;
   lipsyncUrl?: string | null;
+  motionMode?: "img2video" | "start_end";
+  endPlateUrl?: string | null;
 };
 
 export type LiveCustomerQuoteLine = {
@@ -59,6 +61,16 @@ export function quoteLiveCustomerProduction(
       priced = false;
     } else {
       lines.push({ id: `plate-${n}`, action: "image_generation", hc: imageHc, reused: false });
+    }
+
+    if (shot.motionMode === "start_end") {
+      if (shot.endPlateUrl) {
+        lines.push({ id: `end-plate-${n}`, action: "image_reuse", hc: 0, reused: true });
+      } else if (imageHc == null) {
+        priced = false;
+      } else {
+        lines.push({ id: `end-plate-${n}`, action: "image_generation", hc: imageHc, reused: false });
+      }
     }
 
     if (shot.speech) {

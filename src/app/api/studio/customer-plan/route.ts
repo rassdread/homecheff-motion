@@ -17,7 +17,8 @@ import { requireUser } from "@/server/auth/permissions";
 import { customerOwnsLibraryReference } from "@/server/studio-library/library-selection-guard";
 import { clipSeconds, parseSelectedMusic } from "@/lib/studio-selected-music";
 import { planMusicStoryboard } from "@/lib/studio-music-storyboard";
-import { isolatedCertificationAllowed } from "@/lib/studio-fase576d-isolated-certification";
+import { isolatedCertificationAllowed, isolatedCertificationPaidAllowed } from "@/lib/studio-fase576d-isolated-certification";
+import { ensureIsolatedCertificationWallet } from "@/server/studio/isolated-cert-wallet";
 import { affiliateCharacterProposals, affiliateFilmBudgetA, affiliateFilmBudgetB, isAffiliateFilmBrief } from "@/lib/studio-affiliate-film-budget";
 
 export const dynamic = "force-dynamic";
@@ -88,12 +89,17 @@ export async function POST(request: Request) {
   const runPlan = planCustomerRun({ proposal, messages: thread });
   let availableHc: number | null = null;
   const isolatedWallet = Boolean(ownerId && !(user instanceof NextResponse) && isolatedCertificationAllowed(user.email));
-  if (isolatedWallet && ownerId) {
-    const wallet = await prisma.studioWallet.findUnique({
-      where: { userId: ownerId },
-      select: { balance: true, reservedBalance: true },
-    });
-    availableHc = wallet ? Math.max(0, wallet.balance - wallet.reservedBalance) : 0;
+  if (isolatedWallet && ownerId && !(user instanceof NextResponse)) {
+    if (isolatedCertificationPaidAllowed(user.email)) {
+      const funded = await ensureIsolatedCertificationWallet({ userId: ownerId, email: user.email });
+      availableHc = funded.availableHc;
+    } else {
+      const wallet = await prisma.studioWallet.findUnique({
+        where: { userId: ownerId },
+        select: { balance: true, reservedBalance: true },
+      });
+      availableHc = wallet ? Math.max(0, wallet.balance - wallet.reservedBalance) : 0;
+    }
   } else if (ownerId && isHcCentralAdapterReady()) {
     const linked = await prisma.user.findUnique({
       where: { id: ownerId },

@@ -47,6 +47,10 @@ import type { StudioAssetKind } from "@/types/studio-asset-creation";
 import type { FusionWizardRenderRequest } from "@/server/editor/editor-fusion-render-service";
 import { advanceLiveProduction, liveQuoteHash, readLiveProduction } from "@/server/studio/customer-live-production";
 import { enqueueLiveProduction } from "@/server/studio/live-production-queue";
+import { isolatedCertificationPaidAllowed } from "@/lib/studio-fase576d-isolated-certification";
+import { ensureIsolatedCertificationWallet } from "@/server/studio/isolated-cert-wallet";
+import { EVA_DUTCH_VOICE } from "@/lib/studio-affiliate-film-budget";
+import { updateStudioCharacter } from "@/server/studio/studio-character-service";
 import { generateStoryboardTranscript } from "@/server/studio/generate-storyboard-transcript";
 import { translateLanguageTextLayers } from "@/lib/translate-language-text";
 
@@ -204,6 +208,9 @@ export async function executeRegisteredStudioCapability(input: CapabilityExecuti
       hcReserved: 0,
       hcConsumed: 0,
     };
+  }
+  if (input.confirmed === true && isolatedCertificationPaidAllowed(userOf(input).email)) {
+    await ensureIsolatedCertificationWallet({ userId: input.ownerId, email: userOf(input).email });
   }
 
   if (capability.id === "local_video_analysis") {
@@ -539,13 +546,27 @@ export async function executeRegisteredStudioCapability(input: CapabilityExecuti
     if (!billed.ok) return { ...billed, paidStarted: false, providerCalls: 0, hcConsumed: 0 };
     let record: unknown = null;
     if (capability.id === "character_generation") {
-      record = await createStudioCharacter(input.ownerId, {
-        name: prompt.slice(0, 80),
-        role: "mascot",
+      const eva = /\beva\b/i.test(prompt);
+      const created = await createStudioCharacter(input.ownerId, {
+        name: eva ? "Eva" : prompt.slice(0, 80),
+        role: eva ? "human" : "mascot",
         description: prompt,
         referenceImageUrl: billed.result.referenceImageUrl,
         referenceStorageKey: billed.result.referenceStorageKey,
+        voiceEnabled: eva,
+        voiceLanguage: eva ? "nl" : undefined,
+        voiceProfile: eva ? EVA_DUTCH_VOICE.voiceId : undefined,
+        voiceLock: eva,
       });
+      record = created;
+      if (eva && !("error" in created)) {
+        await updateStudioCharacter(created.character.id, { id: input.ownerId, role: userOf(input).role }, {
+          voiceEnabled: true,
+          voiceLanguage: "nl",
+          voiceProfile: EVA_DUTCH_VOICE.voiceId,
+          voiceLock: true,
+        });
+      }
     } else if (capability.id === "location_generation") {
       record = await createStudioLocation(input.ownerId, {
         name: prompt.slice(0, 80),

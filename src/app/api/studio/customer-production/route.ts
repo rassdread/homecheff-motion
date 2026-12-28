@@ -14,6 +14,8 @@ import { prisma } from "@/lib/prisma";
 import { fase573fPaidTestAllowed, fase573fShieldedQuote } from "@/lib/studio-fase573f-paid-test";
 import { fase575PaidTestAllowed, fase575ShieldedQuote, fase575TransformationOnly } from "@/lib/studio-fase575-test-access";
 import { planLiveShots } from "@/lib/studio-live-shot-plan";
+import { isolatedCertificationPaidAllowed } from "@/lib/studio-fase576d-isolated-certification";
+import { ensureIsolatedCertificationWallet } from "@/server/studio/isolated-cert-wallet";
 
 export const maxDuration = 300;
 
@@ -113,6 +115,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ ...edited, providerCalls: 0, hcReserved: 0, hcConsumed: 0 }, { status: edited.ok ? 200 : 409 });
   }
   if (body?.live === true) {
+    if (isolatedCertificationPaidAllowed(user.email)) {
+      await ensureIsolatedCertificationWallet({ userId: user.id, email: user.email });
+    }
     const messages = Array.isArray(body.messages) ? body.messages.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : [];
     const started = await advanceLiveProduction({
       userId: user.id,

@@ -8,6 +8,7 @@
 import { currentPaidActorEmail } from "@/lib/studio-paid-actor";
 import { fase573fPaidKindAllowed, fase573fPaidTestAllowed } from "@/lib/studio-fase573f-paid-test";
 import { fase575PaidKindAllowed, fase575PaidTestAllowed } from "@/lib/studio-fase575-test-access";
+import { isolatedCertificationPaidAllowed } from "@/lib/studio-fase576d-isolated-certification";
 
 export type PaidLiveKind = "plate" | "speech" | "vision" | "sfx" | "music" | "motion" | "lipsync" | string;
 
@@ -17,6 +18,9 @@ export function paidLiveGenerationAllowed(kind: PaidLiveKind = "plate", email?: 
     return true;
   }
   if (fase575PaidTestAllowed(actor) && fase575PaidKindAllowed(kind)) {
+    return true;
+  }
+  if (isolatedCertificationPaidAllowed(actor)) {
     return true;
   }
   if (kind === "motion" || kind === "lipsync") {

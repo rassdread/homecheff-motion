@@ -10,6 +10,7 @@ export async function POST(request: Request) {
     characterId?: unknown;
     message?: unknown;
     toStyle?: unknown;
+    confirmed?: unknown;
   } | null;
   const characterId = typeof body?.characterId === "string" ? body.characterId.trim() : "";
   const message = typeof body?.message === "string" ? body.message.trim() : "";
@@ -24,6 +25,7 @@ export async function POST(request: Request) {
     characterId,
     message,
     toStyle,
+    confirmed: body?.confirmed === true,
   });
   if (!result.ok) return NextResponse.json(result, { status: result.code === "CHARACTER_NOT_FOUND" ? 404 : 409 });
   return NextResponse.json(result);

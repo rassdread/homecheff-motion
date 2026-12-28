@@ -68,7 +68,7 @@ export function classifyChatDirectorIntent(message: string, earlier?: string[]):
   if (creatingFilm) return "new_idea";
   if (/zelfde personages als vorige keer|dezelfde personages|bestaande personages/.test(text)) return "reuse_characters";
   if (/zelfde stem|dezelfde stem|stem als in (mijn |de )?vorige/.test(text)) return "reuse_voice";
-  if (/realistische versie|fotorealistische versie|maak.*(mens|realistisch).*personage|animatieversie|cartoonversie|3d-versie/.test(text)) return "style_conversion";
+  if (/realistische versie|fotorealistische versie|fotorealistische variant|realistische variant|maak.*(mens|realistisch).*personage|animatieversie|cartoonversie|3d-versie/.test(text)) return "style_conversion";
   if (/alleen scène\s*\d+|verander alleen scène|alleen scene\s*\d+/.test(text)) return "scene_scope";
   if (/scène grappiger|scene grappiger|maak de scène/.test(text)) return "scene_tone";
   const creating = /\b(maak|make|create)\b/.test(text) && /(video|film|commercial|reclame|aflevering|episode)/.test(text);

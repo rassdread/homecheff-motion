@@ -1184,6 +1184,13 @@ export async function advanceLiveProduction(input: {
       return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" || done.status === "needs_review" || done.status === "awaiting_first_approval" || done.status === "awaiting_final_approval" ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, ...liveHcFields(done), live: done };
     }
     if (!shot.plateUrl) {
+      const previous = state.cursor > 0 ? state.shots[state.cursor - 1] : null;
+      if (previous?.endPlateUrl && previous.continuityGroup && previous.continuityGroup === shot.continuityGroup) {
+        shot.plateUrl = previous.endPlateUrl;
+        shot.plateApproved = previous.endPlateApproved !== false;
+        await saveState(project.id, state);
+        return progress(project.id, state, 0);
+      }
       const library = await loadLibraryReferences(input.userId, input.email);
       const characterLibrary = library.filter((ref) => ref.kind === "character").map((ref) => ({ ...ref, referenceImageUrl: ref.url }));
       const requiredIds = resolveShotCharacterIds({

@@ -39,6 +39,7 @@ export async function reserveLiveCustomerHc(input: {
     return { reservationId: `local-${input.projectId}`, hcReserved: input.totalHc };
   }
   const email = await userEmail(input.userId);
+  if (isolatedCertificationAllowed(email) && input.totalHc > 618) throw new Error("ISOLATED_CERT_HC_CEILING");
   if (isolatedCertificationAllowed(email)) {
     const reserved = await reserveStudioCredits({
       userId: input.userId,

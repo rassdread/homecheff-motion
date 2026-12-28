@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { classifyChatDirectorIntent } from "./studio-chat-director";
+import { detectCharacterStyleConversion } from "./studio-character-style-conversion";
+import { isAffiliateSmokeFilmBrief, planAffiliateLiveShots } from "./studio-affiliate-live-plan";
+import { planLiveShots } from "./studio-live-shot-plan";
+import { quoteLiveCustomerProduction } from "./studio-live-customer-quote";
+import { paidLiveGenerationAllowed } from "./studio-live-paid-gate";
+import { runWithPaidActor } from "./studio-paid-actor";
+import { isolatedCertificationPaidAllowed } from "./studio-fase576d-isolated-certification";
+import { ISOLATED_CERT_EMAIL } from "./studio-fase576d-isolated-certification";
+
+const FILM_BRIEF = "Maak een nieuwe productieversie van de bestaande affiliatefilm. CHEFF, DESIGNER en RASTA beginnen als originele mascottes, lopen samen naar een mysterieuze transformatieplek, verdwijnen volledig in rook en licht, en komen daarna tegelijk terug als fotorealistische mensen. Geen portaal. Daarna legt Eva het affiliateprogramma uit. Ongeveer 20-25 seconden, 9:16, 1080p. Hergebruik bestaande personages, stemmen en beelden. Nieuwe muziek, sounddesign en eindkaart.";
+
+const library = [
+  { id: "cheff", name: "HomeCheff - The Journey - CHEFF" },
+  { id: "cheff-real", name: "CHEFF Realistisch" },
+  { id: "designer", name: "HomeCheff - The Journey - DESIGNER" },
+  { id: "rasta", name: "HomeCheff - The Journey - Rasta Entrepreneur" },
+];
+
+function withIntro<T>(fn: () => T): T {
+  const previous = process.env.STUDIO_INTRO_PRICING_V567C;
+  process.env.STUDIO_INTRO_PRICING_V567C = "on";
+  try {
+    return fn();
+  } finally {
+    if (previous == null) delete process.env.STUDIO_INTRO_PRICING_V567C;
+    else process.env.STUDIO_INTRO_PRICING_V567C = previous;
+  }
+}
+
+test("photoreal variant requests stay a style conversion and do not start a film", () => {
+  const message = "Maak fotorealistische varianten van DESIGNER en RASTA.";
+  assert.equal(classifyChatDirectorIntent(message), "style_conversion");
+  assert.equal(detectCharacterStyleConversion(message).requested, true);
+  assert.equal(detectCharacterStyleConversion(message).toStyle, "photoreal-human");
+});
+
+test("affiliate smoke brief plans two start-end fragments, dialogue, Eva and smoke sound", () => {
+  withIntro(() => {
+    assert.equal(isAffiliateSmokeFilmBrief(FILM_BRIEF), true);
+    const plan = planLiveShots({ messages: [FILM_BRIEF], characters: library });
+    assert.equal(plan.shots.length, 4);
+    assert.equal(plan.shots[0]?.motionMode, "start_end");
+    assert.equal(plan.shots[1]?.motionMode, "start_end");
+    assert.equal(plan.shots[0]?.continuityGroup, "affiliate-smoke");
+    assert.match(plan.shots[0]?.endPrompt ?? "", /fully cover/);
+    assert.match(plan.shots[1]?.endPrompt ?? "", /photorealistic/);
+    assert.equal(plan.shots[2]?.speech, "We zijn écht! Maar hoe gaan we geld verdienen?");
+    assert.match(plan.shots[3]?.speech ?? "", /geldige betaalde aankoop/);
+    assert.equal(plan.sfxCues?.length, 2);
+    assert.match(plan.shots[0]?.prompt ?? "", /No portal/);
+    assert.match(plan.shots[1]?.endPrompt ?? "", /No portal/);
+    const quote = quoteLiveCustomerProduction(plan.shots, { sfx: plan.sfxCues?.length ?? 0, music: true });
+    assert.equal(quote.priced, true);
+    assert.equal(quote.totalHc <= 618, true);
+    assert.equal(quote.lines.some((line) => line.id.startsWith("end-plate-")), true);
+    const older = planLiveShots({
+      messages: ["Ik wil een cinematografische affiliatefilm voor HomeCheff waarin CHEFF, RASTA en DESIGNER vanuit hun originele mascottevorm transformeren naar fotorealistische personages en uiteindelijk samenkomen.", "Drie scènes."],
+      characters: library,
+    });
+    assert.equal(older.shots[0]?.id.startsWith("affiliate-"), false);
+  });
+});
+
+test("isolated paid certification opens live generation only for Steve", () => {
+  const previous = { ...process.env };
+  process.env.STUDIO_ISOLATED_CERT_576D = "1";
+  process.env.STUDIO_ISOLATED_CERT_576D_EXPIRES = "2099-01-01T00:00:00.000Z";
+  process.env.STUDIO_ISOLATED_CERT_576D_PAID = "1";
+  process.env.STUDIO_ISOLATED_CERT_576D_PAID_EXPIRES = "2099-01-01T00:00:00.000Z";
+  delete process.env.STUDIO_PAID_PHASE_A;
+  delete process.env.STUDIO_PAID_LIVE_MOTION;
+  delete process.env.STUDIO_PAID_LIVE_GENERATION;
+  try {
+    assert.equal(isolatedCertificationPaidAllowed(ISOLATED_CERT_EMAIL), true);
+    assert.equal(runWithPaidActor(ISOLATED_CERT_EMAIL, () => paidLiveGenerationAllowed("plate")), true);
+    assert.equal(runWithPaidActor(ISOLATED_CERT_EMAIL, () => paidLiveGenerationAllowed("motion")), true);
+    assert.equal(runWithPaidActor(ISOLATED_CERT_EMAIL, () => paidLiveGenerationAllowed("lipsync")), true);
+    assert.equal(runWithPaidActor("klant@example.com", () => paidLiveGenerationAllowed("plate")), false);
+    assert.equal(planAffiliateLiveShots(library).shots[1]?.endCharacters?.includes("CHEFF Realistisch"), true);
+  } finally {
+    for (const key of ["STUDIO_ISOLATED_CERT_576D", "STUDIO_ISOLATED_CERT_576D_EXPIRES", "STUDIO_ISOLATED_CERT_576D_PAID", "STUDIO_ISOLATED_CERT_576D_PAID_EXPIRES", "STUDIO_PAID_PHASE_A", "STUDIO_PAID_LIVE_MOTION", "STUDIO_PAID_LIVE_GENERATION"]) {
+      if (previous[key] == null) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
+});

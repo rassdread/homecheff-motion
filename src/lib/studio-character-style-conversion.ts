@@ -42,7 +42,7 @@ export function detectCharacterStyleConversion(message: string): {
   characterName: string | null;
 } {
   const text = folded(message);
-  const requested = /realistische versie|fotorealistische versie|animatieversie|cartoonversie|3d-versie|menselijke variant|mascotteversie/.test(text);
+  const requested = /realistische versie|fotorealistische versie|fotorealistische variant|realistische variant|animatieversie|cartoonversie|3d-versie|menselijke variant|mascotteversie/.test(text);
   const toStyle: CharacterStyleTarget | null = /realistisch|fotorealist|menselijke/.test(text)
     ? "photoreal-human"
     : /\b3d\b/.test(text)
