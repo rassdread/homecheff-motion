@@ -230,6 +230,40 @@ async function firstExisting(paths: string[]): Promise<string | null> {
   return null;
 }
 
+function settingsRecord(raw: unknown): Record<string, unknown> {
+  return raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+}
+
+function stringUrl(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value : undefined;
+}
+
+function cueUploadCandidates(stemUrl: string | undefined, cueId: string): string[] {
+  if (!stemUrl || !/^https?:\/\//.test(stemUrl)) return [];
+  const prefixMatch = stemUrl.match(/\/((?:v|lv)\d+[a-z]?-)sfx-stem\.m4a(?:$|\?)/);
+  const prefix = prefixMatch?.[1] ?? "";
+  const base = stemUrl.replace(/[^/]+$/, "");
+  return [`${base}${prefix}${cueId}.mp3`, `${base}${prefix}${cueId}.wav`];
+}
+
+async function restoreUploadedSfxCueUrls(state: LiveProductionState, cues: EventSfxCue[]): Promise<void> {
+  for (const cue of cues) {
+    if (cue.url && (/^https?:\/\//.test(cue.url) || existsSync(cue.url))) continue;
+    for (const candidate of cueUploadCandidates(state.sfxStemUrl, cue.id)) {
+      try {
+        const res = await downloadStudioMedia(candidate, 15_000);
+        if (!res.ok) continue;
+        cue.url = candidate;
+        const stored = state.sfxCues?.find((item) => item.id === cue.id);
+        if (stored) stored.url = candidate;
+        break;
+      } catch {
+        /* try the next uploaded cue name */
+      }
+    }
+  }
+}
+
 function unusedExportPrefix(versionNumber: number, existingUrls: string[]): string {
   const taken = (prefix: string) => existingUrls.some((url) => url.includes(`/${prefix}`));
   const preferred = versionNumber > 1 ? `v${versionNumber}-` : "";
@@ -527,6 +561,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     ...cue,
     volume: cue.family === "whoosh" ? cue.volume : Math.max(cue.volume, cue.family === "chew" ? 2.4 : cue.family === "reggae_drumfill" ? 0.72 : /zak|bag|ritsel/i.test(cue.label) ? 3.2 : cue.pitch === "low" ? 0.74 : 0.78),
   }));
+  await restoreUploadedSfxCueUrls(state, plannedCues);
   const layers = {
     ...defaultAudioLayers(plannedCues),
     ...(state.audioLayers ?? {}),
@@ -558,6 +593,24 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     const cuePath = path.join(dir, `${cue.id}.mp3`);
     await writeFile(cuePath, generated.audioBuffer);
     resolvedCues.push({ ...cue, url: cuePath });
+    if (generated.provider !== "mock") {
+      const { recordCostEvent } = await import("@/server/provider-cost/provider-cost-event");
+      const { COST_ACTION, COST_UNIT } = await import("@/server/provider-cost/cost-event-types");
+      await recordCostEvent({
+        provider: "elevenlabs",
+        actionType: COST_ACTION.ELEVENLABS_SFX,
+        projectId: state.projectId,
+        userId: state.ownerId,
+        relatedJobId: `${state.projectId ?? "live"}:${cue.id}:sfx`,
+        status: "completed",
+        unitType: COST_UNIT.REQUEST,
+        unitsUsed: 1,
+        unitCostUsd: 0.04,
+        isEstimated: true,
+        skipBillingSync: true,
+        metadataJson: { purpose: "live-montage-sfx", cueId: cue.id, certainty: "estimated" },
+      }).catch(() => undefined);
+    }
   }
   const shotStarts = new Map<string, { start: number; seconds: number; speechSeconds: number | null }>();
   let walk = 0;
@@ -1056,20 +1109,34 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     ? (project.studioHandoffJson as { music?: SelectedMusic }).music ?? null
     : null;
   if (handoffMusic && !state.music) state.music = handoffMusic;
+  const priorSameQuote = [...project.renderVersions].reverse().find((row) => {
+    const snapshot = row.promptSnapshot as { quoteHash?: string } | null;
+    return snapshot?.quoteHash === state.quoteHash;
+  });
+  const priorSettings = settingsRecord(priorSameQuote?.settingsSnapshot);
+  if (!state.sfxStemUrl) state.sfxStemUrl = stringUrl(priorSettings.sfxStemUrl);
+  if (!state.standaloneMusicUrl) state.standaloneMusicUrl = stringUrl(priorSettings.standaloneMusicUrl);
+  if ((!state.sfxCues?.length || state.sfxCues.every((cue) => !cue.url)) && Array.isArray(priorSettings.sfxCues)) {
+    state.sfxCues = priorSettings.sfxCues as EventSfxCue[];
+  }
   if (!input.force && state.status === "completed" && state.masterUrl) return state;
   const dir = await mkdtemp(path.join(tmpdir(), "hc-live-"));
   let durableSaved = false;
   try {
   const previewKind = input.previewKind ?? (state.previewKind === "storyboard" ? "storyboard" : "final");
   const files = await assembleLiveMontage(state, dir, previewKind);
-  const latestVersionNumber = Math.max(0, ...project.renderVersions.map((row) => row.renderVersionNumber));
-  const latestSameQuote = [...project.renderVersions].reverse().find((row) => {
+  const latestVersions = await prisma.projectRenderVersion.findMany({
+    where: { projectId: project.id },
+    select: { id: true, renderVersionNumber: true, promptSnapshot: true, settingsSnapshot: true },
+  });
+  const latestVersionNumber = Math.max(0, ...latestVersions.map((row) => row.renderVersionNumber));
+  const latestSameQuote = [...latestVersions].reverse().find((row) => {
     const snapshot = row.promptSnapshot as { quoteHash?: string } | null;
     return snapshot?.quoteHash === state.quoteHash;
   });
   const nextVersion = latestVersionNumber + (input.forceNewVersion || !latestSameQuote || latestSameQuote.renderVersionNumber !== latestVersionNumber ? 1 : 0);
   const versionNumber = Math.max(1, nextVersion || 1);
-  const existingUrls = project.renderVersions.flatMap((row) => {
+  const existingUrls = latestVersions.flatMap((row) => {
     const snapshot = row.settingsSnapshot && typeof row.settingsSnapshot === "object" && !Array.isArray(row.settingsSnapshot)
       ? Object.values(row.settingsSnapshot as Record<string, unknown>).filter((value): value is string => typeof value === "string")
       : [];
@@ -1223,13 +1290,13 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
   })) {
     throw new Error(`DELIVERY_INCOMPLETE_${missing.join("_")}`);
   }
-  const existingSameQuote = input.forceNewVersion ? undefined : project.renderVersions.find((row) => {
+  const existingSameQuote = input.forceNewVersion ? undefined : latestVersions.find((row) => {
     const snapshot = row.promptSnapshot as { quoteHash?: string } | null;
     return snapshot?.quoteHash === state.quoteHash && row.renderVersionNumber === latestVersionNumber;
   });
-  const existing = existingSameQuote ?? (!input.forceNewVersion && versionNumber === 1 ? project.renderVersions.find((row) => row.renderVersionNumber === 1) : undefined);
+  const existing = existingSameQuote ?? (!input.forceNewVersion && versionNumber === 1 ? latestVersions.find((row) => row.renderVersionNumber === 1) : undefined);
   if (!existing) {
-    if (project.renderVersions.length > 0) {
+    if (latestVersions.length > 0) {
       await prisma.projectRenderVersion.updateMany({
         where: { projectId: project.id },
         data: { isDefault: false },
@@ -1268,10 +1335,53 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
           endCard: files.endCard,
           commercialText: files.commercialText,
           qcNeedsReview: true,
+          sfxCues: uploadedCues,
+          standaloneMusicUrl: standaloneMusicUrl ?? null,
         },
         versionNote: input.versionNote ?? (versionNumber === 1 ? "Live klantproductie" : "Nieuwe live klantproductie"),
         completedAt: new Date(),
       },
+    }).catch(async (error: unknown) => {
+      const code = error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code) : "";
+      if (code !== "P2002") throw error;
+      const raced = await prisma.projectRenderVersion.findFirst({
+        where: { projectId: project.id, renderVersionNumber: versionNumber },
+        select: { id: true, promptSnapshot: true },
+      });
+      const racedQuote = raced?.promptSnapshot && typeof raced.promptSnapshot === "object"
+        ? (raced.promptSnapshot as { quoteHash?: string }).quoteHash
+        : null;
+      if (!raced || racedQuote !== state.quoteHash) throw error;
+      await prisma.projectRenderVersion.update({
+        where: { id: raced.id },
+        data: {
+          settingsSnapshot: {
+            liveMasterUrl: full.url,
+            brandedUrl: branded.url,
+            importedMasterUrl: full.url,
+            tiktokExportUrl: master.url,
+            durationSeconds: files.durationSeconds,
+            width: 1080,
+            height: 1920,
+            srtUrl: srt.url,
+            vttUrl: vtt.url,
+            audioMasterUrl: audio.url,
+            subtitledUrl: subtitled.url,
+            dialogueStemUrl: dialogueStem.url,
+            commercialStemUrl: commercialStem.url,
+            sfxStemUrl: sfxStem.url,
+            standaloneUrl: standalone.url,
+            fullUrl: full.url,
+            posterUrl: poster.url,
+            endCard: files.endCard,
+            commercialText: files.commercialText,
+            qcNeedsReview: true,
+            sfxCues: uploadedCues,
+            standaloneMusicUrl: standaloneMusicUrl ?? null,
+          },
+          completedAt: new Date(),
+        },
+      });
     });
   } else {
     await prisma.projectRenderVersion.update({
@@ -1298,6 +1408,8 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
           endCard: files.endCard,
           commercialText: files.commercialText,
           qcNeedsReview: true,
+          sfxCues: uploadedCues,
+          standaloneMusicUrl: standaloneMusicUrl ?? null,
         },
         completedAt: new Date(),
       },
@@ -1318,4 +1430,70 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     }).catch(() => undefined);
     if (!durableSaved) await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
+}
+
+export async function restoreCompletedStoryboardPreview(input: { userId: string; projectId: string }): Promise<LiveProductionState | null> {
+  const project = await prisma.animationProject.findFirst({
+    where: { id: input.projectId, ownerId: input.userId },
+    select: {
+      id: true,
+      studioHandoffJson: true,
+      renderVersions: {
+        orderBy: { renderVersionNumber: "desc" },
+        select: { renderVersionNumber: true, status: true, promptSnapshot: true, storyboardSnapshot: true, settingsSnapshot: true },
+      },
+    },
+  });
+  if (!project) return null;
+  const state = readLiveProductionState(project.studioHandoffJson);
+  if (!state || state.firstApproval?.approvedAt || state.shots.some((shot) => shot.motionUrl)) return null;
+  const version = project.renderVersions.find((row) => {
+    const prompt = settingsRecord(row.promptSnapshot);
+    const board = settingsRecord(row.storyboardSnapshot);
+    const settings = settingsRecord(row.settingsSnapshot);
+    const shots = Array.isArray(board.shots) ? board.shots : [];
+    return row.status === "completed"
+      && prompt.quoteHash === state.quoteHash
+      && Boolean(stringUrl(settings.fullUrl))
+      && shots.length === state.shots.length
+      && shots.every((id, index) => id === state.shots[index]?.id);
+  });
+  if (!version) return null;
+  const settings = settingsRecord(version.settingsSnapshot);
+  const fullUrl = stringUrl(settings.fullUrl);
+  if (!fullUrl) return null;
+  const savedCues = Array.isArray(settings.sfxCues) ? settings.sfxCues as EventSfxCue[] : state.sfxCues;
+  const next: LiveProductionState = {
+    ...state,
+    status: "awaiting_first_approval",
+    error: undefined,
+    previewKind: "storyboard",
+    previewVersion: version.renderVersionNumber,
+    masterUrl: stringUrl(settings.tiktokExportUrl) ?? fullUrl,
+    brandedUrl: stringUrl(settings.brandedUrl),
+    posterUrl: stringUrl(settings.posterUrl),
+    audioMasterUrl: stringUrl(settings.audioMasterUrl),
+    srtUrl: stringUrl(settings.srtUrl),
+    vttUrl: stringUrl(settings.vttUrl),
+    subtitledUrl: stringUrl(settings.subtitledUrl),
+    dialogueStemUrl: stringUrl(settings.dialogueStemUrl),
+    commercialStemUrl: stringUrl(settings.commercialStemUrl),
+    sfxStemUrl: stringUrl(settings.sfxStemUrl),
+    standaloneUrl: stringUrl(settings.standaloneUrl),
+    fullUrl,
+    tiktokUrl: stringUrl(settings.tiktokExportUrl) ?? fullUrl,
+    durationSeconds: typeof settings.durationSeconds === "number" ? settings.durationSeconds : state.durationSeconds,
+    sfxCues: savedCues,
+    standaloneMusicUrl: stringUrl(settings.standaloneMusicUrl) ?? state.standaloneMusicUrl,
+    qcNeedsReview: true,
+    internalQcPassed: false,
+    firstApproval: null,
+  };
+  await restoreUploadedSfxCueUrls(next, next.sfxCues ?? []);
+  await saveLiveProductionState(project.id, next, {
+    importedMasterUrl: fullUrl,
+    importedPosterUrl: next.posterUrl,
+    liveMasterUrl: fullUrl,
+  });
+  return next;
 }

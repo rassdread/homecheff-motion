@@ -170,7 +170,7 @@ export async function processLiveProductionQueue(limit = 1): Promise<{ claimed: 
     const heartbeat = setInterval(() => {
       void prisma.studioGenerationJob.updateMany({
         where: { id: job.id, status: "generating" },
-        data: { startedAt: new Date() },
+        data: { startedAt: new Date(), updatedAt: new Date() },
       }).catch(() => undefined);
     }, 20_000);
     try {

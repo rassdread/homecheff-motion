@@ -72,6 +72,7 @@ import { isLiveLocalMediaUrl, persistLiveProductionBytes, readLiveLocalMedia, vi
 import { buildViduImageToVideoRequestBody } from "@/lib/vidu-image-to-video-request";
 import {
   finishLiveMontage,
+  restoreCompletedStoryboardPreview,
   readLiveProductionState,
   saveLiveProductionState,
   type LiveProductionState,
@@ -912,6 +913,13 @@ export async function advanceLiveProduction(input: {
     state.shots = applyApprovedAffiliatePlates(state.shots, plates);
     await saveState(project.id, state);
   }
+  const deliveredLive = state.status === "awaiting_final_approval" || state.status === "completed";
+  if (state.chargeHc && state.hcSettled && !deliveredLive) {
+    state.hcSettled = false;
+    state.hcReservationId = undefined;
+    state.hcReserved = 0;
+    await saveState(project.id, state);
+  }
   if (state.chargeHc && !state.hcReservationId && !state.hcSettled) {
     const affiliateSfx = state.shots.some((shot) => shot.id.startsWith("affiliate-"));
     const quote = quoteLiveCustomerProduction(state.shots, { sfx: affiliateSfx ? Math.min(1, state.sfxCues?.length ?? 0) : (state.sfxCues?.length ?? 0), music: state.musicIntent === "GENERATE_NEW_MUSIC" });
@@ -1142,7 +1150,8 @@ export async function advanceLiveProduction(input: {
   }
   if ((state.status === "generating" || !state.firstApproval) && state.shots.every((shot) => shot.plateUrl && (!shot.speech || shot.speechUrl) && (shot.motionMode !== "start_end" || Boolean(shot.endPlateUrl))) && !mayStartMotionForCustomer(state)) {
     try {
-      const done = await finishLiveMontage({ userId: input.userId, projectId: project.id, previewKind: "storyboard", force: true, forceNewVersion: true, versionNote: "Voorlopige storyboardvideo" });
+      const restored = await restoreCompletedStoryboardPreview({ userId: input.userId, projectId: project.id });
+      const done = restored ?? await finishLiveMontage({ userId: input.userId, projectId: project.id, previewKind: "storyboard", force: true, forceNewVersion: true, versionNote: "Voorlopige storyboardvideo" });
       await publishStudioNotification({
         ownerId: input.userId,
         email: input.email ?? "",

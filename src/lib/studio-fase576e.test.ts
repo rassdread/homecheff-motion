@@ -159,6 +159,19 @@ test("affiliate smoke brief plans two start-end fragments, dialogue, Eva and smo
   });
 });
 
+test("a failed live reservation is reserved again and a finished storyboard preview is reused", () => {
+  const production = readFileSync(new URL("../server/studio/customer-live-production.ts", import.meta.url), "utf8");
+  const montage = readFileSync(new URL("../server/studio/live-montage-job.ts", import.meta.url), "utf8");
+  assert.equal(production.includes("state.hcSettled && !deliveredLive"), true);
+  assert.equal(production.includes("restoreCompletedStoryboardPreview"), true);
+  assert.equal(montage.includes("export async function restoreCompletedStoryboardPreview"), true);
+  assert.equal(montage.includes("restoreUploadedSfxCueUrls"), true);
+  assert.equal(montage.includes("P2002"), true);
+  assert.equal(montage.includes("sfxCues: uploadedCues"), true);
+  const resume = "Hervat de gezamenlijke rooktransformatie. Gebruik de goedgekeurde mascottebeelden. Dialogen en Eva volgen na beoordeling. Akkoord met 191 HC. Geen automatische retries.";
+  assert.equal(isAffiliateTransformationOnlyRequest([FILM_BRIEF, resume]), true);
+});
+
 test("isolated paid certification spends the StudioWallet and leaves central HC untouched", () => {
   const source = readFileSync(new URL("../server/studio-account/studio-credit-authorization.ts", import.meta.url), "utf8");
   const paidBranch = source.indexOf("isolatedCertificationPaidAllowed(input.user.email)");

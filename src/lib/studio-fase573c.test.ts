@@ -102,6 +102,7 @@ test("stale live jobs can be reclaimed after a restart window", () => {
   const queue = readFileSync(new URL("../server/studio/live-production-queue.ts", import.meta.url), "utf8");
   assert.match(queue, /setInterval/);
   assert.match(queue, /startedAt: new Date\(\)/);
+  assert.match(queue, /updatedAt: new Date\(\)/);
   assert.match(queue, /clearInterval\(heartbeat\)/);
 });
 
