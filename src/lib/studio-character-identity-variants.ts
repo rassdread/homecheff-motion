@@ -192,9 +192,17 @@ export function collectIdentityVariants(rows: CharacterIdentityRow[]): Character
 
 function identitySearchText(message: string): string {
   return message
-    .replace(/\b[\p{L}0-9 .'-]+ blijft ongewijzigd\.?/giu, " ")
-    .replace(/\b[\p{L}0-9 .'-]+ is goedgekeurd\.?/giu, " ")
+    .replace(/\b[\p{L}0-9 .,'-]+ blijven?(?: volledig)? ongewijzigd\.?/giu, " ")
+    .replace(/\b[\p{L}0-9 .,'-]+ is goedgekeurd\.?/giu, " ")
     .replace(/\bpas\s+([\p{L}0-9 .'-]+?)\s+aan\b/giu, " $1 ");
+}
+
+export function latestReviewLook(group: CharacterIdentityGroup): CharacterVariantCandidate | null {
+  const reviews = group.variants.filter((variant) => (
+    Boolean(variant.lookId)
+    && (/^targeted-review/.test(variant.lookId ?? "") || /ter beoordeling/i.test(variant.name))
+  ));
+  return reviews.sort((left, right) => (left.createdAt ?? "").localeCompare(right.createdAt ?? "")).at(-1) ?? null;
 }
 
 export function findIdentityGroup(rows: CharacterIdentityRow[], message: string): CharacterIdentityGroup | null {
@@ -221,18 +229,21 @@ export function findIdentityGroup(rows: CharacterIdentityRow[], message: string)
   return best?.group ?? null;
 }
 
-export function requestedVariantChanges(message: string): { hair: string[]; clothing: string[]; style: string | null } {
+export function requestedVariantChanges(message: string): { hair: string[]; clothing: string[]; appearance: string[]; style: string | null } {
   const text = message.toLocaleLowerCase("nl");
   const hair: string[] = [];
   const clothing: string[] = [];
+  const appearance: string[] = [];
   if (/krul/.test(text)) hair.push("lange volle krullen");
   if (/volume|voller|vol haar/.test(text)) hair.push("meer haarvolume");
   if (/highlight|blonde/.test(text)) hair.push("subtiele blonde highlights");
+  if (/huidtint|huid|gouden ondertonen/.test(text)) appearance.push("warme lichtbruine huidtint");
+  if (/ogen/.test(text)) appearance.push("warme bruine ogen");
   if (/lila|paars/.test(text) && /blouse/.test(text)) clothing.push("lila blouse");
   else if (/blouse/.test(text)) clothing.push("blouse");
   if (/pantalon|nette broek/.test(text)) clothing.push("nette pantalon");
   const style = /realist|fotorealist|mens/.test(text) ? "fotorealistisch" : /cartoon|animatie|mascotte/.test(text) ? "cartoon" : null;
-  return { hair, clothing, style };
+  return { hair, clothing, appearance, style };
 }
 
 export function classifyVariantFollowUp(message: string): CharacterVariantFollowUp {
@@ -337,16 +348,17 @@ export function planCharacterVariantTurn(input: {
   const group = findIdentityGroup(input.characters, input.message);
   const changes = requestedVariantChanges(input.message);
   const followUp = classifyVariantFollowUp(input.message);
-  const selected = group ? selectVariantCandidate(group, input.message) : null;
+  const named = group ? selectVariantCandidate(group, input.message) : null;
   const clothingReference = group ? selectClothingReferenceVariant(group, input.message) : null;
+  const targetedEdit = Boolean(followUp || changes.hair.length || changes.clothing.length || changes.appearance.length);
+  const selected = named ?? (group && targetedEdit ? latestReviewLook(group) : null);
   const variants = group?.variants ?? [];
   const realistic = variants.filter((variant) => /realist|fotorealist|atelier|5\.73b/i.test(`${variant.style} ${variant.name} ${variant.origin}`));
   const wantsRealistic = changes.style === "fotorealistisch" || Boolean(followUp && followUp !== "original-voice" && followUp !== "save-extra-variant" && followUp !== "default-for-business");
   const reuse = Boolean(group && (realistic.length > 0 || variants.length > 1) && wantsRealistic && !selected);
-  const targetedEdit = Boolean(followUp || changes.hair.length || changes.clothing.length);
   const hc = targetedEdit ? (activeActionHc("image_edit") ?? 14) : 0;
   const keep = ["gezicht", "identiteit", "stem", "persoonlijkheid"];
-  const change = [...changes.hair, ...changes.clothing];
+  const change = [...changes.hair, ...changes.appearance, ...changes.clothing];
   if (followUp === "fuller-hair") change.push("voller haar");
   if (followUp === "change-clothing") change.push("andere kleding");
   let replyNl = "";

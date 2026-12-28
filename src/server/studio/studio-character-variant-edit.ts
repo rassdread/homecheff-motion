@@ -27,6 +27,15 @@ import type { SessionUser } from "@/server/auth/session";
 const REVIEW_LOOK_ID = "targeted-review";
 const MAX_HC = 14;
 
+function reviewLookIdForMessage(message: string): string {
+  let hash = 2166136261;
+  for (const char of message.trim().toLocaleLowerCase("nl")) {
+    hash ^= char.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `${REVIEW_LOOK_ID}-${(hash >>> 0).toString(16)}`;
+}
+
 async function storedImageDataUrl(ownerId: string, stored: string | null | undefined, seen = new Set<string>()): Promise<string | null> {
   const value = stored?.trim() ?? "";
   if (!value || seen.has(value)) return null;
@@ -89,16 +98,14 @@ async function variantImageDataUrl(ownerId: string, variant: CharacterVariantCan
 
 function reviewPrompt(message: string, identityName: string, clothingName: string | null): string {
   return [
-    `Photorealistic full portrait of the same adult woman ${identityName}.`,
-    "Keep her existing face, identity, age and recognizable features.",
-    "Long, full, naturally falling brown curls with more hair volume and visible subtle blonde highlights.",
-    "Warm brown eyes, charming confident Latina look, natural smile.",
-    "Fitted lilac blouse with a few open buttons and a stylish neckline.",
-    "Neat trousers. Photorealistic human body proportions. Natural makeup, not exaggerated.",
+    `Photorealistic full portrait edit of the same adult woman ${identityName}.`,
+    "Keep her existing face, identity, body proportions, clothing and personality as much as possible.",
+    "Change only the requested appearance traits.",
+    "Photorealistic human proportions. Natural makeup, no exaggerated retouching.",
     "No beret, no work apron, no paintbrush, no palette, no extra people, no invented logos.",
     clothingName
-      ? `The second image is clothing reference only (${clothingName}): use its lilac blouse and trousers, do not copy its 3D face, beret, cartoon style or mascot proportions.`
-      : "",
+      ? `The second image is clothing reference only (${clothingName}): use its clothing, do not copy its 3D face, beret, cartoon style or mascot proportions.`
+      : "Keep the clothing already visible in the source portrait.",
     `Customer instruction: ${message.trim()}`,
   ].filter(Boolean).join(" ");
 }
@@ -140,7 +147,8 @@ export async function executeTargetedCharacterVariantEdit(input: {
     select: { id: true, name: true, appearanceMemory: true, voiceProfile: true, referenceImageUrl: true },
   });
   if (!identity) return { ok: false, code: "CHARACTER_NOT_FOUND", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
-  const existingLook = parseCharacterLooks(identity.appearanceMemory).looks.find((look) => look.id === REVIEW_LOOK_ID && look.imageUrl);
+  const lookId = reviewLookIdForMessage(message);
+  const existingLook = parseCharacterLooks(identity.appearanceMemory).looks.find((look) => look.id === lookId && look.imageUrl);
   if (existingLook) {
     return {
       ok: true,
@@ -148,8 +156,8 @@ export async function executeTargetedCharacterVariantEdit(input: {
       paidGenerationStarted: false,
       providerCalls: 0,
       hcConsumed: 0,
-      previewUrl: `/api/studio/characters/${identity.id}/media?kind=look&refId=${REVIEW_LOOK_ID}`,
-      lookId: REVIEW_LOOK_ID,
+      previewUrl: `/api/studio/characters/${identity.id}/media?kind=look&refId=${lookId}`,
+      lookId,
       identityId: identity.id,
       defaultUnchanged: true,
       canonicalSaved: false,
@@ -229,10 +237,10 @@ export async function executeTargetedCharacterVariantEdit(input: {
     return { ok: false, code: "BUDGET_EXCEEDED", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
   }
   const nextMemory = upsertCharacterLook(identity.appearanceMemory, {
-    id: REVIEW_LOOK_ID,
-    name: `${turn.identityName ?? "Personage"} fotorealistisch ter beoordeling`,
+    id: lookId,
+    name: `${turn.identityName ?? "Personage"} fotorealistisch ter beoordeling ${lookId.slice(-6)}`,
     clothing: "lila blouse, nette pantalon",
-    hair: "lange volle bruine krullen met subtiele blonde highlights",
+    hair: "lange volle natuurlijke krullen met subtiele honingblonde highlights",
     accessories: "",
     isDefault: false,
     status: "candidate",
@@ -252,8 +260,8 @@ export async function executeTargetedCharacterVariantEdit(input: {
     paidGenerationStarted: true,
     providerCalls: 1,
     hcConsumed: billed.billing.estimatedCredits,
-    previewUrl: `/api/studio/characters/${identity.id}/media?kind=look&refId=${REVIEW_LOOK_ID}`,
-    lookId: REVIEW_LOOK_ID,
+    previewUrl: `/api/studio/characters/${identity.id}/media?kind=look&refId=${lookId}`,
+    lookId,
     identityId: identity.id,
     defaultUnchanged: true,
     canonicalSaved: false,

@@ -176,6 +176,38 @@ test("candidate C is the photoreal identity base and candidate D is clothing onl
   assert.match(turn.replyNl, /akkoord/);
 });
 
+test("a follow-up appearance edit stays on DESIGNER and uses the current review portrait", () => {
+  const withReview = [
+    {
+      ...designer,
+      appearanceMemory: upsertCharacterLook(historicalLookMemory, {
+        id: "targeted-review",
+        name: "DESIGNER fotorealistisch ter beoordeling",
+        clothing: "lila blouse, nette pantalon",
+        hair: "lange volle bruine krullen met subtiele blonde highlights",
+        accessories: "",
+        isDefault: false,
+        status: "candidate",
+        imageUrl: "/api/studio/library/media/reviewasset",
+        style: "fotorealistisch",
+        origin: "gerichte bewerking ter beoordeling",
+        createdAt: "2026-12-28T13:08:44.399Z",
+      }),
+    },
+    designerRealistic,
+    library[2]!,
+    { id: "cheff-original", name: "HomeCheff - The Journey - CHEFF", description: "Chef", visualKeywords: "", defaultClothing: "schort", voiceProfile: "library:qbcUCuBjo1M1zPB7flaB" },
+    { id: "rasta-original", name: "HomeCheff - The Journey - Rasta Entrepreneur", description: "Rasta", visualKeywords: "", defaultClothing: "overhemd", voiceProfile: "library:dhwafD61uVd8h85wAZSE" },
+  ];
+  const message = "De nieuwe DESIGNER komt dichter bij het gewenste uiterlijk, maar is nog niet definitief goedgekeurd. Pas uitsluitend de volgende uiterlijke kenmerken aan: warme lichtbruine huidtint, lange volle natuurlijke spiraalkrullen, subtiele honingblonde highlights, warme bruine ogen. Behoud haar bestaande gezicht, lichaamsbouw en lila blouse. CHEFF en RASTA blijven volledig ongewijzigd.";
+  const turn = planCharacterVariantTurn({ message, characters: withReview });
+  assert.equal(turn.identityName, "DESIGNER");
+  assert.equal(turn.selected?.lookId, "targeted-review");
+  assert.equal(turn.targetedEdit, true);
+  assert.equal(turn.paidGenerationStarted, false);
+  assert.match(turn.replyNl, /akkoord/);
+});
+
 test("a later preservation sentence does not steal the DESIGNER edit identity", () => {
   const group = findIdentityGroup(
     [
