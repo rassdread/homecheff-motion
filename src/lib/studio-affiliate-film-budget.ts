@@ -209,14 +209,27 @@ export function affiliateFilmBudgetB(): FilmBudget {
 }
 
 export function affiliateFilmProposalCosts(): ProposalCost[] {
-  return affiliateFilmBudgetB().lines.map((line) => ({
-    id: line.id,
-    action: line.action,
-    status: line.hc === 0 ? (line.action.includes("reuse") ? "reuse" : "local") : "priced",
-    hc: line.hc,
-    proposalHc: null,
-    executed: false,
-  }));
+  const edit = hc("image_edit", 14);
+  const motion = hc("motion_render_5s_1080p_turbo", 82);
+  const voice = hc("voice_generation", 8);
+  const lipsync = hc("lipsync_5s", 20);
+  const vision = hc("premium_vision_analysis", 8);
+  return [
+    { id: "reuse-transformation", action: "motion_reuse", status: "reuse", hc: 0, proposalHc: null, executed: false },
+    { id: "expression-plate", action: "image_edit", status: "priced", hc: edit, proposalHc: null, executed: false },
+    { id: "walk-repair", action: "motion_render_5s_1080p_turbo", status: "priced", hc: motion, proposalHc: null, executed: false },
+    { id: "walk-qc", action: "premium_vision_analysis", status: "priced", hc: vision, proposalHc: null, executed: false },
+    { id: "pre-voices", action: "voice_generation", status: "priced", hc: voice * 3, proposalHc: null, executed: false },
+    { id: "pre-motion", action: "motion_render_5s_1080p_turbo", status: "priced", hc: motion, proposalHc: null, executed: false },
+    { id: "pre-lipsync", action: "lipsync_5s", status: "priced", hc: lipsync * 3, proposalHc: null, executed: false },
+    { id: "pre-qc", action: "premium_vision_analysis", status: "priced", hc: vision, proposalHc: null, executed: false },
+    { id: "post-voices", action: "voice_generation", status: "priced", hc: voice * 2, proposalHc: null, executed: false },
+    { id: "post-motion", action: "motion_render_5s_1080p_turbo", status: "priced", hc: motion, proposalHc: null, executed: false },
+    { id: "post-lipsync", action: "lipsync_5s", status: "priced", hc: lipsync * 2, proposalHc: null, executed: false },
+    { id: "post-qc", action: "premium_vision_analysis", status: "priced", hc: vision, proposalHc: null, executed: false },
+    { id: "eva-voice", action: "voice_generation", status: "priced", hc: voice, proposalHc: null, executed: false },
+    { id: "website-endcard", action: "montage_local", status: "local", hc: 0, proposalHc: null, executed: false },
+  ];
 }
 
 export function affiliateCharacterProposals() {

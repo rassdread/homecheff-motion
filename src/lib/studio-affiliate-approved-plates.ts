@@ -32,14 +32,15 @@ export function applyApprovedAffiliatePlates<T extends {
   endPlateUrl?: string;
   plateApproved?: boolean;
   endPlateApproved?: boolean;
+  plateReuseFrom?: string;
 }>(shots: T[], plates: ApprovedAffiliatePlates): T[] {
   return shots.map((shot) => {
     if (shot.id === "affiliate-walk-smoke") {
       return {
         ...shot,
-        plateUrl: shot.plateUrl || plates.walkUrl,
+        plateUrl: shot.plateUrl || (shot.plateReuseFrom ? undefined : plates.walkUrl),
         endPlateUrl: shot.endPlateUrl || plates.smokeUrl,
-        plateApproved: true,
+        plateApproved: shot.plateReuseFrom ? shot.plateApproved : true,
         endPlateApproved: true,
       };
     }
@@ -50,6 +51,20 @@ export function applyApprovedAffiliatePlates<T extends {
         endPlateUrl: shot.endPlateUrl || plates.revealUrl,
         plateApproved: true,
         endPlateApproved: true,
+      };
+    }
+    if (shot.id === "affiliate-dialogue") {
+      return {
+        ...shot,
+        plateUrl: shot.plateUrl || plates.revealUrl,
+        plateApproved: true,
+      };
+    }
+    if (shot.id === "affiliate-eva-website") {
+      return {
+        ...shot,
+        plateUrl: shot.plateUrl || "/studio/affiliate-website/start.png",
+        plateApproved: true,
       };
     }
     return shot;

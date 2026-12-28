@@ -18,6 +18,7 @@ import { assembleOwnedChatMedia } from "../src/server/studio/chat-media-montage"
 import { executeExistingContinuityEdit } from "../src/server/studio/existing-continuity-edit";
 import { finishComedyMontage } from "../src/server/studio/generative-montage-production";
 import { failLiveMontage, finishLiveMontage } from "../src/server/studio/live-montage-job";
+import { assembleLiveDialogue } from "../src/server/studio/live-dialogue-job";
 import {
   buildProofCompactPlayback,
   extractDialogueFaceFrames,
@@ -473,6 +474,35 @@ app.post("/jobs/live-production/process", requireWorkerAuth, async (_req, res) =
   const { processLiveProductionQueue } = await import("../src/server/studio/live-production-queue");
   const result = await processLiveProductionQueue(2);
   res.status(200).json({ ok: true, ...result });
+});
+
+app.post("/jobs/live-dialogue/process", requireWorkerAuth, async (req, res) => {
+  const userId = String(req.body?.userId ?? "").trim();
+  const projectId = String(req.body?.projectId ?? "").trim();
+  const shotId = String(req.body?.shotId ?? "").trim();
+  const action = String(req.body?.action ?? "").trim();
+  if (!userId || !projectId || !shotId || !action) {
+    res.status(400).json({ ok: false, code: "MALFORMED" });
+    return;
+  }
+  try {
+    const result = await assembleLiveDialogue({
+      userId,
+      projectId,
+      shotId,
+      action: action as "concat-speech" | "trim-turn" | "concat-picture" | "website-clip",
+      speechUrls: Array.isArray(req.body?.speechUrls) ? req.body.speechUrls.filter((item: unknown): item is string => typeof item === "string") : undefined,
+      motionUrl: typeof req.body?.motionUrl === "string" ? req.body.motionUrl : undefined,
+      pictureUrls: Array.isArray(req.body?.pictureUrls) ? req.body.pictureUrls.filter((item: unknown): item is string => typeof item === "string") : undefined,
+      turnIndex: typeof req.body?.turnIndex === "number" ? req.body.turnIndex : undefined,
+      turnSeconds: Array.isArray(req.body?.turnSeconds) ? req.body.turnSeconds.filter((item: unknown): item is number => typeof item === "number") : undefined,
+      shotSeconds: typeof req.body?.shotSeconds === "number" ? req.body.shotSeconds : undefined,
+    });
+    res.status(200).json({ ok: true, ...result });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "LIVE_DIALOGUE_FAILED";
+    res.status(409).json({ ok: false, code });
+  }
 });
 
 app.post("/jobs/live-montage/process", requireWorkerAuth, async (req, res) => {

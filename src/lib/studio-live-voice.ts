@@ -7,6 +7,7 @@ import { APPROVED_CHARACTER_VOICES, approvedVoiceForCharacter, CHEFF_CHARACTER_I
 import { isOfficialHomeCheffSpeaker, officialVoiceIdForSpeaker } from "@/lib/studio-character-voice-binding";
 import { canonicalCharacterName } from "@/lib/studio-character-production-lock";
 import { isCommercialSpeaker, isHomeCheffOwnerEmail, isHomeCheffSeriesOwnerEmail, officialHomeCheffBrandVoiceRequest } from "@/lib/studio-homecheff-brand-voice";
+import { EVA_DUTCH_VOICE } from "@/lib/studio-affiliate-film-budget";
 
 export type LiveVoiceChoice = {
   voiceId: string;
@@ -82,6 +83,14 @@ export function resolveLiveVoice(input: {
     return { voiceId: library.voiceId, modelId: "eleven_multilingual_v2", language: "nl", settings: { stability: 0.55, similarity_boost: 0.8, style: 0.22, use_speaker_boost: true } };
   }
   if (!isHomeCheffSeriesOwnerEmail(input.ownerEmail)) throw new Error("VOICE_REQUIRED");
+  if (/^eva\b/i.test(input.speaker ?? "")) {
+    return {
+      voiceId: EVA_DUTCH_VOICE.voiceId,
+      modelId: "eleven_multilingual_v2",
+      language: "nl",
+      settings: { stability: 0.55, similarity_boost: 0.8, style: 0.22, use_speaker_boost: true },
+    };
+  }
   const key = seriesSpeakerName(input.speaker) ?? "";
   const voiceId = key === "rasta"
     ? APPROVED_CHARACTER_VOICES[RASTA_CHARACTER_ID].voiceId

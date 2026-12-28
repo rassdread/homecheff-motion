@@ -45,6 +45,7 @@ import { seriesAppliesToEpisode } from "@/lib/studio-series-library";
 import { publishStudioNotification } from "@/server/studio/live-notification-store";
 import { recordInfraCost, recordQcCost } from "@/server/studio/live-cost-recorder";
 import { quoteLiveCustomerProduction } from "@/lib/studio-live-customer-quote";
+import { shotPictureReady, shotSpeechTurns } from "@/lib/studio-live-speech-turns";
 import { applyApprovedAffiliatePlates } from "@/lib/studio-affiliate-approved-plates";
 import { loadApprovedAffiliatePlates } from "@/server/studio/studio-affiliate-approved-plates";
 import { extendLiveCustomerHc, reserveLiveCustomerHc, settleLiveCustomerHc } from "@/server/studio/live-customer-hc";
@@ -249,11 +250,27 @@ async function readLocalLibraryMedia(ownerId: string, url: string): Promise<Buff
 
 async function download(url: string): Promise<Buffer> {
   if (isLiveLocalMediaUrl(url)) return (await readLiveLocalMedia(url)).bytes;
+  if (url.startsWith("/studio/")) return readFile(path.join(process.cwd(), "public", url));
   const { isSafeRemoteMediaUrl } = await import("@/lib/studio-media-classification");
   if (!isSafeRemoteMediaUrl(url)) throw new Error("MEDIA_DOWNLOAD_FAILED");
   const res = await downloadStudioMedia(url);
   if (!res.ok) throw new Error("MEDIA_DOWNLOAD_FAILED");
   return Buffer.from(await res.arrayBuffer());
+}
+
+async function callLiveDialogueWorker(body: Record<string, unknown>): Promise<{ url: string; seconds?: number; turnSeconds?: number[] }> {
+  const base = getVideoWorkerBaseUrl();
+  const secret = getVideoWorkerSecret();
+  if (!base || !secret) throw new Error("WORKER_DIALOGUE_UNAVAILABLE");
+  const res = await fetch(`${base}/jobs/live-dialogue/process`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(90_000),
+  });
+  const json = (await res.json().catch(() => ({}))) as { ok?: boolean; code?: string; url?: string; seconds?: number; turnSeconds?: number[] };
+  if (!res.ok || !json.ok || !json.url) throw new Error(json.code || "WORKER_DIALOGUE_FAILED");
+  return { url: json.url, seconds: json.seconds, turnSeconds: json.turnSeconds };
 }
 
 async function persistRemote(url: string, pathname: string, contentType: string, ownerId: string): Promise<string> {
@@ -872,7 +889,10 @@ export async function advanceLiveProduction(input: {
       hcReserved: 0,
       hcConsumed: 0,
       shots: reusedShots,
-      sfxCues: plan.sfxCues ?? previous.sfxCues,
+      sfxCues: (plan.sfxCues ?? previous.sfxCues)?.map((cue) => {
+        const prior = previous.sfxCues?.find((item) => item.id === cue.id);
+        return prior?.url ? { ...cue, url: prior.url } : cue;
+      }),
       audioLayers: previous.audioLayers,
       music: previous.music,
       standaloneMusicUrl: carryStandaloneMusic({
@@ -1002,7 +1022,11 @@ export async function advanceLiveProduction(input: {
   }
   if (state.chargeHc && !state.hcReservationId && !state.hcSettled) {
     const affiliateSfx = state.shots.some((shot) => shot.id.startsWith("affiliate-"));
-    const quote = quoteLiveCustomerProduction(state.shots, { sfx: affiliateSfx ? Math.min(1, state.sfxCues?.length ?? 0) : (state.sfxCues?.length ?? 0), music: state.musicIntent === "GENERATE_NEW_MUSIC" });
+    const reusedSfx = Boolean(state.sfxCues?.some((cue) => cue.url) || state.sfxStemUrl);
+    const quote = quoteLiveCustomerProduction(state.shots, {
+      sfx: reusedSfx ? 0 : affiliateSfx ? Math.min(1, state.sfxCues?.length ?? 0) : (state.sfxCues?.length ?? 0),
+      music: Boolean(state.standaloneMusicUrl) ? false : state.musicIntent === "GENERATE_NEW_MUSIC",
+    });
     if (!quote.priced) {
       return { ok: false as const, status: 409, code: "PRICE_REQUIRED", reason: "Een noodzakelijk onderdeel heeft nog geen klantprijs. De productie is niet gratis gestart.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
     }
@@ -1059,7 +1083,7 @@ export async function advanceLiveProduction(input: {
   if (state.status === "needs_review" && state.error === "PLATE_QC_FAILED") {
     let blocked = false;
     for (const shot of state.shots) {
-      if (!shot.plateUrl) continue;
+      if (!shot.plateUrl || shot.localPicture) continue;
       const bytes = await download(shot.plateUrl);
       const visualResult = await inspectPlateProduction({
         bytes,
@@ -1191,7 +1215,7 @@ export async function advanceLiveProduction(input: {
     if (!blocked) {
       state.status = "animating";
       state.error = undefined;
-      state.cursor = state.shots.findIndex((shot) => !(shot.lipsyncUrl || (!shot.lipsync && shot.motionUrl)));
+      state.cursor = state.shots.findIndex((shot) => !shotPictureReady(shot));
       if (state.cursor < 0) state.cursor = state.shots.length;
       await saveState(project.id, state);
     }
@@ -1269,13 +1293,13 @@ export async function advanceLiveProduction(input: {
 
   try {
     if (mayStartMotionForCustomer(state)) {
-      const nextCursor = state.shots.findIndex((shot) => !(shot.lipsyncUrl || (!shot.lipsync && shot.motionUrl)));
+      const nextCursor = state.shots.findIndex((shot) => !shotPictureReady(shot));
       state.cursor = nextCursor < 0 ? state.shots.length : nextCursor;
     }
     while (state.cursor < state.shots.length) {
       const current = state.shots[state.cursor];
       if (!current) break;
-      const pictureReady = Boolean(current.lipsyncUrl || (!current.lipsync && current.motionUrl));
+      const pictureReady = shotPictureReady(current);
       const speechReady = !current.speech || Boolean(current.speechUrl);
       if (current.plateUrl && speechReady && pictureReady) {
         state.cursor += 1;
@@ -1292,6 +1316,15 @@ export async function advanceLiveProduction(input: {
     if (!shot) {
       const done = await finish(project.id, input.userId, state);
       return { ok: true as const, reused: false, projectId: project.id, status: done.status, videoUrl: done.status === "completed" || done.status === "needs_review" || done.status === "awaiting_first_approval" || done.status === "awaiting_final_approval" ? `/api/studio/creative-production/media?projectId=${project.id}&version=${await latestVersion(project.id)}` : null, providerCalls: 0, ...liveHcFields(done), live: done };
+    }
+    if (!shot.plateUrl && shot.plateReuseFrom) {
+      const source = state.shots.find((item) => item.id === shot.plateReuseFrom);
+      if (source?.plateUrl) {
+        shot.plateUrl = source.plateUrl;
+        shot.plateApproved = source.plateApproved !== false;
+        await saveState(project.id, state);
+        return progress(project.id, state, 0);
+      }
     }
     if (!shot.plateUrl) {
       const previous = state.cursor > 0 ? state.shots[state.cursor - 1] : null;
@@ -1705,8 +1738,54 @@ export async function advanceLiveProduction(input: {
       return progress(project.id, state, 1);
     }
     if (shot.speech && !shot.speechUrl) {
-      const acting = shot.acting ?? actingForLine({ speaker: shot.speaker, speech: shot.speech, subtitle: shot.subtitle });
+      const turns = shotSpeechTurns(shot);
       const speechLibrary = await loadLibraryReferences(input.userId, input.email);
+      if (turns.length > 1) {
+        shot.speechTurnUrls = shot.speechTurnUrls ?? [];
+        const nextTurn = turns[shot.speechTurnUrls.length];
+        if (nextTurn) {
+          const speechUsd = estimateElevenLabsTtsCostUsd({ characterCount: nextTurn.speech.length, modelId: voiceFor(nextTurn.speaker, input.email, speechLibrary).modelId });
+          const speechBudget = budgetAllows({
+            spentUsd: productionSpentUsd(input.email, state),
+            reservedUsd: 0,
+            nextUsd: speechUsd,
+            budgetUsd: productionBudgetUsd(input.email, state),
+          });
+          if (!speechBudget.allowed) {
+            state.status = "needs_review";
+            state.error = speechBudget.reason;
+            await saveState(project.id, state);
+            return progress(project.id, state, 0);
+          }
+          const audio = await speak(nextTurn.speech, nextTurn.speaker, input.email, speechLibrary);
+          const uploaded = await persistLiveProductionBytes({
+            ownerId: input.userId,
+            pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-speech-${shot.speechTurnUrls.length}.mp3`,
+            body: audio,
+            contentType: "audio/mpeg",
+            addRandomSuffix: false,
+            allowOverwrite: true,
+            context: { uploadTarget: "live-production-speech", provider: "vercel_blob" },
+          });
+          shot.speechTurnUrls.push(uploaded.url);
+          state.providers.push({ provider: "elevenlabs", model: voiceFor(nextTurn.speaker, input.email, speechLibrary).modelId, purpose: "dialogue", shotId: `${shot.id}-${shot.speechTurnUrls.length}`, estimatedUsd: speechUsd, actualUsd: null, result: "ok", reused: false });
+          await saveState(project.id, state);
+          return progress(project.id, state, 1);
+        }
+        const assembled = await callLiveDialogueWorker({
+          userId: input.userId,
+          projectId: project.id,
+          shotId: shot.id,
+          action: "concat-speech",
+          speechUrls: shot.speechTurnUrls,
+        });
+        shot.speechUrl = assembled.url;
+        shot.speechSeconds = assembled.seconds;
+        shot.speechTurnSeconds = assembled.turnSeconds;
+        await saveState(project.id, state);
+        return progress(project.id, state, 0);
+      }
+      const acting = shot.acting ?? actingForLine({ speaker: shot.speaker, speech: shot.speech, subtitle: shot.subtitle });
       const speechUsd = estimateElevenLabsTtsCostUsd({ characterCount: (acting?.spokenText ?? shot.speech).length, modelId: voiceFor(shot.speaker, input.email, speechLibrary).modelId });
       const speechBudget = budgetAllows({
         spentUsd: productionSpentUsd(input.email, state),
@@ -1752,6 +1831,18 @@ export async function advanceLiveProduction(input: {
     }
     if (!mayStartMotionForCustomer(state) && shot.plateUrl && (!shot.speech || shot.speechUrl) && !(shot.motionTaskId && !shot.motionUrl) && !(shot.lipsyncTaskId && !shot.lipsyncUrl) && !(shot.motionMode === "start_end" && !shot.endPlateUrl)) {
       state.cursor += 1;
+      await saveState(project.id, state);
+      return progress(project.id, state, 0);
+    }
+    if (shot.localPicture && !shot.motionUrl) {
+      const website = await callLiveDialogueWorker({
+        userId: input.userId,
+        projectId: project.id,
+        shotId: shot.id,
+        action: "website-clip",
+        shotSeconds: shot.seconds,
+      });
+      shot.motionUrl = website.url;
       await saveState(project.id, state);
       return progress(project.id, state, 0);
     }
@@ -1891,6 +1982,92 @@ export async function advanceLiveProduction(input: {
       }
       await saveState(project.id, state);
       return progress(project.id, state, 0);
+    }
+    if (shot.lipsync && shot.speechUrl && shot.motionUrl && !shot.lipsyncUrl && (shot.speechTurns?.length ?? 0) > 1) {
+      const turns = shotSpeechTurns(shot);
+      shot.lipsyncTurnIndex = shot.lipsyncTurnIndex ?? 0;
+      shot.lipsyncTurnUrls = shot.lipsyncTurnUrls ?? [];
+      if (shot.lipsyncTurnUrls.length >= turns.length) {
+        const assembled = await callLiveDialogueWorker({
+          userId: input.userId,
+          projectId: project.id,
+          shotId: shot.id,
+          action: "concat-picture",
+          pictureUrls: shot.lipsyncTurnUrls,
+        });
+        shot.lipsyncUrl = assembled.url;
+        await saveState(project.id, state);
+        return progress(project.id, state, 0);
+      }
+      if (shot.lipsyncTaskId) {
+        const polled = await vidu("GET", `/ent/v2/tasks/${shot.lipsyncTaskId}/creations`);
+        const url = viduUrl(polled.json);
+        const status = typeof polled.json.state === "string" ? polled.json.state.toLowerCase() : "";
+        if (status === "failed") throw new Error(typeof polled.json.err_code === "string" && polled.json.err_code ? `VIDU_LIPSYNC_${polled.json.err_code}` : "VIDU_LIPSYNC_FAILED");
+        if (!url) return progress(project.id, state, 0);
+        const turnUrl = await persistRemote(url, `studio/${input.userId}/live/${project.id}/${shot.id}-lipsync-${shot.lipsyncTurnIndex}.mp4`, "video/mp4", input.userId);
+        const finishedTaskId = shot.lipsyncTaskId;
+        shot.lipsyncTurnUrls.push(turnUrl);
+        shot.lipsyncTaskId = undefined;
+        shot.lipsyncSegmentUrl = undefined;
+        shot.lipsyncTurnIndex = shot.lipsyncTurnUrls.length;
+        await completeCostEvent({ provider: "vidu", actionType: COST_ACTION.VIDU_RENDER, relatedJobId: finishedTaskId, status: "completed" }).catch(() => undefined);
+        await saveState(project.id, state);
+        return progress(project.id, state, 0);
+      }
+      const turn = turns[shot.lipsyncTurnIndex]!;
+      if (!shot.lipsyncSegmentUrl) {
+        const trimmed = await callLiveDialogueWorker({
+          userId: input.userId,
+          projectId: project.id,
+          shotId: shot.id,
+          action: "trim-turn",
+          motionUrl: shot.motionUrl,
+          turnIndex: shot.lipsyncTurnIndex,
+          turnSeconds: shot.speechTurnSeconds,
+          shotSeconds: shot.seconds,
+        });
+        shot.lipsyncSegmentUrl = trimmed.url;
+        await saveState(project.id, state);
+        return progress(project.id, state, 0);
+      }
+      const binding = bindSpeakers({ shotId: shot.id, characters: shot.characters, speaker: turn.speaker, speech: turn.speech, offScreen: false });
+      if (!lipsyncAllowed(binding)) throw new Error("LIPSYNC_NOT_ALLOWED");
+      assertPaidLiveGenerationAllowed("lipsync");
+      const faceRef = shot.plateUrl
+        ? await speakerFaceRef({
+          plateUrl: shot.plateUrl,
+          speaker: turn.speaker,
+          characters: shot.characters,
+          ownerId: input.userId,
+          projectId: project.id,
+          shotId: shot.id,
+        })
+        : undefined;
+      const lipsyncQuote = viduLipsyncQuote(Math.max(shot.speechTurnSeconds?.[shot.lipsyncTurnIndex] ?? 1, 1));
+      const lipsyncBudget = budgetAllows({
+        spentUsd: productionSpentUsd(input.email, state),
+        reservedUsd: 0,
+        nextUsd: lipsyncQuote.usd,
+        budgetUsd: productionBudgetUsd(input.email, state),
+      });
+      if (!lipsyncBudget.allowed) {
+        state.status = "needs_review";
+        state.error = lipsyncBudget.reason;
+        await saveState(project.id, state);
+        return progress(project.id, state, 0);
+      }
+      await assertViduBudget(lipsyncQuote.credits);
+      const started = await vidu("POST", "/ent/v2/lip-sync", {
+        video_url: await viduReachableMedia(shot.lipsyncSegmentUrl, "video"),
+        audio_url: await viduReachableMedia(shot.speechTurnUrls?.[shot.lipsyncTurnIndex] ?? shot.speechUrl, "audio"),
+        ...(faceRef ? { ref_photo_url: await viduReachableMedia(faceRef, "image") } : {}),
+      });
+      if (!started.ok || typeof started.json.task_id !== "string") throw new Error(`VIDU_LIPSYNC_${started.status}`);
+      shot.lipsyncTaskId = started.json.task_id;
+      state.providers.push({ provider: "vidu", model: "lip-sync", purpose: "lipsync", shotId: `${shot.id}-${turn.speaker}`, estimatedUsd: lipsyncQuote.usd, actualUsd: null, result: "started", reused: false });
+      await saveState(project.id, state);
+      return progress(project.id, state, 1);
     }
     if (shot.lipsync && shot.speechUrl && shot.motionUrl && !shot.lipsyncTaskId && !shot.lipsyncUrl) {
       const binding = bindSpeakers({ shotId: shot.id, characters: shot.characters, speaker: shot.speaker, speech: shot.speech, offScreen: shot.offScreen });
@@ -2066,7 +2243,7 @@ export async function applyCustomerApproval(input: {
       return { ok: true as const, live: next, status: next.status, motionStarted: false };
     }
     next.status = "animating";
-    next.cursor = next.shots.findIndex((shot) => !(shot.lipsyncUrl || (!shot.lipsync && shot.motionUrl)));
+    next.cursor = next.shots.findIndex((shot) => !shotPictureReady(shot));
     if (next.cursor < 0) next.cursor = next.shots.length;
     await saveState(project.id, next);
     await enqueueLiveProduction({

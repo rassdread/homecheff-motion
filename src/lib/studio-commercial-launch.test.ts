@@ -68,7 +68,7 @@ test("a confirmed customer production quote includes 1080p, voice, lipsync and s
     const reused = quoteLiveCustomerProduction([
       { seconds: 5, speech: "Hallo", lipsync: true, plateUrl: "plate", speechUrl: "voice", motionUrl: "clip", lipsyncUrl: "lips" },
     ]);
-    assert.equal(reused.totalHc, 8);
+    assert.equal(reused.totalHc, 0);
   } finally {
     if (previous == null) delete process.env.STUDIO_INTRO_PRICING_V567C;
     else process.env.STUDIO_INTRO_PRICING_V567C = previous;

@@ -59,6 +59,11 @@ export type LiveShotState = LiveShot & {
   lipsyncUrl?: string;
   plateNeutralized?: boolean;
   fragmentAssetId?: string;
+  speechTurnUrls?: string[];
+  speechTurnSeconds?: number[];
+  lipsyncTurnIndex?: number;
+  lipsyncTurnUrls?: string[];
+  lipsyncSegmentUrl?: string;
 };
 
 export type LiveProviderLog = {
@@ -186,6 +191,7 @@ export async function saveLiveProductionState(projectId: string, state: LiveProd
 
 async function download(url: string): Promise<Buffer> {
   if (isLiveLocalMediaUrl(url)) return (await readLiveLocalMedia(url)).bytes;
+  if (url.startsWith("/studio/")) return readFile(path.join(process.cwd(), "public", url));
   if (url.startsWith("/") || url.startsWith("file:")) {
     return readFile(url.replace(/^file:\/\//, ""));
   }
@@ -960,11 +966,19 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
       branded,
     ]);
   } else {
+    const affiliateFilm = /affiliatefilm/i.test(state.title);
+    const endLogo = affiliateFilm
+      ? path.join(process.cwd(), "public", "studio", "official-series-outro", "logo-lockup.png")
+      : logo;
+    if (affiliateFilm) await access(endLogo);
     const endHold = path.join(dir, "endhold.mp4");
+    const endCopy = affiliateFilm
+      ? `[withlogo]drawtext=${commercialDrawtextStyle(font)}:text='Ontdek het affiliateprogramma.':x=(w-text_w)/2:y=h*0.40:fontsize=42,drawtext=${commercialDrawtextStyle(font)}:text='Deel. Verbind. Verdien.':x=(w-text_w)/2:y=h*0.48:fontsize=40,drawtext=${commercialDrawtextStyle(font)}:text='HomeCheff.eu':x=(w-text_w)/2:y=h*0.56:fontsize=36[v]`
+      : `[withlogo]drawtext=${commercialDrawtextStyle(font)}:text='HomeCheff':x=(w-text_w)/2:y=h*0.34:fontsize=64,drawtext=${commercialDrawtextStyle(font)}:text='homecheff.eu':x=(w-text_w)/2:y=h*0.40:fontsize=36,drawtext=${commercialDrawtextStyle(font)}:text='HomeCheff Studio':x=(w-text_w)/2:y=h*0.78:fontsize=28[v]`;
     await run(bins.ffmpegPath, [
-      "-y", "-i", pictureBranded, "-i", logo, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+      "-y", "-i", pictureBranded, "-i", endLogo, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
       "-filter_complex",
-      `[0:v]trim=start=${Math.max(0, cursor - 0.08).toFixed(2)}:duration=0.08,setpts=PTS-STARTPTS,scale=1080:1920[bg];[bg]loop=loop=${Math.round(overlays.endCardSeconds * 24)}:size=1:start=0,trim=duration=${overlays.endCardSeconds},setpts=PTS-STARTPTS[base];[1:v]scale=220:-1[logo];[base][logo]overlay=(W-w)/2:H*0.18[withlogo];[withlogo]drawtext=${commercialDrawtextStyle(font)}:text='HomeCheff':x=(w-text_w)/2:y=h*0.34:fontsize=64,drawtext=${commercialDrawtextStyle(font)}:text='homecheff.eu':x=(w-text_w)/2:y=h*0.40:fontsize=36,drawtext=${commercialDrawtextStyle(font)}:text='HomeCheff Studio':x=(w-text_w)/2:y=h*0.78:fontsize=28[v]`,
+      `[0:v]trim=start=${Math.max(0, cursor - 0.08).toFixed(2)}:duration=0.08,setpts=PTS-STARTPTS,scale=1080:1920[bg];[bg]loop=loop=${Math.round(overlays.endCardSeconds * 24)}:size=1:start=0,trim=duration=${overlays.endCardSeconds},setpts=PTS-STARTPTS[base];[1:v]scale=360:-1[logo];[base][logo]overlay=(W-w)/2:H*0.18[withlogo];${endCopy}`,
       "-map", "[v]", "-map", "2:a",
       "-t", String(overlays.endCardSeconds),
       "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "48000", "-ac", "2",

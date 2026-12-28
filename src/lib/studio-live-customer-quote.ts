@@ -15,6 +15,10 @@ export type LiveCustomerQuoteShot = {
   lipsyncUrl?: string | null;
   motionMode?: "img2video" | "start_end";
   endPlateUrl?: string | null;
+  speechTurns?: Array<{ speaker: string; speech: string }> | null;
+  localPicture?: boolean;
+  plateEdit?: boolean;
+  plateReuseFrom?: string | null;
 };
 
 export type LiveCustomerQuoteLine = {
@@ -46,6 +50,7 @@ export function quoteLiveCustomerProduction(
   const lines: LiveCustomerQuoteLine[] = [];
   let priced = shots.length > 0;
   const imageHc = pricedHc("image_generation", env);
+  const imageEditHc = pricedHc("image_edit", env);
   const voiceHc = pricedHc("voice_generation", env);
   const motionHc = pricedHc("motion_render_5s_1080p_turbo", env);
   const lipsyncHc = pricedHc("lipsync_5s", env);
@@ -55,8 +60,11 @@ export function quoteLiveCustomerProduction(
 
   shots.forEach((shot, index) => {
     const n = index + 1;
-    if (shot.plateUrl) {
+    if (shot.plateUrl || shot.plateReuseFrom) {
       lines.push({ id: `plate-${n}`, action: "image_reuse", hc: 0, reused: true });
+    } else if (shot.plateEdit) {
+      if (imageEditHc == null) priced = false;
+      else lines.push({ id: `plate-${n}`, action: "image_edit", hc: imageEditHc, reused: false });
     } else if (imageHc == null) {
       priced = false;
     } else {
@@ -73,18 +81,21 @@ export function quoteLiveCustomerProduction(
       }
     }
 
-    if (shot.speech) {
+    const voiceCount = Math.max(shot.speechTurns?.length ?? 0, shot.speech ? 1 : 0);
+    if (voiceCount > 0) {
       if (shot.speechUrl) {
         lines.push({ id: `voice-${n}`, action: "voice_reuse", hc: 0, reused: true });
       } else if (voiceHc == null) {
         priced = false;
       } else {
-        lines.push({ id: `voice-${n}`, action: "voice_generation", hc: voiceHc, reused: false });
+        lines.push({ id: `voice-${n}`, action: "voice_generation", hc: voiceHc * voiceCount, reused: false });
       }
     }
 
     const motionBlocks = blocks5s(shot.seconds);
-    if (shot.motionUrl) {
+    if (shot.localPicture) {
+      lines.push({ id: `motion-${n}`, action: "montage_local", hc: 0, reused: false });
+    } else if (shot.motionUrl) {
       lines.push({ id: `motion-${n}`, action: "motion_reuse", hc: 0, reused: true });
     } else if (motionHc == null) {
       priced = false;
@@ -93,16 +104,19 @@ export function quoteLiveCustomerProduction(
     }
 
     if (shot.lipsync) {
+      const lipsyncCount = Math.max(1, shot.speechTurns?.length ?? 1);
       if (shot.lipsyncUrl) {
         lines.push({ id: `lipsync-${n}`, action: "lipsync_reuse", hc: 0, reused: true });
       } else if (lipsyncHc == null) {
         priced = false;
       } else {
-        lines.push({ id: `lipsync-${n}`, action: "lipsync_5s", hc: motionBlocks * lipsyncHc, reused: false });
+        lines.push({ id: `lipsync-${n}`, action: "lipsync_5s", hc: lipsyncCount * lipsyncHc, reused: false });
       }
     }
 
-    if (visionHc == null) priced = false;
+    if (shot.motionUrl || shot.localPicture) {
+      lines.push({ id: `vision-${n}`, action: "vision_reuse", hc: 0, reused: true });
+    } else if (visionHc == null) priced = false;
     else lines.push({ id: `vision-${n}`, action: "premium_vision_analysis", hc: visionHc, reused: false });
   });
 

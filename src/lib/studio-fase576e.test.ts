@@ -111,26 +111,40 @@ test("affiliate smoke brief plans two start-end fragments, dialogue, Eva and smo
   withIntro(() => {
     assert.equal(isAffiliateSmokeFilmBrief(FILM_BRIEF), true);
     const plan = planLiveShots({ messages: [FILM_BRIEF], characters: library });
-    assert.equal(plan.shots.length, 7);
-    assert.equal(plan.shots[0]?.id, "affiliate-pre-designer");
-    assert.equal(plan.shots[3]?.motionMode, "start_end");
-    assert.equal(plan.shots[4]?.motionMode, "start_end");
-    assert.equal(plan.shots[3]?.continuityGroup, "affiliate-smoke");
-    assert.match(plan.shots[3]?.endPrompt ?? "", /fully cover/);
-    assert.match(plan.shots[4]?.endPrompt ?? "", /photorealistic/);
-    assert.equal(plan.shots[0]?.speech, "Hoe zou het zijn om écht mens te zijn?");
-    assert.equal(plan.shots[1]?.speech, "Zullen we het ontdekken?");
-    assert.equal(plan.shots[2]?.speech, "Kom, we gaan!");
-    assert.equal(plan.shots[5]?.speech, "Wauw! Maar hoe gaan we nu geld verdienen?");
-    assert.match(plan.shots[6]?.speech ?? "", /HomeCheff-affiliate/);
+    assert.equal(plan.shots.length, 5);
+    assert.equal(plan.shots[0]?.id, "affiliate-pre-dialogue");
+    assert.equal(plan.shots[1]?.motionMode, "start_end");
+    assert.equal(plan.shots[2]?.motionMode, "start_end");
+    assert.equal(plan.shots[1]?.continuityGroup, "affiliate-smoke");
+    assert.match(plan.shots[1]?.endPrompt ?? "", /fully cover/);
+    assert.match(plan.shots[2]?.endPrompt ?? "", /photorealistic/);
+    assert.equal(plan.shots[0]?.speechTurns?.[0]?.speech, "Hoe zou het zijn om écht mens te zijn?");
+    assert.equal(plan.shots[0]?.speechTurns?.[1]?.speech, "Zullen we het ontdekken?");
+    assert.equal(plan.shots[0]?.speechTurns?.[2]?.speech, "Kom, we gaan!");
+    assert.equal(plan.shots[3]?.speechTurns?.[0]?.speech, "Wauw! Maar hoe gaan we nu geld verdienen?");
+    assert.equal(plan.shots[3]?.speechTurns?.[1]?.speech, "Eva?");
+    assert.match(plan.shots[4]?.speech ?? "", /HomeCheff-affiliate/);
+    assert.equal(plan.shots[4]?.offScreen, true);
+    assert.equal(plan.shots[4]?.localPicture, true);
     assert.equal(plan.sfxCues?.some((cue) => cue.family === "footstep"), true);
     assert.equal(plan.sfxCues?.some((cue) => /Synchronized footsteps/.test(cue.label)), false);
     assert.match(plan.shots[0]?.prompt ?? "", /No portal/);
-    assert.match(plan.shots[4]?.endPrompt ?? "", /No portal/);
+    assert.match(plan.shots[2]?.endPrompt ?? "", /No portal/);
+    assert.match(plan.shots[0]?.prompt ?? "", /mouth closed|mouths closed|Source motion keeps every mouth closed/i);
     const quote = quoteLiveCustomerProduction(plan.shots, { sfx: 1, music: true });
     assert.equal(quote.priced, true);
     assert.equal(quote.totalHc > 0, true);
     assert.equal(quote.lines.some((line) => line.id.startsWith("end-plate-")), true);
+    const continued = applyApprovedAffiliatePlates(plan.shots, {
+      walkUrl: "https://example.test/walk.png",
+      smokeUrl: "https://example.test/smoke.png",
+      revealUrl: "https://example.test/reveal.png",
+    }).map((shot) => shot.id === "affiliate-smoke-reveal" ? { ...shot, motionUrl: "https://example.test/reveal.mp4" } : shot);
+    const continuedQuote = quoteLiveCustomerProduction(continued, { sfx: 0, music: false });
+    assert.equal(continuedQuote.totalHc, 432);
+    assert.equal(continuedQuote.totalHc <= 519, true);
+    assert.equal(continuedQuote.lines.some((line) => line.action === "motion_reuse"), true);
+    assert.equal(continued.find((shot) => shot.id === "affiliate-walk-smoke")?.plateUrl, undefined);
     const transformationMessage = "Start nu de gezamenlijke rooktransformatie volgens de eerder goedgekeurde regie. Gebruik de goedgekeurde mascotte-startplaat. Na beoordeling gaan we verder met de dialogen en Eva's affiliate-uitleg.";
     assert.equal(isAffiliateTransformationOnlyRequest([FILM_BRIEF, transformationMessage]), true);
     const transformation = planLiveShots({ messages: [FILM_BRIEF, transformationMessage], characters: library });
@@ -262,7 +276,7 @@ test("isolated paid certification opens live generation only for Steve", () => {
     assert.equal(runWithPaidActor(ISOLATED_CERT_EMAIL, () => paidLiveGenerationAllowed("motion")), true);
     assert.equal(runWithPaidActor(ISOLATED_CERT_EMAIL, () => paidLiveGenerationAllowed("lipsync")), true);
     assert.equal(runWithPaidActor("klant@example.com", () => paidLiveGenerationAllowed("plate")), false);
-    assert.equal(planAffiliateLiveShots(library).shots[4]?.endCharacters?.includes("CHEFF Realistisch"), true);
+    assert.equal(planAffiliateLiveShots(library).shots[2]?.endCharacters?.includes("CHEFF Realistisch"), true);
   } finally {
     for (const key of ["STUDIO_ISOLATED_CERT_576D", "STUDIO_ISOLATED_CERT_576D_EXPIRES", "STUDIO_ISOLATED_CERT_576D_PAID", "STUDIO_ISOLATED_CERT_576D_PAID_EXPIRES", "STUDIO_PAID_PHASE_A", "STUDIO_PAID_LIVE_MOTION", "STUDIO_PAID_LIVE_GENERATION"]) {
       if (previous[key] == null) delete process.env[key];

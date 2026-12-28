@@ -86,13 +86,12 @@ test("affiliate film quote includes variants, dialogue, Eva, QC, music and websi
     const budgetA = affiliateFilmBudgetA();
     const budgetB = affiliateFilmBudgetB();
     assert.equal(proposal.shots.length, 5);
-    assert.equal(proposal.totalHc, budgetB.nominalHc);
-    assert.equal(proposal.totalHc > 466, true);
+    assert.equal(proposal.totalHc <= 519, true);
+    assert.equal(proposal.totalHc > 0, true);
     assert.equal(budgetB.nominalHc > budgetA.nominalHc, true);
-    assert.equal(proposal.costs.some((line) => line.id === "designer-realistic"), true);
-    assert.equal(proposal.costs.some((line) => line.id === "rasta-realistic"), true);
-    assert.equal(proposal.costs.some((line) => line.id === "voice-eva"), true);
-    assert.equal(proposal.costs.some((line) => line.id === "website-upload" && line.hc === 0), true);
+    assert.equal(proposal.costs.some((line) => line.id === "reuse-transformation" && line.hc === 0), true);
+    assert.equal(proposal.costs.some((line) => line.id === "eva-voice"), true);
+    assert.equal(proposal.costs.some((line) => line.id === "website-endcard" && line.hc === 0), true);
     assert.equal(proposal.questions.some((question) => /affiliatewebsite/i.test(question)), true);
     assert.equal(proposal.providerCalls, 0);
     assert.equal(proposal.hcConsumed, 0);

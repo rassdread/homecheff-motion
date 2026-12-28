@@ -17,6 +17,7 @@ import type { SeriesIdentity } from "@/lib/studio-series-identity";
 import { clothingPrompt, episode3ChristmasVisitChoices, selectOutfit } from "@/lib/studio-live-clothing";
 import { applyLockedObjectPrompts, inferLockedObjects } from "@/lib/studio-live-object-continuity";
 import { isAffiliateSmokeFilmBrief, isAffiliateTransformationOnlyRequest, planAffiliateLiveShots } from "@/lib/studio-affiliate-live-plan";
+import type { LiveSpeechTurn } from "@/lib/studio-live-speech-turns";
 
 export type LiveShot = {
   id: string;
@@ -28,6 +29,10 @@ export type LiveShot = {
   offScreen: boolean;
   prompt: string;
   characters: string[];
+  speechTurns?: LiveSpeechTurn[];
+  localPicture?: boolean;
+  plateEdit?: boolean;
+  plateReuseFrom?: string;
   binding?: CharacterActionBinding;
   locationId?: string;
   locationDescription?: string;
@@ -59,8 +64,8 @@ export function isEpisode3Request(messages: string[], title?: string | null): bo
     || text.includes("ik ken me mensen");
 }
 
-export function liveCatalogPriced(shots: Array<{ seconds: number; lipsync: boolean }>): boolean {
-  return shots.every((shot) => quoteMotion1080p(shot.seconds).catalogHc != null && (!shot.lipsync || quoteViduLipsync(shot.seconds).catalogHc != null));
+export function liveCatalogPriced(shots: Array<{ seconds: number; lipsync: boolean; localPicture?: boolean }>): boolean {
+  return shots.every((shot) => shot.localPicture || (quoteMotion1080p(shot.seconds).catalogHc != null && (!shot.lipsync || quoteViduLipsync(shot.seconds).catalogHc != null)));
 }
 
 function clampSeconds(value: number): number {
