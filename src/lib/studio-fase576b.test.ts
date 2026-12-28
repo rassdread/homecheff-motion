@@ -177,6 +177,32 @@ test("chat pages execute capabilities in the same conversation", () => {
   assert.equal(listStudioCapabilities().every((item) => item.chatConnection === "full"), true);
 });
 
+test("voice reuse planning reads existing customer audio before quoting a new voice", () => {
+  const capabilities = readFileSync(join(ROOT, "src/app/api/studio/capabilities/route.ts"), "utf8");
+  const draft = readFileSync(join(ROOT, "src/app/api/studio/customer-chat-draft/route.ts"), "utf8");
+  const present = readFileSync(join(ROOT, "src/server/studio/director-plan-present.ts"), "utf8");
+  assert.match(capabilities, /presentForDirectorPlan/);
+  assert.match(draft, /presentForDirectorPlan/);
+  assert.match(present, /memory.voices.length > 0/);
+  withIntro(() => {
+    const plan = planUniversalDirectorTurn({
+      message: "Gebruik dezelfde stem als in mijn vorige productie",
+      present: { audio: true },
+    });
+    assert.equal(plan.hc, 0);
+    assert.equal(plan.requiresApproval, false);
+  });
+});
+
+test("chat montage with music, sfx and ducking runs on the worker when the app has no ffmpeg", () => {
+  const montage = readFileSync(join(ROOT, "src/server/studio/chat-media-montage.ts"), "utf8");
+  const worker = readFileSync(join(ROOT, "worker/video-worker.ts"), "utf8");
+  assert.match(montage, /requestWorkerChatMontage/);
+  assert.match(montage, /localOnly/);
+  assert.match(worker, /\/jobs\/chat-montage\/process/);
+  assert.match(worker, /localOnly: true/);
+});
+
 test("monthly checkout stays open and yearly checkout stays paused", () => {
   assert.equal(STUDIO_COMMERCIAL_OWNER_APPROVAL.monthlyCheckout, true);
   assert.equal(STUDIO_COMMERCIAL_OWNER_APPROVAL.yearlyCheckout, false);

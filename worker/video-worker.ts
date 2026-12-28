@@ -14,6 +14,7 @@ import {
   executeReuseMediaProduction,
   type ReuseMediaSettings,
 } from "../src/server/studio/reuse-media-production";
+import { assembleOwnedChatMedia } from "../src/server/studio/chat-media-montage";
 import { executeExistingContinuityEdit } from "../src/server/studio/existing-continuity-edit";
 import { finishComedyMontage } from "../src/server/studio/generative-montage-production";
 import { finishLiveMontage } from "../src/server/studio/live-montage-job";
@@ -277,6 +278,44 @@ app.post("/jobs/creative-timeline/process", requireWorkerAuth, async (req, res) 
       ok: false,
       code: "MONTAGE_FAILED",
       message: error instanceof Error ? error.message : "Montage failed",
+    });
+  } finally {
+    RUNNING.delete(jobKey);
+  }
+});
+
+app.post("/jobs/chat-montage/process", requireWorkerAuth, async (req, res) => {
+  const userId = String(req.body?.userId ?? "").trim();
+  const videoAssetIds = Array.isArray(req.body?.videoAssetIds)
+    ? req.body.videoAssetIds.filter((id: unknown) => typeof id === "string" && id.trim())
+    : [];
+  if (!userId || videoAssetIds.length < 1) {
+    res.status(400).json({ ok: false, code: "MALFORMED" });
+    return;
+  }
+  const jobKey = `chat-montage:${userId}:${videoAssetIds.join(",")}`;
+  if (RUNNING.has(jobKey)) {
+    res.status(200).json({ ok: true, status: "running" });
+    return;
+  }
+  RUNNING.add(jobKey);
+  try {
+    const result = await assembleOwnedChatMedia({
+      ownerId: userId,
+      videoAssetIds,
+      audioAssetId: typeof req.body?.audioAssetId === "string" ? req.body.audioAssetId : null,
+      musicAssetId: typeof req.body?.musicAssetId === "string" ? req.body.musicAssetId : null,
+      sfxAssetId: typeof req.body?.sfxAssetId === "string" ? req.body.sfxAssetId : null,
+      musicVolume: typeof req.body?.musicVolume === "number" ? req.body.musicVolume : undefined,
+      ducking: req.body?.ducking === true,
+      localOnly: true,
+    });
+    res.status(result.ok ? 200 : result.status).json(result);
+  } catch (error) {
+    res.status(500).json({
+      ok: false,
+      code: "MONTAGE_FAILED",
+      error: error instanceof Error ? error.message : "Montage failed",
     });
   } finally {
     RUNNING.delete(jobKey);

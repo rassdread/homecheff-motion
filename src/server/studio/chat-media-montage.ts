@@ -11,7 +11,7 @@ import path from "node:path";
 import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { fetchStudioBlob } from "@/lib/vercel-blob-config";
 import { isVideoRenderWorkerMode } from "@/lib/video-render-mode";
-import { requestWorkerReuseMedia } from "@/lib/video-worker-client";
+import { requestWorkerChatMontage, requestWorkerReuseMedia } from "@/lib/video-worker-client";
 import { persistLiveProductionBytes, readLiveLocalMedia } from "@/server/studio/live-local-media";
 import { resolveCustomerSuppliedMediaUrl } from "@/server/studio/owned-media";
 import { getLibraryAssetForOwner, upsertLibraryAsset } from "@/server/studio-library/library-asset-service";
@@ -131,13 +131,40 @@ export async function assembleOwnedChatMedia(input: {
   sfxAssetId?: string | null;
   musicVolume?: number;
   ducking?: boolean;
+  localOnly?: boolean;
 }): Promise<
   | { ok: true; assetId: string; previewUrl: string; downloadUrl: string; chargedHc: 0; providerCalls: 0 }
   | { ok: false; code: string; status: number }
 > {
   if (input.videoAssetIds.length < 1) return { ok: false, code: "MISSING_MEDIA", status: 422 };
   const extraMix = Boolean(input.musicAssetId || input.sfxAssetId || input.ducking);
-  if (isVideoRenderWorkerMode() && !extraMix) {
+  if (isVideoRenderWorkerMode() && extraMix && input.localOnly !== true) {
+    const worker = await requestWorkerChatMontage({
+      userId: input.ownerId,
+      videoAssetIds: input.videoAssetIds,
+      audioAssetId: input.audioAssetId ?? null,
+      musicAssetId: input.musicAssetId ?? null,
+      sfxAssetId: input.sfxAssetId ?? null,
+      musicVolume: input.musicVolume,
+      ducking: input.ducking === true,
+    });
+    if (worker.ok === true && typeof worker.assetId === "string") {
+      return {
+        ok: true,
+        assetId: worker.assetId,
+        previewUrl: typeof worker.previewUrl === "string" ? worker.previewUrl : `/api/studio/library/media/${worker.assetId}`,
+        downloadUrl: typeof worker.downloadUrl === "string" ? worker.downloadUrl : `/api/studio/library/media/${worker.assetId}?download=1`,
+        chargedHc: 0,
+        providerCalls: 0,
+      };
+    }
+    return {
+      ok: false,
+      code: typeof worker.code === "string" ? worker.code : "WORKER_CHAT_MONTAGE_FAILED",
+      status: typeof worker.status === "number" ? worker.status : 503,
+    };
+  }
+  if (isVideoRenderWorkerMode() && !extraMix && input.localOnly !== true) {
     const imageKeys: string[] = [];
     for (const [index, assetId] of input.videoAssetIds.entries()) {
       const owned = await ownedBytes(input.ownerId, assetId);

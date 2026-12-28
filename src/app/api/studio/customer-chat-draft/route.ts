@@ -88,6 +88,7 @@ export async function POST(request: Request) {
   const { brandRepairChatReply, confirmFilmDurationReply } = await import("@/lib/studio-cheff-brand");
   const { montageCostNote, requestsLocalMontage } = await import("@/lib/studio-chat-media");
   const { planUniversalDirectorTurn } = await import("@/lib/studio-universal-director");
+  const { presentForDirectorPlan } = await import("@/server/studio/director-plan-present");
   const { requestsSemanticVideoAnalysis } = await import("@/lib/studio-semantic-video-analysis");
   let deterministic = "";
   if (/chef|schort|homecheff|merk|kwaliteit|qc/i.test(lastMessage) && /cheff|plaat|schort|merk/i.test(messages.join("\n"))) {
@@ -104,7 +105,10 @@ export async function POST(request: Request) {
   } else if (requestsSemanticVideoAnalysis(lastMessage)) {
     deterministic = planUniversalDirectorTurn({ message: lastMessage, present: {} }).replyNl;
   } else {
-    const planned = planUniversalDirectorTurn({ message: lastMessage, present: { prompt: lastMessage, message: lastMessage } });
+    const planned = planUniversalDirectorTurn({
+      message: lastMessage,
+      present: await presentForDirectorPlan(user.id, lastMessage, { prompt: lastMessage, message: lastMessage }),
+    });
     if (planned.capability) {
       deterministic = planned.replyNl;
     }

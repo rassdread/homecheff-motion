@@ -3,6 +3,7 @@ import { requireActiveUser } from "@/server/auth/permissions";
 import { planUniversalDirectorTurn, discoverUniversalDirector } from "@/lib/studio-universal-director";
 import { capabilityInventoryCounts, listStudioCapabilities } from "@/lib/studio-universal-capability-registry";
 import { executeRegisteredStudioCapability } from "@/server/studio/studio-capability-executor";
+import { presentForDirectorPlan } from "@/server/studio/director-plan-present";
 
 export const runtime = "nodejs";
 
@@ -68,7 +69,7 @@ export async function POST(request: Request) {
   if (!message) return NextResponse.json({ ok: false, code: "MESSAGE_REQUIRED" }, { status: 400 });
   const plan = planUniversalDirectorTurn({
     message,
-    present: body?.present,
+    present: await presentForDirectorPlan(user.id, message, body?.present),
     confirmed: body?.confirmed === true,
   });
   return NextResponse.json({

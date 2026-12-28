@@ -205,6 +205,30 @@ export async function requestWorkerCreativeTimeline(body: {
   return payload;
 }
 
+export async function requestWorkerChatMontage(
+  body: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  const res = await fetch(`${workerBaseUrl()}/jobs/chat-montage/process`, {
+    method: "POST",
+    headers: workerHeaders(),
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(180_000),
+  });
+  const payload = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (res.status === 404) {
+    return { ok: false, code: "WORKER_CHAT_MONTAGE_NOT_DEPLOYED" };
+  }
+  if (!res.ok) {
+    return {
+      ok: false,
+      code: typeof payload.code === "string" ? payload.code : "WORKER_CHAT_MONTAGE_FAILED",
+      error: typeof payload.error === "string" ? payload.error : `Worker request failed (${res.status})`,
+      status: typeof payload.status === "number" ? payload.status : res.status,
+    };
+  }
+  return payload;
+}
+
 export async function requestWorkerReuseMedia(
   body: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
