@@ -147,13 +147,18 @@ export function parseEventSoundInstruction(message: string, existing: EventSfxCu
   if (/(voetstap|voetstappen|footstep)/.test(text) && /(synchron|vloercontact|verwijder|rustig|zachter|looppas|contact)/.test(text)) {
     const affiliate = cues.some((cue) => cue.shotId.startsWith("affiliate-"));
     const next = affiliate
-      ? replaceFootstepBedsWithContacts(cues, affiliateFloorContacts())
+      ? replaceFootstepBedsWithContacts(cues, affiliateFloorContacts()).map((cue) => {
+        if (cue.id === "affiliate-energy-charge") return { ...cue, volume: 0.58, url: cue.url ?? null };
+        if (cue.id === "affiliate-smoke-burst") return { ...cue, volume: 0.62, url: cue.url ?? null };
+        if (cue.family === "whoosh") return { ...cue, volume: Math.max(cue.volume, 0.84), url: null };
+        return cue;
+      })
       : cues.filter((cue) => !isFootstepBedCue(cue) && cue.family !== "footstep");
     return {
       local: true,
       pictureRegen: false,
       summary: affiliate
-        ? "Alleen de geluidslaag verandert. De oude voetstappenbedden zijn vervangen door zachte stappen op het echte vloercontact. Beeld en beweging blijven staan."
+        ? "Alleen de geluidslaag verandert. De oude voetstappenbedden zijn vervangen door zachte stappen op het echte vloercontact. Energie en rook blijven op de voorgrond. Beeld en beweging blijven staan."
         : "Alleen de geluidslaag verandert. De oude voetstappenbedden zijn verwijderd. Nieuwe stappen volgen pas na gemeten vloercontact. Beeld en beweging blijven staan.",
       cues: next,
       musicReturn: false,

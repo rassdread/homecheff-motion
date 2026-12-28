@@ -235,7 +235,7 @@ export function planAffiliateLiveShots(characters: NamedCharacter[] = [], option
         afterSpeech: false,
         offsetSeconds: 2.5,
         durationSeconds: 1.4,
-        volume: 0.82,
+        volume: 0.58,
       },
       {
         id: "affiliate-smoke-burst",
@@ -247,7 +247,7 @@ export function planAffiliateLiveShots(characters: NamedCharacter[] = [], option
         afterSpeech: false,
         offsetSeconds: 3.3,
         durationSeconds: 1.7,
-        volume: 0.9,
+        volume: 0.62,
       },
       {
         id: "affiliate-smoke-whoosh",
@@ -259,7 +259,7 @@ export function planAffiliateLiveShots(characters: NamedCharacter[] = [], option
         afterSpeech: false,
         offsetSeconds: 0.1,
         durationSeconds: 1.1,
-        volume: 0.72,
+        volume: 0.84,
       },
       {
         id: "affiliate-reveal-whoosh",
@@ -271,7 +271,7 @@ export function planAffiliateLiveShots(characters: NamedCharacter[] = [], option
         afterSpeech: false,
         offsetSeconds: 1.3,
         durationSeconds: 1.2,
-        volume: 0.74,
+        volume: 0.86,
       },
     ]
     : [

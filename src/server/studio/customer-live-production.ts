@@ -637,7 +637,7 @@ async function remountLiveMontageForEdit(input: { userId: string; projectId: str
   });
   const body = (await res.json().catch(() => ({}))) as { ok?: boolean; code?: string };
   if (!res.ok || body.ok === false) throw new Error(body.code || "WORKER_MONTAGE_FAILED");
-  const waitUntil = Date.now() + 240_000;
+  const waitUntil = Date.now() + 270_000;
   while (Date.now() < waitUntil) {
     const next = await readLiveProduction(input.userId, input.projectId);
     if (next && ((next.previewVersion ?? 0) > previousVersion || (next.masterUrl && next.masterUrl !== previousMaster))) return next;

@@ -7,6 +7,7 @@ import { planLiveShots } from "./studio-live-shot-plan";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { footstepSampleFilter, footstepSampleName } from "./studio-live-footstep";
+import { whooshSampleFilter, whooshSampleName } from "./studio-live-whoosh";
 import { placeContactFootsteps, affiliateFloorContacts } from "./studio-contact-sfx";
 
 test("chat can bind a reveal bell, a lower second discovery and a drumfill without picture regen", () => {
@@ -36,13 +37,41 @@ test("chat can bind a reveal bell, a lower second discovery and a drumfill witho
       offsetSeconds: 0.15,
       durationSeconds: 2.8,
       volume: 0.78,
+    }, {
+      id: "affiliate-smoke-burst",
+      kind: "reveal",
+      shotId: "affiliate-walk-smoke",
+      label: "Powerful smoke burst, light flashes and transformation impact, cinematic, no voice",
+      family: "custom",
+      pitch: "low",
+      afterSpeech: false,
+      offsetSeconds: 3.3,
+      durationSeconds: 1.7,
+      volume: 0.9,
+    }, {
+      id: "affiliate-smoke-whoosh",
+      kind: "scene_change",
+      shotId: "affiliate-smoke-reveal",
+      label: "Rookovergang",
+      family: "whoosh",
+      pitch: "low",
+      afterSpeech: false,
+      offsetSeconds: 0.1,
+      durationSeconds: 1.1,
+      volume: 0.72,
+      url: "https://example.test/old-whoosh.wav",
     }],
   );
   assert.equal(footsteps?.pictureRegen, false);
   assert.equal(footsteps?.cues.some((cue) => cue.id === "affiliate-walk-footsteps"), false);
   assert.equal(footsteps?.cues.some((cue) => cue.family === "footstep"), true);
   const placed = placeContactFootsteps(affiliateFloorContacts());
-  assert.equal(placed.every((cue) => cue.volume >= 0.2 && cue.volume <= 0.75), true);
+  assert.equal(placed.every((cue) => cue.volume >= 0.18 && cue.volume <= 0.58), true);
+  assert.equal(footsteps?.cues.find((cue) => cue.id === "affiliate-smoke-burst")?.volume, 0.62);
+  assert.equal(footsteps?.cues.find((cue) => cue.id === "affiliate-smoke-whoosh")?.url, null);
+  assert.equal(footsteps?.cues.find((cue) => cue.id === "affiliate-smoke-whoosh")?.volume, 0.84);
+  assert.equal(existsSync(path.join(process.cwd(), "public/studio/sfx/cinematic", whooshSampleName())), true);
+  assert.match(whooshSampleFilter("out"), /highpass=/);
   assert.equal(existsSync(path.join(process.cwd(), "public/studio/sfx/footsteps", footstepSampleName({ shoe: "boot", variant: 3, photoreal: false }))), true);
   assert.equal(existsSync(path.join(process.cwd(), "public/studio/sfx/footsteps", footstepSampleName({ shoe: "sneaker", variant: 8, photoreal: true }))), true);
   assert.equal(existsSync(path.join(process.cwd(), "public/studio/sfx/footsteps", footstepSampleName({ shoe: "shoe", variant: 1, photoreal: false }))), true);
