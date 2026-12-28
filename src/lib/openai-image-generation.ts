@@ -3,6 +3,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
+import { isBlobStorageUrl } from "@/lib/studio-media-classification";
+import { fetchStudioBlob } from "@/lib/vercel-blob-config";
 
 const OPENAI_IMAGE_GENERATIONS_URL = "https://api.openai.com/v1/images/generations";
 const OPENAI_IMAGE_EDITS_URL = "https://api.openai.com/v1/images/edits";
@@ -292,23 +294,47 @@ export function logOpenAiImageEditRequest(context: OpenAiImageEditLogContext): v
   }
 }
 
-export async function fetchSourceImageBuffer(imageUrl: string): Promise<{
+function sourceImageFile(contentType: string, buffer: Buffer): {
   buffer: Buffer;
   contentType: string;
   filename: string;
-}> {
-  const res = await fetch(imageUrl);
-  if (!res.ok) {
-    throw new Error(`Failed to fetch source image (${res.status}).`);
-  }
-  const contentType = res.headers.get("content-type")?.split(";")[0]?.trim() || "image/png";
-  const arrayBuffer = await res.arrayBuffer();
-  const buffer = Buffer.from(arrayBuffer);
+} {
   const ext =
     contentType.includes("jpeg") || contentType.includes("jpg") ? "jpg"
     : contentType.includes("webp") ? "webp"
     : "png";
   return { buffer, contentType, filename: `source.${ext}` };
+}
+
+function decodeDataImageUrl(imageUrl: string): { buffer: Buffer; contentType: string } | null {
+  const match = imageUrl.match(/^data:([^;,]+)?((?:;[^;,=]+=[^;,]+)*)(;base64)?,([\s\S]*)$/);
+  if (!match) return null;
+  const contentType = match[1]?.trim() || "image/png";
+  const payload = match[4] ?? "";
+  const buffer = match[3] ? Buffer.from(payload, "base64") : Buffer.from(decodeURIComponent(payload));
+  return { buffer, contentType };
+}
+
+export async function fetchSourceImageBuffer(imageUrl: string): Promise<{
+  buffer: Buffer;
+  contentType: string;
+  filename: string;
+}> {
+  const value = imageUrl.trim();
+  if (value.startsWith("data:")) {
+    const decoded = decodeDataImageUrl(value);
+    if (!decoded?.buffer.length) {
+      throw new Error("Failed to fetch source image (400).");
+    }
+    return sourceImageFile(decoded.contentType, decoded.buffer);
+  }
+  const res = isBlobStorageUrl(value) ? await fetchStudioBlob(value) : await fetch(value);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch source image (${res.status}).`);
+  }
+  const contentType = res.headers.get("content-type")?.split(";")[0]?.trim() || "image/png";
+  const arrayBuffer = await res.arrayBuffer();
+  return sourceImageFile(contentType, Buffer.from(arrayBuffer));
 }
 
 export async function fetchOpenAiImageEdits(params: {

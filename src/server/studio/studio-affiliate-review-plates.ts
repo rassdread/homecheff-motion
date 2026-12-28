@@ -44,7 +44,7 @@ export async function executeAffiliateReviewPlates(input: {
     videoStarted: false;
     reply: string;
   }
-  | { ok: false; code: string; paidGenerationStarted: false; providerCalls: 0; hcConsumed: 0 }
+  | { ok: false; code: string; paidGenerationStarted: boolean; providerCalls: number; hcConsumed: number }
 > {
   const message = input.message.trim();
   if (!message || !wantsReviewPlates(message)) {
@@ -142,7 +142,16 @@ export async function executeAffiliateReviewPlates(input: {
   let previousPlate: string | null = null;
   for (let index = 0; index < PLATE_IDS.length; index += 1) {
     const lookId = PLATE_IDS[index]!;
-    if (parseCharacterLooks(nextMemory).looks.some((look) => look.id === lookId && look.imageUrl)) continue;
+    const existingLook = parseCharacterLooks(nextMemory).looks.find((look) => look.id === lookId && look.imageUrl);
+    if (existingLook?.imageUrl) {
+      const reused = await storedImageDataUrl(input.viewer.id, existingLook.imageUrl)
+        ?? await storedImageDataUrl(input.viewer.id, platePreview(plateOwnerId, lookId));
+      if (!reused) {
+        return { ok: false, code: "PLATE_REFERENCE_UNREADABLE", paidGenerationStarted: calls > 0, providerCalls: calls, hcConsumed: spent };
+      }
+      previousPlate = reused;
+      continue;
+    }
     const projected = upsertCharacterLook(nextMemory, {
       id: lookId,
       name: names[index]!,
@@ -158,10 +167,12 @@ export async function executeAffiliateReviewPlates(input: {
       sourceCharacterId: plateOwnerId,
     });
     if (projected.length > 4000) {
-      return { ok: false, code: "MEMORY_FULL", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
+      return { ok: false, code: "MEMORY_FULL", paidGenerationStarted: calls > 0, providerCalls: calls, hcConsumed: spent };
     }
     const refs = index === 2 ? humanRefs : mascotRefs;
-    const billed = await billProviderAction({
+    let billed;
+    try {
+      billed = await billProviderAction({
       user: { id: input.viewer.id, email: input.viewer.email ?? "", role: input.viewer.role },
       actionType: "image_edit",
       confirmed: true,
@@ -191,13 +202,15 @@ export async function executeAffiliateReviewPlates(input: {
       },
       isFailure: (result) => !result.referenceImageUrl,
     });
+    } catch {
+      return { ok: false, code: "PLATE_GENERATION_FAILED", paidGenerationStarted: calls > 0, providerCalls: calls, hcConsumed: spent };
+    }
     if ("blocked" in billed) {
       const body = await billed.blocked.json().catch(() => ({ code: "BILLING_BLOCKED" })) as { code?: string };
-      return { ok: false, code: body.code ?? "BILLING_BLOCKED", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
+      return { ok: false, code: body.code ?? "BILLING_BLOCKED", paidGenerationStarted: calls > 0, providerCalls: calls, hcConsumed: spent };
     }
     spent += billed.billing.estimatedCredits;
     calls += 1;
-    previousPlate = billed.result.referenceImageUrl;
     nextMemory = upsertCharacterLook(nextMemory, {
       id: lookId,
       name: names[index]!,
@@ -213,11 +226,15 @@ export async function executeAffiliateReviewPlates(input: {
       sourceCharacterId: plateOwnerId,
     });
     if (nextMemory.length > 4000) {
-      return { ok: false, code: "MEMORY_FULL", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
+      return { ok: false, code: "MEMORY_FULL", paidGenerationStarted: true, providerCalls: calls, hcConsumed: spent };
     }
     const updated = await updateStudioCharacter(plateOwnerId, input.viewer, { appearanceMemory: nextMemory });
     if ("error" in updated) {
-      return { ok: false, code: updated.error.code, paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
+      return { ok: false, code: updated.error.code, paidGenerationStarted: true, providerCalls: calls, hcConsumed: spent };
+    }
+    previousPlate = await storedImageDataUrl(input.viewer.id, billed.result.referenceImageUrl);
+    if (!previousPlate) {
+      return { ok: false, code: "PLATE_REFERENCE_UNREADABLE", paidGenerationStarted: true, providerCalls: calls, hcConsumed: spent };
     }
   }
   return {

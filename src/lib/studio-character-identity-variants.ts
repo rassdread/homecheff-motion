@@ -220,6 +220,15 @@ export function wantsReviewPlates(message: string): boolean {
   return /start- en eindbeeld|gezamenlijke start|gezamenlijke beelden|rook- en energiebedekking|voordat de videogeneratie/i.test(message);
 }
 
+export const AFFILIATE_REVIEW_PLATE_IDS = ["affiliate-plate-walk", "affiliate-plate-smoke", "affiliate-plate-reveal"] as const;
+
+export function missingAffiliateReviewPlates(characters: CharacterIdentityRow[]): number {
+  const designerRealistic = characters.find((row) => officialCanonicalCharacterName(row.name) === "DESIGNER" && characterVariantKind(row.name) === "realistic")
+    ?? characters.find((row) => /designer/i.test(row.name) && characterVariantKind(row.name) === "realistic");
+  const looks = parseCharacterLooks(designerRealistic?.appearanceMemory ?? "").looks;
+  return AFFILIATE_REVIEW_PLATE_IDS.filter((id) => !looks.some((look) => look.id === id && look.imageUrl)).length;
+}
+
 export function findIdentityGroup(rows: CharacterIdentityRow[], message: string): CharacterIdentityGroup | null {
   const groups = collectIdentityVariants(rows);
   const text = identitySearchText(message).toLocaleLowerCase("nl");
@@ -390,6 +399,7 @@ export function planCharacterVariantTurn(input: {
     ?? (group && (followUp || changes.hair.length || changes.clothing.length || changes.appearance.length) ? latestReviewLook(group) : null);
   const alreadyCanonical = Boolean(approveCanonical && selected?.approval === "approved");
   const reviewPlates = Boolean(wantsReviewPlates(input.message) && (!approveCanonical || alreadyCanonical));
+  const missingReviewPlates = reviewPlates ? missingAffiliateReviewPlates(input.characters) : 0;
   const targetedEdit = !approveCanonical && !reviewPlates && Boolean(followUp || changes.hair.length || changes.clothing.length || changes.appearance.length);
   const variants = group?.variants ?? [];
   const realistic = variants.filter((variant) => /realist|fotorealist|atelier|5\.73b/i.test(`${variant.style} ${variant.name} ${variant.origin}`));
@@ -439,8 +449,8 @@ export function planCharacterVariantTurn(input: {
     needsGeneration: false,
     keep,
     change,
-    hc: reviewPlates ? (activeActionHc("image_edit") ?? 14) * 3 : targetedEdit ? hc : 0,
-    providerUsd: reviewPlates ? LIVE_IMAGE_EDIT_MAX_USD * 3 : targetedEdit ? LIVE_IMAGE_EDIT_MAX_USD : 0,
+    hc: reviewPlates ? (activeActionHc("image_edit") ?? 14) * missingReviewPlates : targetedEdit ? hc : 0,
+    providerUsd: reviewPlates ? LIVE_IMAGE_EDIT_MAX_USD * missingReviewPlates : targetedEdit ? LIVE_IMAGE_EDIT_MAX_USD : 0,
     replyNl,
     paidGenerationStarted: false,
   };

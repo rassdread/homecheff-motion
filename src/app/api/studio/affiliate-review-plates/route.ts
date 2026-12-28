@@ -13,13 +13,23 @@ export async function POST(request: Request) {
   if (!message) {
     return NextResponse.json({ ok: false, code: "MESSAGE_REQUIRED", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 }, { status: 400 });
   }
-  const result = await executeAffiliateReviewPlates({
-    viewer: user,
-    message,
-    confirmed: body?.confirmed === true,
-  });
-  if (!result.ok) {
-    return NextResponse.json(result, { status: 409 });
+  try {
+    const result = await executeAffiliateReviewPlates({
+      viewer: user,
+      message,
+      confirmed: body?.confirmed === true,
+    });
+    if (!result.ok) {
+      return NextResponse.json(result, { status: 409 });
+    }
+    return NextResponse.json(result);
+  } catch {
+    return NextResponse.json({
+      ok: false,
+      code: "PLATE_GENERATION_FAILED",
+      paidGenerationStarted: false,
+      providerCalls: 0,
+      hcConsumed: 0,
+    }, { status: 409 });
   }
-  return NextResponse.json(result);
 }

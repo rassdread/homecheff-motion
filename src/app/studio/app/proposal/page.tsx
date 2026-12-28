@@ -1243,7 +1243,7 @@ export default function CustomerProposalPage() {
                 {plan.variantTurn.reviewPlates ? (
                   <p>
                     <button type="button" className="s2-primary" disabled={chatBusy} onClick={() => {
-                      const message = messages.at(-1) ?? "";
+                      const message = [...messages].reverse().find((item) => /start- en eindbeeld|gezamenlijke start|gezamenlijke beelden|rook- en energiebedekking|voordat de videogeneratie/i.test(item)) ?? messages.at(-1) ?? "";
                       if (!message.trim()) return;
                       setChatBusy(true);
                       void fetch("/api/studio/affiliate-review-plates", {

@@ -8,6 +8,7 @@ import {
   findIdentityGroup,
   historicalImportDecision,
   identityPreservedQcPlan,
+  missingAffiliateReviewPlates,
   planCharacterVariantTurn,
   requestedVariantChanges,
   selectClothingReferenceVariant,
@@ -299,6 +300,28 @@ test("after canonical save the same request prepares review stills without video
   assert.equal(turn.hc, 42);
   assert.equal(turn.paidGenerationStarted, false);
   assert.match(turn.replyNl, /videogeneratie start pas/);
+  assert.equal(missingAffiliateReviewPlates(withApproved), 3);
+  const withWalk = withApproved.map((row) => row.id === designerRealistic.id
+    ? {
+      ...row,
+      appearanceMemory: upsertCharacterLook(row.appearanceMemory ?? "", {
+        id: "affiliate-plate-walk",
+        name: "Gezamenlijke startplaat mascottes",
+        clothing: "originele mascottekleding",
+        hair: "",
+        accessories: "",
+        isDefault: false,
+        status: "candidate",
+        imageUrl: "/api/studio/library/media/walkplate",
+        style: "originele mascotte",
+        origin: "gezamenlijke beoordelingsplaat",
+        createdAt: "2026-12-28T14:44:00.000Z",
+      }),
+    }
+    : row);
+  const resume = planCharacterVariantTurn({ message, characters: withWalk });
+  assert.equal(missingAffiliateReviewPlates(withWalk), 2);
+  assert.equal(resume.hc, 28);
 });
 
 test("a later preservation sentence does not steal the DESIGNER edit identity", () => {
@@ -404,6 +427,12 @@ test("variant selection, private media and comparison stay on authenticated Stud
   assert.equal(proposal.includes("/api/studio/characters/variant-approve"), true);
   assert.equal(proposal.includes("/api/studio/affiliate-review-plates"), true);
   assert.equal(proposal.includes("confirmed: true"), true);
+  const plates = readFileSync(new URL("../server/studio/studio-affiliate-review-plates.ts", import.meta.url), "utf8");
+  const sourceFetch = readFileSync(new URL("./openai-image-generation.ts", import.meta.url), "utf8");
+  assert.equal(plates.includes("storedImageDataUrl(input.viewer.id, billed.result.referenceImageUrl)"), true);
+  assert.equal(plates.includes("platePreview(plateOwnerId, lookId)"), true);
+  assert.equal(sourceFetch.includes("fetchStudioBlob"), true);
+  assert.equal(sourceFetch.includes("decodeDataImageUrl"), true);
   const editRoute = readFileSync(new URL("../app/api/studio/characters/variant-edit/route.ts", import.meta.url), "utf8");
   const editService = readFileSync(new URL("../server/studio/studio-character-variant-edit.ts", import.meta.url), "utf8");
   const imageCore = readFileSync(new URL("../server/studio/studio-image-generation-core.ts", import.meta.url), "utf8");

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
   buildOpenAiImageEditFormData,
   buildOpenAiImageGenerationsBody,
+  fetchSourceImageBuffer,
   openAiImageEditSupportsInputFidelity,
   openAiImageEditSupportsMultiReference,
   openAiImageGenerationSupportsResponseFormat,
@@ -145,5 +146,13 @@ describe("openai-image-generation", () => {
     });
     assert.equal(form.getAll("image").length, 1);
     assert.equal(form.getAll("image[]").length, 0);
+  });
+
+  it("reads a data URL source image without an HTTP fetch", async () => {
+    const png = Buffer.from("89504e470d0a1a0a", "hex");
+    const source = await fetchSourceImageBuffer(`data:image/png;base64,${png.toString("base64")}`);
+    assert.equal(source.contentType, "image/png");
+    assert.equal(source.filename, "source.png");
+    assert.deepEqual(source.buffer, png);
   });
 });
