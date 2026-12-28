@@ -1,5 +1,6 @@
 import { del } from "@vercel/blob";
 import { prisma } from "@/lib/prisma";
+import { canStudioDeleteBlobUrl } from "@/lib/cross-platform-media-protection";
 
 function looksLikeVercelBlobUrl(url: string): boolean {
   try {
@@ -29,7 +30,7 @@ export async function maybeDeleteTransitionBlobVideosAfterFinalExport(projectId:
 
   for (const t of transitions) {
     const url = t.outputVideoUrl?.trim();
-    if (!url || !looksLikeVercelBlobUrl(url)) {
+    if (!url || !looksLikeVercelBlobUrl(url) || !canStudioDeleteBlobUrl(url)) {
       continue;
     }
     try {

@@ -7,6 +7,7 @@ import {
 } from "@/lib/vercel-blob-config";
 import { persistProjectQuotaBlob } from "@/server/studio-account/studio-storage-enforcement";
 import { finalBlobPathname } from "@/lib/final-video-storage";
+import { canStudioDeleteBlobUrl } from "@/lib/cross-platform-media-protection";
 
 const FINAL_BLOB_PROVIDER = "instant-final-merge";
 
@@ -24,7 +25,7 @@ function looksLikeVercelBlobUrl(url: string): boolean {
 
 export function scheduleDeleteOldFinalBlob(oldFinalUrl: string | null | undefined): void {
   const url = oldFinalUrl?.trim();
-  if (!url || !looksLikeVercelBlobUrl(url)) {
+  if (!url || !looksLikeVercelBlobUrl(url) || !canStudioDeleteBlobUrl(url)) {
     return;
   }
   void (async () => {
