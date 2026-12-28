@@ -941,6 +941,8 @@ export default function CustomerProposalPage() {
         const body = await response.json().catch(() => null) as { reply?: string; previewUrl?: string } | null;
         placeTurnReply(body?.reply || (en ? "The clips could not be joined. Nothing was charged." : "De fragmenten konden niet worden samengevoegd. Er is niets afgeschreven."));
         if (body?.previewUrl) setChatVideoUrl(body.previewUrl);
+      } else if (isEventSoundInstruction(next) || isMusicVolumeInstruction(next)) {
+        return;
       } else {
         const imageIds = chatMedia.filter((item) => item.kind === "image" && item.progress === 100).map((item) => item.assetId);
         const turn = await runChatCapabilityTurn({
@@ -956,6 +958,22 @@ export default function CustomerProposalPage() {
         }
       }
     });
+    const soundProjectId = selection?.id || conceptProjectId || new URLSearchParams(window.location.search).get("projectId");
+    if (soundProjectId && (isEventSoundInstruction(next) || isMusicVolumeInstruction(next))) {
+      void fetch("/api/studio/customer-production", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ projectId: soundProjectId, instruction: next }),
+      }).then(async (response) => {
+        const body = (await response.json().catch(() => null)) as { ok?: boolean; summary?: string } | null;
+        rememberNote(body?.ok
+          ? (body.summary || (en ? "Only the sound layers changed. Picture and motion stay." : "Alleen de geluidslagen zijn veranderd. Beeld en beweging blijven staan."))
+          : (en ? "The sound change did not finish. The picture stays as it is." : "De geluidswijziging is niet afgerond. Het beeld blijft staan."), next);
+      }).catch(() => {
+        rememberNote(en ? "The sound change did not finish. The picture stays as it is." : "De geluidswijziging is niet afgerond. Het beeld blijft staan.", next);
+      });
+      return;
+    }
     if (directed.intent === "other" || /einde grappiger|medewerker de laatste zin/i.test(next)) {
       rememberNote(`${production.summary} Laatste scène: ${production.scenes.at(-1)?.speaker ?? "niemand"} zegt “${production.scenes.at(-1)?.line ?? ""}”. Er start geen betaalde productie.`, next);
       return;
@@ -983,22 +1001,6 @@ export default function CustomerProposalPage() {
         ? [{ name: "DESIGNER", kind: "woman" }, { name: "Rasta", kind: "man" }, { name: "CHEFF", kind: "mascot" }, { name: "Sergio", kind: "man" }]
         : [],
     });
-    const soundProjectId = selection?.id || conceptProjectId || new URLSearchParams(window.location.search).get("projectId");
-    if (soundProjectId && (isEventSoundInstruction(next) || isMusicVolumeInstruction(next))) {
-      void fetch("/api/studio/customer-production", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ projectId: soundProjectId, instruction: next }),
-      }).then(async (response) => {
-        const body = (await response.json().catch(() => null)) as { ok?: boolean; summary?: string } | null;
-        rememberNote(body?.ok
-          ? (body.summary || (en ? "Only the sound layers changed. Picture and motion stay." : "Alleen de geluidslagen zijn veranderd. Beeld en beweging blijven staan."))
-          : (en ? "The sound change did not finish. The picture stays as it is." : "De geluidswijziging is niet afgerond. Het beeld blijft staan."), next);
-      }).catch(() => {
-        rememberNote(en ? "The sound change did not finish. The picture stays as it is." : "De geluidswijziging is niet afgerond. Het beeld blijft staan.", next);
-      });
-      return;
-    }
     const productPatch = local.patches.find((patch) => patch.setting === "productLayout");
     if (productPatch) {
       const nextLayout = JSON.parse(String(productPatch.value)) as ProductLayout;

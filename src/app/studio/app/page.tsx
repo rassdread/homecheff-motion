@@ -895,11 +895,12 @@ export default function StudioHomePage() {
           const tiktokIntent = tiktokAllowed ? readTikTokMusicIntent(chatText) : { matched: false, wantsRestore: false, wantsPreview: false, keepVoiceAndSfx: false, pickIndex: null, style: null, season: null };
           const recovered = local.patches.some((patch) => patch.setting === "scenarioVersion") || local.questions.length > 0 || /productieconcept blijft/.test(local.summary);
           void (async () => {
-          if (selection?.id && (isEventSoundInstruction(chatText) || isMusicVolumeInstruction(chatText))) {
+          const soundProjectId = selection?.id || new URLSearchParams(window.location.search).get("edit");
+          if (soundProjectId && (isEventSoundInstruction(chatText) || isMusicVolumeInstruction(chatText))) {
             const edited = await fetch("/api/studio/customer-production", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ projectId: selection.id, instruction: chatText }),
+              body: JSON.stringify({ projectId: soundProjectId, instruction: chatText }),
             });
             const body = (await edited.json().catch(() => null)) as { ok?: boolean; summary?: string; code?: string } | null;
             setNotice(body?.ok
