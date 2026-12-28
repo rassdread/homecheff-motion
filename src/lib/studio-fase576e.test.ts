@@ -132,6 +132,26 @@ test("affiliate smoke brief plans two start-end fragments, dialogue, Eva and smo
     assert.equal(transformation.shots.length, 2);
     assert.equal(transformation.shots[0]?.id, "affiliate-walk-smoke");
     assert.equal(transformation.shots[1]?.id, "affiliate-smoke-reveal");
+    assert.deepEqual(transformation.shots[0]?.characters, [
+      "HomeCheff - The Journey - CHEFF",
+      "HomeCheff - The Journey - DESIGNER",
+      "HomeCheff - The Journey - Rasta Entrepreneur",
+    ]);
+    assert.match(transformation.shots[1]?.prompt ?? "", /adult human scale/);
+    const rastaFirst = planLiveShots({
+      messages: [FILM_BRIEF, transformationMessage],
+      characters: [
+        { id: "rasta", name: "HomeCheff - The Journey - Rasta Entrepreneur" },
+        { id: "designer", name: "HomeCheff - The Journey - DESIGNER" },
+        { id: "cheff", name: "HomeCheff - The Journey - CHEFF" },
+        { id: "cheff-real", name: "CHEFF Realistisch" },
+      ],
+    });
+    assert.deepEqual(rastaFirst.shots[0]?.characters, [
+      "HomeCheff - The Journey - CHEFF",
+      "HomeCheff - The Journey - DESIGNER",
+      "HomeCheff - The Journey - Rasta Entrepreneur",
+    ]);
     assert.equal(transformation.sfxCues?.some((cue) => /footsteps/i.test(cue.label)), true);
     const reused = applyApprovedAffiliatePlates(transformation.shots, {
       walkUrl: "https://example.test/walk.png",
@@ -175,6 +195,8 @@ test("a failed live reservation is reserved again and a finished storyboard prev
   assert.equal(approval.includes("live.subtitledUrl ?? null"), false);
   assert.equal(owned.includes("live.fullUrl?.trim() || live.masterUrl?.trim() || live.subtitledUrl?.trim()"), true);
   assert.equal(owned.includes("live-previous"), true);
+  assert.equal(production.includes("pre-animation-qc"), true);
+  assert.equal(production.includes("characters: planned.characters"), true);
   const resume = "Hervat de gezamenlijke rooktransformatie. Gebruik de goedgekeurde mascottebeelden. Dialogen en Eva volgen na beoordeling. Akkoord met 191 HC. Geen automatische retries.";
   assert.equal(isAffiliateTransformationOnlyRequest([FILM_BRIEF, resume]), true);
 });

@@ -906,6 +906,17 @@ export async function advanceLiveProduction(input: {
   }
   if (!state) throw new Error("LIVE_STATE_MISSING");
   if (state.shots.some((shot) => shot.id.startsWith("affiliate-"))) {
+    state.shots = state.shots.map((shot) => {
+      const planned = plan.shots.find((item) => item.id === shot.id);
+      if (!planned) return shot;
+      return {
+        ...shot,
+        prompt: planned.prompt,
+        endPrompt: planned.endPrompt,
+        characters: planned.characters,
+        endCharacters: planned.endCharacters,
+      };
+    });
     const plates = await loadApprovedAffiliatePlates(input.userId);
     if (!plates) {
       return { ok: false as const, status: 409, code: "APPROVED_PLATES_REQUIRED", reason: "De goedgekeurde startplaat, rookplaat en eindplaat ontbreken. Er is niets besteld.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
@@ -1686,7 +1697,10 @@ export async function advanceLiveProduction(input: {
       }
       assertPaidLiveGenerationAllowed("motion");
       const plateQc = preAnimationQc(shot);
-      if (plateQc.some((finding) => finding.verdict === "fail")) throw new Error("PLATE_QC_FAILED");
+      if (plateQc.some((finding) => finding.verdict === "fail")) {
+        rememberQcRecords(state, project.id, shot, plateQc, "pre-animation-qc", null, null, shot.plateUrl);
+        throw new Error("PLATE_QC_FAILED");
+      }
       const lookChecked = Boolean((shot as { plateApproved?: boolean }).plateApproved) || mayStartMotionForCustomer(state);
       if (!mayStartMotion(plateQc, lookChecked)) {
         state.status = "needs_review";

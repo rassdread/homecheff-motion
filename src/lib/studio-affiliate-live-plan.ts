@@ -28,8 +28,14 @@ export function isAffiliateTransformationOnlyRequest(messages: string[]): boolea
   return startsTransformation || (/rooktransformatie/.test(last) && holdsDialogue);
 }
 
+function mentionsCharacter(name: string, key: "cheff" | "designer" | "rasta"): boolean {
+  const value = folded(name);
+  if (key === "cheff") return /(^|[^a-z])cheff([^a-z]|$)/.test(value);
+  return value.includes(key);
+}
+
 function pickCharacter(characters: NamedCharacter[], key: "cheff" | "designer" | "rasta", realistic: boolean): string {
-  const matches = characters.filter((item) => folded(item.name).includes(key));
+  const matches = characters.filter((item) => mentionsCharacter(item.name, key));
   const preferred = matches.find((item) => realistic === /realist|fotorealist/.test(folded(item.name)));
   if (preferred) return preferred.name;
   if (realistic) {
@@ -106,6 +112,7 @@ export function planAffiliateLiveShots(characters: NamedCharacter[] = [], option
         "Vertical 9:16 cinematic still.",
         smokeCover,
         "Continue from the fully covered smoke frame.",
+        "Keep adult human scale and the canonical clothing of each character.",
         noPortal,
       ].join(" "),
       endPrompt: [
