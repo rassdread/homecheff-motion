@@ -208,6 +208,74 @@ test("a follow-up appearance edit stays on DESIGNER and uses the current review 
   assert.match(turn.replyNl, /akkoord/);
 });
 
+test("visual approval saves the named look without starting a paid edit", () => {
+  const withReview = [
+    {
+      ...designer,
+      appearanceMemory: upsertCharacterLook(historicalLookMemory, {
+        id: "targeted-review-9287e140",
+        name: "DESIGNER fotorealistisch ter beoordeling 87e140",
+        clothing: "lila blouse, nette pantalon",
+        hair: "lange volle natuurlijke krullen met subtiele honingblonde highlights",
+        accessories: "",
+        isDefault: false,
+        status: "candidate",
+        imageUrl: "/api/studio/library/media/approvedasset",
+        style: "fotorealistisch",
+        origin: "gerichte bewerking ter beoordeling",
+        createdAt: "2026-12-28T13:38:05.264Z",
+      }),
+    },
+    designerRealistic,
+    library[2]!,
+    { id: "cheff-original", name: "HomeCheff - The Journey - CHEFF", description: "Chef", visualKeywords: "", defaultClothing: "schort", voiceProfile: "library:qbcUCuBjo1M1zPB7flaB" },
+    { id: "rasta-original", name: "HomeCheff - The Journey - Rasta Entrepreneur", description: "Rasta", visualKeywords: "", defaultClothing: "overhemd", voiceProfile: "library:dhwafD61uVd8h85wAZSE" },
+  ];
+  const message = "DESIGNER Realistisch, referentie targeted-review-9287e140, is definitief visueel goedgekeurd. Leg deze DESIGNER vast als de canonieke fotorealistische uitvoering. Toon de gezamenlijke start- en eindbeelden ter beoordeling voordat de videogeneratie begint.";
+  const turn = planCharacterVariantTurn({ message, characters: withReview });
+  assert.equal(turn.identityName, "DESIGNER");
+  assert.equal(turn.selected?.lookId, "targeted-review-9287e140");
+  assert.equal(turn.approveCanonical, true);
+  assert.equal(turn.targetedEdit, false);
+  assert.equal(turn.reviewPlates, false);
+  assert.equal(turn.hc, 0);
+  assert.equal(turn.paidGenerationStarted, false);
+});
+
+test("after canonical save the same request prepares review stills without video", () => {
+  const withApproved = [
+    {
+      ...designer,
+      appearanceMemory: upsertCharacterLook(historicalLookMemory, {
+        id: "targeted-review-9287e140",
+        name: "DESIGNER fotorealistisch goedgekeurd",
+        clothing: "lila blouse, nette pantalon",
+        hair: "lange volle natuurlijke krullen met subtiele honingblonde highlights",
+        accessories: "",
+        isDefault: false,
+        status: "approved",
+        imageUrl: "/api/studio/library/media/approvedasset",
+        style: "fotorealistisch",
+        origin: "gerichte bewerking ter beoordeling",
+        createdAt: "2026-12-28T13:38:05.264Z",
+      }),
+    },
+    designerRealistic,
+    library[2]!,
+    { id: "cheff-original", name: "HomeCheff - The Journey - CHEFF", description: "Chef", visualKeywords: "", defaultClothing: "schort", voiceProfile: "library:qbcUCuBjo1M1zPB7flaB" },
+    { id: "rasta-original", name: "HomeCheff - The Journey - Rasta Entrepreneur", description: "Rasta", visualKeywords: "", defaultClothing: "overhemd", voiceProfile: "library:dhwafD61uVd8h85wAZSE" },
+  ];
+  const message = "DESIGNER Realistisch, referentie targeted-review-9287e140, is definitief visueel goedgekeurd. Leg deze DESIGNER vast als de canonieke fotorealistische uitvoering. Toon de gezamenlijke start- en eindbeelden ter beoordeling voordat de videogeneratie begint.";
+  const turn = planCharacterVariantTurn({ message, characters: withApproved });
+  assert.equal(turn.identityName, "DESIGNER");
+  assert.equal(turn.approveCanonical, false);
+  assert.equal(turn.reviewPlates, true);
+  assert.equal(turn.targetedEdit, false);
+  assert.equal(turn.hc, 42);
+  assert.equal(turn.paidGenerationStarted, false);
+  assert.match(turn.replyNl, /videogeneratie start pas/);
+});
+
 test("a later preservation sentence does not steal the DESIGNER edit identity", () => {
   const group = findIdentityGroup(
     [
@@ -308,6 +376,8 @@ test("variant selection, private media and comparison stay on authenticated Stud
   assert.equal(proposal.includes("latestMessage: messages.at(-1)"), true);
   assert.equal(proposal.includes("recentMessages: messages.slice(-8)"), true);
   assert.equal(proposal.includes("/api/studio/characters/variant-edit"), true);
+  assert.equal(proposal.includes("/api/studio/characters/variant-approve"), true);
+  assert.equal(proposal.includes("/api/studio/affiliate-review-plates"), true);
   assert.equal(proposal.includes("confirmed: true"), true);
   const editRoute = readFileSync(new URL("../app/api/studio/characters/variant-edit/route.ts", import.meta.url), "utf8");
   const editService = readFileSync(new URL("../server/studio/studio-character-variant-edit.ts", import.meta.url), "utf8");

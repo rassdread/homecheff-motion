@@ -83,6 +83,8 @@ type PlanResponse = {
     selected: { id: string; name: string; portraitUrl: string } | null;
     clothingReference?: { id: string; name: string; portraitUrl: string } | null;
     targetedEdit?: boolean;
+    approveCanonical?: boolean;
+    reviewPlates?: boolean;
     keep: string[];
     change: string[];
     hc: number | null;
@@ -301,6 +303,8 @@ export default function CustomerProposalPage() {
   const [plan, setPlan] = useState<PlanResponse | null>(null);
   const [variantEditPreview, setVariantEditPreview] = useState<string | null>(null);
   const [variantEditNote, setVariantEditNote] = useState("");
+  const [reviewPlateUrls, setReviewPlateUrls] = useState<string[]>([]);
+  const [planRefresh, setPlanRefresh] = useState(0);
   const [selectedMusic, setSelectedMusic] = useState<SelectedMusic | null>(null);
   const [savedConcept, setSavedConcept] = useState<MusicConceptRecord | null>(null);
   const [editedStoryboard, setEditedStoryboard] = useState<MusicStoryboard | null>(null);
@@ -843,7 +847,7 @@ export default function CustomerProposalPage() {
         setError(en ? "The proposal could not be made." : "Het voorstel kon niet worden gemaakt.");
       });
     return () => controller.abort();
-  }, [currentKey, picks, en, selection]);
+  }, [currentKey, picks, en, selection, planRefresh]);
 
   function rememberNote(text: string, message = "") {
     setProductNote(text);
@@ -1216,6 +1220,45 @@ export default function CustomerProposalPage() {
                   ))}
                 </div>
                 {plan.variantTurn.change.length ? <p>{en ? "Keep" : "Behouden"}: {plan.variantTurn.keep.join(", ")}. {en ? "Change" : "Aanpassen"}: {plan.variantTurn.change.join(", ")}. {plan.variantTurn.hc ?? 0} HC. {en ? "Paid editing starts only after approval." : "De betaalde bewerking start pas na akkoord."}</p> : null}
+                {plan.variantTurn.approveCanonical && plan.variantTurn.selected ? (
+                  <p>
+                    <button type="button" className="s2-primary" disabled={chatBusy} onClick={() => {
+                      const message = messages.at(-1) ?? "";
+                      if (!message.trim()) return;
+                      setChatBusy(true);
+                      void fetch("/api/studio/characters/variant-approve", {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({ message, confirmed: true }),
+                      }).then((response) => response.json()).then((body: { ok?: boolean; reply?: string; previewUrl?: string | null }) => {
+                        setVariantEditNote(body.reply || (body.ok
+                          ? (en ? "The approved look is saved." : "De goedgekeurde uitvoering is vastgelegd.")
+                          : (en ? "The look was not saved." : "De uitvoering is niet vastgelegd.")));
+                        if (body.previewUrl) setVariantEditPreview(body.previewUrl);
+                        if (body.ok) setPlanRefresh((value) => value + 1);
+                      }).finally(() => setChatBusy(false));
+                    }}>{en ? "Save this approved look" : "Leg deze goedgekeurde uitvoering vast"} (0 HC)</button>
+                  </p>
+                ) : null}
+                {plan.variantTurn.reviewPlates ? (
+                  <p>
+                    <button type="button" className="s2-primary" disabled={chatBusy} onClick={() => {
+                      const message = messages.at(-1) ?? "";
+                      if (!message.trim()) return;
+                      setChatBusy(true);
+                      void fetch("/api/studio/affiliate-review-plates", {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({ message, confirmed: true }),
+                      }).then((response) => response.json()).then((body: { ok?: boolean; reply?: string; plates?: Array<{ previewUrl: string }> }) => {
+                        setVariantEditNote(body.reply || (body.ok
+                          ? (en ? "The review stills are ready." : "De beoordelingsbeelden staan klaar.")
+                          : (en ? "The stills did not start. Nothing was retried." : "De beelden zijn niet gestart. Er is geen nieuwe poging gedaan.")));
+                        if (body.plates?.length) setReviewPlateUrls(body.plates.map((plate) => plate.previewUrl));
+                      }).finally(() => setChatBusy(false));
+                    }}>{en ? "Make the review stills" : "Maak de beoordelingsbeelden"}{plan.variantTurn.hc ? ` (${plan.variantTurn.hc} HC)` : ""}</button>
+                  </p>
+                ) : null}
                 {plan.variantTurn.targetedEdit && plan.variantTurn.selected ? (
                   <p>
                     <button type="button" className="s2-primary" disabled={chatBusy} onClick={() => {
@@ -1239,6 +1282,9 @@ export default function CustomerProposalPage() {
                 {variantEditPreview ? (
                   <img src={variantEditPreview} alt={en ? "Portrait for review" : "Portret ter beoordeling"} style={{ width: "100%", maxWidth: 720, objectFit: "contain" }} />
                 ) : null}
+                {reviewPlateUrls.map((previewUrl) => (
+                  <img key={previewUrl} src={previewUrl} alt={en ? "Review still" : "Beoordelingsbeeld"} style={{ width: "100%", maxWidth: 720, objectFit: "contain" }} />
+                ))}
               </div>
             ) : null}
           </section>

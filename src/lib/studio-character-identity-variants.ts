@@ -205,14 +205,33 @@ export function latestReviewLook(group: CharacterIdentityGroup): CharacterVarian
   return reviews.sort((left, right) => (left.createdAt ?? "").localeCompare(right.createdAt ?? "")).at(-1) ?? null;
 }
 
+export function namedLookFromMessage(group: CharacterIdentityGroup, message: string): CharacterVariantCandidate | null {
+  const text = message.toLocaleLowerCase("nl");
+  return group.variants.find((variant) => Boolean(variant.lookId) && text.includes((variant.lookId ?? "").toLocaleLowerCase("nl"))) ?? null;
+}
+
+export function wantsCanonicalApproval(message: string): boolean {
+  return /definitief visueel goedgekeurd|canonieke fotorealistische|leg (?:deze|die) .{0,40}vast/i.test(message);
+}
+
+export function wantsReviewPlates(message: string): boolean {
+  return /start- en eindbeeld|gezamenlijke start|gezamenlijke beelden|rook- en energiebedekking|voordat de videogeneratie/i.test(message);
+}
+
 export function findIdentityGroup(rows: CharacterIdentityRow[], message: string): CharacterIdentityGroup | null {
   const groups = collectIdentityVariants(rows);
   const text = identitySearchText(message).toLocaleLowerCase("nl");
+  const namedLook = groups.map((group) => namedLookFromMessage(group, message)).find(Boolean);
+  if (namedLook) return groups.find((group) => group.identityId === namedLook.identityId) ?? null;
   const targeted = message.match(/\bpas\s+([\p{L}0-9 .'-]+?)\s+aan\b/iu)?.[1]?.trim().toLocaleLowerCase("nl") ?? "";
   if (targeted) {
     const explicit = groups.find((group) => group.identityName.toLocaleLowerCase("nl") === targeted
       || group.variants.some((variant) => variant.name.toLocaleLowerCase("nl") === targeted));
     if (explicit) return explicit;
+  }
+  if (/\bdesigner(?:\s+realistisch)?\b/i.test(message) && wantsCanonicalApproval(message)) {
+    const designer = groups.find((group) => group.identityName.toLocaleLowerCase("nl") === "designer");
+    if (designer) return designer;
   }
   let best: { group: CharacterIdentityGroup; index: number } | null = null;
   for (const group of groups) {
@@ -316,6 +335,7 @@ export function selectVariantCandidate(
     if (clothingOnly && variant.id === clothingOnly.id) return false;
     const name = variant.name.toLocaleLowerCase("nl");
     if (text.includes(variant.id.toLocaleLowerCase("nl"))) return true;
+    if (variant.lookId && text.includes(variant.lookId.toLocaleLowerCase("nl"))) return true;
     if (!text.includes(name)) return false;
     if (explicitChoice) return true;
     return /5\.73b|historisch|atelier|lila|zakelijk|originele mascotte/.test(name);
@@ -337,6 +357,8 @@ export function planCharacterVariantTurn(input: {
   clothingReference: CharacterVariantCandidate | null;
   reuse: boolean;
   targetedEdit: boolean;
+  approveCanonical: boolean;
+  reviewPlates: boolean;
   needsGeneration: boolean;
   keep: string[];
   change: string[];
@@ -348,10 +370,14 @@ export function planCharacterVariantTurn(input: {
   const group = findIdentityGroup(input.characters, input.message);
   const changes = requestedVariantChanges(input.message);
   const followUp = classifyVariantFollowUp(input.message);
-  const named = group ? selectVariantCandidate(group, input.message) : null;
+  const named = group ? (namedLookFromMessage(group, input.message) ?? selectVariantCandidate(group, input.message)) : null;
   const clothingReference = group ? selectClothingReferenceVariant(group, input.message) : null;
-  const targetedEdit = Boolean(followUp || changes.hair.length || changes.clothing.length || changes.appearance.length);
-  const selected = named ?? (group && targetedEdit ? latestReviewLook(group) : null);
+  const approveCanonical = Boolean(group && wantsCanonicalApproval(input.message));
+  const selected = named ?? (group && (approveCanonical || wantsReviewPlates(input.message)) ? latestReviewLook(group) : null)
+    ?? (group && (followUp || changes.hair.length || changes.clothing.length || changes.appearance.length) ? latestReviewLook(group) : null);
+  const alreadyCanonical = Boolean(approveCanonical && selected?.approval === "approved");
+  const reviewPlates = Boolean(wantsReviewPlates(input.message) && (!approveCanonical || alreadyCanonical));
+  const targetedEdit = !approveCanonical && !reviewPlates && Boolean(followUp || changes.hair.length || changes.clothing.length || changes.appearance.length);
   const variants = group?.variants ?? [];
   const realistic = variants.filter((variant) => /realist|fotorealist|atelier|5\.73b/i.test(`${variant.style} ${variant.name} ${variant.origin}`));
   const wantsRealistic = changes.style === "fotorealistisch" || Boolean(followUp && followUp !== "original-voice" && followUp !== "save-extra-variant" && followUp !== "default-for-business");
@@ -362,7 +388,15 @@ export function planCharacterVariantTurn(input: {
   if (followUp === "fuller-hair") change.push("voller haar");
   if (followUp === "change-clothing") change.push("andere kleding");
   let replyNl = "";
-  if (followUp === "original-voice" && group) {
+  if (approveCanonical && selected && !alreadyCanonical) {
+    replyNl = `Ik leg ${selected.name} vast als de canonieke fotorealistische uitvoering. Gezicht, haar, huidskleur, lichaamsbouw en de bestaande stem blijven vergrendeld. Originele mascottes en eerdere uitvoeringen blijven staan. Dit kost 0 HC.`;
+  } else if (reviewPlates) {
+    replyNl = alreadyCanonical
+      ? `${selected?.name ?? "Deze uitvoering"} is al vastgelegd. Ik bereid de gezamenlijke startplaat, de volledige rookbedekking en de fotorealistische eindplaat voor. De videogeneratie start pas na jouw beoordeling van die beelden.`
+      : "Ik bereid de gezamenlijke startplaat, de volledige rookbedekking en de fotorealistische eindplaat voor. De videogeneratie start pas na jouw beoordeling van die beelden.";
+  } else if (approveCanonical && alreadyCanonical) {
+    replyNl = `${selected?.name ?? "Deze uitvoering"} is al de canonieke fotorealistische uitvoering. Er start geen nieuwe generatie.`;
+  } else if (followUp === "original-voice" && group) {
     replyNl = `Ik gebruik de bestaande stem van ${group.identityName}. Er start geen nieuwe stemgeneratie.`;
   } else if (followUp === "save-extra-variant") {
     replyNl = "Ik bewaar deze uitvoering als extra variant. Het huidige standaardpersonage blijft staan.";
@@ -387,11 +421,13 @@ export function planCharacterVariantTurn(input: {
     clothingReference,
     reuse,
     targetedEdit,
+    approveCanonical: approveCanonical && !alreadyCanonical,
+    reviewPlates,
     needsGeneration: false,
     keep,
     change,
-    hc: targetedEdit ? hc : 0,
-    providerUsd: targetedEdit ? LIVE_IMAGE_EDIT_MAX_USD : 0,
+    hc: reviewPlates ? (activeActionHc("image_edit") ?? 14) * 3 : targetedEdit ? hc : 0,
+    providerUsd: reviewPlates ? LIVE_IMAGE_EDIT_MAX_USD * 3 : targetedEdit ? LIVE_IMAGE_EDIT_MAX_USD : 0,
     replyNl,
     paidGenerationStarted: false,
   };

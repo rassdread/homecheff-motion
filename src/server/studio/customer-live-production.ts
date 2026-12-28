@@ -223,6 +223,14 @@ function viduUrl(json: Record<string, unknown>): string | null {
   return typeof url === "string" && url.startsWith("http") ? url : null;
 }
 
+async function readOwnedCharacterMedia(ownerId: string, url: string): Promise<Buffer> {
+  const { storedImageDataUrl } = await import("@/server/studio/studio-character-media-data");
+  const dataUrl = await storedImageDataUrl(ownerId, url);
+  const payload = dataUrl?.split(",")[1];
+  if (!payload) throw new Error("REFERENCE_UNREADABLE");
+  return Buffer.from(payload, "base64");
+}
+
 async function readLocalLibraryMedia(ownerId: string, url: string): Promise<Buffer> {
   const assetId = decodeURIComponent(url.slice("/api/studio/library/media/".length));
   const asset = await prisma.studioLibraryAsset.findFirst({
@@ -426,7 +434,9 @@ async function characterRefs(ownerId: string, email: string | null, requiredIds:
           ? (await readLiveLocalMedia(row.url)).bytes
           : row.url.startsWith("/api/studio/library/media/")
             ? await readLocalLibraryMedia(ownerId, row.url)
-            : await readFile(path.join(process.cwd(), "public", row.url.replace(/^\//, "")));
+            : row.url.startsWith("/api/studio/characters/")
+              ? await readOwnedCharacterMedia(ownerId, row.url)
+              : await readFile(path.join(process.cwd(), "public", row.url.replace(/^\//, "")));
       if (bytes.length <= 0) throw new Error("REFERENCE_UNREADABLE");
       const productionBytes = fase575PaidTestAllowed(email) && /cheff/i.test(row.name)
         ? await neutralizeCheffClothingLocally(bytes)
