@@ -176,6 +176,18 @@ test("candidate C is the photoreal identity base and candidate D is clothing onl
   assert.match(turn.replyNl, /akkoord/);
 });
 
+test("a later preservation sentence does not steal the DESIGNER edit identity", () => {
+  const group = findIdentityGroup(
+    [
+      ...library,
+      { id: "cheff-original", name: "HomeCheff - The Journey - CHEFF", description: "Chef", visualKeywords: "", defaultClothing: "schort", voiceProfile: "library:qbcUCuBjo1M1zPB7flaB" },
+      { id: "cheff-real", name: "CHEFF Realistisch", description: "Fotorealistische stijlvariant", visualKeywords: "photorealistic [identity:parent:cheff-original]", defaultClothing: "schort", voiceProfile: "library:qbcUCuBjo1M1zPB7flaB", portraitConverted: true },
+    ],
+    "Gebruik kandidaat C als fotorealistische identiteitsbasis en kandidaat D uitsluitend als kledingreferentie. Pas DESIGNER aan naar het oorspronkelijke droomvrouwconcept. RASTA is goedgekeurd. CHEFF blijft ongewijzigd.",
+  );
+  assert.equal(group?.identityName, "DESIGNER");
+});
+
 test("follow-up instructions stay on the same identity and voice", () => {
   assert.equal(classifyVariantFollowUp("Maak haar haar voller."), "fuller-hair");
   assert.equal(classifyVariantFollowUp("Geef haar een andere blouse."), "change-clothing");

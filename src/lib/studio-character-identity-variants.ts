@@ -190,9 +190,22 @@ export function collectIdentityVariants(rows: CharacterIdentityRow[]): Character
   }));
 }
 
+function identitySearchText(message: string): string {
+  return message
+    .replace(/\b[\p{L}0-9 .'-]+ blijft ongewijzigd\.?/giu, " ")
+    .replace(/\b[\p{L}0-9 .'-]+ is goedgekeurd\.?/giu, " ")
+    .replace(/\bpas\s+([\p{L}0-9 .'-]+?)\s+aan\b/giu, " $1 ");
+}
+
 export function findIdentityGroup(rows: CharacterIdentityRow[], message: string): CharacterIdentityGroup | null {
   const groups = collectIdentityVariants(rows);
-  const text = message.toLocaleLowerCase("nl");
+  const text = identitySearchText(message).toLocaleLowerCase("nl");
+  const targeted = message.match(/\bpas\s+([\p{L}0-9 .'-]+?)\s+aan\b/iu)?.[1]?.trim().toLocaleLowerCase("nl") ?? "";
+  if (targeted) {
+    const explicit = groups.find((group) => group.identityName.toLocaleLowerCase("nl") === targeted
+      || group.variants.some((variant) => variant.name.toLocaleLowerCase("nl") === targeted));
+    if (explicit) return explicit;
+  }
   let best: { group: CharacterIdentityGroup; index: number } | null = null;
   for (const group of groups) {
     const names = [group.identityName, ...group.variants.map((variant) => variant.name)];
