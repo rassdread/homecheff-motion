@@ -212,7 +212,19 @@ test("visual approval saves the named look without starting a paid edit", () => 
   const withReview = [
     {
       ...designer,
-      appearanceMemory: upsertCharacterLook(historicalLookMemory, {
+      appearanceMemory: upsertCharacterLook(upsertCharacterLook(historicalLookMemory, {
+        id: "targeted-review",
+        name: "DESIGNER fotorealistisch ter beoordeling",
+        clothing: "lila blouse, nette pantalon",
+        hair: "lange volle krullen",
+        accessories: "",
+        isDefault: false,
+        status: "candidate",
+        imageUrl: "/api/studio/library/media/previousasset",
+        style: "fotorealistisch",
+        origin: "gerichte bewerking ter beoordeling",
+        createdAt: "2026-12-28T12:00:00.000Z",
+      }), {
         id: "targeted-review-9287e140",
         name: "DESIGNER fotorealistisch ter beoordeling 87e140",
         clothing: "lila blouse, nette pantalon",
@@ -235,6 +247,7 @@ test("visual approval saves the named look without starting a paid edit", () => 
   const turn = planCharacterVariantTurn({ message, characters: withReview });
   assert.equal(turn.identityName, "DESIGNER");
   assert.equal(turn.selected?.lookId, "targeted-review-9287e140");
+  assert.equal(turn.selected?.name, "DESIGNER fotorealistisch ter beoordeling 87e140");
   assert.equal(turn.approveCanonical, true);
   assert.equal(turn.targetedEdit, false);
   assert.equal(turn.reviewPlates, false);
@@ -246,7 +259,19 @@ test("after canonical save the same request prepares review stills without video
   const withApproved = [
     {
       ...designer,
-      appearanceMemory: upsertCharacterLook(historicalLookMemory, {
+      appearanceMemory: upsertCharacterLook(upsertCharacterLook(historicalLookMemory, {
+        id: "targeted-review",
+        name: "DESIGNER fotorealistisch ter beoordeling",
+        clothing: "lila blouse, nette pantalon",
+        hair: "lange volle krullen",
+        accessories: "",
+        isDefault: false,
+        status: "candidate",
+        imageUrl: "/api/studio/library/media/previousasset",
+        style: "fotorealistisch",
+        origin: "gerichte bewerking ter beoordeling",
+        createdAt: "2026-12-28T12:00:00.000Z",
+      }), {
         id: "targeted-review-9287e140",
         name: "DESIGNER fotorealistisch goedgekeurd",
         clothing: "lila blouse, nette pantalon",

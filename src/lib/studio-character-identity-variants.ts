@@ -207,7 +207,9 @@ export function latestReviewLook(group: CharacterIdentityGroup): CharacterVarian
 
 export function namedLookFromMessage(group: CharacterIdentityGroup, message: string): CharacterVariantCandidate | null {
   const text = message.toLocaleLowerCase("nl");
-  return group.variants.find((variant) => Boolean(variant.lookId) && text.includes((variant.lookId ?? "").toLocaleLowerCase("nl"))) ?? null;
+  return group.variants
+    .filter((variant) => Boolean(variant.lookId) && text.includes((variant.lookId ?? "").toLocaleLowerCase("nl")))
+    .sort((left, right) => (right.lookId ?? "").length - (left.lookId ?? "").length)[0] ?? null;
 }
 
 export function wantsCanonicalApproval(message: string): boolean {
@@ -331,15 +333,26 @@ export function selectVariantCandidate(
     if (chosen && chosen.id !== clothingOnly?.id) return chosen;
   }
   const explicitChoice = /ik kies|als basis|gebruik deze|deze uitvoering|variant |identiteitsbasis/.test(text);
-  const named = group.variants.find((variant) => {
-    if (clothingOnly && variant.id === clothingOnly.id) return false;
-    const name = variant.name.toLocaleLowerCase("nl");
-    if (text.includes(variant.id.toLocaleLowerCase("nl"))) return true;
-    if (variant.lookId && text.includes(variant.lookId.toLocaleLowerCase("nl"))) return true;
-    if (!text.includes(name)) return false;
-    if (explicitChoice) return true;
-    return /5\.73b|historisch|atelier|lila|zakelijk|originele mascotte/.test(name);
-  });
+  const named = group.variants
+    .filter((variant) => {
+      if (clothingOnly && variant.id === clothingOnly.id) return false;
+      const name = variant.name.toLocaleLowerCase("nl");
+      if (text.includes(variant.id.toLocaleLowerCase("nl"))) return true;
+      if (variant.lookId && text.includes(variant.lookId.toLocaleLowerCase("nl"))) return true;
+      if (!text.includes(name)) return false;
+      if (explicitChoice) return true;
+      return /5\.73b|historisch|atelier|lila|zakelijk|originele mascotte/.test(name);
+    })
+    .sort((left, right) => {
+      const score = (variant: CharacterVariantCandidate) => {
+        let value = 0;
+        if (variant.lookId && text.includes(variant.lookId.toLocaleLowerCase("nl"))) value += 10000 + variant.lookId.length;
+        if (text.includes(variant.id.toLocaleLowerCase("nl"))) value += 5000 + variant.id.length;
+        if (text.includes(variant.name.toLocaleLowerCase("nl"))) value += variant.name.length;
+        return value;
+      };
+      return score(right) - score(left);
+    })[0] ?? null;
   if (named) return named;
   if (/5\.73b|historisch|atelier/.test(text) && explicitChoice) {
     return group.variants.find((variant) => /5\.73b|atelier|historisch/i.test(`${variant.name} ${variant.origin}`)) ?? null;
