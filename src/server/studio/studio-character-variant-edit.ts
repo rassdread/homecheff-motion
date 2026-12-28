@@ -96,12 +96,35 @@ async function variantImageDataUrl(ownerId: string, variant: CharacterVariantCan
   return storedImageDataUrl(ownerId, variant.portraitUrl);
 }
 
-function reviewPrompt(message: string, identityName: string, clothingName: string | null): string {
+function reviewPrompt(message: string, identityName: string, clothingName: string | null, lookId: string | null): string {
+  if (lookId === "affiliate-plate-walk") {
+    return [
+      "Edit this exact joint still of the original mascots CHEFF, DESIGNER and RASTA.",
+      "Keep their faces, bodies, clothing, left-to-right order, studio environment, camera and glowing energy source.",
+      "Remove every letter, word and logo from CHEFF's green apron so the apron is fully blank green fabric with natural folds.",
+      "Do not change DESIGNER or RASTA clothing, faces or positions.",
+      "No portal, no doorway arch, no extra people.",
+      `Customer instruction: ${message.trim()}`,
+    ].join(" ");
+  }
+  if (lookId === "affiliate-plate-reveal") {
+    return [
+      "Edit this exact joint photoreal still of CHEFF, DESIGNER and RASTA as real people.",
+      "Keep their approved identities, faces, hair, clothing, left-to-right order, studio environment and composition.",
+      "Make all three look like real adults photographed with a professional camera: natural skin texture with subtle pores, slight facial asymmetry, realistic eyes lips and teeth, individual hair strands, natural curl variation, realistic light and shadows, believable fabric and body proportions.",
+      "DESIGNER keeps her recognizable face, warm light-brown skin, full natural spiral curls, honey-blonde highlights, feminine adult proportions and lilac blouse.",
+      "CHEFF and RASTA keep their approved realistic faces, hair and clothing.",
+      "Make CHEFF's green apron fully blank, with no CHEF, CHEFF, HomeCheff or other text or logo.",
+      "Avoid plastic skin, beauty filters, perfect artificial curls, oversized glossy eyes and a CGI look.",
+      "No portal, no doorway arch, no extra people.",
+      `Customer instruction: ${message.trim()}`,
+    ].join(" ");
+  }
   return [
     `Photorealistic full portrait edit of the same adult woman ${identityName}.`,
-    "Keep her existing face, identity, body proportions, clothing and personality as much as possible.",
-    "Change only the requested appearance traits.",
-    "Photorealistic human proportions. Natural makeup, no exaggerated retouching.",
+    "Keep her recognizable face, identity, warm light-brown skin, full natural spiral curls, honey-blonde highlights, body proportions, lilac blouse, neat trousers and personality.",
+    "Make her look like a real adult woman photographed with a professional camera: natural skin texture with subtle pores, slight facial asymmetry, realistic eyes lips and teeth, individual hair strands, natural curl variation, realistic light and shadows, believable fabric.",
+    "Avoid plastic skin, excessive symmetry, beauty filters, perfect artificial curls, oversized glossy eyes and a CGI or digital-model look.",
     "No beret, no work apron, no paintbrush, no palette, no extra people, no invented logos.",
     clothingName
       ? `The second image is clothing reference only (${clothingName}): use its clothing, do not copy its 3D face, beret, cartoon style or mascot proportions.`
@@ -128,7 +151,7 @@ export async function executeTargetedCharacterVariantEdit(input: {
     canonicalSaved: false;
     reply: string;
   }
-  | { ok: false; code: string; paidGenerationStarted: false; providerCalls: 0; hcConsumed: 0 }
+  | { ok: false; code: string; paidGenerationStarted: boolean; providerCalls: number; hcConsumed: number }
 > {
   const message = input.message.trim();
   if (!message) return { ok: false, code: "MESSAGE_REQUIRED", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
@@ -142,8 +165,9 @@ export async function executeTargetedCharacterVariantEdit(input: {
     return { ok: false, code: "BUDGET_EXCEEDED", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
   }
   const identityId = turn.selected.identityId;
+  const storeId = turn.selected.characterId ?? identityId;
   const identity = await prisma.studioCharacter.findFirst({
-    where: { id: identityId, ownerId: input.viewer.id },
+    where: { id: storeId, ownerId: input.viewer.id },
     select: { id: true, name: true, appearanceMemory: true, voiceProfile: true, referenceImageUrl: true },
   });
   if (!identity) return { ok: false, code: "CHARACTER_NOT_FOUND", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
@@ -187,6 +211,23 @@ export async function executeTargetedCharacterVariantEdit(input: {
   }
   const source = await variantImageDataUrl(input.viewer.id, turn.selected);
   if (!source) return { ok: false, code: "IDENTITY_REFERENCE_UNREADABLE", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
+  const projected = upsertCharacterLook(identity.appearanceMemory, {
+    id: lookId,
+    name: `${turn.selected.name} ter beoordeling ${lookId.slice(-6)}`,
+    clothing: turn.selected.lookId === "affiliate-plate-walk" ? "originele mascottekleding" : "goedgekeurde kleding",
+    hair: "",
+    accessories: "",
+    isDefault: false,
+    status: "candidate",
+    imageUrl: `https://xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.public.blob.vercel-storage.com/${"p".repeat(180)}.png`,
+    style: turn.selected.lookId === "affiliate-plate-walk" ? "originele mascotte" : "fotorealistisch",
+    origin: "gerichte bewerking ter beoordeling",
+    createdAt: new Date().toISOString(),
+    sourceCharacterId: turn.selected.characterId ?? identity.id,
+  });
+  if (projected.length > 4000) {
+    return { ok: false, code: "MEMORY_FULL", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
+  }
   let clothingUrl: string | null = null;
   if (turn.clothingReference) {
     clothingUrl = await variantImageDataUrl(input.viewer.id, turn.clothingReference);
@@ -199,7 +240,7 @@ export async function executeTargetedCharacterVariantEdit(input: {
     storage: { kind: "none" },
     execute: async () => {
       const generated = await generateImageBuffersFromPrompt({
-        prompt: reviewPrompt(message, turn.identityName ?? identity.name, turn.clothingReference?.name ?? null),
+        prompt: reviewPrompt(message, turn.identityName ?? identity.name, turn.clothingReference?.name ?? null, turn.selected?.lookId ?? null),
         correlationId: randomUUID(),
         ownerId: input.viewer.id,
         sourceImageUrl: source,
@@ -238,18 +279,21 @@ export async function executeTargetedCharacterVariantEdit(input: {
   }
   const nextMemory = upsertCharacterLook(identity.appearanceMemory, {
     id: lookId,
-    name: `${turn.identityName ?? "Personage"} fotorealistisch ter beoordeling ${lookId.slice(-6)}`,
-    clothing: "lila blouse, nette pantalon",
-    hair: "lange volle natuurlijke krullen met subtiele honingblonde highlights",
+    name: `${turn.selected.name} ter beoordeling ${lookId.slice(-6)}`,
+    clothing: turn.selected.lookId === "affiliate-plate-walk" ? "originele mascottekleding, blanco CHEFF-schort" : turn.selected.lookId === "affiliate-plate-reveal" ? "goedgekeurde realistische kleding, blanco CHEFF-schort" : "lila blouse, nette pantalon",
+    hair: turn.selected.lookId === "affiliate-plate-walk" ? "" : "lange volle natuurlijke krullen met subtiele honingblonde highlights",
     accessories: "",
     isDefault: false,
     status: "candidate",
     imageUrl: billed.result.referenceImageUrl,
-    style: "fotorealistisch",
+    style: turn.selected.lookId === "affiliate-plate-walk" ? "originele mascotte" : "fotorealistisch",
     origin: "gerichte bewerking ter beoordeling",
     createdAt: new Date().toISOString(),
     sourceCharacterId: turn.selected.characterId ?? identity.id,
   });
+  if (nextMemory.length > 4000) {
+    return { ok: false, code: "MEMORY_FULL", paidGenerationStarted: true, providerCalls: 1, hcConsumed: billed.billing.estimatedCredits };
+  }
   const updated = await updateStudioCharacter(identity.id, input.viewer, { appearanceMemory: nextMemory });
   if ("error" in updated) {
     return { ok: false, code: updated.error.code, paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
@@ -262,9 +306,9 @@ export async function executeTargetedCharacterVariantEdit(input: {
     hcConsumed: billed.billing.estimatedCredits,
     previewUrl: `/api/studio/characters/${identity.id}/media?kind=look&refId=${lookId}`,
     lookId,
-    identityId: identity.id,
+    identityId,
     defaultUnchanged: true,
     canonicalSaved: false,
-    reply: "Het volledige portret staat klaar ter beoordeling. Het wordt pas de canonieke fotorealistische uitvoering na jouw goedkeuring.",
+    reply: "Het gecorrigeerde beeld staat klaar ter beoordeling. De vorige versie blijft bewaard. Er is geen video gestart.",
   };
 }

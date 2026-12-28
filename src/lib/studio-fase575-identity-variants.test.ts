@@ -324,6 +324,85 @@ test("after canonical save the same request prepares review stills without video
   assert.equal(resume.hc, 28);
 });
 
+test("approved plate and portrait corrections select the exact source image", () => {
+  const withPlates = [
+    {
+      ...designer,
+      appearanceMemory: upsertCharacterLook(designer.appearanceMemory, {
+        id: "targeted-review-9287e140",
+        name: "DESIGNER fotorealistisch goedgekeurd",
+        clothing: "lila blouse, nette pantalon",
+        hair: "lange volle natuurlijke krullen met subtiele honingblonde highlights",
+        accessories: "",
+        isDefault: false,
+        status: "approved",
+        imageUrl: "/api/studio/library/media/approvedasset",
+        style: "fotorealistisch",
+        origin: "gerichte bewerking ter beoordeling",
+        createdAt: "2026-12-28T13:38:05.264Z",
+      }),
+    },
+    {
+      ...designerRealistic,
+      appearanceMemory: upsertCharacterLook(
+        upsertCharacterLook(designerRealistic.appearanceMemory ?? "", {
+          id: "affiliate-plate-walk",
+          name: "Gezamenlijke startplaat mascottes",
+          clothing: "originele mascottekleding",
+          hair: "",
+          accessories: "",
+          isDefault: false,
+          status: "candidate",
+          imageUrl: "/api/studio/library/media/walkplate",
+          style: "originele mascotte",
+          origin: "gezamenlijke beoordelingsplaat",
+          createdAt: "2026-12-28T14:44:00.000Z",
+        }),
+        {
+          id: "affiliate-plate-reveal",
+          name: "Gezamenlijke eindplaat fotorealistisch",
+          clothing: "goedgekeurde realistische kleding",
+          hair: "",
+          accessories: "",
+          isDefault: false,
+          status: "candidate",
+          imageUrl: "/api/studio/library/media/revealplate",
+          style: "fotorealistisch",
+          origin: "gezamenlijke beoordelingsplaat",
+          createdAt: "2026-12-28T15:45:00.000Z",
+        },
+      ),
+    },
+    library[2]!,
+    { id: "cheff-original", name: "HomeCheff - The Journey - CHEFF", description: "Chef", visualKeywords: "", defaultClothing: "schort", voiceProfile: "library:qbcUCuBjo1M1zPB7flaB" },
+    { id: "rasta-original", name: "HomeCheff - The Journey - Rasta Entrepreneur", description: "Rasta", visualKeywords: "", defaultClothing: "overhemd", voiceProfile: "library:dhwafD61uVd8h85wAZSE" },
+  ];
+  const portrait = planCharacterVariantTurn({
+    message: "Ik kies DESIGNER Realistisch als basis. Maak het canonieke DESIGNER-portret overtuigend menselijker, met behoud van haar goedgekeurde identiteit, krullen, highlights en uitstraling. Verbeter huidtextuur, poriën en fotorealisme.",
+    characters: withPlates,
+  });
+  assert.equal(portrait.selected?.characterId, designerRealistic.id);
+  assert.equal(portrait.selected?.lookId, null);
+  assert.equal(portrait.targetedEdit, true);
+  assert.equal(portrait.reviewPlates, false);
+  assert.equal(portrait.hc, 14);
+  const reveal = planCharacterVariantTurn({
+    message: "Ik kies DESIGNER Realistisch als basis. Verbeter het fotorealisme van CHEFF, DESIGNER en RASTA op de fotorealistische eindplaat affiliate-plate-reveal. Maak tegelijkertijd het CHEFF-schort volledig blanco.",
+    characters: withPlates,
+  });
+  assert.equal(reveal.selected?.lookId, "affiliate-plate-reveal");
+  assert.equal(reveal.targetedEdit, true);
+  assert.equal(reveal.hc, 14);
+  const walk = planCharacterVariantTurn({
+    message: "Ik kies DESIGNER Realistisch als basis. Verwijder alle tekst van het CHEFF-schort op de originele mascotte-startplaat affiliate-plate-walk. Het schort moet volledig blanco.",
+    characters: withPlates,
+  });
+  assert.equal(walk.selected?.lookId, "affiliate-plate-walk");
+  assert.equal(walk.targetedEdit, true);
+  assert.equal(walk.reviewPlates, false);
+  assert.equal(walk.paidGenerationStarted, false);
+});
+
 test("a later preservation sentence does not steal the DESIGNER edit identity", () => {
   const group = findIdentityGroup(
     [
@@ -442,6 +521,9 @@ test("variant selection, private media and comparison stay on authenticated Stud
   assert.equal(editService.includes("isDefault: false"), true);
   assert.equal(editService.includes("STYLE_REFERENCE_ONLY"), true);
   assert.equal(editService.includes("targeted-review"), true);
+  assert.equal(editService.includes("affiliate-plate-walk"), true);
+  assert.equal(editService.includes("affiliate-plate-reveal"), true);
+  assert.equal(editService.includes("fully blank"), true);
   assert.equal(imageCore.includes("referenceImages: params.referenceImages"), true);
   assert.equal(CHARACTER_RESOLVER_VERSION, "575-identity-variant-v1");
 });

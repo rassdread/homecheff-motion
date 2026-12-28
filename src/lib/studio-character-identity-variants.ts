@@ -207,9 +207,43 @@ export function latestReviewLook(group: CharacterIdentityGroup): CharacterVarian
 
 export function namedLookFromMessage(group: CharacterIdentityGroup, message: string): CharacterVariantCandidate | null {
   const text = message.toLocaleLowerCase("nl");
-  return group.variants
-    .filter((variant) => Boolean(variant.lookId) && text.includes((variant.lookId ?? "").toLocaleLowerCase("nl")))
+  const aliasId = /affiliate-plate-walk|mascotte-startplaat|originele mascotte-startplaat|startplaat mascottes/.test(text)
+    ? "affiliate-plate-walk"
+    : /affiliate-plate-reveal|fotorealistische eindplaat|gezamenlijke eindplaat|eindplaat/.test(text)
+      ? "affiliate-plate-reveal"
+      : /affiliate-plate-smoke|rookplaat|rookbedekking/.test(text)
+        ? "affiliate-plate-smoke"
+        : null;
+  const named = group.variants
+    .filter((variant) => {
+      if (!variant.lookId) return false;
+      if (aliasId && variant.lookId === aliasId) return true;
+      if (text.includes(variant.lookId.toLocaleLowerCase("nl"))) return true;
+      const name = variant.name.toLocaleLowerCase("nl").trim();
+      return Boolean(name) && text.includes(name);
+    })
     .sort((left, right) => (right.lookId ?? "").length - (left.lookId ?? "").length)[0] ?? null;
+  return named;
+}
+
+export function selectCanonicalPortraitFromMessage(
+  group: CharacterIdentityGroup,
+  message: string,
+): CharacterVariantCandidate | null {
+  const text = message.toLocaleLowerCase("nl");
+  if (!/canonieke designer-portret|canonieke portret|designer realistisch.{0,40}portret|portret.{0,40}designer realistisch/.test(text)) {
+    return null;
+  }
+  return group.variants.find((variant) => (
+    Boolean(variant.characterId)
+    && !variant.lookId
+    && /realistisch|realistic|fotorealist/i.test(variant.name)
+    && !/5\.73b/i.test(variant.name)
+  )) ?? null;
+}
+
+export function wantsImageCorrection(message: string): boolean {
+  return /fotorealisme|menselijker|blanco|schorttekst|startplaat|eindplaat|huidtextuur|poriën|canonieke designer-portret/i.test(message);
 }
 
 export function wantsCanonicalApproval(message: string): boolean {
@@ -267,8 +301,10 @@ export function requestedVariantChanges(message: string): { hair: string[]; clot
   if (/krul/.test(text)) hair.push("lange volle krullen");
   if (/volume|voller|vol haar/.test(text)) hair.push("meer haarvolume");
   if (/highlight|blonde/.test(text)) hair.push("subtiele blonde highlights");
-  if (/huidtint|huid|gouden ondertonen/.test(text)) appearance.push("warme lichtbruine huidtint");
+  if (/huidtint|huid|gouden ondertonen|poriën|huidtextuur/.test(text)) appearance.push("warme lichtbruine huidtint");
   if (/ogen/.test(text)) appearance.push("warme bruine ogen");
+  if (/fotorealisme|menselijker|asymmetrie|plastic/.test(text)) appearance.push("overtuigend menselijk fotorealisme");
+  if (/schort|blanco|schorttekst/.test(text)) clothing.push("blanco CHEFF-schort zonder tekst");
   if (/lila|paars/.test(text) && /blouse/.test(text)) clothing.push("lila blouse");
   else if (/blouse/.test(text)) clothing.push("blouse");
   if (/pantalon|nette broek/.test(text)) clothing.push("nette pantalon");
@@ -392,15 +428,15 @@ export function planCharacterVariantTurn(input: {
   const group = findIdentityGroup(input.characters, input.message);
   const changes = requestedVariantChanges(input.message);
   const followUp = classifyVariantFollowUp(input.message);
-  const named = group ? (namedLookFromMessage(group, input.message) ?? selectVariantCandidate(group, input.message)) : null;
+  const named = group ? (namedLookFromMessage(group, input.message) ?? selectCanonicalPortraitFromMessage(group, input.message) ?? selectVariantCandidate(group, input.message)) : null;
   const clothingReference = group ? selectClothingReferenceVariant(group, input.message) : null;
   const approveCanonical = Boolean(group && wantsCanonicalApproval(input.message));
   const selected = named ?? (group && (approveCanonical || wantsReviewPlates(input.message)) ? latestReviewLook(group) : null)
-    ?? (group && (followUp || changes.hair.length || changes.clothing.length || changes.appearance.length) ? latestReviewLook(group) : null);
+    ?? (group && (followUp || changes.hair.length || changes.clothing.length || changes.appearance.length || wantsImageCorrection(input.message)) ? latestReviewLook(group) : null);
   const alreadyCanonical = Boolean(approveCanonical && selected?.approval === "approved");
-  const reviewPlates = Boolean(wantsReviewPlates(input.message) && (!approveCanonical || alreadyCanonical));
+  const reviewPlates = Boolean(wantsReviewPlates(input.message) && (!approveCanonical || alreadyCanonical) && !wantsImageCorrection(input.message));
   const missingReviewPlates = reviewPlates ? missingAffiliateReviewPlates(input.characters) : 0;
-  const targetedEdit = !approveCanonical && !reviewPlates && Boolean(followUp || changes.hair.length || changes.clothing.length || changes.appearance.length);
+  const targetedEdit = !approveCanonical && !reviewPlates && Boolean(followUp || changes.hair.length || changes.clothing.length || changes.appearance.length || wantsImageCorrection(input.message));
   const variants = group?.variants ?? [];
   const realistic = variants.filter((variant) => /realist|fotorealist|atelier|5\.73b/i.test(`${variant.style} ${variant.name} ${variant.origin}`));
   const wantsRealistic = changes.style === "fotorealistisch" || Boolean(followUp && followUp !== "original-voice" && followUp !== "save-extra-variant" && followUp !== "default-for-business");

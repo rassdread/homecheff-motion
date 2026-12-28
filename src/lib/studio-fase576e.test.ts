@@ -123,7 +123,7 @@ test("affiliate smoke brief plans two start-end fragments, dialogue, Eva and smo
     assert.match(plan.shots[1]?.endPrompt ?? "", /No portal/);
     const quote = quoteLiveCustomerProduction(plan.shots, { sfx: plan.sfxCues?.length ?? 0, music: true });
     assert.equal(quote.priced, true);
-    assert.equal(quote.totalHc <= 618, true);
+    assert.equal(quote.totalHc <= 659, true);
     assert.equal(quote.lines.some((line) => line.id.startsWith("end-plate-")), true);
     const older = planLiveShots({
       messages: ["Ik wil een cinematografische affiliatefilm voor HomeCheff waarin CHEFF, RASTA en DESIGNER vanuit hun originele mascottevorm transformeren naar fotorealistische personages en uiteindelijk samenkomen.", "Drie scènes."],
@@ -139,6 +139,10 @@ test("isolated paid certification spends the StudioWallet and leaves central HC 
   const centralGuard = source.indexOf("Central HC adapter is required for this action.");
   assert.equal(paidBranch > 0, true);
   assert.equal(source.includes("meter: \"ISOLATED_CERT_WALLET\""), true);
+  const wallet = readFileSync(new URL("../server/studio/isolated-cert-wallet.ts", import.meta.url), "utf8");
+  assert.equal(wallet.includes("export const ISOLATED_CERT_WALLET_HC = 659"), true);
+  assert.equal(wallet.includes("grantedTotal"), true);
+  assert.equal(wallet.includes("ISOLATED_CERT_WALLET_HC - grantedTotal"), true);
   assert.equal(paidBranch < centralGuard, true);
 });
 

@@ -1,6 +1,7 @@
 /**
  * Isolated certification wallet funding.
- * Grants at most 618 HC on the StudioWallet. The central wallet stays untouched.
+ * Grants at most 659 HC on the StudioWallet. The central wallet stays untouched.
+ * A later ceiling raise tops up only the missing grant, never spent HC.
  */
 
 import { prisma } from "@/lib/prisma";
@@ -10,8 +11,14 @@ import {
 } from "@/lib/studio-fase576d-isolated-certification";
 import { ensureStudioWallet, grantStudioCredits } from "@/server/studio-account/studio-wallet-service";
 
-export const ISOLATED_CERT_WALLET_HC = 618;
+export const ISOLATED_CERT_WALLET_HC = 659;
 export const ISOLATED_CERT_GRANT_ACTION = "promotional_grant" as const;
+
+function isolatedGrantCredits(row: { creditsDelta: number; metadataJson: unknown }): number {
+  const metadata = row.metadataJson && typeof row.metadataJson === "object" ? row.metadataJson as { meter?: unknown } : null;
+  if (metadata?.meter !== "ISOLATED_CERT_WALLET") return 0;
+  return Math.max(0, row.creditsDelta);
+}
 
 export async function ensureIsolatedCertificationWallet(input: {
   userId: string;
@@ -22,23 +29,17 @@ export async function ensureIsolatedCertificationWallet(input: {
   }
   const wallet = await ensureStudioWallet(input.userId);
   const available = Math.max(0, wallet.balance - wallet.reservedBalance);
-  if (available >= ISOLATED_CERT_WALLET_HC) {
-    return { granted: 0, availableHc: available, isolated: true };
-  }
   const grants = await prisma.studioLedgerEntry.findMany({
     where: { userId: input.userId, actionType: ISOLATED_CERT_GRANT_ACTION },
-    select: { metadataJson: true },
+    select: { creditsDelta: true, metadataJson: true },
     take: 24,
     orderBy: { createdAt: "desc" },
   });
-  const existingGrant = grants.some((row) => {
-    const metadata = row.metadataJson && typeof row.metadataJson === "object" ? row.metadataJson as { meter?: unknown } : null;
-    return metadata?.meter === "ISOLATED_CERT_WALLET";
-  });
-  if (existingGrant) {
+  const grantedTotal = grants.reduce((total, row) => total + isolatedGrantCredits(row), 0);
+  if (grantedTotal >= ISOLATED_CERT_WALLET_HC) {
     return { granted: 0, availableHc: available, isolated: true };
   }
-  const topUp = ISOLATED_CERT_WALLET_HC - available;
+  const topUp = ISOLATED_CERT_WALLET_HC - grantedTotal;
   if (topUp <= 0) return { granted: 0, availableHc: available, isolated: true };
   await grantStudioCredits({
     userId: input.userId,

@@ -11,6 +11,7 @@ import {
   isolatedCertificationReservationId,
   isIsolatedCertificationReservation,
 } from "@/lib/studio-fase576d-isolated-certification";
+import { ISOLATED_CERT_WALLET_HC } from "@/server/studio/isolated-cert-wallet";
 import { captureCentralHc, extendCentralHc, releaseCentralHc, reserveCentralHc } from "@/server/studio-account/hc-central-adapter";
 import { captureStudioCredits, refundStudioReservation, reserveStudioCredits } from "@/server/studio-account/studio-wallet-service";
 
@@ -39,7 +40,7 @@ export async function reserveLiveCustomerHc(input: {
     return { reservationId: `local-${input.projectId}`, hcReserved: input.totalHc };
   }
   const email = await userEmail(input.userId);
-  if (isolatedCertificationAllowed(email) && input.totalHc > 618) throw new Error("ISOLATED_CERT_HC_CEILING");
+  if (isolatedCertificationAllowed(email) && input.totalHc > ISOLATED_CERT_WALLET_HC) throw new Error("ISOLATED_CERT_HC_CEILING");
   if (isolatedCertificationAllowed(email)) {
     const reserved = await reserveStudioCredits({
       userId: input.userId,
