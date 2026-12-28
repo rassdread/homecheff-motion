@@ -152,6 +152,17 @@ export function readLiveProductionState(raw: unknown): LiveProductionState | nul
   return state;
 }
 
+export async function failLiveMontage(input: { userId: string; projectId: string; error: string }) {
+  const project = await prisma.animationProject.findFirst({
+    where: { id: input.projectId, ownerId: input.userId },
+    select: { studioHandoffJson: true },
+  });
+  const state = readLiveProductionState(project?.studioHandoffJson);
+  if (!state) return;
+  if (state.status === "completed" || state.status === "awaiting_first_approval" || state.status === "awaiting_final_approval" || state.status === "needs_review") return;
+  await saveLiveProductionState(input.projectId, { ...state, status: "failed", error: input.error });
+}
+
 export async function saveLiveProductionState(projectId: string, state: LiveProductionState, extra?: Record<string, unknown>) {
   const project = await prisma.animationProject.findUnique({ where: { id: projectId }, select: { studioHandoffJson: true } });
   const current = project?.studioHandoffJson && typeof project.studioHandoffJson === "object" && !Array.isArray(project.studioHandoffJson)

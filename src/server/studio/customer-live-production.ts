@@ -542,24 +542,15 @@ async function finish(projectId: string, ownerId: string, state: LiveState): Pro
   const base = getVideoWorkerBaseUrl();
   const secret = getVideoWorkerSecret();
   if (!base || !secret) throw new Error("WORKER_MONTAGE_UNAVAILABLE");
-  const res = await fetch(`${base}/jobs/live-montage/process`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ userId: ownerId, projectId, previewKind }),
-    signal: AbortSignal.timeout(180_000),
-  });
-  const body = (await res.json().catch(() => ({}))) as { ok?: boolean; code?: string; status?: string; live?: LiveState };
-  if (!res.ok || !body.ok) throw new Error(body.code || "WORKER_MONTAGE_FAILED");
-  const finished = body.live?.status === "completed" || body.live?.status === "awaiting_first_approval" || body.live?.status === "awaiting_final_approval" || body.live?.status === "needs_review"
-    ? body.live
-    : null;
-  const project = await prisma.animationProject.findFirst({ where: { id: projectId, ownerId }, select: { ownerId: true, owner: { select: { email: true } }, studioHandoffJson: true } });
-  const next = finished ?? readState(project?.studioHandoffJson);
-  if (next?.status === "completed" || next?.status === "awaiting_first_approval" || next?.status === "awaiting_final_approval" || next?.status === "needs_review") {
+  const readMontageState = async () => {
+    const project = await prisma.animationProject.findFirst({ where: { id: projectId, ownerId }, select: { ownerId: true, owner: { select: { email: true } }, studioHandoffJson: true } });
+    return { project, next: readState(project?.studioHandoffJson) };
+  };
+  const deliverMontage = async (next: LiveState, email: string) => {
     if (next.internalQcPassed && next.qcNeedsReview !== true && (next.status === "awaiting_first_approval" || next.status === "awaiting_final_approval")) {
       await publishStudioNotification({
         ownerId,
-        email: project?.owner.email ?? "",
+        email,
         projectId,
         kind: next.status === "awaiting_first_approval" ? "preproduction_ready" : "final_ready",
         eventKey: `${projectId}:${next.status}:${next.quoteHash}:${next.previewVersion ?? 1}`,
@@ -571,7 +562,38 @@ async function finish(projectId: string, ownerId: string, state: LiveState): Pro
     }
     await recordInfraCost({ userId: ownerId, projectId, minutes: previewKind === "storyboard" ? 2 : 3, jobId: `${projectId}:infra:${next.previewVersion ?? 1}` });
     return captureDeliveredLiveHc(ownerId, projectId, next);
+  };
+  const montageDone = (status?: string | null) => status === "completed" || status === "awaiting_first_approval" || status === "awaiting_final_approval" || status === "needs_review";
+  let body: { ok?: boolean; code?: string; status?: string; live?: LiveState } = {};
+  try {
+    const res = await fetch(`${base}/jobs/live-montage/process`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: ownerId, projectId, previewKind }),
+      signal: AbortSignal.timeout(270_000),
+    });
+    body = (await res.json().catch(() => ({}))) as { ok?: boolean; code?: string; status?: string; live?: LiveState };
+    if (!res.ok || !body.ok) throw new Error(body.code || "WORKER_MONTAGE_FAILED");
+  } catch (error) {
+    const polled = await readMontageState();
+    if (montageDone(polled.next?.status) && polled.next) return deliverMontage(polled.next, polled.project?.owner.email ?? "");
+    if (polled.next?.status === "failed") throw new Error(polled.next.error || "WORKER_MONTAGE_FAILED");
+    throw error instanceof Error ? error : new Error("WORKER_MONTAGE_FAILED");
   }
+  const finished = montageDone(body.live?.status) ? body.live ?? null : null;
+  if (finished) {
+    const project = await prisma.animationProject.findFirst({ where: { id: projectId, ownerId }, select: { owner: { select: { email: true } } } });
+    return deliverMontage(finished, project?.owner.email ?? "");
+  }
+  const waitUntil = Date.now() + 240_000;
+  while (Date.now() < waitUntil) {
+    const polled = await readMontageState();
+    if (montageDone(polled.next?.status) && polled.next) return deliverMontage(polled.next, polled.project?.owner.email ?? "");
+    if (polled.next?.status === "failed") throw new Error(polled.next.error || "WORKER_MONTAGE_FAILED");
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
+  const latest = await readMontageState();
+  if (montageDone(latest.next?.status) && latest.next) return deliverMontage(latest.next, latest.project?.owner.email ?? "");
   if (body.status === "running") return state;
   throw new Error("WORKER_MONTAGE_INCOMPLETE");
 }

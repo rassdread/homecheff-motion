@@ -412,7 +412,7 @@ export async function requestWorkerLiveMontage(input: {
     method: "POST",
     headers: workerHeaders(),
     body: JSON.stringify(input),
-    signal: AbortSignal.timeout(180_000),
+    signal: AbortSignal.timeout(270_000),
   });
   const body = (await res.json().catch(() => ({}))) as WorkerJobResponse & { error?: string; code?: string };
   if (!res.ok) {

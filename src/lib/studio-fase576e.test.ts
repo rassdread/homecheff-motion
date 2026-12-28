@@ -202,6 +202,12 @@ test("a failed live reservation is reserved again and a finished storyboard prev
   const customerError = readFileSync(new URL("./studio-live-customer-error.ts", import.meta.url), "utf8");
   assert.equal(customerError.includes("blob\\.vercel-storage"), true);
   assert.equal(approval.includes("customerSafeLiveError"), true);
+  assert.equal(production.includes("AbortSignal.timeout(270_000)"), true);
+  assert.equal(production.includes("waitUntil = Date.now() + 240_000"), true);
+  const worker = readFileSync(new URL("../../worker/video-worker.ts", import.meta.url), "utf8");
+  assert.equal(worker.includes("failLiveMontage"), true);
+  assert.equal(worker.includes("status: \"running\""), true);
+  assert.equal(montage.includes("export async function failLiveMontage"), true);
   const resume = "Hervat de gezamenlijke rooktransformatie. Gebruik de goedgekeurde mascottebeelden. Dialogen en Eva volgen na beoordeling. Akkoord met 191 HC. Geen automatische retries.";
   assert.equal(isAffiliateTransformationOnlyRequest([FILM_BRIEF, resume]), true);
 });

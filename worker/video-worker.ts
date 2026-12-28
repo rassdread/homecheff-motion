@@ -17,7 +17,7 @@ import {
 import { assembleOwnedChatMedia } from "../src/server/studio/chat-media-montage";
 import { executeExistingContinuityEdit } from "../src/server/studio/existing-continuity-edit";
 import { finishComedyMontage } from "../src/server/studio/generative-montage-production";
-import { finishLiveMontage } from "../src/server/studio/live-montage-job";
+import { failLiveMontage, finishLiveMontage } from "../src/server/studio/live-montage-job";
 import {
   buildProofCompactPlayback,
   extractDialogueFaceFrames,
@@ -488,13 +488,13 @@ app.post("/jobs/live-montage/process", requireWorkerAuth, async (req, res) => {
     return;
   }
   RUNNING.add(jobKey);
+  const previewKind = req.body?.previewKind === "storyboard" ? "storyboard" : "final";
+  res.status(200).json({ ok: true, status: "running" });
   try {
-    const previewKind = req.body?.previewKind === "storyboard" ? "storyboard" : "final";
-    const live = await finishLiveMontage({ userId, projectId, previewKind });
-    res.status(200).json({ ok: true, live, status: live.status });
+    await finishLiveMontage({ userId, projectId, previewKind });
   } catch (error) {
     const code = error instanceof Error ? error.message : "LIVE_MONTAGE_FAILED";
-    res.status(500).json({ ok: false, code });
+    await failLiveMontage({ userId, projectId, error: code }).catch(() => undefined);
   } finally {
     RUNNING.delete(jobKey);
   }
