@@ -170,7 +170,7 @@ export function collectIdentityVariants(rows: CharacterIdentityRow[]): Character
         characterId: row.id,
         assetId,
         lookId: look.id,
-        portraitUrl: look.imageUrl?.startsWith("/api/studio/") ? look.imageUrl : (assetId ? libraryMediaPath(assetId) : ""),
+        portraitUrl: `/api/studio/characters/${row.id}/media?kind=look&refId=${encodeURIComponent(look.id)}`,
         origin: look.origin?.trim() || "opgeslagen uiterlijke variant",
         createdAt: look.createdAt ?? null,
         style: look.style?.trim() || "uiterlijke variant",
@@ -193,9 +193,19 @@ export function collectIdentityVariants(rows: CharacterIdentityRow[]): Character
 export function findIdentityGroup(rows: CharacterIdentityRow[], message: string): CharacterIdentityGroup | null {
   const groups = collectIdentityVariants(rows);
   const text = message.toLocaleLowerCase("nl");
-  return groups.find((group) => text.includes(group.identityName.toLocaleLowerCase("nl")))
-    ?? groups.find((group) => group.variants.some((variant) => text.includes(variant.name.toLocaleLowerCase("nl"))))
-    ?? null;
+  let best: { group: CharacterIdentityGroup; index: number } | null = null;
+  for (const group of groups) {
+    const names = [group.identityName, ...group.variants.map((variant) => variant.name)];
+    for (const name of names) {
+      const needle = name.toLocaleLowerCase("nl").trim();
+      if (!needle) continue;
+      const index = text.lastIndexOf(needle);
+      if (index >= 0 && (!best || index > best.index || (index === best.index && needle.length > best.group.identityName.length))) {
+        best = { group, index };
+      }
+    }
+  }
+  return best?.group ?? null;
 }
 
 export function requestedVariantChanges(message: string): { hair: string[]; clothing: string[]; style: string | null } {

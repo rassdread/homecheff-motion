@@ -83,6 +83,10 @@ test("canonical identity groups realistic variants and stored looks under one ch
   assert.equal(designerGroup?.identityId, designer.id);
   assert.equal(designerGroup?.variants.some((variant) => variant.characterId === designerRealistic.id), true);
   assert.equal(designerGroup?.variants.some((variant) => variant.lookId === "designer-573b"), true);
+  assert.equal(
+    designerGroup?.variants.find((variant) => variant.lookId === "designer-573b")?.portraitUrl,
+    "/api/studio/characters/cmxgs7h62001xkw08ipk56exl/media?kind=look&refId=designer-573b",
+  );
   assert.equal(designerGroup?.voiceId, "Bh4tkGuEEIADxUACafG5");
   const anna = groups.find((group) => group.identityName === "Anna");
   assert.equal(anna?.variants.some((variant) => variant.clothing === "lila blouse"), true);
@@ -96,6 +100,17 @@ test("historical naming differences still resolve to the same identity", () => {
   assert.equal(group?.identityId, designer.id);
   const recovered = findOwnedRealisticVariant(library, designer);
   assert.equal(recovered?.id, designerRealistic.id);
+});
+
+test("the latest named character wins when an earlier chat already mentioned another identity", () => {
+  const group = findIdentityGroup(
+    [
+      ...library,
+      { id: "cheff-original", name: "HomeCheff - The Journey - CHEFF", description: "Chef", visualKeywords: "", defaultClothing: "schort", voiceProfile: "library:qbcUCuBjo1M1zPB7flaB" },
+    ],
+    "CHEFF mag als eerste transformeren. Ik wil DESIGNER realistisch maken, met lange volle krullen, blonde highlights en een lila blouse.",
+  );
+  assert.equal(group?.identityName, "DESIGNER");
 });
 
 test("existing variants are reused without starting paid generation or HC debit", () => {
@@ -193,6 +208,7 @@ test("ordinary customers get the same identity grouping without mascot hardcodin
 test("variant selection, private media and comparison stay on authenticated Studio routes", () => {
   const select = readFileSync(new URL("../app/api/studio/characters/variant-select/route.ts", import.meta.url), "utf8");
   const media = readFileSync(new URL("../app/api/studio/library/media/[assetId]/route.ts", import.meta.url), "utf8");
+  const watch = readFileSync(new URL("../components/studio-2/media-watch.tsx", import.meta.url), "utf8");
   const compare = readFileSync(new URL("../app/studio/app/beoordeling/page.tsx", import.meta.url), "utf8");
   const plan = readFileSync(new URL("../app/api/studio/customer-plan/route.ts", import.meta.url), "utf8");
   assert.equal(select.includes("requireActiveUser"), true);
@@ -200,6 +216,8 @@ test("variant selection, private media and comparison stay on authenticated Stud
   assert.equal(select.includes("hcConsumed: 0"), true);
   assert.equal(media.includes("getLibraryAssetForOwner"), true);
   assert.equal(media.includes("private, no-store"), true);
+  assert.equal(watch.includes("?edit=1"), true);
+  assert.equal(watch.includes("`/api/studio/library/media/${assetId}`"), true);
   assert.equal(compare.includes("getAuthenticatedUser"), true);
   assert.equal(compare.includes("collectIdentityVariants"), true);
   assert.equal(plan.includes("planCharacterVariantTurn"), true);

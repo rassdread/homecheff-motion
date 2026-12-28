@@ -30,7 +30,26 @@ export function MediaWatch({ assetId }: { assetId: string }) {
         return;
       }
       if (!response.ok) {
-        setProblem(studioAccessProblem(response.status));
+        const file = await fetch(`/api/studio/library/media/${assetId}`, { cache: "no-store" });
+        if (gone) return;
+        if (file.status === 401) {
+          window.location.assign(studioLoginHref(`${window.location.pathname}${window.location.search}`));
+          return;
+        }
+        if (!file.ok) {
+          setProblem(studioAccessProblem(file.status === 404 ? response.status : file.status));
+          return;
+        }
+        const mimeType = file.headers.get("content-type") || "application/octet-stream";
+        const disposition = file.headers.get("content-disposition") || "";
+        const named = /filename\*?=(?:UTF-8''|")?([^\";]+)/i.exec(disposition)?.[1];
+        if (!gone) {
+          setRecipe({
+            title: named ? decodeURIComponent(named.replace(/"/g, "")) : assetId,
+            mimeType,
+            originalUrl: `/api/studio/library/media/${assetId}`,
+          });
+        }
         return;
       }
       const body = (await response.json()) as Recipe;

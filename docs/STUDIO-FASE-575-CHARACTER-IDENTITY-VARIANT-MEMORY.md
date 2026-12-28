@@ -2,6 +2,7 @@
 
 Datum: 28 december 2026.  
 Uitgangspunt: live commit `508df84f745ccb77b2825d8819b31d5de4329381`.  
+Eerste livegang van deze fase: `6ed3e85d4ce99d0040d3146409f67289a46d663d`.  
 Geen betaalde beeld-, video-, stem- of muziekgeneratie in deze fase.  
 De rookfilm is niet gestart.
 
@@ -16,6 +17,8 @@ De rookfilm is niet gestart.
 | Bestaande personages | 8 records, inclusief originele DESIGNER `cmxgs7h62001xkw08ipk56exl` en nieuwe DESIGNER Realistisch `cmy75fsnv0001mr02ppc647ud` |
 | DESIGNER-stem | `Bh4tkGuEEIADxUACafG5` |
 
+Na de live import en smoke bleven de wallets 2356 HC centraal en 590 HC geïsoleerd. Er is 0 HC afgeschreven.
+
 ## 2. Historische recovery
 
 ### Onderzochte bronnen
@@ -26,15 +29,16 @@ De rookfilm is niet gestart.
 - Generatieprompts in order-JSON.
 - Git-historie en bestaande fasedocumenten.
 - Live Studio-bibliotheek van Steve.
+- Live chat-handoff van het affiliateproject.
 
 ### Daadwerkelijk teruggevonden beeldmateriaal
 
 | Kandidaat | Bestand / ID | Wat het beeld toont |
 |---|---|---|
 | A. Originele DESIGNER-mascotte | live `cmxgs7h62001xkw08ipk56exl` | 3D-mascotte, golvend bruin haar, marine baret, marine schort, kwast en palet |
-| B. Historische DESIGNER Realistisch 5.73B | lokaal `cmy1tq1vz000j2j15l176uehd`, asset `cmy1tq1vd000f2j15njj5ylhc`, SHA256 `2999b2759112924f92d136d5e801c3229aad1614bad6c640f2c28718886d8a91` | Fotorealistische vrouw, golvend bruin haar, marine baret, marine HomeCheff-schort, kwast en palet |
-| C. Recent gegenereerde DESIGNER Realistisch | live `cmy75fsnv0001mr02ppc647ud` | Fotorealistische uitvoering van dezelfde mascotte, nog niet goedgekeurd |
-| D. Lila look, twee-beelden-echt | `.local-media/orders/twee-beelden-echt/designer.png` | 3D-mascotte met lila blouse, baret, marine pantalon, laarzen, golvend haar met blonde highlights |
+| B. Historische DESIGNER Realistisch 5.73B | lokaal `cmy1tq1vz000j2j15l176uehd`, lokaal asset `cmy1tq1vd000f2j15njj5ylhc`, live asset `cmy78hfss0007l902o7c0rez4`, SHA256 `2999b2759112924f92d136d5e801c3229aad1614bad6c640f2c28718886d8a91` | Fotorealistische vrouw, golvend bruin haar, marine baret, marine HomeCheff-schort, kwast en palet |
+| C. Recent gegenereerde DESIGNER Realistisch | live `cmy75fsnv0001mr02ppc647ud` | Fotorealistische uitvoering van dezelfde mascotte in een atelier, nog niet goedgekeurd |
+| D. Lila look, twee-beelden-echt | live asset `cmy78hm3y000hl902oq7qgadl` | 3D-mascotte met lila blouse, baret, marine pantalon, laarzen, golvend haar met blonde highlights |
 
 `designer-1.jpg`, `designer-2.jpg` en `designer-3.jpg` zijn werktafel- of craftfoto’s, geen personageportretten.
 
@@ -48,9 +52,9 @@ De rookfilm is niet gestart.
 
 De eerder beschreven volledig fotorealistische vrouw met lange volle krullen, veel haarvolume, subtiele blonde highlights en lila blouse, zonder verplichte baret, schort, kwast of palet, is **niet** als beeld teruggevonden.
 
-Ontbrekend of niet live aanwezig:
+Ontbrekend of niet live aanwezig vóór deze fase:
 
-- Live productierecords van 5.73B DESIGNER Realistisch. Die variant is nooit naar productie gemigreerd; 5.73F migreerde alleen CHEFF Realistisch.
+- Live productierecords van 5.73B DESIGNER Realistisch. Die variant is nooit naar productie gemigreerd; 5.73F migreerde alleen CHEFF Realistisch. Het portret is in deze fase als privé look geïmporteerd, zonder het historische lokale record te overschrijven.
 - Een fotorealistisch lila-blouseportret.
 - Aangeleverde voorbeeldfoto’s van de gewenste vrouw, anders dan de craftfoto’s.
 
@@ -71,7 +75,15 @@ Het bestand `.local-media/certification-573b/deliverables/designer-realistisch.p
 - Lokale stem is `library:Bh4tkGuEEIADxUACafG5`.
 - Het lokale asset is een `customer_upload`.
 
-Importvoorwaarden: geen publieke blob, geen anonieme toegang, geen standaardselectie, geen HC, geen overschrijving. De import loopt via de bestaande klantupload `/api/studio/library/media` in de geautoriseerde Steve-sessie, daarna als niet-standaard look op het bestaande DESIGNER-record.
+Live import, via de bestaande klantupload in de geautoriseerde Steve-sessie:
+
+- Asset `cmy78hfss0007l902o7c0rez4`, titel `designer-realistisch-573b`, eigenaar Steve.
+- Look `designer-573b` op DESIGNER `cmxgs7h62001xkw08ipk56exl`, status kandidaat, niet standaard.
+- Lila 3D-look eveneens geïmporteerd als asset `cmy78hm3y000hl902oq7qgadl`, look `designer-lila-3d`, kandidaat, niet standaard.
+- Herhaalde upload van hetzelfde bestand hergebruikte het bestaande asset.
+- Originele DESIGNER, kleding, stem en standaardportret bleven staan.
+- Geauthenticeerde ophaal van het 5.73B-portret: 1.919.296 bytes, dezelfde SHA256.
+- Anonieme toegang: 401. Directe private blob-URL: 403.
 
 ## 4. Structurele functionaliteit
 
@@ -88,15 +100,20 @@ Nieuw of uitgebreid:
 - De resolverversie is `575-identity-variant-v1`.
 - Direct geheugen levert `identities` naast de bestaande personagelijst.
 - Klantplan voegt een `variantTurn` toe: hergebruik eerst, geen automatische generatie.
+- De laatst genoemde personage-identiteit wint, zodat een DESIGNER-opdracht in een CHEFF-gesprek niet bij CHEFF blijft hangen.
 - Chat toont beschikbare portretten en laat de klant kiezen.
 - Selectie via `/api/studio/characters/variant-select` start geen generatie en kost 0 HC.
 - Bibliotheek groepeert uitvoeringen onder de canonieke naam.
 - Vergelijkingspagina `/studio/app/beoordeling` toont echte portretten en metadata.
+- Lookportretten gebruiken `/api/studio/characters/[id]/media?kind=look&refId=...`.
+- De mediaplayer valt terug op het eigen asset wanneer er nog geen bewerkrecept is.
 - Een niet-goedgekeurde kandidaat kan niet als standaard worden gezet.
 
 Kleding, kapsel en stijl worden niet automatisch een nieuwe identiteit. Een klant kan nog steeds een nieuw zelfstandig personage aanmaken.
 
 QC houdt gezicht, identiteit, stem, persoonlijkheid en goedgekeurde referenties vast. Kapsel, volume, highlights, kleding, accessoires, achtergrond, pose en belichting mogen wijzigen. Identiteitsconsistentie wordt niet gegarandeerd.
+
+Gewone klanten gebruiken dezelfde groepering. De tests bevatten een niet-mascotte personage Anna met een lila blouse-look.
 
 ## 5. Voorbereid DESIGNER-bewerkingsplan
 
@@ -118,9 +135,23 @@ Dit plan is **niet** uitgevoerd.
 
 Nieuwe routes eisen een actieve sessie. Variantselectie leest alleen het geheugen van de ingelogde eigenaar. Bibliotheekmedia blijft owner-only met `Cache-Control: private, no-store`. Vergelijkingsbeelden gebruiken dezelfde private endpoints.
 
+Live gecontroleerd in de Steve-sessie:
+
+- Eigen lookmedia: 200.
+- Anonieme lookmedia: 401.
+- Ander klantpersonage: 404.
+- Directe private blob: 403.
+- Centrale wallet bleef 2356 HC.
+
+Een tweede live login als gewoon klantaccount was in deze fase niet beschikbaar. Isolatie is verder afgedekt door owner-only queries, 401/404-smokes en de bestaande isolatietests.
+
 ## 7. Kosten van deze fase
 
-Deze fase start geen betaalde providercall. Walletstanden na livegang staan in het eindrapport in de chat.
+- Centrale wallet vóór en na: 2356 HC.
+- Geïsoleerde wallet vóór en na: 590 HC.
+- HC-afschrijving: 0.
+- Betaalde providercalls: 0.
+- Voorgestelde DESIGNER-bewerking, nog niet uitgevoerd: 14 HC en maximaal `$0.25`.
 
 ## 8. Open beslissing
 
