@@ -104,9 +104,8 @@ export async function POST(request: Request) {
   } else if (requestsSemanticVideoAnalysis(lastMessage)) {
     deterministic = planUniversalDirectorTurn({ message: lastMessage, present: {} }).replyNl;
   } else {
-    const planned = planUniversalDirectorTurn({ message: lastMessage, present: {} });
-    const newlyDirected = new Set(["ocr_scan", "playback_download", "fase576_discovery_probe"]);
-    if (planned.capability && (newlyDirected.has(planned.capability.id) || planned.capability.id.startsWith("fase576_"))) {
+    const planned = planUniversalDirectorTurn({ message: lastMessage, present: { prompt: lastMessage, message: lastMessage } });
+    if (planned.capability) {
       deterministic = planned.replyNl;
     }
   }

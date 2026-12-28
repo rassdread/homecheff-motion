@@ -31,12 +31,9 @@ export type CustomerActionClassification = {
 
 const INTRO_ENV = { ...process.env, STUDIO_INTRO_PRICING_V567C: "on" };
 
-const CHAT_BUDGET_ACTIONS = new Set(["assistant_interpret", "customer_interpretation"]);
+const CHAT_BUDGET_ACTIONS = new Set(["assistant_interpret", "customer_interpretation", "prompt_improvement", "voice_suggestion", "music_suggestion"]);
 const BUNDLE_ACTIONS = new Set(["studio_orchestrator_production", "studio_live_production"]);
 const UNAVAILABLE_ACTIONS = new Set([
-  "prompt_improvement",
-  "voice_suggestion",
-  "music_suggestion",
   "business-series-guest",
 ]);
 

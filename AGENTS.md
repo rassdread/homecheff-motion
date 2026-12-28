@@ -27,3 +27,5 @@ Nieuwe klantfunctionaliteit in HomeCheff Studio wordt aangesloten via `src/lib/s
 - Een chatbericht start geen betaalde mediageneratie. Toon eerst het voorstel en de HC-kosten; start pas na expliciete klantgoedkeuring.
 - Onbekende API-routes zijn geen ontdekte functies.
 - Voeg of behoud de regressietest die voorkomt dat een bereikbare klantactie buiten het register of de centrale prijsarchitectuur valt.
+- Een functie is pas volledig chataangesloten wanneer de klant de handeling in hetzelfde gesprek kan goedkeuren, laten uitvoeren en het resultaat daar kan ontvangen.
+- Stemhergebruik behoudt de bestaande voice-ID; scènevervanging toont vooraf de volledige kosten van beeld, motion, audio en lipsync.

@@ -44,6 +44,10 @@ async function bytesFromStored(ownerId: string, stored: string): Promise<Buffer 
   return Buffer.from(await upstream.arrayBuffer());
 }
 
+export async function readOwnedChatMediaBytes(ownerId: string, assetId: string): Promise<{ bytes: Buffer; mimeType: string; title: string } | null> {
+  return ownedBytes(ownerId, assetId);
+}
+
 async function ownedBytes(ownerId: string, assetId: string): Promise<{ bytes: Buffer; mimeType: string; title: string } | null> {
   const asset = await getLibraryAssetForOwner(assetId, ownerId);
   if (!asset) return null;
@@ -123,12 +127,17 @@ export async function assembleOwnedChatMedia(input: {
   ownerId: string;
   videoAssetIds: string[];
   audioAssetId?: string | null;
+  musicAssetId?: string | null;
+  sfxAssetId?: string | null;
+  musicVolume?: number;
+  ducking?: boolean;
 }): Promise<
   | { ok: true; assetId: string; previewUrl: string; downloadUrl: string; chargedHc: 0; providerCalls: 0 }
   | { ok: false; code: string; status: number }
 > {
   if (input.videoAssetIds.length < 1) return { ok: false, code: "MISSING_MEDIA", status: 422 };
-  if (isVideoRenderWorkerMode()) {
+  const extraMix = Boolean(input.musicAssetId || input.sfxAssetId || input.ducking);
+  if (isVideoRenderWorkerMode() && !extraMix) {
     const imageKeys: string[] = [];
     for (const [index, assetId] of input.videoAssetIds.entries()) {
       const owned = await ownedBytes(input.ownerId, assetId);
@@ -218,16 +227,39 @@ export async function assembleOwnedChatMedia(input: {
     const silent = path.join(dir, "silent.mp4");
     await run(bins.ffmpegPath, ["-y", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", silent]);
     let output = silent;
-    if (input.audioAssetId) {
-      const audio = await ownedBytes(input.ownerId, input.audioAssetId);
-      if (!audio) return { ok: false, code: "ASSET_NOT_OWNED", status: 403 };
-      const audioPath = path.join(dir, "bed.bin");
-      await writeFile(audioPath, audio.bytes);
+    const tracks: Array<{ id: string; role: "voice" | "music" | "sfx" }> = [];
+    if (input.audioAssetId) tracks.push({ id: input.audioAssetId, role: "voice" });
+    if (input.musicAssetId) tracks.push({ id: input.musicAssetId, role: "music" });
+    if (input.sfxAssetId) tracks.push({ id: input.sfxAssetId, role: "sfx" });
+    if (tracks.length) {
       const mixed = path.join(dir, "mixed.mp4");
-      await run(bins.ffmpegPath, [
-        "-y", "-i", silent, "-i", audioPath,
-        "-c:v", "copy", "-c:a", "aac", "-shortest", mixed,
-      ]);
+      const args = ["-y", "-i", silent];
+      const filters: string[] = [];
+      for (const [index, track] of tracks.entries()) {
+        const audio = await ownedBytes(input.ownerId, track.id);
+        if (!audio) return { ok: false, code: "ASSET_NOT_OWNED", status: 403 };
+        const audioPath = path.join(dir, `audio-${index}.bin`);
+        await writeFile(audioPath, audio.bytes);
+        args.push("-i", audioPath);
+        const volume = track.role === "music" ? (input.musicVolume ?? 0.28) : track.role === "sfx" ? 0.7 : 1;
+        filters.push(`[${index + 1}:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,volume=${volume}[a${index}]`);
+      }
+      if (input.ducking && input.audioAssetId && input.musicAssetId) {
+        const voiceIndex = tracks.findIndex((track) => track.role === "voice");
+        const musicIndex = tracks.findIndex((track) => track.role === "music");
+        filters.push(`[a${voiceIndex}]asplit=2[voice][voicesc]`);
+        filters.push(`[a${musicIndex}][voicesc]sidechaincompress=threshold=0.05:ratio=8:attack=20:release=250[ducked]`);
+        const mixInputs = tracks.map((track, index) => {
+          if (track.role === "music") return "[ducked]";
+          if (track.role === "voice") return "[voice]";
+          return `[a${index}]`;
+        }).join("");
+        filters.push(`${mixInputs}amix=inputs=${tracks.length}:duration=longest[aout]`);
+      } else {
+        filters.push(`${tracks.map((_, index) => `[a${index}]`).join("")}amix=inputs=${tracks.length}:duration=longest[aout]`);
+      }
+      args.push("-filter_complex", filters.join(";"), "-map", "0:v", "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-shortest", mixed);
+      await run(bins.ffmpegPath, args);
       output = mixed;
     }
     const bytes = await readFile(output);
@@ -241,7 +273,8 @@ export async function assembleOwnedChatMedia(input: {
       chargedHc: 0,
       providerCalls: 0,
     };
-  } catch {
+  } catch (error) {
+    console.error("[chat-montage]", error instanceof Error ? error.message : error);
     return { ok: false, code: "MONTAGE_FAILED", status: 500 };
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);

@@ -39,6 +39,7 @@ import type { MusicConceptRecord } from "@/lib/studio-music-concept";
 import { StudioMusicStoryboardPanel } from "@/components/studio-2/studio-music-storyboard-panel";
 import { StudioChatAddMenu } from "@/components/studio-2/studio-chat-add-menu";
 import { requestsLocalMontage, requestsSemanticVideoAnalysis, type ChatMediaCard } from "@/lib/studio-chat-media";
+import { runChatCapabilityTurn } from "@/lib/studio-chat-capability-client";
 
 const MIX_LABELS: Record<string, string> = {
   "complete-v4": "Versie 4, volledige montage",
@@ -297,6 +298,7 @@ export default function CustomerProposalPage() {
   const [simulating, setSimulating] = useState(false);
   const [simulationNote, setSimulationNote] = useState("");
   const [chatVideoUrl, setChatVideoUrl] = useState("");
+  const [pendingCapability, setPendingCapability] = useState<{ capabilityId: string; message: string; hc: number | null } | null>(null);
   const [chatReviewHref, setChatReviewHref] = useState("");
   const [error, setError] = useState("");
   const [lookOrder, setLookOrder] = useState<{ expectedUsd: number; maximumUsd: number; ordered: boolean; providerCostUsd: number | null; plates: Array<{ name: string; change: string; referenceUrl: string; resultUrl?: string | null }> } | null>(null);
@@ -913,11 +915,24 @@ export default function CustomerProposalPage() {
         const response = await fetch("/api/studio/chat-media", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "montage", projectId, assetIds: videoIds, audioAssetId: audioId }),
+          body: JSON.stringify({ action: "montage", projectId, assetIds: videoIds, audioAssetId: audioId, message: next }),
         });
         const body = await response.json().catch(() => null) as { reply?: string; previewUrl?: string } | null;
         placeTurnReply(body?.reply || (en ? "The clips could not be joined. Nothing was charged." : "De fragmenten konden niet worden samengevoegd. Er is niets afgeschreven."));
         if (body?.previewUrl) setChatVideoUrl(body.previewUrl);
+      } else {
+        const imageIds = chatMedia.filter((item) => item.kind === "image" && item.progress === 100).map((item) => item.assetId);
+        const turn = await runChatCapabilityTurn({
+          message: next,
+          assetIds: videoIds.length ? videoIds : imageIds,
+          audioAssetId: audioId,
+          projectId,
+        });
+        if (turn) {
+          placeTurnReply(turn.reply);
+          if (turn.previewUrl) setChatVideoUrl(turn.previewUrl);
+          setPendingCapability(turn.pending ?? null);
+        }
       }
     });
     if (directed.intent === "other" || /einde grappiger|medewerker de laatste zin/i.test(next)) {
@@ -1130,9 +1145,33 @@ export default function CustomerProposalPage() {
             ))}
             {chatBusy ? <p className="s2-chat-line s2-chat-studio">{en ? "Studio is thinking…" : "Studio denkt mee…"}</p> : null}
             {simulationNote ? <p className="s2-chat-line s2-chat-studio">{simulationNote}</p> : null}
+            {pendingCapability ? (
+              <p className="s2-chat-line s2-chat-studio">
+                <button type="button" className="s2-primary" onClick={() => {
+                  void runChatCapabilityTurn({
+                    message: pendingCapability.message,
+                    capabilityId: pendingCapability.capabilityId,
+                    confirmed: true,
+                    assetIds: chatMedia.filter((item) => item.progress === 100).map((item) => item.assetId),
+                    audioAssetId: chatMedia.find((item) => item.kind === "audio" && item.progress === 100)?.assetId ?? null,
+                    projectId: conceptProjectId,
+                    consentConfirmed: /toestemming|consent/i.test(pendingCapability.message),
+                  }).then((turn) => {
+                    if (!turn) return;
+                    setStudioReplies((current) => [...current, turn.reply]);
+                    if (turn.previewUrl) setChatVideoUrl(turn.previewUrl);
+                    setPendingCapability(turn.pending ?? null);
+                  });
+                }}>{en ? "Approve this step" : "Keur deze stap goed"}{pendingCapability.hc ? ` (${pendingCapability.hc} HC)` : ""}</button>
+              </p>
+            ) : null}
             {chatVideoUrl ? (
               <div className="s2-chat-line s2-chat-studio">
-                <video controls src={chatVideoUrl} style={{ width: "100%", maxWidth: 360 }} />
+                {/\.(png|jpe?g|webp|gif)(\?|$)/i.test(chatVideoUrl) || chatVideoUrl.startsWith("data:image")
+                  ? <img src={chatVideoUrl} alt="" style={{ width: "100%", maxWidth: 360 }} />
+                  : /\.(mp3|wav|m4a)(\?|$)/i.test(chatVideoUrl) || chatVideoUrl.includes("voice-library")
+                    ? <audio controls src={chatVideoUrl} />
+                    : <video controls src={chatVideoUrl} style={{ width: "100%", maxWidth: 360 }} />}
                 <p><a href={`${chatVideoUrl}${chatVideoUrl.includes("?") ? "&" : "?"}download=1`}>{en ? "Download this clip" : "Download dit fragment"}</a></p>
               </div>
             ) : null}

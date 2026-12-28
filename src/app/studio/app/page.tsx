@@ -32,6 +32,7 @@ import { musicCardPrompt, readRememberedMusic, rememberMusicConceptId, rememberS
 import { marketplacePromptHint, mayUseMarketplaceItem, type MarketplaceItem } from "@/lib/studio-homecheff-marketplace";
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
 import { planChatDirectorTurn } from "@/lib/studio-chat-director";
+import { runChatCapabilityTurn } from "@/lib/studio-chat-capability-client";
 import { bindStudioOwnerId, chatDraftStorageKey, currentChatDraftScope, draftFromConversation, ensureProductionSessionId, filledTemplateHref, rememberActiveChatDraft, startFreshProductionSession } from "@/lib/studio-chat-production-draft";
 import { resolveRegenFreedom, type RegenFreedomMode } from "@/lib/studio-regen-freedom";
 import { commercialProfileForOwner, customerCommercialProfile, HOMECHEFF_SERIES_COMMERCIAL_PROFILE, type CommercialProfile } from "@/lib/studio-commercial-roles";
@@ -280,6 +281,8 @@ export default function StudioHomePage() {
   const [picking, setPicking] = useState<(typeof ROLES)[number] | null>(null);
   const [roleNote, setRoleNote] = useState("");
   const [notice, setNotice] = useState("");
+  const [pendingCapability, setPendingCapability] = useState<{ capabilityId: string; message: string; hc: number | null } | null>(null);
+  const [chatPreviewUrl, setChatPreviewUrl] = useState("");
   const [directorChoices, setDirectorChoices] = useState<string[]>([]);
   const tiktokAllowed = useTikTokInternalAccess();
   const [tiktokChatTracks, setTiktokChatTracks] = useState<Array<{
@@ -1068,6 +1071,21 @@ export default function StudioHomePage() {
             });
             return;
           }
+          const capabilityTurn = await runChatCapabilityTurn({
+            message: chatText,
+            assetIds: picks.filter((pick) => pick.item.previewUrl?.startsWith("/api/studio/library/media/")).map((pick) => pick.item.id),
+            audioAssetId: picks.find((pick) => pick.item.kind === "audio")?.item.id ?? null,
+            projectId: storedDraft?.projectId ?? production.projectId,
+            text: patched.spoken || undefined,
+          });
+          if (capabilityTurn) {
+            rememberDraft(patched);
+            setNotice(capabilityTurn.reply);
+            setPendingCapability(capabilityTurn.pending ?? null);
+            if (capabilityTurn.previewUrl) setChatPreviewUrl(capabilityTurn.previewUrl);
+            void persistChat;
+            return;
+          }
           if (!selection && opensProposal) {
             rememberDraft(patched);
             const missing = production.missing.slice(0, 3).join(" ");
@@ -1194,6 +1212,32 @@ export default function StudioHomePage() {
         </div>
       </form>
       {notice ? <p>{notice}</p> : null}
+      {pendingCapability ? (
+        <p>
+          <button className="s2-primary" type="button" onClick={() => {
+            void runChatCapabilityTurn({
+              message: pendingCapability.message,
+              capabilityId: pendingCapability.capabilityId,
+              confirmed: true,
+              consentConfirmed: /toestemming|consent/i.test(pendingCapability.message),
+            }).then((turn) => {
+              if (!turn) return;
+              setNotice(turn.reply);
+              setPendingCapability(turn.pending ?? null);
+              if (turn.previewUrl) setChatPreviewUrl(turn.previewUrl);
+            });
+          }}>{en ? "Approve this step" : "Keur deze stap goed"}{pendingCapability.hc ? ` (${pendingCapability.hc} HC)` : ""}</button>
+        </p>
+      ) : null}
+      {chatPreviewUrl ? (
+        <p>
+          {/\.(png|jpe?g|webp|gif)(\?|$)/i.test(chatPreviewUrl)
+            ? <img src={chatPreviewUrl} alt="" style={{ width: "100%", maxWidth: 360 }} />
+            : <video controls src={chatPreviewUrl} style={{ width: "100%", maxWidth: 360 }} />}
+          {" "}
+          <a href={`${chatPreviewUrl}${chatPreviewUrl.includes("?") ? "&" : "?"}download=1`}>{en ? "Download" : "Download"}</a>
+        </p>
+      ) : null}
       {directorChoices.length > 0 ? (
         <div className="s2-actions" aria-label={en ? "Choices" : "Keuzes"}>
           {directorChoices.map((choice) => (

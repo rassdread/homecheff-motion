@@ -12,6 +12,8 @@ import {
   type StudioCapabilityContract,
 } from "@/lib/studio-universal-capability-registry";
 import { planSemanticVideoAnalysis, requestsSemanticVideoAnalysis } from "@/lib/studio-semantic-video-analysis";
+import { planVoiceReuse, quoteSceneReplacement, requestsVoiceReuse } from "@/lib/studio-director-followup";
+import { classifyChatDirectorIntent } from "@/lib/studio-chat-director";
 
 export type UniversalDirectorPlan = {
   capability: StudioCapabilityContract | null;
@@ -51,6 +53,35 @@ export function planUniversalDirectorTurn(input: {
       requiresApproval: true,
       paidGenerationAllowed: false,
       replyNl: semantic.replyNl,
+    };
+  }
+  if (requestsVoiceReuse(input.message)) {
+    const reuse = planVoiceReuse({
+      message: input.message,
+      spokenTextChanged: Boolean(input.present?.text),
+      existingAudioAvailable: input.present?.audio === true,
+      rememberedVoiceId: typeof input.present?.voiceId === "string" ? input.present.voiceId : null,
+    });
+    return {
+      capability: getStudioCapability("character_reuse"),
+      discovered,
+      missing: [],
+      hc: reuse.hc,
+      requiresApproval: reuse.regenerateVoice,
+      paidGenerationAllowed: false,
+      replyNl: reuse.replyNl,
+    };
+  }
+  if (classifyChatDirectorIntent(input.message) === "scene_scope" || /vervang alleen sc[eè]ne|alleen sc[eè]ne/.test(input.message.toLocaleLowerCase("nl"))) {
+    const quote = quoteSceneReplacement(input.message);
+    return {
+      capability: getStudioCapability("scene_replacement"),
+      discovered,
+      missing: missingCapabilityInputs(getStudioCapability("scene_replacement")!, input.present ?? {}),
+      hc: quote.hc,
+      requiresApproval: true,
+      paidGenerationAllowed: false,
+      replyNl: quote.replyNl,
     };
   }
   const matched = matchStudioCapabilities(input.message)[0] ?? null;

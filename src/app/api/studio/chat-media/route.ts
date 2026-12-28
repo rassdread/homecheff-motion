@@ -19,6 +19,9 @@ export async function POST(request: Request) {
     projectId?: string;
     assetIds?: string[];
     audioAssetId?: string | null;
+    musicAssetId?: string | null;
+    sfxAssetId?: string | null;
+    message?: string;
     confirmed?: boolean;
   } | null;
   const assetIds = Array.isArray(body?.assetIds) ? body.assetIds.filter((id) => typeof id === "string" && id.trim()) : [];
@@ -69,6 +72,9 @@ export async function POST(request: Request) {
       ownerId: user.id,
       videoAssetIds: assetIds,
       audioAssetId: body.audioAssetId ?? null,
+      musicAssetId: body.musicAssetId ?? null,
+      sfxAssetId: body.sfxAssetId ?? null,
+      ducking: /zachter wanneer iemand praat|ducking/i.test(body.message ?? ""),
     });
     if (!result.ok) return NextResponse.json({ ...result, chargedHc: 0, providerCalls: 0 }, { status: result.status });
     return NextResponse.json({

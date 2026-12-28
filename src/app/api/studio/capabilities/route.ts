@@ -29,17 +29,34 @@ export async function POST(request: Request) {
     confirmed?: boolean;
     assetIds?: string[];
     audioAssetId?: string | null;
+    musicAssetId?: string | null;
+    sfxAssetId?: string | null;
+    prompt?: string;
+    text?: string;
+    characterId?: string;
+    consentConfirmed?: boolean;
+    projectId?: string;
+    voiceId?: string;
     present?: Record<string, unknown>;
   } | null;
   if (body?.capabilityId) {
     try {
       const result = await executeRegisteredStudioCapability({
         ownerId: user.id,
+        user,
         capabilityId: body.capabilityId,
         confirmed: body.confirmed === true,
         assetIds: body.assetIds,
         audioAssetId: body.audioAssetId,
+        musicAssetId: body.musicAssetId,
+        sfxAssetId: body.sfxAssetId,
         message: body.message,
+        prompt: body.prompt,
+        text: body.text,
+        characterId: body.characterId,
+        consentConfirmed: body.consentConfirmed === true,
+        projectId: body.projectId,
+        voiceId: body.voiceId,
       });
       return NextResponse.json(result, { status: result.ok === false ? 409 : 200 });
     } catch (error) {
