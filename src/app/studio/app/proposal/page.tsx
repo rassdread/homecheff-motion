@@ -983,11 +983,12 @@ export default function CustomerProposalPage() {
         ? [{ name: "DESIGNER", kind: "woman" }, { name: "Rasta", kind: "man" }, { name: "CHEFF", kind: "mascot" }, { name: "Sergio", kind: "man" }]
         : [],
     });
-    if (selection?.id && (isEventSoundInstruction(next) || isMusicVolumeInstruction(next))) {
+    const soundProjectId = selection?.id || conceptProjectId || new URLSearchParams(window.location.search).get("projectId");
+    if (soundProjectId && (isEventSoundInstruction(next) || isMusicVolumeInstruction(next))) {
       void fetch("/api/studio/customer-production", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ projectId: selection.id, instruction: next }),
+        body: JSON.stringify({ projectId: soundProjectId, instruction: next }),
       }).then(async (response) => {
         const body = (await response.json().catch(() => null)) as { ok?: boolean; summary?: string } | null;
         rememberNote(body?.ok
