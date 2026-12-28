@@ -78,6 +78,9 @@ export async function executeAffiliateReviewPlates(input: {
   if (!designerLook) {
     return { ok: false, code: "DESIGNER_NOT_CANONICAL", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
   }
+  if (!/lila blouse/i.test(designerRealistic.defaultClothing ?? "") || /mascot|navy beret|navy apron/i.test(`${designerRealistic.visualKeywords ?? ""} ${designerRealistic.defaultClothing ?? ""}`)) {
+    return { ok: false, code: "DESIGNER_NOT_CANONICAL", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
+  }
   const plateOwnerId = designerRealistic.id;
   const existing = PLATE_IDS.map((id) => parseCharacterLooks(designerRealistic.appearanceMemory).looks.find((look) => look.id === id && look.imageUrl) ?? null);
   if (existing.every(Boolean)) {

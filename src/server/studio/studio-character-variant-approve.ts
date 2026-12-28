@@ -8,7 +8,7 @@ import { parseCharacterLooks, upsertCharacterLook } from "@/lib/studio-2-charact
 import { planCharacterVariantTurn } from "@/lib/studio-character-identity-variants";
 import { findOwnedRealisticVariant } from "@/lib/studio-character-production-lock";
 import { loadDirectorMemory } from "@/server/studio/director-memory";
-import { storedImageUrl } from "@/server/studio/studio-character-media-data";
+import { storedImageStorageKey, storedImageUrl } from "@/server/studio/studio-character-media-data";
 import { updateStudioCharacter } from "@/server/studio/studio-character-service";
 import type { SessionUser } from "@/server/auth/session";
 
@@ -66,7 +66,8 @@ export async function approveCanonicalCharacterLook(input: {
     };
   }
   const imageUrl = await storedImageUrl(input.viewer.id, look.imageUrl);
-  if (!imageUrl) return { ok: false, code: "LOOK_UNREADABLE", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
+  const storageKey = await storedImageStorageKey(input.viewer.id, look.imageUrl);
+  if (!imageUrl || !storageKey) return { ok: false, code: "LOOK_UNREADABLE", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
   const owned = await prisma.studioCharacter.findMany({
     where: { ownerId: input.viewer.id },
     select: { id: true, name: true, description: true, visualKeywords: true, referenceImageUrl: true, appearanceMemory: true, defaultClothing: true, voiceProfile: true },
@@ -108,12 +109,9 @@ export async function approveCanonicalCharacterLook(input: {
   if (realisticMemory.length > 4000) {
     return { ok: false, code: "MEMORY_FULL", paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
   }
-  const identityUpdated = await updateStudioCharacter(identity.id, input.viewer, { appearanceMemory: nextMemory });
-  if ("error" in identityUpdated) {
-    return { ok: false, code: identityUpdated.error.code, paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
-  }
   const realisticUpdated = await updateStudioCharacter(realistic.id, input.viewer, {
     referenceImageUrl: imageUrl,
+    referenceStorageKey: storageKey,
     defaultClothing: look.clothing || realistic.defaultClothing || "",
     appearanceMemory: realisticMemory,
     visualKeywords: `photorealistic [identity:parent:${identity.id}]`,
@@ -122,6 +120,10 @@ export async function approveCanonicalCharacterLook(input: {
   });
   if ("error" in realisticUpdated) {
     return { ok: false, code: realisticUpdated.error.code, paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
+  }
+  const identityUpdated = await updateStudioCharacter(identity.id, input.viewer, { appearanceMemory: nextMemory });
+  if ("error" in identityUpdated) {
+    return { ok: false, code: identityUpdated.error.code, paidGenerationStarted: false, providerCalls: 0, hcConsumed: 0 };
   }
   return {
     ok: true,
