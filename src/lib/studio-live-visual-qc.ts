@@ -99,6 +99,8 @@ export function visualQcFromAnalysis(input: VisualQcInput): PlateQcFinding[] {
 
   if (input.identityScore == null) {
     findings.push({ id: `${input.shotId}-identity`, verdict: "needs_human", note: "Identiteit kon niet tegen een goedgekeurde referentie worden gelegd." });
+  } else if (input.identityScore < 0.45 && input.expectedHumans > 1) {
+    findings.push({ id: `${input.shotId}-identity`, verdict: "needs_human", note: "Groepsidentiteit vraagt nog beeldbeoordeling tegen de afzonderlijke referenties." });
   } else if (input.identityScore < 0.45) {
     findings.push({ id: `${input.shotId}-identity`, verdict: "fail", note: "Identiteit wijkt af van de goedgekeurde referentie." });
   } else if (input.identityScore < 0.62) {

@@ -1083,7 +1083,7 @@ export async function advanceLiveProduction(input: {
   if (state.status === "needs_review" && state.error === "PLATE_QC_FAILED") {
     let blocked = false;
     for (const shot of state.shots) {
-      if (!shot.plateUrl || shot.localPicture) continue;
+      if (!shot.plateUrl || shot.localPicture || shot.plateApproved === true) continue;
       const bytes = await download(shot.plateUrl);
       const visualResult = await inspectPlateProduction({
         bytes,
@@ -1182,8 +1182,13 @@ export async function advanceLiveProduction(input: {
       }
     }
     state.qcNeedsReview = true;
-    state.status = "needs_review";
-    state.error = blocked ? "PLATE_QC_FAILED" : "PLATE_QC_NEEDS_REVIEW";
+    if (!blocked && !state.firstApproval) {
+      state.status = "generating";
+      state.error = undefined;
+    } else {
+      state.status = "needs_review";
+      state.error = blocked ? "PLATE_QC_FAILED" : "PLATE_QC_NEEDS_REVIEW";
+    }
     if (!blocked && fase575PaidTestAllowed(input.email) && state.shots.some((shot) => (shot.motionMode === "start_end" || shot.id === "scene-1") && shot.plateUrl && (!shot.endPlateUrl || shot.endPlateApproved))) {
       const previous = state;
       state = {

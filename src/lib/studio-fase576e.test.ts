@@ -6,6 +6,7 @@ import { isAffiliateSmokeFilmBrief, isAffiliateTransformationOnlyRequest, planAf
 import { applyApprovedAffiliatePlates, selectApprovedAffiliateLooks } from "./studio-affiliate-approved-plates";
 import { planLiveShots } from "./studio-live-shot-plan";
 import { quoteLiveCustomerProduction } from "./studio-live-customer-quote";
+import { visualQcFromAnalysis } from "./studio-live-visual-qc";
 import { paidLiveGenerationAllowed } from "./studio-live-paid-gate";
 import { runWithPaidActor } from "./studio-paid-actor";
 import { isolatedCertificationPaidAllowed } from "./studio-fase576d-isolated-certification";
@@ -246,6 +247,30 @@ test("a failed live reservation is reserved again and a finished storyboard prev
   assert.equal(montage.includes("export async function failLiveMontage"), true);
   const resume = "Hervat de gezamenlijke rooktransformatie. Gebruik de goedgekeurde mascottebeelden. Dialogen en Eva volgen na beoordeling. Akkoord met 191 HC. Geen automatische retries.";
   assert.equal(isAffiliateTransformationOnlyRequest([FILM_BRIEF, resume]), true);
+});
+
+test("a joint dialogue plate is not auto-failed by a single-portrait color histogram", () => {
+  const group = visualQcFromAnalysis({
+    shotId: "affiliate-pre-dialogue",
+    expectedHumans: 3,
+    ocr: ["HomeCheff", "CHEFF", "DESIGNER"],
+    detections: [],
+    identityScore: 0.2,
+    plateOcr: true,
+  });
+  assert.equal(group.find((finding) => finding.id === "affiliate-pre-dialogue-identity")?.verdict, "needs_human");
+  const single = visualQcFromAnalysis({
+    shotId: "portrait",
+    expectedHumans: 1,
+    ocr: [],
+    detections: [{ label: "person", confidence: 0.9, box: { x: 0.1, y: 0.2, width: 0.3, height: 0.6 } }],
+    identityScore: 0.2,
+    plateOcr: true,
+  });
+  assert.equal(single.find((finding) => finding.id === "portrait-identity")?.verdict, "fail");
+  const production = readFileSync(new URL("../server/studio/customer-live-production.ts", import.meta.url), "utf8");
+  assert.equal(production.includes("shot.plateApproved === true) continue"), true);
+  assert.equal(production.includes("!blocked && !state.firstApproval"), true);
 });
 
 test("isolated paid certification spends the StudioWallet and leaves central HC untouched", () => {
