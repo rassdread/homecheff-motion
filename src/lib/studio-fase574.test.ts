@@ -149,7 +149,8 @@ test("private review media stays on the authenticated owned-media route", () => 
   assert.match(owned, /live-plate/);
   assert.match(owned, /ownerId: input.ownerId/);
   const approval = readFileSync("src/app/api/studio/customer-approval/route.ts", "utf8");
-  assert.match(approval, /kind=live-plate/);
+  assert.match(approval, /owned\("live-plate"/);
+  assert.match(approval, /\/api\/studio\/owned-media/);
   assert.doesNotMatch(approval, /plateUrl: shot.plateUrl \?\? null/);
 });
 

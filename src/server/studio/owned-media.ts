@@ -17,7 +17,15 @@ export type OwnedMediaKind =
   | "live-plate"
   | "live-speech"
   | "live-preview"
-  | "live-motion";
+  | "live-motion"
+  | "live-audio"
+  | "live-dialogue"
+  | "live-commercial"
+  | "live-sfx"
+  | "live-music"
+  | "live-subtitled"
+  | "live-srt"
+  | "live-previous";
 
 function https(value: string | null | undefined): string | null {
   const trimmed = value?.trim() ?? "";
@@ -63,21 +71,35 @@ export async function resolveOwnedMediaUrl(input: {
     const row = project.renderVersions.find((item) => item.renderVersionNumber === version || item.id === input.id);
     return input.kind === "render-clean" ? https(row?.cleanVideoUrl) : https(row?.finalVideoUrl);
   }
-  if (input.kind === "live-plate" || input.kind === "live-speech" || input.kind === "live-preview" || input.kind === "live-motion") {
+  if (input.kind === "live-plate" || input.kind === "live-speech" || input.kind === "live-preview" || input.kind === "live-motion" || input.kind === "live-audio" || input.kind === "live-dialogue" || input.kind === "live-commercial" || input.kind === "live-sfx" || input.kind === "live-music" || input.kind === "live-subtitled" || input.kind === "live-srt" || input.kind === "live-previous") {
     const liveProject = await prisma.animationProject.findFirst({
       where: { id: input.projectId, ownerId: input.ownerId },
-      select: { studioHandoffJson: true },
+      select: { studioHandoffJson: true, renderVersions: { select: { renderVersionNumber: true, settingsSnapshot: true } } },
     });
     const { readLiveProductionState } = await import("@/server/studio/live-montage-job");
     const live = readLiveProductionState(liveProject?.studioHandoffJson);
     if (!live) return null;
     if (input.kind === "live-preview") {
-      if (live.status === "completed") return live.fullUrl?.trim() || live.masterUrl?.trim() || null;
-      return live.shots.find((item) => item.motionUrl)?.motionUrl?.trim() || null;
+      return live.fullUrl?.trim() || live.masterUrl?.trim() || live.subtitledUrl?.trim() || live.shots.find((item) => item.motionUrl)?.motionUrl?.trim() || null;
     }
     if (input.kind === "live-motion") {
       const shot = live.shots.find((item) => item.id === input.id) ?? live.shots[0];
       return shot?.motionUrl?.trim() || null;
+    }
+    if (input.kind === "live-audio") return live.audioMasterUrl?.trim() || null;
+    if (input.kind === "live-dialogue") return live.dialogueStemUrl?.trim() || null;
+    if (input.kind === "live-commercial") return live.commercialStemUrl?.trim() || null;
+    if (input.kind === "live-sfx") return live.sfxStemUrl?.trim() || null;
+    if (input.kind === "live-music") return live.standaloneMusicUrl?.trim() || null;
+    if (input.kind === "live-subtitled") return live.subtitledUrl?.trim() || null;
+    if (input.kind === "live-srt") return live.srtUrl?.trim() || live.vttUrl?.trim() || null;
+    if (input.kind === "live-previous") {
+      const version = Number(input.id);
+      const row = liveProject?.renderVersions.find((item) => item.renderVersionNumber === version);
+      const snapshot = row?.settingsSnapshot && typeof row.settingsSnapshot === "object" && !Array.isArray(row.settingsSnapshot)
+        ? row.settingsSnapshot as { fullUrl?: string; liveMasterUrl?: string }
+        : null;
+      return snapshot?.fullUrl?.trim() || snapshot?.liveMasterUrl?.trim() || null;
     }
     if (input.kind === "live-plate" && input.id.endsWith("-end")) {
       const shot = live.shots.find((item) => item.id === input.id.slice(0, -4));

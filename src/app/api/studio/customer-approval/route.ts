@@ -42,13 +42,10 @@ export async function GET(request: Request) {
   const stale = Boolean(token) && reviewTokenIsStale(token, currentVersion);
   const versions = await prisma.projectRenderVersion.findMany({
     where: { projectId },
-    select: { renderVersionNumber: true, settingsSnapshot: true },
+    select: { renderVersionNumber: true },
     orderBy: { renderVersionNumber: "asc" },
   });
   const previous = versions.filter((row) => row.renderVersionNumber < currentVersion).at(-1);
-  const previousSnapshot = previous?.settingsSnapshot && typeof previous.settingsSnapshot === "object"
-    ? previous.settingsSnapshot as { fullUrl?: string; liveMasterUrl?: string }
-    : null;
   const musicClip = live.music ? clipSeconds(live.music) : null;
   const warning = musicDurationWarning({
     clipSeconds: musicClip,
@@ -58,6 +55,7 @@ export async function GET(request: Request) {
   const endPose = live.shots.find((shot) => shot.id.includes("final-pose"))?.plateUrl ?? null;
   const episode3Review = live.shots.some((shot) => shot.id.startsWith("ep3-")) || /dennenboom|aflevering 3|episode 3/i.test(live.title ?? "");
   const availableReferences = episode3Review ? listAvailableEpisode3References() : [];
+  const owned = (kind: string, id = projectId) => `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`;
   return NextResponse.json({
     ok: true,
     projectId,
@@ -67,10 +65,10 @@ export async function GET(request: Request) {
     latestReviewPath: `/studio/app/projects/${encodeURIComponent(projectId)}/review?stage=preproduction`,
     plates: live.shots.map((shot) => ({
       id: shot.id,
-      plateUrl: shot.plateUrl ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-plate&id=${encodeURIComponent(shot.id)}` : null,
-      endPlateUrl: shot.endPlateUrl ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-plate&id=${encodeURIComponent(`${shot.id}-end`)}` : null,
-      motionUrl: shot.motionUrl ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-motion&id=${encodeURIComponent(shot.id)}` : null,
-      speechUrl: shot.speechUrl ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-speech&id=${encodeURIComponent(shot.id)}` : null,
+      plateUrl: shot.plateUrl ? owned("live-plate", shot.id) : null,
+      endPlateUrl: shot.endPlateUrl ? owned("live-plate", `${shot.id}-end`) : null,
+      motionUrl: shot.motionUrl ? owned("live-motion", shot.id) : null,
+      speechUrl: shot.speechUrl ? owned("live-speech", shot.id) : null,
       speaker: shot.speaker,
     })),
     qcRecords: live.qcRecords ?? [],
@@ -79,20 +77,20 @@ export async function GET(request: Request) {
       : live.error === "PLATE_QC_FAILED"
         ? [...(live.qcRecords ?? [])].reverse().find((record) => record.result === "PROVEN_FAIL")?.reason ?? null
         : null,
-    audioMasterUrl: live.audioMasterUrl ?? null,
-    dialogueStemUrl: live.dialogueStemUrl ?? null,
-    commercialStemUrl: live.commercialStemUrl ?? null,
-    sfxStemUrl: live.sfxStemUrl ?? null,
-    musicUrl: live.standaloneMusicUrl ?? null,
-    previewUrl: live.status === "completed" && (live.fullUrl || live.masterUrl)
-      ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-preview&id=${encodeURIComponent(projectId)}`
+    audioMasterUrl: live.audioMasterUrl ? owned("live-audio") : null,
+    dialogueStemUrl: live.dialogueStemUrl ? owned("live-dialogue") : null,
+    commercialStemUrl: live.commercialStemUrl ? owned("live-commercial") : null,
+    sfxStemUrl: live.sfxStemUrl ? owned("live-sfx") : null,
+    musicUrl: live.standaloneMusicUrl ? owned("live-music") : null,
+    previewUrl: live.fullUrl || live.masterUrl || live.subtitledUrl
+      ? owned("live-preview")
       : live.shots.find((shot) => shot.motionUrl)
-        ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-motion&id=${encodeURIComponent(live.shots.find((shot) => shot.motionUrl)?.id ?? "scene-1")}`
+        ? owned("live-motion", live.shots.find((shot) => shot.motionUrl)?.id ?? "scene-1")
         : null,
-    subtitleUrl: live.srtUrl ?? live.vttUrl ?? null,
-    subtitledUrl: live.subtitledUrl ?? null,
-    endPoseUrl: endPose ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-plate&id=${encodeURIComponent(live.shots.find((shot) => shot.id.includes("final-pose"))?.id ?? "")}` : null,
-    previousPreviewUrl: previousSnapshot?.fullUrl ?? previousSnapshot?.liveMasterUrl ?? null,
+    subtitleUrl: live.srtUrl || live.vttUrl ? owned("live-srt") : null,
+    subtitledUrl: live.subtitledUrl ? owned("live-subtitled") : null,
+    endPoseUrl: endPose ? owned("live-plate", live.shots.find((shot) => shot.id.includes("final-pose"))?.id ?? "") : null,
+    previousPreviewUrl: previous ? owned("live-previous", String(previous.renderVersionNumber)) : null,
     previousVersion: previous?.renderVersionNumber ?? null,
     musicWarning: warning,
     shortCut: planShortSocialCut({ shots: live.shots.map((shot) => ({ id: shot.id, seconds: shot.seconds, speech: shot.speech })), targetSeconds: musicClip ?? 22.37 }),

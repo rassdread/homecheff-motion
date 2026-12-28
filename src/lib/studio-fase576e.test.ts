@@ -168,6 +168,13 @@ test("a failed live reservation is reserved again and a finished storyboard prev
   assert.equal(montage.includes("restoreUploadedSfxCueUrls"), true);
   assert.equal(montage.includes("P2002"), true);
   assert.equal(montage.includes("sfxCues: uploadedCues"), true);
+  const approval = readFileSync(new URL("../app/api/studio/customer-approval/route.ts", import.meta.url), "utf8");
+  const owned = readFileSync(new URL("../server/studio/owned-media.ts", import.meta.url), "utf8");
+  assert.equal(approval.includes("owned(\"live-preview\")"), true);
+  assert.equal(approval.includes("owned(\"live-sfx\")"), true);
+  assert.equal(approval.includes("live.subtitledUrl ?? null"), false);
+  assert.equal(owned.includes("live.fullUrl?.trim() || live.masterUrl?.trim() || live.subtitledUrl?.trim()"), true);
+  assert.equal(owned.includes("live-previous"), true);
   const resume = "Hervat de gezamenlijke rooktransformatie. Gebruik de goedgekeurde mascottebeelden. Dialogen en Eva volgen na beoordeling. Akkoord met 191 HC. Geen automatische retries.";
   assert.equal(isAffiliateTransformationOnlyRequest([FILM_BRIEF, resume]), true);
 });

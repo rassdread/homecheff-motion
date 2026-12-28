@@ -5,7 +5,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/i18n/client";
 
-type Shot = { id: string; plateUrl: string | null; speechUrl: string | null; speaker: string | null };
+type Shot = { id: string; plateUrl: string | null; endPlateUrl?: string | null; motionUrl?: string | null; speechUrl: string | null; speaker: string | null };
 type Review = {
   live?: { status?: string; title?: string; savedForLater?: boolean; previewVersion?: number; durationSeconds?: number; error?: string; firstApproval?: { approvedAt?: string } | null };
   currentVersion?: number;
@@ -159,6 +159,18 @@ export default function ReviewPage() {
         </div>
         {enlarged ? <img src={enlarged} alt="" style={{ width: "100%", maxWidth: 360 }} /> : null}
       </section>
+      {(review.plates ?? []).some((shot) => shot.motionUrl) ? (
+        <section>
+          <h2>{say("Afzonderlijke fragmenten", "Separate fragments")}</h2>
+          {(review.plates ?? []).filter((shot) => shot.motionUrl).map((shot) => (
+            <figure key={`${shot.id}-motion`}>
+              <figcaption>{shot.id}</figcaption>
+              <video controls src={shot.motionUrl ?? undefined} style={{ width: "100%", maxWidth: 360 }} />
+              {shot.motionUrl ? <p><a href={`${shot.motionUrl}${shot.motionUrl.includes("?") ? "&" : "?"}download=1`}>{say("Download dit fragment", "Download this fragment")}</a></p> : null}
+            </figure>
+          ))}
+        </section>
+      ) : null}
       <section>
         <h2>{say("Geluid", "Sound")}</h2>
         {review.audioMasterUrl ? <p>{say("Volledige audiomix", "Full audio mix")}<audio controls src={review.audioMasterUrl} /></p> : null}
