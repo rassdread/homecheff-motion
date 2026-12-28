@@ -3,6 +3,7 @@ import { getAppBuildInfo } from "@/lib/app-build-info";
 import { isVideoRenderWorkerMode } from "@/lib/video-render-mode";
 import { fetchWorkerVideoHealth } from "@/lib/video-worker-client";
 import { assessReleaseCompatibility, STUDIO_RELEASE_CONTRACT } from "@/lib/studio-release-compatibility";
+import { activeActionHc } from "@/lib/studio-production-price-catalog";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,8 @@ export async function GET() {
         hasSubtitles: worker?.hasSubtitles ?? null,
         hasAss: worker?.hasAss ?? null,
         fontReadable: worker?.fontReadable ?? null,
+        frontendCatalog1080pHc: activeActionHc("motion_render_5s_1080p_turbo"),
+        workerCatalog1080pHc: worker?.catalog1080pHc ?? null,
       })
     : { ok: true as const, shaMatch: true, contractMatch: true as const };
   return NextResponse.json(
@@ -29,6 +32,7 @@ export async function GET() {
         commitSha: frontend.commitSha,
         deploymentId: frontend.deploymentId,
         releaseContract: frontend.releaseContract,
+        catalog1080pHc: activeActionHc("motion_render_5s_1080p_turbo"),
       },
       worker: worker
         ? {
@@ -38,6 +42,7 @@ export async function GET() {
             hasSubtitles: worker.hasSubtitles,
             hasAss: worker.hasAss,
             fontReadable: worker.fontReadable,
+            catalog1080pHc: worker.catalog1080pHc ?? null,
           }
         : null,
       compatibility: verdict,

@@ -7,6 +7,7 @@ import { getAppBuildInfo } from "@/lib/app-build-info";
 import { isVideoRenderWorkerMode } from "@/lib/video-render-mode";
 import { fetchWorkerVideoHealth } from "@/lib/video-worker-client";
 import { assessReleaseCompatibility, STUDIO_RELEASE_CONTRACT } from "@/lib/studio-release-compatibility";
+import { activeActionHc } from "@/lib/studio-production-price-catalog";
 
 export async function assertLiveReleaseCompatible(): Promise<void> {
   if (!isVideoRenderWorkerMode()) return;
@@ -21,6 +22,8 @@ export async function assertLiveReleaseCompatible(): Promise<void> {
     hasSubtitles: worker?.hasSubtitles ?? null,
     hasAss: worker?.hasAss ?? null,
     fontReadable: worker?.fontReadable ?? null,
+    frontendCatalog1080pHc: activeActionHc("motion_render_5s_1080p_turbo"),
+    workerCatalog1080pHc: worker?.catalog1080pHc ?? null,
   });
   if (!verdict.ok) {
     throw new Error(verdict.code);

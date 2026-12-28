@@ -25,6 +25,7 @@ export type WorkerHealthResponse = VideoHealthResponse & {
     providerAdapter?: string;
     database?: string;
   } | null;
+  catalog1080pHc?: number | null;
 };
 
 export type WorkerJobResponse = {

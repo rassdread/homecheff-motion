@@ -67,6 +67,23 @@ test("a contract mismatch blocks production even when both healthchecks pass", (
   assert.equal(CHARACTER_RESOLVER_VERSION, STUDIO_RELEASE_CONTRACT.characterResolver);
 });
 
+test("a 1080p catalog mismatch blocks production even when contracts match", () => {
+  const mismatch = assessReleaseCompatibility({
+    frontendCommit: "aaa",
+    workerCommit: "aaa",
+    workerHealthOk: true,
+    frontendContract: STUDIO_RELEASE_CONTRACT,
+    workerContract: STUDIO_RELEASE_CONTRACT,
+    hasSubtitles: true,
+    hasAss: true,
+    fontReadable: true,
+    frontendCatalog1080pHc: 82,
+    workerCatalog1080pHc: null,
+  });
+  assert.equal(mismatch.ok, false);
+  if (!mismatch.ok) assert.equal(mismatch.code, "WORKER_PRICE_CATALOG_MISMATCH");
+});
+
 test("the authorized live production cap is 2.50 and unknown cost still blocks", () => {
   assert.equal(liveProductionBudgetUsd("steve@homecheff.eu"), 2.5);
   assert.equal(budgetAllows({ spentUsd: 2.47, reservedUsd: 0, nextUsd: 0.04, budgetUsd: 2.5 }).allowed, false);

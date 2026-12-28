@@ -99,6 +99,10 @@ test("every production prompt route receives the same character lock", () => {
 
 test("stale live jobs can be reclaimed after a restart window", () => {
   assert.equal(STALE_LOCK_MS, 90_000);
+  const queue = readFileSync(new URL("../server/studio/live-production-queue.ts", import.meta.url), "utf8");
+  assert.match(queue, /setInterval/);
+  assert.match(queue, /startedAt: new Date\(\)/);
+  assert.match(queue, /clearInterval\(heartbeat\)/);
 });
 
 test("a photoreal commercial keeps one outfit and does not ask the model to draw the logo", () => {

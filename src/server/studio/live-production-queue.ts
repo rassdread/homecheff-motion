@@ -167,6 +167,12 @@ export async function processLiveProductionQueue(limit = 1): Promise<{ claimed: 
     });
     if (locked.count !== 1) continue;
     claimed += 1;
+    const heartbeat = setInterval(() => {
+      void prisma.studioGenerationJob.updateMany({
+        where: { id: job.id, status: "generating" },
+        data: { startedAt: new Date() },
+      }).catch(() => undefined);
+    }, 20_000);
     try {
       enterPaidActor(meta.email);
       const result = await advanceLiveProduction({
@@ -209,6 +215,8 @@ export async function processLiveProductionQueue(limit = 1): Promise<{ claimed: 
         where: { id: job.id },
         data: { status: "queued", errorCode: error instanceof Error ? error.message : "QUEUE_FAILED" },
       });
+    } finally {
+      clearInterval(heartbeat);
     }
   }
   return { claimed, advanced };

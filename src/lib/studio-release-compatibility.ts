@@ -38,11 +38,13 @@ export type ReleaseCompatibilityInput = {
   hasSubtitles?: boolean | null;
   hasAss?: boolean | null;
   fontReadable?: boolean | null;
+  frontendCatalog1080pHc?: number | null;
+  workerCatalog1080pHc?: number | null;
 };
 
 export type ReleaseCompatibility =
   | { ok: true; shaMatch: boolean; contractMatch: true }
-  | { ok: false; code: "WORKER_HEALTH_FAILED" | "WORKER_CONTRACT_MISSING" | "WORKER_CONTRACT_MISMATCH" | "WORKER_LIBASS_MISSING"; reason: string; shaMatch: boolean; contractMatch: boolean };
+  | { ok: false; code: "WORKER_HEALTH_FAILED" | "WORKER_CONTRACT_MISSING" | "WORKER_CONTRACT_MISMATCH" | "WORKER_LIBASS_MISSING" | "WORKER_PRICE_CATALOG_MISMATCH"; reason: string; shaMatch: boolean; contractMatch: boolean };
 
 const CONTRACT_KEYS = [
   "characterResolver",
@@ -94,6 +96,11 @@ export function assessReleaseCompatibility(input: ReleaseCompatibilityInput): Re
   }
   if (!contractsMatch(frontendContract, workerContract)) {
     return { ok: false, code: "WORKER_CONTRACT_MISMATCH", reason: "Frontend en worker gebruiken incompatibele contractversies.", shaMatch, contractMatch: false };
+  }
+  const frontendCatalog = input.frontendCatalog1080pHc ?? null;
+  const workerCatalog = input.workerCatalog1080pHc ?? null;
+  if (frontendCatalog !== workerCatalog) {
+    return { ok: false, code: "WORKER_PRICE_CATALOG_MISMATCH", reason: "Frontend en worker gebruiken niet dezelfde 1080p-klantprijs.", shaMatch, contractMatch: false };
   }
   return { ok: true, shaMatch, contractMatch: true };
 }
