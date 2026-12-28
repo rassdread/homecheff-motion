@@ -9,6 +9,12 @@ import { paidLiveGenerationAllowed } from "./studio-live-paid-gate";
 import { runWithPaidActor } from "./studio-paid-actor";
 import { isolatedCertificationPaidAllowed } from "./studio-fase576d-isolated-certification";
 import { ISOLATED_CERT_EMAIL } from "./studio-fase576d-isolated-certification";
+import {
+  characterPortraitConverted,
+  latestStyleConversionRequest,
+  styleConversionTargets,
+  styleVariantPortraitPending,
+} from "./studio-character-production-lock";
 
 const FILM_BRIEF = "Maak een nieuwe productieversie van de bestaande affiliatefilm. CHEFF, DESIGNER en RASTA beginnen als originele mascottes, lopen samen naar een mysterieuze transformatieplek, verdwijnen volledig in rook en licht, en komen daarna tegelijk terug als fotorealistische mensen. Geen portaal. Daarna legt Eva het affiliateprogramma uit. Ongeveer 20-25 seconden, 9:16, 1080p. Hergebruik bestaande personages, stemmen en beelden. Nieuwe muziek, sounddesign en eindkaart.";
 
@@ -35,6 +41,39 @@ test("photoreal variant requests stay a style conversion and do not start a film
   assert.equal(classifyChatDirectorIntent(message), "style_conversion");
   assert.equal(detectCharacterStyleConversion(message).requested, true);
   assert.equal(detectCharacterStyleConversion(message).toStyle, "photoreal-human");
+});
+
+test("style conversion targets only the named originals and ignores HomeCheff brand text", () => {
+  const thread = [
+    "Maak hier een spannende film van met CHEFF en DESIGNER.",
+    "Maak fotorealistische varianten van DESIGNER en RASTA. Hergebruik CHEFF Realistisch. Toon de nieuwe portretten eerst ter visuele beoordeling. Start nog geen filmproductie.",
+  ].join("\n");
+  const request = latestStyleConversionRequest(thread);
+  const targets = styleConversionTargets(request, [
+    { id: "cheff", name: "HomeCheff - The Journey - CHEFF" },
+    { id: "cheff-real", name: "CHEFF Realistisch" },
+    { id: "designer", name: "HomeCheff - The Journey - DESIGNER" },
+    { id: "rasta", name: "HomeCheff - The Journey - Rasta Entrepreneur" },
+    { id: "sergio", name: "HomeCheff - The Journey - Sergio" },
+  ]);
+  assert.deepEqual(targets.map((row) => row.id), ["designer", "rasta"]);
+});
+
+test("an unpaid copied portrait stays pending until the photoreal conversion finishes", () => {
+  assert.equal(characterPortraitConverted("Stijlvariant van HomeCheff - The Journey - DESIGNER. Het oorspronkelijke personage blijft staan. De portretconversie wacht op betaalde goedkeuring."), false);
+  assert.equal(characterPortraitConverted("Fotorealistische variant van HomeCheff - The Journey - CHEFF. Het oorspronkelijke personage blijft staan."), true);
+  assert.equal(styleVariantPortraitPending({
+    variantStorageKey: "studio/owner/wizard-references/characters/designer/main.png",
+    originalStorageKey: "studio/owner/wizard-references/characters/designer/main.png",
+    variantImageUrl: "/api/studio/characters/variant/media?kind=portrait",
+    originalImageUrl: "/api/studio/characters/original/media?kind=portrait",
+    description: "Stijlvariant van HomeCheff - The Journey - DESIGNER. Het oorspronkelijke personage blijft staan. De portretconversie wacht op betaalde goedkeuring.",
+  }), true);
+  assert.equal(styleVariantPortraitPending({
+    variantStorageKey: "variant-lock:cheff",
+    originalStorageKey: "studio/owner/cheff.png",
+    description: "Fotorealistische variant van HomeCheff - The Journey - CHEFF. Het oorspronkelijke personage blijft staan.",
+  }), false);
 });
 
 test("affiliate smoke brief plans two start-end fragments, dialogue, Eva and smoke sound", () => {

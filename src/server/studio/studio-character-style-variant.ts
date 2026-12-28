@@ -5,7 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { inheritCharacterLocks, stampParentCharacterId, variantRecordName } from "@/lib/studio-character-production-lock";
+import { characterPortraitConverted, inheritCharacterLocks, officialCanonicalCharacterName, stampParentCharacterId, styleConversionRequestedCanonicalNames, styleVariantPortraitPending, variantRecordName } from "@/lib/studio-character-production-lock";
 import { planCharacterStyleConversion, type CharacterStyleTarget } from "@/lib/studio-character-style-conversion";
 import { isolatedCertificationAllowed, isolatedCertificationPaidAllowed } from "@/lib/studio-fase576d-isolated-certification";
 import { isHomeCheffOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
@@ -56,6 +56,7 @@ export async function prepareInheritedStyleVariant(input: {
     variantId: string;
     variantName: string;
     paidGenerationStarted: boolean;
+    portraitConverted: boolean;
     providerCalls: number;
     hcConsumed: number;
     previewUrl: string | null;
@@ -64,6 +65,11 @@ export async function prepareInheritedStyleVariant(input: {
 > {
   const original = await getStudioCharacterByIdForViewer(input.characterId, input.viewer);
   if (!original) return { ok: false, code: "CHARACTER_NOT_FOUND" };
+  const requestedNames = styleConversionRequestedCanonicalNames(input.message);
+  const originalCanonical = officialCanonicalCharacterName(original.name);
+  if (requestedNames.length && originalCanonical && !requestedNames.includes(originalCanonical)) {
+    return { ok: false, code: "CONVERSION_NOT_REQUESTED" };
+  }
   const plan = planCharacterStyleConversion({
     message: input.message,
     characterName: original.name,
@@ -130,13 +136,20 @@ export async function prepareInheritedStyleVariant(input: {
 
   const current = await prisma.studioCharacter.findFirst({
     where: { id: variantId, ownerId: input.viewer.id },
-    select: { id: true, name: true, referenceImageUrl: true, referenceStorageKey: true, defaultClothing: true, defaultAccessories: true },
+    select: { id: true, name: true, referenceImageUrl: true, referenceStorageKey: true, defaultClothing: true, defaultAccessories: true, description: true },
   });
   if (!current) return { ok: false, code: "CHARACTER_NOT_FOUND" };
+  const pendingPortrait = styleVariantPortraitPending({
+    variantStorageKey: current.referenceStorageKey,
+    variantImageUrl: current.referenceImageUrl,
+    originalStorageKey: original.referenceStorageKey,
+    originalImageUrl: original.referenceImageUrl,
+    description: current.description,
+  });
   const alreadyConverted = Boolean(
     current.referenceImageUrl
-    && current.referenceImageUrl !== original.referenceImageUrl
-    && !(current.referenceStorageKey ?? "").startsWith("variant-lock:"),
+    && !pendingPortrait
+    && (characterPortraitConverted(current.description) || current.referenceStorageKey !== original.referenceStorageKey),
   );
   if (alreadyConverted || input.confirmed !== true) {
     return {
@@ -146,6 +159,7 @@ export async function prepareInheritedStyleVariant(input: {
       variantId: current.id,
       variantName: current.name,
       paidGenerationStarted: false,
+      portraitConverted: alreadyConverted,
       providerCalls: 0,
       hcConsumed: 0,
       previewUrl: `/api/studio/characters/${current.id}/media?kind=portrait`,
@@ -205,6 +219,7 @@ export async function prepareInheritedStyleVariant(input: {
     variantId: current.id,
     variantName: current.name,
     paidGenerationStarted: true,
+    portraitConverted: true,
     providerCalls: 1,
     hcConsumed: billed.billing.estimatedCredits,
     previewUrl: `/api/studio/characters/${current.id}/media?kind=portrait`,

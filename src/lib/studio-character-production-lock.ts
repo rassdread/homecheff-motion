@@ -73,6 +73,63 @@ export function canonicalCharacterName(name: string): string {
   return officialCanonicalCharacterName(trimmed) ?? (stripped || trimmed);
 }
 
+const STYLE_CONVERSION_REQUEST = /realistische versie|fotorealistische versie|fotorealistische variant|realistische variant|fotorealistische varianten|realistische varianten|animatieversie|cartoonversie|3d-versie|menselijke variant|mascotteversie/i;
+
+/** Latest customer sentence that asks for a style variant. Earlier film lines stay out of the target list. */
+export function latestStyleConversionRequest(message: string): string {
+  const parts = message.split(/\n+/).map((part) => part.trim()).filter(Boolean);
+  for (let index = parts.length - 1; index >= 0; index -= 1) {
+    if (STYLE_CONVERSION_REQUEST.test(parts[index] ?? "")) return parts[index] ?? "";
+  }
+  return message.trim();
+}
+
+/** Canonical names asked for conversion. Reuse lines such as "Hergebruik CHEFF Realistisch" stay excluded. */
+export function styleConversionRequestedCanonicalNames(message: string): string[] {
+  const conversionText = latestStyleConversionRequest(message)
+    .toLocaleLowerCase("nl")
+    .replace(/hergebruik[^.!?\n]*/g, " ");
+  const names: string[] = [];
+  if (/\bdesigner\b/.test(conversionText)) names.push("DESIGNER");
+  if (/\brasta\b/.test(conversionText)) names.push("Rasta");
+  if (/\bcheff\b/.test(conversionText)) names.push("CHEFF");
+  if (/\bsergio\b/.test(conversionText)) names.push("Sergio");
+  return names;
+}
+
+export function styleConversionTargets<T extends { id: string; name: string }>(message: string, characters: T[]): T[] {
+  const requested = styleConversionRequestedCanonicalNames(message);
+  if (!requested.length) return [];
+  return characters.filter((row) => {
+    if (characterVariantKind(row.name) === "realistic") return false;
+    const canonical = officialCanonicalCharacterName(row.name);
+    return canonical != null && requested.includes(canonical);
+  });
+}
+
+export function characterPortraitConverted(description: string | null | undefined): boolean {
+  const text = description ?? "";
+  return /fotorealistische (stijl)?variant/i.test(text) && !/wacht op betaalde goedkeuring/i.test(text);
+}
+
+export function styleVariantPortraitPending(input: {
+  variantStorageKey?: string | null;
+  variantImageUrl?: string | null;
+  originalStorageKey?: string | null;
+  originalImageUrl?: string | null;
+  description?: string | null;
+}): boolean {
+  if (characterPortraitConverted(input.description)) return false;
+  if (/wacht op betaalde goedkeuring/i.test(input.description ?? "")) return true;
+  const variantKey = input.variantStorageKey?.trim() ?? "";
+  const originalKey = input.originalStorageKey?.trim() ?? "";
+  if (variantKey && originalKey && variantKey === originalKey) return true;
+  const variantUrl = input.variantImageUrl?.trim() ?? "";
+  const originalUrl = input.originalImageUrl?.trim() ?? "";
+  if (variantUrl && originalUrl && variantUrl === originalUrl) return true;
+  return variantKey.startsWith(VARIANT_LOCK_PREFIX);
+}
+
 export function characterVariantKind(name: string): CharacterProductionLock["variant"] {
   const folded = name.toLocaleLowerCase("nl");
   if (/realistisch|realistic|fotorealist/.test(folded)) return "realistic";

@@ -40,6 +40,7 @@ import { StudioMusicStoryboardPanel } from "@/components/studio-2/studio-music-s
 import { StudioChatAddMenu } from "@/components/studio-2/studio-chat-add-menu";
 import { requestsLocalMontage, requestsSemanticVideoAnalysis, type ChatMediaCard } from "@/lib/studio-chat-media";
 import { runChatCapabilityTurn } from "@/lib/studio-chat-capability-client";
+import { latestStyleConversionRequest, styleConversionTargets } from "@/lib/studio-character-production-lock";
 
 const MIX_LABELS: Record<string, string> = {
   "complete-v4": "Versie 4, volledige montage",
@@ -298,6 +299,7 @@ export default function CustomerProposalPage() {
   const [simulating, setSimulating] = useState(false);
   const [simulationNote, setSimulationNote] = useState("");
   const [chatVideoUrl, setChatVideoUrl] = useState("");
+  const [chatPreviewUrls, setChatPreviewUrls] = useState<string[]>([]);
   const [pendingCapability, setPendingCapability] = useState<{ capabilityId: string; message: string; hc: number | null } | null>(null);
   const [chatReviewHref, setChatReviewHref] = useState("");
   const [error, setError] = useState("");
@@ -1165,16 +1167,16 @@ export default function CustomerProposalPage() {
                 }}>{en ? "Approve this step" : "Keur deze stap goed"}{pendingCapability.hc ? ` (${pendingCapability.hc} HC)` : ""}</button>
               </p>
             ) : null}
-            {chatVideoUrl ? (
-              <div className="s2-chat-line s2-chat-studio">
-                {/\.(png|jpe?g|webp|gif)(\?|$)/i.test(chatVideoUrl) || chatVideoUrl.startsWith("data:image")
-                  ? <img src={chatVideoUrl} alt="" style={{ width: "100%", maxWidth: 360 }} />
-                  : /\.(mp3|wav|m4a)(\?|$)/i.test(chatVideoUrl) || chatVideoUrl.includes("voice-library")
-                    ? <audio controls src={chatVideoUrl} />
-                    : <video controls src={chatVideoUrl} style={{ width: "100%", maxWidth: 360 }} />}
-                <p><a href={`${chatVideoUrl}${chatVideoUrl.includes("?") ? "&" : "?"}download=1`}>{en ? "Download this clip" : "Download dit fragment"}</a></p>
+            {(chatPreviewUrls.length ? chatPreviewUrls : chatVideoUrl ? [chatVideoUrl] : []).map((previewUrl) => (
+              <div className="s2-chat-line s2-chat-studio" key={previewUrl}>
+                {/\.(png|jpe?g|webp|gif)(\?|$)/i.test(previewUrl) || previewUrl.startsWith("data:image") || /\/media\?kind=portrait/.test(previewUrl)
+                  ? <img src={previewUrl} alt="" style={{ width: "100%", maxWidth: 360 }} />
+                  : /\.(mp3|wav|m4a)(\?|$)/i.test(previewUrl) || previewUrl.includes("voice-library")
+                    ? <audio controls src={previewUrl} />
+                    : <video controls src={previewUrl} style={{ width: "100%", maxWidth: 360 }} />}
+                <p><a href={`${previewUrl}${previewUrl.includes("?") ? "&" : "?"}download=1`}>{en ? "Download this clip" : "Download dit fragment"}</a></p>
               </div>
-            ) : null}
+            ))}
             {chatReviewHref ? <p className="s2-chat-line s2-chat-studio"><a href={chatReviewHref}>{en ? "Open the review in this project" : "Open de beoordeling in dit project"}</a></p> : null}
           </section>
           <details className="s2-chat-advanced">
@@ -1188,12 +1190,8 @@ export default function CustomerProposalPage() {
                   <div className="s2-actions">
                     <button type="button" className="s2-quiet" onClick={() => {
                       if (item.kind === "conversion" && plan.conversation?.conversion.requested) {
-                        const named = (plan.memory?.characters ?? []).filter((row) => {
-                          const text = messages.join("\n").toLocaleLowerCase("nl");
-                          return (/designer/.test(text) && /designer/i.test(row.name) && !/realist/i.test(row.name))
-                            || (/rasta/.test(text) && /rasta/i.test(row.name) && !/realist/i.test(row.name))
-                            || (/cheff/.test(text) && /cheff/i.test(row.name) && !/realist/i.test(row.name));
-                        });
+                        const conversionMessage = latestStyleConversionRequest(messages.join("\n"));
+                        const named = styleConversionTargets(conversionMessage, plan.memory?.characters ?? []);
                         const fallbackId = proposal.referencesReceived.find((ref) => ref.kind === "character")?.id
                           ?? plan.memory?.characters.find((row) => row.name === plan.conversation?.conversion.characterName)?.id;
                         const targets = named.length ? named : fallbackId ? [{ id: fallbackId, name: plan.conversation.conversion.characterName ?? "" }] : [];
@@ -1202,16 +1200,23 @@ export default function CustomerProposalPage() {
                           headers: { "content-type": "application/json" },
                           body: JSON.stringify({
                             characterId: character.id,
-                            message: messages.join("\n"),
+                            message: conversionMessage,
                             toStyle: plan.conversation?.conversion.toStyle,
                             confirmed: confirmed,
                           }),
-                        }).then((response) => response.json()))).then((bodies: Array<{ ok?: boolean; variantName?: string; previewUrl?: string | null; paidGenerationStarted?: boolean; hcConsumed?: number }>) => {
+                        }).then((response) => response.json()))).then((bodies: Array<{ ok?: boolean; variantName?: string; previewUrl?: string | null; paidGenerationStarted?: boolean; portraitConverted?: boolean; hcConsumed?: number }>) => {
                           const saved = bodies.filter((body) => body.ok);
+                          const ready = saved.filter((body) => body.portraitConverted || body.paidGenerationStarted);
                           const paid = saved.filter((body) => body.paidGenerationStarted);
+                          const hc = paid.reduce((sum, body) => sum + (body.hcConsumed ?? 0), 0);
+                          const previews = ready.map((body) => body.previewUrl).filter((url): url is string => Boolean(url));
+                          if (previews.length) {
+                            setChatPreviewUrls(previews);
+                            setChatVideoUrl(previews[0] ?? "");
+                          }
                           setProductNote(saved.length
-                            ? (paid.length
-                              ? (en ? `Photoreal variants ready for review: ${saved.map((body) => body.variantName).join(", ")}.` : `Fotorealistische varianten klaar voor beoordeling: ${saved.map((body) => body.variantName).join(", ")}.`)
+                            ? (ready.length
+                              ? (en ? `Photoreal variants ready for review: ${ready.map((body) => body.variantName).join(", ")}. ${hc} HC.` : `Fotorealistische varianten klaar voor beoordeling: ${ready.map((body) => body.variantName).join(", ")}. ${hc} HC.`)
                               : (en ? `Variant ${saved.map((body) => body.variantName).join(", ")} is saved. Paid portrait conversion has not started.` : `Variant ${saved.map((body) => body.variantName).join(", ")} is opgeslagen. De betaalde portretconversie is niet gestart.`))
                             : (en ? "The variant could not be saved." : "De variant kon niet worden opgeslagen."));
                         }).catch(() => setProductNote(en ? "The variant could not be saved." : "De variant kon niet worden opgeslagen."));

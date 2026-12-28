@@ -138,10 +138,11 @@ export async function POST(request: Request) {
   const memory = ownerId ? await loadDirectorMemory(ownerId) : null;
   const memoryNames = memory?.characters.map((item) => item.name) ?? [];
   const requestText = thread.join("\n");
-  if (/(designer)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && !memoryNames.some((name) => /designer/i.test(name) && /realist/i.test(name))) {
+  const convertedPortrait = (needle: RegExp) => memory?.characters.some((item) => needle.test(item.name) && /realist/i.test(item.name) && item.portraitConverted) === true;
+  if (/(designer)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && !convertedPortrait(/designer/i)) {
     proposal.questions.push("DESIGNER Realistisch ontbreekt. Ik stel die variant eerst voor. Er start nog geen betaalde generatie.");
   }
-  if (/(rasta)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && !memoryNames.some((name) => /rasta/i.test(name) && /realist/i.test(name))) {
+  if (/(rasta)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && !convertedPortrait(/rasta/i)) {
     proposal.questions.push("RASTA Realistisch ontbreekt. Ik stel die variant eerst voor. Er start nog geen betaalde generatie.");
   }
   if (/\beva\b/i.test(requestText) && !memoryNames.some((name) => /\beva\b/i.test(name))) {
