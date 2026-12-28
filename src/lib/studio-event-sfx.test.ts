@@ -4,6 +4,10 @@ import { bindingPrompt, eatingIsExclusive, speakerMustBeVisible } from "./studio
 import { cueStartSeconds, episode3EventCues, isEventSoundInstruction, parseEventSoundInstruction, soundEditRequiresPictureRegen } from "./studio-event-sfx";
 import { pictureRegenForAudioLayerChange, tiktokPreviewMayBakeIntoMp4 } from "./studio-audio-layers";
 import { planLiveShots } from "./studio-live-shot-plan";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { footstepSampleFilter, footstepSampleName } from "./studio-live-footstep";
+import { placeContactFootsteps, affiliateFloorContacts } from "./studio-contact-sfx";
 
 test("chat can bind a reveal bell, a lower second discovery and a drumfill without picture regen", () => {
   const first = parseEventSoundInstruction("Laat een belletje horen zodra zij de boom ontdekt.", episode3EventCues());
@@ -37,6 +41,12 @@ test("chat can bind a reveal bell, a lower second discovery and a drumfill witho
   assert.equal(footsteps?.pictureRegen, false);
   assert.equal(footsteps?.cues.some((cue) => cue.id === "affiliate-walk-footsteps"), false);
   assert.equal(footsteps?.cues.some((cue) => cue.family === "footstep"), true);
+  const placed = placeContactFootsteps(affiliateFloorContacts());
+  assert.equal(placed.every((cue) => cue.volume >= 0.2 && cue.volume <= 0.75), true);
+  assert.equal(existsSync(path.join(process.cwd(), "public/studio/sfx/footsteps", footstepSampleName({ shoe: "boot", variant: 3, photoreal: false }))), true);
+  assert.equal(existsSync(path.join(process.cwd(), "public/studio/sfx/footsteps", footstepSampleName({ shoe: "sneaker", variant: 8, photoreal: true }))), true);
+  assert.equal(existsSync(path.join(process.cwd(), "public/studio/sfx/footsteps", footstepSampleName({ shoe: "shoe", variant: 1, photoreal: false }))), true);
+  assert.match(footstepSampleFilter("boot"), /bass=/);
   assert.equal(soundEditRequiresPictureRegen(first), false);
   assert.equal(pictureRegenForAudioLayerChange(), false);
   assert.equal(tiktokPreviewMayBakeIntoMp4("tiktok_cml"), false);

@@ -23,7 +23,7 @@ import { generateElevenLabsMusic, generateElevenLabsSfx } from "@/lib/elevenlabs
 import { paidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
 import { enterPaidActor } from "@/lib/studio-paid-actor";
 import { whooshFfmpegFilter } from "@/lib/studio-live-whoosh";
-import { footstepFfmpegFilter, shoeFromCueLabel } from "@/lib/studio-live-footstep";
+import { footstepFfmpegFilter, footstepSampleFilter, footstepSampleName, shoeFromCueLabel } from "@/lib/studio-live-footstep";
 import { musicRightsFor } from "@/lib/studio-music-rights";
 import { musicReuseDecision, musicWishFromMessages, type MusicIntent } from "@/lib/studio-music-intent";
 import { fase511MusicAllows, estimatedMusicUsd, readFase511MusicLedger } from "@/lib/studio-fase511-music-budget";
@@ -260,6 +260,7 @@ function cueUploadCandidates(stemUrl: string | undefined, cueId: string): string
 
 async function restoreUploadedSfxCueUrls(state: LiveProductionState, cues: EventSfxCue[]): Promise<void> {
   for (const cue of cues) {
+    if (cue.family === "footstep") continue;
     if (cue.url && (/^https?:\/\//.test(cue.url) || existsSync(cue.url))) continue;
     for (const candidate of cueUploadCandidates(state.sfxStemUrl, cue.id)) {
       try {
@@ -585,7 +586,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   const resolvedCues: EventSfxCue[] = [];
   for (const cue of plannedCues) {
     const layered = layers.cues?.find((item) => item.id === cue.id);
-    const url = cue.url || layered?.url;
+    const url = cue.family === "footstep" ? undefined : cue.url || layered?.url;
     const reusable = Boolean(url && (/^https?:\/\//.test(url) || existsSync(url)));
     if (url && reusable) {
       resolvedCues.push({ ...cue, url });
@@ -599,7 +600,18 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     }
     if (cue.family === "footstep") {
       const cuePath = path.join(dir, `${cue.id}.wav`);
-      await run(bins.ffmpegPath, ["-y", "-f", "lavfi", "-i", footstepFfmpegFilter(shoeFromCueLabel(cue.label), Math.round(cue.offsetSeconds * 10)), cuePath]);
+      const shoe = shoeFromCueLabel(cue.label);
+      const samplePath = path.join(process.cwd(), "public/studio/sfx/footsteps", footstepSampleName({
+        shoe,
+        variant: Math.round(cue.offsetSeconds * 10),
+        photoreal: cue.shotId.includes("reveal"),
+      }));
+      const sample = existsSync(samplePath) ? samplePath : null;
+      if (sample) {
+        await run(bins.ffmpegPath, ["-y", "-i", sample, "-af", footstepSampleFilter(shoe), cuePath]);
+      } else {
+        await run(bins.ffmpegPath, ["-y", "-f", "lavfi", "-i", footstepFfmpegFilter(shoe, Math.round(cue.offsetSeconds * 10)), cuePath]);
+      }
       resolvedCues.push({ ...cue, url: cuePath });
       continue;
     }
@@ -657,7 +669,8 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     });
     const mixInputs = resolvedCues.map((_, index) => `[s${index}]`).join("");
     filters.push(`[0:a]volume=${layers.dialogueVolume.toFixed(3)},loudnorm=I=-16:TP=-1.5:LRA=11[dlg]`);
-    filters.push(`[dlg]${mixInputs}amix=inputs=${resolvedCues.length + 1}:duration=first:dropout_transition=0:normalize=0[a]`);
+    filters.push(`[dlg]${mixInputs}amix=inputs=${resolvedCues.length + 1}:duration=first:dropout_transition=0:normalize=0[amixed]`);
+    filters.push("[amixed]alimiter=limit=0.89:attack=5:release=50[a]");
     await run(bins.ffmpegPath, [
       ...inputs,
       "-filter_complex", filters.join(";"),
@@ -674,7 +687,8 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
       const start = timing ? cueStartSeconds({ shotStart: timing.start, shotSeconds: timing.seconds, speechSeconds: timing.speechSeconds, cue }) : cue.offsetSeconds;
       sfxFilters.push(`[${index}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${cue.volume.toFixed(3)}${cuePanFilter(cue.pan)},adelay=${Math.round(start * 1000)}|${Math.round(start * 1000)},apad,atrim=duration=${cursor}[s${index}]`);
     });
-    sfxFilters.push(`${resolvedCues.map((_, index) => `[s${index}]`).join("")}amix=inputs=${resolvedCues.length}:duration=longest:dropout_transition=0:normalize=0[sfx]`);
+    sfxFilters.push(`${resolvedCues.map((_, index) => `[s${index}]`).join("")}amix=inputs=${resolvedCues.length}:duration=longest:dropout_transition=0:normalize=0[sfxraw]`);
+    sfxFilters.push("[sfxraw]alimiter=limit=0.89:attack=5:release=50[sfx]");
     await run(bins.ffmpegPath, [...sfxOnly, "-filter_complex", sfxFilters.join(";"), "-map", "[sfx]", "-c:a", "aac", "-t", String(cursor), sfxStem]);
   } else {
     await run(bins.ffmpegPath, ["-y", "-i", spoken, "-af", `volume=${layers.dialogueVolume.toFixed(3)},loudnorm=I=-16:TP=-1.5:LRA=11`, "-c:v", "copy", "-c:a", "aac", "-ar", "48000", "-ac", "2", master]);

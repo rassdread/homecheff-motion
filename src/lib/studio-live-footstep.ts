@@ -1,9 +1,11 @@
 /**
- * Local synthetic footsteps for contact-synced Studio mixes.
- * These stay original Studio sounds and do not start a paid provider call.
+ * Local footsteps for contact-synced Studio mixes.
+ * Samples come from existing walk recordings. No paid provider call.
  */
 
 export type FootstepShoe = "boot" | "shoe" | "sneaker";
+
+const SAMPLE_LETTERS = ["a", "b", "c", "d"] as const;
 
 export function footstepFfmpegFilter(shoe: FootstepShoe, variant = 0): string {
   const tilt = variant % 2 === 0 ? 1 : 0.94;
@@ -20,9 +22,9 @@ export function footstepFfmpegFilter(shoe: FootstepShoe, variant = 0): string {
 }
 
 export function footstepDurationSeconds(shoe: FootstepShoe): number {
-  if (shoe === "boot") return 0.16;
-  if (shoe === "sneaker") return 0.11;
-  return 0.13;
+  if (shoe === "boot") return 0.3;
+  if (shoe === "sneaker") return 0.26;
+  return 0.28;
 }
 
 export function shoeFromCueLabel(label: string): FootstepShoe {
@@ -30,4 +32,19 @@ export function shoeFromCueLabel(label: string): FootstepShoe {
   if (/sneaker|gymp|rasta/.test(text)) return "sneaker";
   if (/boot|laars|cheff/.test(text)) return "boot";
   return "shoe";
+}
+
+export function footstepSampleName(input: { shoe: FootstepShoe; variant: number; photoreal: boolean }): string {
+  const letter = SAMPLE_LETTERS[Math.abs(input.variant) % SAMPLE_LETTERS.length];
+  return `${input.photoreal ? "photo" : "mascot"}-${letter}.wav`;
+}
+
+export function footstepSampleFilter(shoe: FootstepShoe): string {
+  if (shoe === "boot") {
+    return "aresample=48000,asetrate=44160,aresample=48000,bass=g=3.2:f=110,volume=1.08,aformat=sample_fmts=fltp:channel_layouts=stereo";
+  }
+  if (shoe === "sneaker") {
+    return "aresample=48000,asetrate=51840,aresample=48000,highpass=f=90,volume=0.78,aformat=sample_fmts=fltp:channel_layouts=stereo";
+  }
+  return "aresample=48000,volume=0.92,aformat=sample_fmts=fltp:channel_layouts=stereo";
 }

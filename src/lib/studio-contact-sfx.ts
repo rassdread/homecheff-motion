@@ -62,7 +62,8 @@ export function affiliateFloorContacts(): FloorContact[] {
 function stackedVolume(contacts: FloorContact[], index: number): number {
   const current = contacts[index]!;
   const neighbors = contacts.filter((item, itemIndex) => itemIndex !== index && item.shotId === current.shotId && Math.abs(item.timeSeconds - current.timeSeconds) < 0.05);
-  const base = 0.22 * current.weight;
+  const reveal = current.shotId.includes("reveal");
+  const base = (reveal ? 0.58 : 0.7) * current.weight;
   if (!neighbors.length) return Math.round(base * 1000) / 1000;
   return Math.round(base * 0.62 * 1000) / 1000;
 }

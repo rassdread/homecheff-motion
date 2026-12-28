@@ -192,6 +192,9 @@ test("a failed live reservation is reserved again and a finished storyboard prev
   assert.equal(production.includes("restoreCompletedStoryboardPreview"), true);
   assert.equal(montage.includes("export async function restoreCompletedStoryboardPreview"), true);
   assert.equal(montage.includes("restoreUploadedSfxCueUrls"), true);
+  assert.equal(montage.includes("footstepSampleName"), true);
+  assert.equal(montage.includes("alimiter=limit=0.89"), true);
+  assert.equal(montage.includes("cue.family === \"footstep\") continue"), true);
   const proposal = readFileSync(new URL("../app/studio/app/proposal/page.tsx", import.meta.url), "utf8");
   assert.equal(proposal.includes("soundProjectId"), true);
   assert.equal(proposal.includes("conceptProjectId || new URLSearchParams(window.location.search).get(\"projectId\")"), true);
