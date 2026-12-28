@@ -77,6 +77,15 @@ type PlanResponse = {
   conversation?: DirectorConversation;
   director?: ChatDirectorTurn;
   memory?: { characters: Array<{ id: string; name: string }> } | null;
+  variantTurn?: {
+    replyNl: string;
+    variants: Array<{ id: string; name: string; portraitUrl: string; approval: string; style: string }>;
+    selected: { id: string; name: string; portraitUrl: string } | null;
+    keep: string[];
+    change: string[];
+    hc: number | null;
+    paidGenerationStarted: false;
+  } | null;
   availableHc?: number | null;
   musicStoryboard?: MusicStoryboard | null;
   runPlan?: {
@@ -1179,6 +1188,30 @@ export default function CustomerProposalPage() {
             ))}
             {productNote && selection?.id !== "local-episode-onder-de-lampen" ? <p className="s2-chat-line s2-chat-studio">{productNote}</p> : null}
             {chatReviewHref ? <p className="s2-chat-line s2-chat-studio"><a href={chatReviewHref}>{en ? "Open the review in this project" : "Open de beoordeling in dit project"}</a></p> : null}
+            {plan?.variantTurn?.variants.length ? (
+              <div className="s2-chat-line s2-chat-studio">
+                <p>{plan.variantTurn.replyNl}</p>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12 }}>
+                  {plan.variantTurn.variants.map((variant) => (
+                    <button key={variant.id} type="button" className="s2-quiet" onClick={() => {
+                      void fetch("/api/studio/characters/variant-select", {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({ variantId: variant.id, message: `Ik kies ${variant.name} als basis.` }),
+                      }).then((response) => response.json()).then((body: { ok?: boolean }) => {
+                        setProductNote(body.ok
+                          ? (en ? `${variant.name} is selected as the base. No generation started.` : `${variant.name} is gekozen als basis. Er is geen generatie gestart.`)
+                          : (en ? "This execution could not be selected." : "Deze uitvoering kon niet worden gekozen."));
+                      });
+                    }}>
+                      <img src={variant.portraitUrl} alt={variant.name} style={{ width: "100%", maxHeight: 180, objectFit: "contain" }} />
+                      <span>{variant.name}</span>
+                    </button>
+                  ))}
+                </div>
+                {plan.variantTurn.change.length ? <p>{en ? "Keep" : "Behouden"}: {plan.variantTurn.keep.join(", ")}. {en ? "Change" : "Aanpassen"}: {plan.variantTurn.change.join(", ")}. {plan.variantTurn.hc ?? 0} HC. {en ? "Paid editing starts only after approval." : "De betaalde bewerking start pas na akkoord."}</p> : null}
+              </div>
+            ) : null}
           </section>
           <details className="s2-chat-advanced">
             <summary>{en ? "Proposals, checks and costs" : "Voorstellen, controles en kosten"}</summary>

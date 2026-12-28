@@ -1,0 +1,335 @@
+/**
+ * Canonical character identity versus visual, appearance and clothing variants.
+ * Existing StudioCharacter records, parent markers and stored looks stay the source of truth.
+ */
+
+import { parseCharacterLooks, type StoredLook } from "@/lib/studio-2-character";
+import {
+  canonicalCharacterName,
+  characterPortraitConverted,
+  characterVariantKind,
+  officialCanonicalCharacterName,
+  parentCharacterIdFromRecord,
+} from "@/lib/studio-character-production-lock";
+import { activeActionHc } from "@/lib/studio-production-price-catalog";
+import { LIVE_IMAGE_EDIT_MAX_USD } from "@/lib/studio-cost-estimates";
+
+export type CharacterIdentityRow = {
+  id: string;
+  name: string;
+  description?: string | null;
+  appearanceMemory?: string | null;
+  visualKeywords?: string | null;
+  parentCharacterId?: string | null;
+  referenceImageUrl?: string | null;
+  defaultClothing?: string | null;
+  voiceProfile?: string | null;
+  portraitConverted?: boolean;
+  createdAt?: string | null;
+};
+
+export type CharacterVariantKind = "original" | "style" | "appearance" | "clothing" | "production";
+
+export type CharacterVariantCandidate = {
+  id: string;
+  identityId: string;
+  identityName: string;
+  name: string;
+  characterId: string | null;
+  assetId: string | null;
+  lookId: string | null;
+  portraitUrl: string;
+  origin: string;
+  createdAt: string | null;
+  style: string;
+  hair: string;
+  clothing: string;
+  voiceId: string | null;
+  approval: "approved" | "candidate" | "archived" | "original";
+  isDefault: boolean;
+  kind: CharacterVariantKind;
+};
+
+export type CharacterIdentityGroup = {
+  identityId: string;
+  identityName: string;
+  voiceId: string | null;
+  variants: CharacterVariantCandidate[];
+};
+
+export type CharacterVariantFollowUp =
+  | "fuller-hair"
+  | "change-clothing"
+  | "same-person-new-place"
+  | "original-voice"
+  | "make-cartoon"
+  | "previous-video-version"
+  | "save-extra-variant"
+  | "default-for-business"
+  | null;
+
+const STYLE_WORDS = /realistisch|realistic|fotorealist|cartoon|animatie|animated|anime|illustratie|cinematic|cinematisch|3d/i;
+
+export function characterPortraitPath(characterId: string): string {
+  return `/api/studio/characters/${characterId}/media?kind=portrait`;
+}
+
+export function libraryMediaPath(assetId: string): string {
+  return `/api/studio/library/media/${assetId}`;
+}
+
+export function identityDisplayName(name: string): string {
+  return officialCanonicalCharacterName(name) ?? canonicalCharacterName(name);
+}
+
+export function identityGroupId(row: CharacterIdentityRow, rows: CharacterIdentityRow[]): string {
+  const parentId = parentCharacterIdFromRecord(row);
+  if (parentId && rows.some((item) => item.id === parentId)) return parentId;
+  const canonical = identityDisplayName(row.name).toLocaleLowerCase("nl");
+  const original = rows.find((item) => {
+    if (parentCharacterIdFromRecord(item)) return false;
+    if (characterVariantKind(item.name) === "realistic" || characterVariantKind(item.name) === "animated") return false;
+    return identityDisplayName(item.name).toLocaleLowerCase("nl") === canonical;
+  });
+  return original?.id ?? row.id;
+}
+
+function voiceIdOf(row: CharacterIdentityRow): string | null {
+  return row.voiceProfile?.replace(/^library:/, "").trim() || null;
+}
+
+function lookApproval(look: StoredLook): CharacterVariantCandidate["approval"] {
+  if (look.status === "archived") return "archived";
+  if (look.status === "approved" || look.isDefault) return "approved";
+  return "candidate";
+}
+
+function lookKind(look: StoredLook): CharacterVariantKind {
+  if (STYLE_WORDS.test(`${look.style ?? ""} ${look.name}`)) return "style";
+  if (look.hair.trim() && !look.clothing.trim()) return "appearance";
+  if (look.clothing.trim()) return "clothing";
+  return "appearance";
+}
+
+function characterStyle(row: CharacterIdentityRow): string {
+  const kind = characterVariantKind(row.name);
+  if (kind === "realistic") return "fotorealistisch";
+  if (kind === "animated") return "animatie";
+  if (/mascot|3d/i.test(`${row.description ?? ""} ${row.visualKeywords ?? ""}`)) return "originele mascotte";
+  return "origineel";
+}
+
+function characterApproval(row: CharacterIdentityRow): CharacterVariantCandidate["approval"] {
+  if (characterVariantKind(row.name) === "original" || characterVariantKind(row.name) === "other") return "original";
+  if (row.portraitConverted === true || characterPortraitConverted(row.description)) return "candidate";
+  if (/wacht op betaalde goedkeuring/i.test(row.description ?? "")) return "candidate";
+  return "candidate";
+}
+
+export function collectIdentityVariants(rows: CharacterIdentityRow[]): CharacterIdentityGroup[] {
+  const groups = new Map<string, CharacterIdentityGroup>();
+  for (const row of rows) {
+    const identityId = identityGroupId(row, rows);
+    const identity = rows.find((item) => item.id === identityId) ?? row;
+    const group = groups.get(identityId) ?? {
+      identityId,
+      identityName: identityDisplayName(identity.name),
+      voiceId: voiceIdOf(identity) ?? voiceIdOf(row),
+      variants: [],
+    };
+    const kind = characterVariantKind(row.name);
+    group.variants.push({
+      id: row.id,
+      identityId,
+      identityName: group.identityName,
+      name: row.name,
+      characterId: row.id,
+      assetId: null,
+      lookId: null,
+      portraitUrl: characterPortraitPath(row.id),
+      origin: parentCharacterIdFromRecord(row) ? "stijlvariant van bestaand personage" : "personagerecord",
+      createdAt: row.createdAt ?? null,
+      style: characterStyle(row),
+      hair: "",
+      clothing: row.defaultClothing?.trim() || "",
+      voiceId: voiceIdOf(row) ?? group.voiceId,
+      approval: characterApproval(row),
+      isDefault: kind !== "realistic" && kind !== "animated",
+      kind: kind === "realistic" || kind === "animated" ? "style" : "original",
+    });
+    for (const look of parseCharacterLooks(row.appearanceMemory ?? "").looks) {
+      if (look.status === "archived") continue;
+      const assetId = look.assetId?.trim()
+        || look.imageUrl?.match(/\/api\/studio\/library\/media\/([^/?#]+)/)?.[1]
+        || null;
+      group.variants.push({
+        id: `${row.id}:look:${look.id}`,
+        identityId,
+        identityName: group.identityName,
+        name: look.name,
+        characterId: row.id,
+        assetId,
+        lookId: look.id,
+        portraitUrl: look.imageUrl?.startsWith("/api/studio/") ? look.imageUrl : (assetId ? libraryMediaPath(assetId) : ""),
+        origin: look.origin?.trim() || "opgeslagen uiterlijke variant",
+        createdAt: look.createdAt ?? null,
+        style: look.style?.trim() || "uiterlijke variant",
+        hair: look.hair,
+        clothing: look.clothing,
+        voiceId: voiceIdOf(row) ?? group.voiceId,
+        approval: lookApproval(look),
+        isDefault: look.isDefault === true,
+        kind: lookKind(look),
+      });
+    }
+    groups.set(identityId, group);
+  }
+  return [...groups.values()].map((group) => ({
+    ...group,
+    variants: group.variants.filter((variant) => variant.portraitUrl),
+  }));
+}
+
+export function findIdentityGroup(rows: CharacterIdentityRow[], message: string): CharacterIdentityGroup | null {
+  const groups = collectIdentityVariants(rows);
+  const text = message.toLocaleLowerCase("nl");
+  return groups.find((group) => text.includes(group.identityName.toLocaleLowerCase("nl")))
+    ?? groups.find((group) => group.variants.some((variant) => text.includes(variant.name.toLocaleLowerCase("nl"))))
+    ?? null;
+}
+
+export function requestedVariantChanges(message: string): { hair: string[]; clothing: string[]; style: string | null } {
+  const text = message.toLocaleLowerCase("nl");
+  const hair: string[] = [];
+  const clothing: string[] = [];
+  if (/krul/.test(text)) hair.push("lange volle krullen");
+  if (/volume|voller|vol haar/.test(text)) hair.push("meer haarvolume");
+  if (/highlight|blonde/.test(text)) hair.push("subtiele blonde highlights");
+  if (/lila|paars/.test(text) && /blouse/.test(text)) clothing.push("lila blouse");
+  else if (/blouse/.test(text)) clothing.push("blouse");
+  const style = /realist|fotorealist|mens/.test(text) ? "fotorealistisch" : /cartoon|animatie|mascotte/.test(text) ? "cartoon" : null;
+  return { hair, clothing, style };
+}
+
+export function classifyVariantFollowUp(message: string): CharacterVariantFollowUp {
+  const text = message.toLocaleLowerCase("nl");
+  if (/haar voller|voller haar|meer volume/.test(text)) return "fuller-hair";
+  if (/andere blouse|andere kleding|andere outfit/.test(text)) return "change-clothing";
+  if (/zelfde vrouw|zelfde persoon|andere omgeving/.test(text)) return "same-person-new-place";
+  if (/originele stem|eigen stem|bestaande stem/.test(text)) return "original-voice";
+  if (/weer cartoon|cartoonachtig|mascotteversie/.test(text)) return "make-cartoon";
+  if (/vorige video|vorige productie|versie uit mijn vorige/.test(text)) return "previous-video-version";
+  if (/bewaar deze uitvoering|extra variant|opslaan als variant/.test(text)) return "save-extra-variant";
+  if (/standaard voor zakelijke|voortaan standaard/.test(text)) return "default-for-business";
+  return null;
+}
+
+export function selectVariantCandidate(
+  group: CharacterIdentityGroup,
+  message: string,
+): CharacterVariantCandidate | null {
+  const text = message.toLocaleLowerCase("nl");
+  const explicitChoice = /ik kies|als basis|gebruik deze|deze uitvoering|variant /.test(text);
+  const named = group.variants.find((variant) => {
+    const name = variant.name.toLocaleLowerCase("nl");
+    if (text.includes(variant.id.toLocaleLowerCase("nl"))) return true;
+    if (!text.includes(name)) return false;
+    if (explicitChoice) return true;
+    return /5\.73b|historisch|atelier|lila|zakelijk|originele mascotte/.test(name);
+  });
+  if (named) return named;
+  if (/5\.73b|historisch|atelier/.test(text) && explicitChoice) {
+    return group.variants.find((variant) => /5\.73b|atelier|historisch/i.test(`${variant.name} ${variant.origin}`)) ?? null;
+  }
+  return null;
+}
+
+export function planCharacterVariantTurn(input: {
+  message: string;
+  characters: CharacterIdentityRow[];
+}): {
+  identityName: string | null;
+  variants: CharacterVariantCandidate[];
+  selected: CharacterVariantCandidate | null;
+  reuse: boolean;
+  targetedEdit: boolean;
+  needsGeneration: boolean;
+  keep: string[];
+  change: string[];
+  hc: number | null;
+  providerUsd: number;
+  replyNl: string;
+  paidGenerationStarted: false;
+} {
+  const group = findIdentityGroup(input.characters, input.message);
+  const changes = requestedVariantChanges(input.message);
+  const followUp = classifyVariantFollowUp(input.message);
+  const selected = group ? selectVariantCandidate(group, input.message) : null;
+  const variants = group?.variants ?? [];
+  const realistic = variants.filter((variant) => /realist|fotorealist|atelier|5\.73b/i.test(`${variant.style} ${variant.name} ${variant.origin}`));
+  const wantsRealistic = changes.style === "fotorealistisch" || Boolean(followUp && followUp !== "original-voice" && followUp !== "save-extra-variant" && followUp !== "default-for-business");
+  const reuse = Boolean(group && (realistic.length > 0 || variants.length > 1) && wantsRealistic && !selected);
+  const targetedEdit = Boolean(followUp || changes.hair.length || changes.clothing.length);
+  const hc = targetedEdit ? (activeActionHc("image_edit") ?? 14) : 0;
+  const keep = ["gezicht", "identiteit", "stem", "persoonlijkheid"];
+  const change = [...changes.hair, ...changes.clothing];
+  if (followUp === "fuller-hair") change.push("voller haar");
+  if (followUp === "change-clothing") change.push("andere kleding");
+  let replyNl = "";
+  if (followUp === "original-voice" && group) {
+    replyNl = `Ik gebruik de bestaande stem van ${group.identityName}. Er start geen nieuwe stemgeneratie.`;
+  } else if (followUp === "save-extra-variant") {
+    replyNl = "Ik bewaar deze uitvoering als extra variant. Het huidige standaardpersonage blijft staan.";
+  } else if (followUp === "default-for-business") {
+    replyNl = "Een standaardvariant wordt pas gezet na jouw expliciete keuze. Een niet-goedgekeurde kandidaat wordt niet stilzwijgend de standaard.";
+  } else if (group && reuse && !selected) {
+    replyNl = `Ik heb al uitvoeringen van ${group.identityName} gevonden. Wil je een bestaande uitvoering gebruiken of deze aanpassen? Er start nog geen betaalde generatie.`;
+  } else if (group && selected && targetedEdit) {
+    replyNl = `Ik behoud haar gezicht, identiteit en stem. Ik pas alleen ${change.join(", ") || "de gevraagde uiterlijke kenmerken"} aan. Geschatte kosten ${hc ?? "ongeprijsd"} HC. De bewerking start pas na jouw akkoord.`;
+  } else if (group && targetedEdit && !selected) {
+    replyNl = `Ik heb al uitvoeringen van ${group.identityName} gevonden. Wil je een bestaande uitvoering gebruiken of deze aanpassen? Daarna kan ik ${change.join(", ") || "de gevraagde kenmerken"} gericht aanpassen. Er start nog geen betaalde generatie.`;
+  } else if (group && selected) {
+    replyNl = `Ik gebruik ${selected.name} als basis. Het standaardpersonage blijft staan. Er start geen generatie.`;
+  }
+  return {
+    identityName: group?.identityName ?? null,
+    variants,
+    selected,
+    reuse,
+    targetedEdit,
+    needsGeneration: false,
+    keep,
+    change,
+    hc: targetedEdit ? hc : 0,
+    providerUsd: targetedEdit ? LIVE_IMAGE_EDIT_MAX_USD : 0,
+    replyNl,
+    paidGenerationStarted: false,
+  };
+}
+
+export function identityPreservedQcPlan(): {
+  keep: string[];
+  mayChange: string[];
+  identityGuaranteed: false;
+  unapprovedCannotBecomeDefault: true;
+} {
+  return {
+    keep: ["gezichtsidentiteit binnen de gekozen uitvoering", "herkenbare persoonskenmerken", "stem", "persoonlijkheid", "goedgekeurde referenties"],
+    mayChange: ["kapsel", "haarvolume", "highlights", "kleding", "accessoires", "achtergrond", "pose", "belichting", "gevraagde stijl"],
+    identityGuaranteed: false,
+    unapprovedCannotBecomeDefault: true,
+  };
+}
+
+export function historicalImportDecision(input: {
+  ownerEmail: string | null | undefined;
+  expectedOwnerEmail: string;
+  sha256: string;
+  expectedSha256: string;
+}): { ok: true } | { ok: false; code: "OWNER_UNPROVEN" | "HASH_MISMATCH" } {
+  if ((input.ownerEmail ?? "").trim().toLocaleLowerCase("nl") !== input.expectedOwnerEmail.trim().toLocaleLowerCase("nl")) {
+    return { ok: false, code: "OWNER_UNPROVEN" };
+  }
+  if (input.sha256 !== input.expectedSha256) return { ok: false, code: "HASH_MISMATCH" };
+  return { ok: true };
+}

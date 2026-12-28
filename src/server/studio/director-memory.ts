@@ -5,6 +5,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { characterPortraitConverted, characterVariantKind, ownedRealisticVariantReady } from "@/lib/studio-character-production-lock";
+import { collectIdentityVariants, type CharacterIdentityGroup } from "@/lib/studio-character-identity-variants";
 import { HOMECHEFF_SERIES_CHARACTER_IDS, isHomeCheffSeriesOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
 
 export type DirectorMemorySnapshot = {
@@ -17,7 +18,11 @@ export type DirectorMemorySnapshot = {
     portraitConverted: boolean;
     description: string;
     visualKeywords: string;
+    appearanceMemory: string;
+    defaultClothing: string;
+    createdAt: string;
   }>;
+  identities: CharacterIdentityGroup[];
   voices: Array<{ id: string; title: string; voiceId: string | null }>;
   brands: Array<{ id: string; name: string }>;
   productions: Array<{ id: string; title: string | null; status: string; versions: number }>;
@@ -32,7 +37,7 @@ export async function loadDirectorMemory(ownerId: string): Promise<DirectorMemor
   const [characters, voices, brands, productions] = await Promise.all([
     prisma.studioCharacter.findMany({
       where: characterWhere,
-      select: { id: true, name: true, role: true, slug: true, voiceProfile: true, description: true, visualKeywords: true, referenceImageUrl: true },
+      select: { id: true, name: true, role: true, slug: true, voiceProfile: true, description: true, visualKeywords: true, referenceImageUrl: true, appearanceMemory: true, defaultClothing: true, createdAt: true },
       orderBy: { name: "asc" },
       take: 80,
     }),
@@ -59,8 +64,7 @@ export async function loadDirectorMemory(ownerId: string): Promise<DirectorMemor
     status: project.status,
     versions: await prisma.projectRenderVersion.count({ where: { projectId: project.id } }),
   })));
-  return {
-    characters: characters.map((character) => ({
+  const mapped = characters.map((character) => ({
       id: character.id,
       name: character.name,
       role: character.role,
@@ -68,6 +72,9 @@ export async function loadDirectorMemory(ownerId: string): Promise<DirectorMemor
       voiceId: character.voiceProfile?.replace(/^library:/, "").trim() || null,
       description: character.description ?? "",
       visualKeywords: character.visualKeywords ?? "",
+      appearanceMemory: character.appearanceMemory ?? "",
+      defaultClothing: character.defaultClothing ?? "",
+      createdAt: character.createdAt.toISOString(),
       portraitConverted: ownedRealisticVariantReady({
         id: character.id,
         name: character.name,
@@ -76,7 +83,14 @@ export async function loadDirectorMemory(ownerId: string): Promise<DirectorMemor
         portraitConverted: characterPortraitConverted(character.description)
           || (characterVariantKind(character.name) === "realistic" && Boolean(character.referenceImageUrl) && !/wacht op betaalde goedkeuring/i.test(character.description ?? "")),
       }),
-    })),
+    }));
+  return {
+    characters: mapped,
+    identities: collectIdentityVariants(mapped.map((character) => ({
+      ...character,
+      voiceProfile: character.voiceId,
+      referenceImageUrl: "present",
+    }))),
     voices: voices.map((voice) => ({
       id: voice.id,
       title: voice.title,

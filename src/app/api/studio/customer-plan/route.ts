@@ -21,6 +21,7 @@ import { isolatedCertificationAllowed, isolatedCertificationPaidAllowed } from "
 import { ensureIsolatedCertificationWallet } from "@/server/studio/isolated-cert-wallet";
 import { affiliateCharacterProposals, affiliateFilmBudgetA, affiliateFilmBudgetB, isAffiliateFilmBrief } from "@/lib/studio-affiliate-film-budget";
 import { characterVariantKind, findOwnedRealisticVariant, officialCanonicalCharacterName, ownedRealisticVariantReady } from "@/lib/studio-character-production-lock";
+import { planCharacterVariantTurn } from "@/lib/studio-character-identity-variants";
 
 export const dynamic = "force-dynamic";
 
@@ -173,6 +174,11 @@ export async function POST(request: Request) {
     memoryNames,
     allowProtectedVariant: Boolean(ownerId),
   });
+  const variantTurn = planCharacterVariantTurn({
+    message: requestText,
+    characters: memory?.characters ?? [],
+  });
+  if (variantTurn.replyNl) proposal.questions.push(variantTurn.replyNl);
   return NextResponse.json({
     ok: true,
     proposal,
@@ -181,6 +187,7 @@ export async function POST(request: Request) {
     director,
     universal,
     memory,
+    variantTurn,
     availableHc,
     isolatedWallet,
     filmBudgets,

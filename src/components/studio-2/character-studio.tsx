@@ -11,6 +11,7 @@ import {
   attachCharacterReference,
   characterReadiness,
   parseCharacterLooks,
+  serializeCharacterLooks,
   pronunciationNote,
   readExtraReference,
   readPronunciation,
@@ -21,6 +22,7 @@ import { StudioAccessNotice } from "@/components/studio-2/studio-access-notice";
 import { studioAccessProblem, studioLoginHref, type StudioAccessProblem } from "@/lib/studio-2-access";
 import { createStudioCharacterApi, fetchStudioCharacter, fetchStudioCharacters, updateStudioCharacterApi } from "@/lib/studio-characters-client";
 import { customerSpeechStyle } from "@/lib/studio-character-speech-style";
+import { collectIdentityVariants } from "@/lib/studio-character-identity-variants";
 import type { StudioCharacterRole } from "@/lib/studio-character-roles";
 import type { StudioCharacterDetail, StudioCharacterListItem } from "@/types/studio-api";
 
@@ -64,7 +66,8 @@ export function CharacterOverview() {
     };
   }, []);
 
-  const visible = (rows ?? []).filter((row) => row.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const visible = (rows ?? []).filter((row) => row.name.toLowerCase().includes(query.trim().toLowerCase()) || row.description.toLowerCase().includes(query.trim().toLowerCase()));
+  const groups = collectIdentityVariants(visible);
 
   return (
     <main>
@@ -81,16 +84,31 @@ export function CharacterOverview() {
       {rows && visible.length === 0 ? (
         <p className="s2-note">{label(locale, "Nog geen personage. Je kunt er een maken met een foto die je al hebt.", "No characters yet. You can make one from a photo you already have.")}</p>
       ) : null}
-      <div className="s2-cats">
-        {visible.map((row) => (
-          <Link key={row.id} className="s2-cat" href={`/studio/app/library/personages/${row.id}`}>
-            <Portrait url={row.referenceImageUrl} name={row.name} />
-            <strong>{row.name}</strong>
-            <span>{row.description || row.defaultClothing || label(locale, "Mijn personage", "My character")}</span>
-            <span>{row.voiceEnabled && row.voiceProfile ? label(locale, "Stem ingesteld", "Voice set") : label(locale, "Geen stem", "No voice")}</span>
-          </Link>
-        ))}
-      </div>
+      {groups.map((group) => (
+        <section key={group.identityId} className="s2-cats" aria-label={group.identityName}>
+          <h2 className="s2-lib-title">{group.identityName}</h2>
+          {group.variants.filter((variant) => variant.characterId && !variant.lookId).map((variant) => {
+            const row = visible.find((item) => item.id === variant.characterId);
+            if (!row) return null;
+            return (
+              <Link key={row.id} className="s2-cat" href={`/studio/app/library/personages/${row.id}`}>
+                <Portrait url={row.referenceImageUrl} name={row.name} />
+                <strong>{row.name}</strong>
+                <span>{variant.style} · {row.description || row.defaultClothing || label(locale, "Mijn personage", "My character")}</span>
+                <span>{row.voiceEnabled && row.voiceProfile ? label(locale, "Stem ingesteld", "Voice set") : label(locale, "Geen stem", "No voice")}</span>
+              </Link>
+            );
+          })}
+          {group.variants.filter((variant) => variant.lookId && variant.portraitUrl).map((variant) => (
+            <Link key={variant.id} className="s2-cat" href={`/studio/app/library/personages/${variant.characterId}`}>
+              <Portrait url={variant.portraitUrl} name={variant.name} />
+              <strong>{variant.name}</strong>
+              <span>{variant.style} · {variant.clothing || variant.hair || label(locale, "Opgeslagen uitvoering", "Saved execution")}</span>
+              <span>{variant.approval === "approved" ? label(locale, "Goedgekeurd", "Approved") : label(locale, "Kandidaat", "Candidate")}</span>
+            </Link>
+          ))}
+        </section>
+      ))}
     </main>
   );
 }
@@ -435,6 +453,7 @@ export function CharacterDetail({ id }: { id: string }) {
       hair: lookHair,
       accessories: lookAccessories,
       isDefault: makeDefault,
+      status: makeDefault ? "approved" : "candidate",
     });
     const res = await updateStudioCharacterApi(id, {
       appearanceMemory: memory,
@@ -447,6 +466,25 @@ export function CharacterDetail({ id }: { id: string }) {
     setCharacter(res.data.character);
     if (makeDefault) setClothing(res.data.character.defaultClothing);
     setMessage(label(locale, "Variant opgeslagen. Dit kost geen HC.", "Variant saved. This costs no HC."));
+  }
+
+  async function updateLook(lookId: string, patch: { status?: "candidate" | "approved" | "archived"; isDefault?: boolean; name?: string }) {
+    if (!character) return;
+    const current = parseCharacterLooks(character.appearanceMemory);
+    const looks = current.looks.map((look) => {
+      if (look.id !== lookId) return patch.isDefault ? { ...look, isDefault: false } : look;
+      if (patch.isDefault && look.status === "candidate") return look;
+      return { ...look, ...patch };
+    });
+    const res = await updateStudioCharacterApi(id, {
+      appearanceMemory: serializeCharacterLooks(current.text, looks),
+    });
+    if (!res.ok) {
+      setMessage(label(locale, "De variant is niet bijgewerkt.", "The variant was not updated."));
+      return;
+    }
+    setCharacter(res.data.character);
+    setMessage(label(locale, "Variant bijgewerkt. Dit kost geen HC.", "Variant updated. This costs no HC."));
   }
 
   async function addReference(photo: Photo) {
@@ -507,6 +545,13 @@ export function CharacterDetail({ id }: { id: string }) {
             {look.imageUrl ? <a href={look.imageUrl} target="_blank" rel="noreferrer"><img src={look.imageUrl} alt={look.name} style={{ width: "100%", maxHeight: 320, objectFit: "contain", background: "#d9d3c7" }} /></a> : null}
             <span>{look.name}{look.isDefault ? " · standaard" : ""} · {look.clothing}</span>
             {look.status === "candidate" ? <span> · kandidaat, nog niet goedgekeurd</span> : null}
+            {look.status === "archived" ? <span> · gearchiveerd</span> : null}
+            <div className="s2-actions">
+              <button type="button" className="s2-quiet" onClick={() => void updateLook(look.id, { status: "approved" })}>{label(locale, "Goedkeuren", "Approve")}</button>
+              <button type="button" className="s2-quiet" onClick={() => void updateLook(look.id, { status: "archived", isDefault: false })}>{label(locale, "Archiveren", "Archive")}</button>
+              <button type="button" className="s2-quiet" disabled={look.status === "candidate"} onClick={() => void updateLook(look.id, { isDefault: true, status: "approved" })}>{label(locale, "Als standaard instellen", "Set as default")}</button>
+              <button type="button" className="s2-quiet" onClick={() => { if (lookName.trim()) void updateLook(look.id, { name: lookName.trim() }); }}>{label(locale, "Hernoemen", "Rename")}</button>
+            </div>
           </li>
         ))}
       </ul>

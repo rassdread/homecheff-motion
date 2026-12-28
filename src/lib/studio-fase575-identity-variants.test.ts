@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import { parseCharacterLooks, serializeCharacterLooks, upsertCharacterLook } from "./studio-2-character";
+import {
+  classifyVariantFollowUp,
+  collectIdentityVariants,
+  findIdentityGroup,
+  historicalImportDecision,
+  identityPreservedQcPlan,
+  planCharacterVariantTurn,
+  requestedVariantChanges,
+} from "./studio-character-identity-variants";
+import { canonicalCharacterName, findOwnedRealisticVariant } from "./studio-character-production-lock";
+import { CHARACTER_RESOLVER_VERSION } from "./studio-release-compatibility";
+
+const designer = {
+  id: "cmxgs7h62001xkw08ipk56exl",
+  name: "HomeCheff - The Journey - DESIGNER",
+  description: "Warm, elegant, confident, playful, sharp humor.",
+  appearanceMemory: "Stylized 3D female mascot. Own face, long wavy brown hair, navy beret.",
+  visualKeywords: "",
+  defaultClothing: "Navy beret, navy HomeCheff apron, navy trousers, black shoes.",
+  voiceProfile: "library:Bh4tkGuEEIADxUACafG5",
+  createdAt: "2026-12-09T23:51:04.107Z",
+};
+
+const designerRealistic = {
+  id: "cmy75fsnv0001mr02ppc647ud",
+  name: "DESIGNER Realistisch",
+  description: "Fotorealistische stijlvariant van HomeCheff - The Journey - DESIGNER. Het oorspronkelijke personage blijft staan.",
+  appearanceMemory: "Stylized 3D female mascot. Own face, long wavy brown hair, navy beret.",
+  visualKeywords: "photorealistic [identity:parent:cmxgs7h62001xkw08ipk56exl]",
+  defaultClothing: "Navy beret, navy HomeCheff apron, navy trousers, black shoes.",
+  voiceProfile: "library:Bh4tkGuEEIADxUACafG5",
+  portraitConverted: true,
+  createdAt: "2026-12-28T10:43:27.835Z",
+};
+
+const historicalLookMemory = upsertCharacterLook(designer.appearanceMemory, {
+  id: "designer-573b",
+  name: "DESIGNER Realistisch 5.73B",
+  clothing: "Navy beret, navy HomeCheff apron",
+  hair: "golvend bruin haar",
+  accessories: "kwast, palet",
+  isDefault: false,
+  status: "candidate",
+  imageUrl: "/api/studio/library/media/hist573basset",
+  assetId: "hist573basset",
+  style: "fotorealistisch",
+  origin: "historische 5.73B-certificering",
+  createdAt: "2026-12-24T17:16:40.080Z",
+});
+
+const library = [
+  { ...designer, appearanceMemory: historicalLookMemory },
+  designerRealistic,
+  {
+    id: "ordinary-anna",
+    name: "Anna",
+    description: "Vaste klantpersonage.",
+    appearanceMemory: upsertCharacterLook("Lang bruin haar.", {
+      id: "anna-lila",
+      name: "Zakelijke blouse",
+      clothing: "lila blouse",
+      hair: "kort haar",
+      accessories: "",
+      isDefault: false,
+      status: "approved",
+      imageUrl: "/api/studio/library/media/anna-look",
+      style: "fotorealistisch",
+    }),
+    visualKeywords: "",
+    defaultClothing: "blauwe trui",
+    voiceProfile: "library:anna-voice",
+  },
+];
+
+test("canonical identity groups realistic variants and stored looks under one character", () => {
+  const groups = collectIdentityVariants(library);
+  const designerGroup = groups.find((group) => group.identityName === "DESIGNER");
+  assert.ok(designerGroup);
+  assert.equal(designerGroup?.identityId, designer.id);
+  assert.equal(designerGroup?.variants.some((variant) => variant.characterId === designerRealistic.id), true);
+  assert.equal(designerGroup?.variants.some((variant) => variant.lookId === "designer-573b"), true);
+  assert.equal(designerGroup?.voiceId, "Bh4tkGuEEIADxUACafG5");
+  const anna = groups.find((group) => group.identityName === "Anna");
+  assert.equal(anna?.variants.some((variant) => variant.clothing === "lila blouse"), true);
+  assert.equal(anna?.variants.some((variant) => variant.hair === "kort haar"), true);
+});
+
+test("historical naming differences still resolve to the same identity", () => {
+  assert.equal(canonicalCharacterName("HomeCheff - The Journey - DESIGNER"), "DESIGNER");
+  assert.equal(canonicalCharacterName("DESIGNER Realistisch"), "DESIGNER");
+  const group = findIdentityGroup(library, "Maak DESIGNER fotorealistisch");
+  assert.equal(group?.identityId, designer.id);
+  const recovered = findOwnedRealisticVariant(library, designer);
+  assert.equal(recovered?.id, designerRealistic.id);
+});
+
+test("existing variants are reused without starting paid generation or HC debit", () => {
+  const turn = planCharacterVariantTurn({
+    message: "Ik wil DESIGNER realistisch maken, met lange volle krullen, blonde highlights en een lila blouse.",
+    characters: library,
+  });
+  assert.equal(turn.identityName, "DESIGNER");
+  assert.equal(turn.reuse, true);
+  assert.equal(turn.needsGeneration, false);
+  assert.equal(turn.paidGenerationStarted, false);
+  assert.match(turn.replyNl, /bestaande uitvoering|al uitvoeringen/);
+  assert.equal(turn.variants.length > 1, true);
+});
+
+test("explicit variant selection keeps identity and asks for confirmation before a paid edit", () => {
+  const turn = planCharacterVariantTurn({
+    message: "Ik kies DESIGNER Realistisch 5.73B als basis. Maak haar haar voller en geef haar een lila blouse.",
+    characters: library,
+  });
+  assert.equal(turn.selected?.lookId, "designer-573b");
+  assert.equal(turn.targetedEdit, true);
+  assert.equal(turn.paidGenerationStarted, false);
+  assert.equal(turn.keep.includes("stem"), true);
+  assert.equal((turn.hc ?? 0) > 0, true);
+  assert.match(turn.replyNl, /akkoord/);
+});
+
+test("follow-up instructions stay on the same identity and voice", () => {
+  assert.equal(classifyVariantFollowUp("Maak haar haar voller."), "fuller-hair");
+  assert.equal(classifyVariantFollowUp("Geef haar een andere blouse."), "change-clothing");
+  assert.equal(classifyVariantFollowUp("Gebruik dezelfde vrouw in een andere omgeving."), "same-person-new-place");
+  assert.equal(classifyVariantFollowUp("Gebruik haar originele stem."), "original-voice");
+  assert.equal(classifyVariantFollowUp("Maak haar weer cartoonachtig."), "make-cartoon");
+  assert.equal(classifyVariantFollowUp("Gebruik de versie uit mijn vorige video."), "previous-video-version");
+  assert.equal(classifyVariantFollowUp("Bewaar deze uitvoering als extra variant."), "save-extra-variant");
+  assert.equal(classifyVariantFollowUp("Gebruik deze variant voortaan standaard voor zakelijke video's."), "default-for-business");
+  const voice = planCharacterVariantTurn({ message: "DESIGNER: gebruik haar originele stem.", characters: library });
+  assert.match(voice.replyNl, /bestaande stem/);
+  assert.equal(voice.paidGenerationStarted, false);
+});
+
+test("requested hair and clothing changes stay separate from identity", () => {
+  const changes = requestedVariantChanges("lange volle krullen, subtiele blonde highlights en een lila blouse");
+  assert.equal(changes.hair.includes("lange volle krullen"), true);
+  assert.equal(changes.clothing.includes("lila blouse"), true);
+  const qc = identityPreservedQcPlan();
+  assert.equal(qc.identityGuaranteed, false);
+  assert.equal(qc.unapprovedCannotBecomeDefault, true);
+  assert.equal(qc.keep.includes("stem"), true);
+  assert.equal(qc.mayChange.includes("kleding"), true);
+});
+
+test("an unapproved candidate is not treated as the default look", () => {
+  const parsed = parseCharacterLooks(historicalLookMemory);
+  const look = parsed.looks.find((row) => row.id === "designer-573b");
+  assert.equal(look?.isDefault, false);
+  assert.equal(look?.status, "candidate");
+  const archived = serializeCharacterLooks(parsed.text, parsed.looks.map((row) => row.id === "designer-573b" ? { ...row, status: "archived" as const } : row));
+  const groups = collectIdentityVariants([{ ...designer, appearanceMemory: archived }, designerRealistic]);
+  assert.equal(groups[0]?.variants.some((variant) => variant.lookId === "designer-573b"), false);
+});
+
+test("historical import stays blocked without proven ownership or matching hash", () => {
+  assert.deepEqual(historicalImportDecision({
+    ownerEmail: "other@example.com",
+    expectedOwnerEmail: "steve@homecheff.eu",
+    sha256: "2999b2759112924f92d136d5e801c3229aad1614bad6c640f2c28718886d8a91",
+    expectedSha256: "2999b2759112924f92d136d5e801c3229aad1614bad6c640f2c28718886d8a91",
+  }), { ok: false, code: "OWNER_UNPROVEN" });
+  assert.deepEqual(historicalImportDecision({
+    ownerEmail: "steve@homecheff.eu",
+    expectedOwnerEmail: "steve@homecheff.eu",
+    sha256: "deadbeef",
+    expectedSha256: "2999b2759112924f92d136d5e801c3229aad1614bad6c640f2c28718886d8a91",
+  }), { ok: false, code: "HASH_MISMATCH" });
+  assert.deepEqual(historicalImportDecision({
+    ownerEmail: "steve@homecheff.eu",
+    expectedOwnerEmail: "steve@homecheff.eu",
+    sha256: "2999b2759112924f92d136d5e801c3229aad1614bad6c640f2c28718886d8a91",
+    expectedSha256: "2999b2759112924f92d136d5e801c3229aad1614bad6c640f2c28718886d8a91",
+  }), { ok: true });
+});
+
+test("ordinary customers get the same identity grouping without mascot hardcoding", () => {
+  const turn = planCharacterVariantTurn({
+    message: "Ik wil Anna realistisch maken met een lila blouse.",
+    characters: library,
+  });
+  assert.equal(turn.identityName, "Anna");
+  assert.equal(turn.reuse, true);
+  assert.equal(turn.paidGenerationStarted, false);
+});
+
+test("variant selection, private media and comparison stay on authenticated Studio routes", () => {
+  const select = readFileSync(new URL("../app/api/studio/characters/variant-select/route.ts", import.meta.url), "utf8");
+  const media = readFileSync(new URL("../app/api/studio/library/media/[assetId]/route.ts", import.meta.url), "utf8");
+  const compare = readFileSync(new URL("../app/studio/app/beoordeling/page.tsx", import.meta.url), "utf8");
+  const plan = readFileSync(new URL("../app/api/studio/customer-plan/route.ts", import.meta.url), "utf8");
+  assert.equal(select.includes("requireActiveUser"), true);
+  assert.equal(select.includes("paidGenerationStarted: false"), true);
+  assert.equal(select.includes("hcConsumed: 0"), true);
+  assert.equal(media.includes("getLibraryAssetForOwner"), true);
+  assert.equal(media.includes("private, no-store"), true);
+  assert.equal(compare.includes("getAuthenticatedUser"), true);
+  assert.equal(compare.includes("collectIdentityVariants"), true);
+  assert.equal(plan.includes("planCharacterVariantTurn"), true);
+  assert.equal(CHARACTER_RESOLVER_VERSION, "575-identity-variant-v1");
+});

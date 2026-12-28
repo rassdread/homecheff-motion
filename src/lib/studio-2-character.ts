@@ -117,9 +117,13 @@ export type StoredLook = {
   accessories: string;
   isDefault: boolean;
   imageUrl?: string;
-  status?: "candidate" | "approved";
+  status?: "candidate" | "approved" | "archived";
   costUsd?: number;
   sourceCharacterId?: string;
+  assetId?: string;
+  style?: string;
+  createdAt?: string;
+  origin?: string;
 };
 
 export type StoredReferenceRole =
