@@ -620,6 +620,13 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   }
   const sfxStem = path.join(dir, "sfx-stem.m4a");
   const master = path.join(dir, "master.mp4");
+  for (const cue of resolvedCues) {
+    if (!cue.url || !/^https?:\/\//.test(cue.url)) continue;
+    const ext = /\.wav(?:$|\?)/i.test(cue.url) ? "wav" : "mp3";
+    const localCue = path.join(dir, `${cue.id}-src.${ext}`);
+    await writeFile(localCue, await download(cue.url));
+    cue.url = localCue;
+  }
   if (resolvedCues.length) {
     const inputs = ["-y", "-i", spoken];
     const filters: string[] = [];

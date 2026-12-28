@@ -13,6 +13,7 @@ import { resolveRegenFreedom } from "@/lib/studio-regen-freedom";
 import { prisma } from "@/lib/prisma";
 import { fase573fPaidTestAllowed, fase573fShieldedQuote } from "@/lib/studio-fase573f-paid-test";
 import { fase575PaidTestAllowed, fase575ShieldedQuote, fase575TransformationOnly } from "@/lib/studio-fase575-test-access";
+import { customerSafeLiveError } from "@/lib/studio-live-customer-error";
 import { planLiveShots } from "@/lib/studio-live-shot-plan";
 import { isolatedCertificationPaidAllowed } from "@/lib/studio-fase576d-isolated-certification";
 import { ensureIsolatedCertificationWallet } from "@/server/studio/isolated-cert-wallet";
@@ -75,13 +76,13 @@ export async function GET(request: Request) {
     ok: ready || live.status === "generating" || live.status === "animating",
     projectId,
     status: live.status === "completed" && live.qcNeedsReview ? "needs_review" : live.status,
-    code: live.error ?? null,
+    code: customerSafeLiveError(live.error),
     videoUrl: complete
       ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-preview&id=${encodeURIComponent(projectId)}`
       : clipShot
         ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-motion&id=${encodeURIComponent(clipShot.id)}`
         : null,
-    live,
+    live: { ...live, error: customerSafeLiveError(live.error) },
     providerCalls: 0,
     hcReserved: 0,
     hcConsumed: 0,

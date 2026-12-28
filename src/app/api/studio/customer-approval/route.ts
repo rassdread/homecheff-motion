@@ -12,6 +12,7 @@ import { clothingRepairQuote, episode3ChristmasVisitChoices } from "@/lib/studio
 import { customerApprovalBlockedByQc } from "@/lib/studio-production-status";
 import { episode3V9ClothingPreview, episode3V9CostEstimate, episode3V9ReferenceInventory, episode3V9ShotList, EPISODE_3_V9_PLATE_AUDIT } from "@/lib/studio-episode-3-v9-concept";
 import { listAvailableEpisode3References } from "@/lib/studio-episode-3-demy-references";
+import { customerSafeLiveError } from "@/lib/studio-live-customer-error";
 
 async function reviewUser(request: Request, projectId: string, token: string) {
   const user = await requireActiveUser();
@@ -56,10 +57,11 @@ export async function GET(request: Request) {
   const episode3Review = live.shots.some((shot) => shot.id.startsWith("ep3-")) || /dennenboom|aflevering 3|episode 3/i.test(live.title ?? "");
   const availableReferences = episode3Review ? listAvailableEpisode3References() : [];
   const owned = (kind: string, id = projectId) => `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`;
+  const safeError = customerSafeLiveError(live.error);
   return NextResponse.json({
     ok: true,
     projectId,
-    live,
+    live: { ...live, error: safeError },
     currentVersion,
     staleLink: stale,
     latestReviewPath: `/studio/app/projects/${encodeURIComponent(projectId)}/review?stage=preproduction`,

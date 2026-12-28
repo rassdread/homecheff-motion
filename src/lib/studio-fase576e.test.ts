@@ -188,6 +188,8 @@ test("a failed live reservation is reserved again and a finished storyboard prev
   assert.equal(montage.includes("restoreUploadedSfxCueUrls"), true);
   assert.equal(montage.includes("P2002"), true);
   assert.equal(montage.includes("sfxCues: uploadedCues"), true);
+  assert.equal(montage.includes("${cue.id}-src.${ext}"), true);
+  assert.equal(montage.includes("await writeFile(localCue, await download(cue.url))"), true);
   const approval = readFileSync(new URL("../app/api/studio/customer-approval/route.ts", import.meta.url), "utf8");
   const owned = readFileSync(new URL("../server/studio/owned-media.ts", import.meta.url), "utf8");
   assert.equal(approval.includes("owned(\"live-preview\")"), true);
@@ -197,6 +199,9 @@ test("a failed live reservation is reserved again and a finished storyboard prev
   assert.equal(owned.includes("live-previous"), true);
   assert.equal(production.includes("pre-animation-qc"), true);
   assert.equal(production.includes("characters: planned.characters"), true);
+  const customerError = readFileSync(new URL("./studio-live-customer-error.ts", import.meta.url), "utf8");
+  assert.equal(customerError.includes("blob\\.vercel-storage"), true);
+  assert.equal(approval.includes("customerSafeLiveError"), true);
   const resume = "Hervat de gezamenlijke rooktransformatie. Gebruik de goedgekeurde mascottebeelden. Dialogen en Eva volgen na beoordeling. Akkoord met 191 HC. Geen automatische retries.";
   assert.equal(isAffiliateTransformationOnlyRequest([FILM_BRIEF, resume]), true);
 });
