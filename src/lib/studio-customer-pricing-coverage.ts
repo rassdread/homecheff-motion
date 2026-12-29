@@ -137,6 +137,9 @@ export function classifyCustomerAction(action: string, env: NodeJS.ProcessEnv = 
   if (CHAT_BUDGET_ACTIONS.has(action)) {
     return { action, classification: "chat_budget", hc: 0, reason: "Included in the existing AI chat budget." };
   }
+  if (action === "montage_local") {
+    return { action, classification: "zero_hc", hc: 0, reason: "Local work using existing material; no provider action." };
+  }
   if (BUNDLE_ACTIONS.has(action)) {
     return { action, classification: "bundle", hc: 0, reason: "Bundle of already priced production steps." };
   }

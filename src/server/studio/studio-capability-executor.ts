@@ -45,7 +45,9 @@ import { withStudioCreditGate } from "@/server/studio-account/with-studio-credit
 import type { SessionUser } from "@/server/auth/session";
 import type { StudioAssetKind } from "@/types/studio-asset-creation";
 import type { FusionWizardRenderRequest } from "@/server/editor/editor-fusion-render-service";
-import { advanceLiveProduction, liveQuoteHash, readLiveProduction } from "@/server/studio/customer-live-production";
+import { advanceLiveProduction, applyLiveStyleEdit, applyLiveTimelineEdit, liveQuoteHash, readLiveProduction } from "@/server/studio/customer-live-production";
+import { parseLiveCaptionEdit } from "@/lib/studio-live-caption-revision";
+import { parseLiveTimelineEdit } from "@/lib/studio-live-timeline-edit";
 import { enqueueLiveProduction } from "@/server/studio/live-production-queue";
 import { isolatedCertificationPaidAllowed } from "@/lib/studio-fase576d-isolated-certification";
 import { ensureIsolatedCertificationWallet } from "@/server/studio/isolated-cert-wallet";
@@ -69,6 +71,7 @@ export type CapabilityExecutionInput = {
   characterId?: string;
   consentConfirmed?: boolean;
   projectId?: string;
+  sourceVersion?: number;
   voiceId?: string;
   fusion?: FusionWizardRenderRequest;
 };
@@ -184,6 +187,12 @@ export async function executeRegisteredStudioCapability(input: CapabilityExecuti
   const sceneQuote = capability.id === "scene_replacement" ? quoteSceneReplacement(input.message ?? "Vervang alleen scène 1") : null;
   const hc = sceneQuote?.hc ?? capabilityHc(capability);
   const zeroHc = capability.chatBudgetClass === "zero_hc" || capability.chatBudgetClass === "chat_budget" || hc === 0;
+  if (sceneQuote && input.confirmed === true) {
+    // The full production starter does not honor a single-scene quote.
+    // Never open a reservation or hand this instruction to that starter.
+    return { ok: false, code: "SCOPED_SCENE_EXECUTION_UNAVAILABLE", paidStarted: false, providerCalls: 0, hcConsumed: 0,
+      reply: "Alleen de scène is in de prijsraming meegenomen. Deze wijziging kan nog niet geïsoleerd worden uitgevoerd; Studio heeft niets besteld of afgeschreven." };
+  }
   if (capability.requiresApproval && input.confirmed !== true && !zeroHc) {
     return {
       ok: true,
@@ -209,7 +218,7 @@ export async function executeRegisteredStudioCapability(input: CapabilityExecuti
       hcConsumed: 0,
     };
   }
-  if (input.confirmed === true && isolatedCertificationPaidAllowed(userOf(input).email)) {
+  if (!zeroHc && input.confirmed === true && isolatedCertificationPaidAllowed(userOf(input).email)) {
     await ensureIsolatedCertificationWallet({ userId: input.ownerId, email: userOf(input).email });
   }
 
@@ -282,6 +291,13 @@ export async function executeRegisteredStudioCapability(input: CapabilityExecuti
   }
 
   if (capability.id === "montage_local") {
+    if (input.message && parseLiveTimelineEdit(input.message)) {
+      if (!input.projectId || input.confirmed !== true || !Number.isSafeInteger(input.sourceVersion) || (input.sourceVersion ?? 0) < 1) {
+        return { ok: false, code: "TIMELINE_PROPOSAL_REQUIRED", reply: "Bevestig het montagevoorstel voor je huidige privéversie. Er is niets aangepast.", hcConsumed: 0 };
+      }
+      const done = await applyLiveTimelineEdit({ userId: input.ownerId, projectId: input.projectId, sourceVersion: input.sourceVersion, instruction: input.message });
+      return { ...done, reply: done.summary, paidStarted: false, providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
+    }
     const result = await assembleOwnedChatMedia({
       ownerId: input.ownerId,
       videoAssetIds: input.assetIds ?? [],
@@ -355,24 +371,6 @@ export async function executeRegisteredStudioCapability(input: CapabilityExecuti
       providerCalls: billed.result.cacheHit ? 0 : 1,
       hcConsumed: billed.result.cacheHit ? 0 : billed.hcConsumed,
     };
-  }
-
-  if (capability.id === "scene_replacement") {
-    const quote = quoteSceneReplacement(input.message ?? "Vervang alleen scène 1");
-    if (input.confirmed !== true) {
-      return {
-        ok: true,
-        capabilityId: capability.id,
-        proposal: true,
-        quote,
-        hc: quote.hc,
-        reply: quote.replyNl,
-        paidStarted: false,
-        providerCalls: 0,
-        hcConsumed: 0,
-      };
-    }
-    return startLiveFromChat(input, capability.id, quote.replyNl);
   }
 
   if (capability.id === "prompt_improvement") {
@@ -791,6 +789,20 @@ export async function executeRegisteredStudioCapability(input: CapabilityExecuti
   }
 
   if (capability.id === "text_layers_local") {
+    if (input.message && parseLiveCaptionEdit(input.message)) {
+      if (!input.projectId || !await readLiveProduction(input.ownerId, input.projectId)) {
+        return { ok: false, code: "PROJECT_NOT_FOUND", reply: "Selecteer eerst je eigen afgeronde productie.", providerCalls: 0, hcConsumed: 0 };
+      }
+      if (!input.confirmed) {
+        return { ok: true, capabilityId: capability.id, proposal: true, hc: 0, providerCalls: 0, hcConsumed: 0,
+          reply: "Ik pas alleen de bestaande ondertiteling aan. De rest blijft staan. Kosten: 0 HC." };
+      }
+      if (!Number.isSafeInteger(input.sourceVersion) || (input.sourceVersion ?? 0) < 1) {
+        return { ok: false, code: "CAPTION_VERSION_REQUIRED", reply: "Vraag de ondertitelwijziging opnieuw aan voor de huidige versie. Er is niets aangepast.", hcConsumed: 0 };
+      }
+      const done = await applyLiveStyleEdit({ userId: input.ownerId, projectId: input.projectId, instruction: input.message, sourceVersion: input.sourceVersion });
+      return { ...done, reply: done.summary, paidStarted: false, providerCalls: 0, hcConsumed: 0 };
+    }
     return {
       ok: true,
       capabilityId: capability.id,

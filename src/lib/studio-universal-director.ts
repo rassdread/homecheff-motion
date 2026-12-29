@@ -14,6 +14,8 @@ import {
 import { planSemanticVideoAnalysis, requestsSemanticVideoAnalysis } from "@/lib/studio-semantic-video-analysis";
 import { planVoiceReuse, quoteSceneReplacement, requestsVoiceReuse } from "@/lib/studio-director-followup";
 import { classifyChatDirectorIntent } from "@/lib/studio-chat-director";
+import { parseLiveCaptionEdit } from "@/lib/studio-live-caption-revision";
+import { liveTimelineEditSummary, parseLiveTimelineEdit } from "@/lib/studio-live-timeline-edit";
 
 export type UniversalDirectorPlan = {
   capability: StudioCapabilityContract | null;
@@ -22,6 +24,7 @@ export type UniversalDirectorPlan = {
   hc: number | null;
   requiresApproval: boolean;
   paidGenerationAllowed: false;
+  executionAvailable?: false;
   replyNl: string;
 };
 
@@ -40,6 +43,33 @@ export function planUniversalDirectorTurn(input: {
   confirmed?: boolean;
 }): UniversalDirectorPlan {
   const discovered = discoverUniversalDirector();
+  const timeline = parseLiveTimelineEdit(input.message);
+  if (timeline) {
+    const capability = getStudioCapability("montage_local")!;
+    const blocked = typeof input.present?.timelineUnavailable === "string" ? input.present.timelineUnavailable : undefined;
+    return { capability, discovered,
+      missing: blocked ? ["bestaande bronnen"] : input.present?.project ? [] : ["project"],
+      hc: blocked ? null : capabilityHc(capability),
+      requiresApproval: true, paidGenerationAllowed: false,
+      ...(blocked ? { executionAvailable: false as const } : {}),
+      replyNl: blocked ?? (input.present?.project
+        ? `${liveTimelineEditSummary(timeline)} Kosten: 0 HC. Na bevestiging wordt de wijziging apart als privéversie opgeslagen.`
+        : "Selecteer de bestaande productie. Er wordt niets besteld."),
+    };
+  }
+  if (parseLiveCaptionEdit(input.message)) {
+    const capability = getStudioCapability("text_layers_local")!;
+    return {
+      capability, discovered,
+      missing: missingCapabilityInputs(capability, input.present ?? {}),
+      hc: capabilityHc(capability),
+      requiresApproval: true,
+      paidGenerationAllowed: false,
+      replyNl: input.present?.project
+        ? "Ik pas alleen de bestaande ondertiteling aan. Beeldtijdlijn, stemmen, muziek en effecten blijven staan. Kosten: 0 HC. Na je bevestiging maak ik een nieuwe privéversie."
+        : "Selecteer de bestaande productie waarvan je de ondertiteling wilt wijzigen. Ik genereer niets opnieuw.",
+    };
+  }
   if (requestsSemanticVideoAnalysis(input.message)) {
     const semantic = planSemanticVideoAnalysis({
       hasOwnedVideo: Boolean(input.present?.video),
@@ -81,7 +111,8 @@ export function planUniversalDirectorTurn(input: {
       hc: quote.hc,
       requiresApproval: true,
       paidGenerationAllowed: false,
-      replyNl: quote.replyNl,
+      executionAvailable: false,
+      replyNl: `${quote.replyNl} Dit is alleen een raming: Studio kan deze scène nog niet afzonderlijk uitvoeren en bestelt niets.`,
     };
   }
   const matched = matchStudioCapabilities(input.message)[0] ?? null;

@@ -12,15 +12,20 @@ export type ChatCapabilityTurn = {
     capabilityId: string;
     message: string;
     hc: number | null;
+    projectId?: string | null;
+    sourceVersion?: number;
   } | null;
 };
 
 type CapabilityPlanResponse = {
   ok?: boolean;
+  sourceVersion?: number;
   plan?: {
     capability?: { id: string; requiresApproval?: boolean } | null;
     hc?: number | null;
+    missing?: string[];
     requiresApproval?: boolean;
+    executionAvailable?: false;
     replyNl?: string;
   };
 };
@@ -49,12 +54,14 @@ export async function runChatCapabilityTurn(input: {
   consentConfirmed?: boolean;
   confirmed?: boolean;
   capabilityId?: string;
+  sourceVersion?: number;
 }): Promise<ChatCapabilityTurn | null> {
   const planned = await fetch("/api/studio/capabilities", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       message: input.message,
+      projectId: input.projectId,
       present: {
         prompt: input.message,
         message: input.message,
@@ -68,11 +75,15 @@ export async function runChatCapabilityTurn(input: {
   }).then((response) => response.json()).catch(() => null) as CapabilityPlanResponse | null;
   const capabilityId = input.capabilityId || planned?.plan?.capability?.id;
   if (!capabilityId) return null;
+  if (planned?.plan?.executionAvailable === false) return { reply: planned.plan.replyNl ?? "Deze aanpassing is nog niet uitvoerbaar." };
+  if ((capabilityId === "text_layers_local" || capabilityId === "montage_local") && planned?.plan?.missing?.includes("project")) {
+    return { reply: planned.plan.replyNl || "Selecteer eerst je eigen productie." };
+  }
   const paid = (planned?.plan?.hc ?? 0) > 0 || planned?.plan?.requiresApproval === true;
   if (paid && input.confirmed !== true) {
     return {
       reply: planned?.plan?.replyNl || "Ik start pas na jouw expliciete goedkeuring.",
-      pending: { capabilityId, message: input.message, hc: planned?.plan?.hc ?? null },
+      pending: { capabilityId, message: input.message, hc: planned?.plan?.hc ?? null, projectId: input.projectId, sourceVersion: planned?.sourceVersion },
     };
   }
   const executed = await fetch("/api/studio/capabilities", {
@@ -89,6 +100,7 @@ export async function runChatCapabilityTurn(input: {
       musicAssetId: input.musicAssetId,
       sfxAssetId: input.sfxAssetId,
       projectId: input.projectId,
+      sourceVersion: input.sourceVersion,
       characterId: input.characterId,
       voiceId: input.voiceId,
       consentConfirmed: input.consentConfirmed === true,
@@ -100,7 +112,7 @@ export async function runChatCapabilityTurn(input: {
   if (executed.proposal) {
     return {
       reply: executed.reply || planned?.plan?.replyNl || "Ik start pas na jouw expliciete goedkeuring.",
-      pending: { capabilityId, message: input.message, hc: executed.hc ?? planned?.plan?.hc ?? null },
+      pending: { capabilityId, message: input.message, hc: executed.hc ?? planned?.plan?.hc ?? null, projectId: input.projectId, sourceVersion: planned?.sourceVersion },
     };
   }
   return {

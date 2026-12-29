@@ -7,7 +7,8 @@ import { homecheffDigitalWardrobe, identityLockHolds, identityOnlyPrompt, identi
 import { episode3ChristmasVisitChoices, parseCustomerClothingInstruction } from "./studio-live-clothing";
 import { planLiveShots } from "./studio-live-shot-plan";
 import { episode3V9ClothingPrompt, episode3V9CostEstimate, episode3V9PromptGuard, episode3V9ReferenceInventory, episode3V9ShotList, EPISODE_3_V9_COMMERCIAL_VO } from "./studio-episode-3-v9-concept";
-import { episode3CustomerMustNotBeCopied, episode3DemyIdentityUseConfirmed, episode3ExternalProcessingAllowedForProduction, episode3ExternalProcessingBlocked, episode3PublicationStillClosed, episode3StreetViewStaysLocal, listAvailableEpisode3References, streetViewForbiddenInProviderPayload } from "./studio-episode-3-demy-references";
+import { EPISODE_3_PROJECT_ID, episode3CustomerMustNotBeCopied, episode3DemyIdentityUseConfirmed, episode3ExternalProcessingAllowedForProduction, episode3ExternalProcessingBlocked, episode3PublicationStillClosed, episode3StreetViewStaysLocal, listAvailableEpisode3References, streetViewForbiddenInProviderPayload } from "./studio-episode-3-demy-references";
+import { studioTestMediaPath } from "./studio-test-media-root";
 import { fase59Allows, fase59ConservativePlan, FASE59_MAXIMUM_USD } from "./studio-fase59-budget";
 import { flashbackKeepsOutfit, missingReferenceBlocksInvention, planFlashback, streetViewMayBeSentToExternalProvider, streetViewMayEnterCommercialVideo } from "./studio-live-flashback";
 import { contradictoryQcFlags, customerApprovalBlockedByQc, mayAutoRelease, resolveInternalQcFlags } from "./studio-production-status";
@@ -58,7 +59,9 @@ test("v9 concept keeps v8 history and does not invent Demy", () => {
   const missing = episode3V9ReferenceInventory([]);
   assert.equal(missing.inventedReplacement, false);
   assert.equal(missing.missing.length, 5);
-  const available = listAvailableEpisode3References();
+  const root = studioTestMediaPath(".local-media", "references", EPISODE_3_PROJECT_ID);
+  const available = listAvailableEpisode3References(root);
+  assert.ok(available.length, "Original episode references not found; supply STUDIO_TEST_MEDIA_ROOT");
   assert.equal(available.includes("demy-face"), true);
   assert.equal(available.includes("praxis-location-overview"), true);
   assert.equal(available.includes("stall-20261029_164545"), true);

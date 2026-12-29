@@ -7,6 +7,8 @@ import { enqueueLiveProduction } from "@/server/studio/live-production-queue";
 import { liveQuoteHash } from "@/server/studio/customer-live-production";
 import { isEventSoundInstruction } from "@/lib/studio-event-sfx";
 import { isStyleInstruction } from "@/lib/studio-live-style-edit";
+import { parseLiveCaptionEdit } from "@/lib/studio-live-caption-revision";
+import { parseLiveTimelineEdit } from "@/lib/studio-live-timeline-edit";
 import { reviseCustomerSimulation, runCustomerSimulation } from "@/server/studio/customer-production-run";
 import { isHomeCheffOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
 import { resolveRegenFreedom } from "@/lib/studio-regen-freedom";
@@ -70,12 +72,14 @@ export async function GET(request: Request) {
   const live = await readLiveProduction(user.id, projectId);
   if (!live) return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
   const complete = live.status === "completed" && Boolean(live.masterUrl || live.fullUrl);
+  const humanApproved = Boolean(live.finalApproval?.approvedAt && live.finalApproval.version === live.previewVersion
+    && live.finalApproval.quoteHash === live.quoteHash);
   const clipShot = live.shots.find((shot) => shot.motionUrl);
   const ready = complete || live.status === "needs_review" || live.status === "awaiting_first_approval" || live.status === "awaiting_final_approval";
   return NextResponse.json({
     ok: ready || live.status === "generating" || live.status === "animating",
     projectId,
-    status: live.status === "completed" && live.qcNeedsReview ? "needs_review" : live.status,
+    status: live.status === "completed" && live.qcNeedsReview && !humanApproved ? "needs_review" : live.status,
     code: customerSafeLiveError(live.error),
     videoUrl: complete
       ? `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-preview&id=${encodeURIComponent(projectId)}`
@@ -103,6 +107,10 @@ export async function POST(request: Request) {
     title?: unknown;
     regenMode?: unknown;
   } | null;
+  if (typeof body?.instruction === "string" && (parseLiveCaptionEdit(body.instruction) || parseLiveTimelineEdit(body.instruction))) {
+    return NextResponse.json({ ok: false, code: "USE_CAPABILITY_PROPOSAL",
+      summary: "Bevestig het montagevoorstel in de chat. Er is niets aangepast.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 }, { status: 409 });
+  }
   if (typeof body?.instruction === "string" && typeof body.projectId === "string" && isEventSoundInstruction(body.instruction)) {
     const edited = await applyLiveSoundEdit({ userId: user.id, projectId: body.projectId, instruction: body.instruction });
     return NextResponse.json({ ...edited, providerCalls: 0, hcReserved: 0, hcConsumed: 0 }, { status: edited.ok ? 200 : 409 });

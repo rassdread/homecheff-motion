@@ -11,6 +11,7 @@ import {
   technicalDefectIsCustomerWish,
   type FacialMeasurements,
 } from "./studio-2-facial-motion-qc";
+import { studioTestMediaPath } from "./studio-test-media-root";
 
 const ROOT = path.join(process.cwd());
 const QC = path.join(ROOT, "scripts/qc-facial-motion.py");
@@ -86,7 +87,7 @@ describe("studio-2 facial motion qc", () => {
   });
 
   it("detects the repeated presentation cycle on the current delivered close", () => {
-    const file = path.join(ROOT, ".local-media/orders/approved-opening/clip/onder-de-lampen-clean-v71.mp4");
+    const file = studioTestMediaPath(".local-media/orders/approved-opening/clip/onder-de-lampen-clean-v71.mp4");
     const measured = measure(file, 38.356, 6.36, 6.36);
     if (!measured) {
       assert.equal(measured, null);
@@ -104,7 +105,7 @@ describe("studio-2 facial motion qc", () => {
   });
 
   it("accepts the repaired presentation when the repeated cycle is gone", () => {
-    const file = path.join(ROOT, ".local-media/orders/approved-opening/clip/onder-de-lampen-clean-v72.mp4");
+    const file = studioTestMediaPath(".local-media/orders/approved-opening/clip/onder-de-lampen-clean-v72.mp4");
     const measured = measure(file, 38.458, 6.375, 6.375);
     if (!measured) {
       assert.equal(existsSync(file), false);
@@ -123,12 +124,12 @@ describe("studio-2 facial motion qc", () => {
 
   it("measures other local presentation types from pixels", () => {
     const samples = [
-      { file: path.join(ROOT, ".local-media/orders/approved-opening/prod-51f30/prod-52/lipsync/no/clip.mp4"), start: 0, length: 2, planned: 2, kind: "photoreal-human" as const, intent: "dry-reaction" as const },
-      { file: path.join(ROOT, ".local-media/orders/approved-opening/clip/onder-de-lampen-clean-v71.mp4"), start: 34.176, length: 4.18, planned: 4.18, kind: "photoreal-human" as const, intent: "product-presentation" as const },
-      { file: path.join(ROOT, ".local-media/orders/approved-opening/prod-51f30/lipsync/cheff/clip.mp4"), start: 0, length: 2.1, planned: 2.1, kind: "stylized-animation" as const, intent: "surprised-reaction" as const },
-      { file: path.join(ROOT, ".local-media/orders/approved-opening/prod-51f30/lipsync/hello/clip.mp4"), start: 0, length: 3.2, planned: 3.2, kind: "stylized-animation" as const, intent: "informal-social" as const },
-      { file: path.join(ROOT, ".local-media/orders/approved-opening/clip/onder-de-lampen-clean-v71.mp4"), start: 8.0, length: 3.0, planned: 3.0, kind: "stylized-animation" as const, intent: "informal-social" as const },
-      { file: path.join(ROOT, ".local-media/orders/approved-opening/prod-51f30/lipsync/close/clip.mp4"), start: 0.4, length: 4.0, planned: 4.0, kind: "photoreal-human" as const, intent: "business-presentation" as const },
+      { file: studioTestMediaPath(".local-media/orders/approved-opening/prod-51f30/prod-52/lipsync/no/clip.mp4"), start: 0, length: 2, planned: 2, kind: "photoreal-human" as const, intent: "dry-reaction" as const },
+      { file: studioTestMediaPath(".local-media/orders/approved-opening/clip/onder-de-lampen-clean-v71.mp4"), start: 34.176, length: 4.18, planned: 4.18, kind: "photoreal-human" as const, intent: "product-presentation" as const },
+      { file: studioTestMediaPath(".local-media/orders/approved-opening/prod-51f30/lipsync/cheff/clip.mp4"), start: 0, length: 2.1, planned: 2.1, kind: "stylized-animation" as const, intent: "surprised-reaction" as const },
+      { file: studioTestMediaPath(".local-media/orders/approved-opening/prod-51f30/lipsync/hello/clip.mp4"), start: 0, length: 3.2, planned: 3.2, kind: "stylized-animation" as const, intent: "informal-social" as const },
+      { file: studioTestMediaPath(".local-media/orders/approved-opening/clip/onder-de-lampen-clean-v71.mp4"), start: 8.0, length: 3.0, planned: 3.0, kind: "stylized-animation" as const, intent: "informal-social" as const },
+      { file: studioTestMediaPath(".local-media/orders/approved-opening/prod-51f30/lipsync/close/clip.mp4"), start: 0.4, length: 4.0, planned: 4.0, kind: "photoreal-human" as const, intent: "business-presentation" as const },
     ];
     let ran = 0;
     for (const sample of samples) {
@@ -139,6 +140,6 @@ describe("studio-2 facial motion qc", () => {
       const report = reviewFacialMeasurements({ kind: sample.kind, intent: sample.intent, measurements: measured });
       assert.notEqual(report.motion, "NOT_CHECKED");
     }
-    assert.equal(ran >= 4, true);
+    assert.ok(ran >= 4, "Original facial-motion test clips not found or unreadable; check STUDIO_TEST_MEDIA_ROOT");
   });
 });

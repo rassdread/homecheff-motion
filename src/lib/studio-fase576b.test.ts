@@ -32,9 +32,10 @@ function withIntro<T>(fn: () => T): T {
   }
 }
 
-test("all previously partial or missing customer capabilities are chat connected", () => {
+test("scene replacement is quoted but remains partial until scoped execution exists", () => {
   const counts = capabilityInventoryCounts();
-  assert.equal(counts.partial, 0);
+  assert.equal(counts.partial, 1);
+  assert.equal(getStudioCapability("scene_replacement")?.chatConnection, "partial");
   assert.equal(counts.none, 0);
   assert.equal(counts.unavailable, 0);
   for (const id of [
@@ -174,7 +175,7 @@ test("chat pages execute capabilities in the same conversation", () => {
   assert.doesNotMatch(executor, /executeVia: "customer-production"/);
   assert.match(executor, /cloneCharacterVoice/);
   assert.match(executor, /consentConfirmed/);
-  assert.equal(listStudioCapabilities().every((item) => item.chatConnection === "full"), true);
+  assert.deepEqual(listStudioCapabilities().filter((item) => item.chatConnection !== "full").map((item) => item.id), ["scene_replacement"]);
 });
 
 test("voice reuse planning reads existing customer audio before quoting a new voice", () => {

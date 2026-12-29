@@ -65,8 +65,8 @@ async function persist(ownerId: string, pathname: string, file: string, contentT
     pathname,
     body: await readFile(file),
     contentType,
-    addRandomSuffix: false,
-    allowOverwrite: true,
+    addRandomSuffix: true,
+    allowOverwrite: false,
     context: { uploadTarget: "live-production-dialogue", provider: "vercel_blob" },
   });
   return uploaded.url;

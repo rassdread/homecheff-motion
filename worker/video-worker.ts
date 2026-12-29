@@ -17,7 +17,9 @@ import {
 import { assembleOwnedChatMedia } from "../src/server/studio/chat-media-montage";
 import { executeExistingContinuityEdit } from "../src/server/studio/existing-continuity-edit";
 import { finishComedyMontage } from "../src/server/studio/generative-montage-production";
-import { failLiveMontage, finishLiveMontage } from "../src/server/studio/live-montage-job";
+import { failLiveMontage, finishLiveCaptionRevision, finishLiveMontage } from "../src/server/studio/live-montage-job";
+import { parseLiveCaptionEdit } from "../src/lib/studio-live-caption-revision";
+import { parseLiveTimelineEdit } from "../src/lib/studio-live-timeline-edit";
 import { assembleLiveDialogue } from "../src/server/studio/live-dialogue-job";
 import {
   buildProofCompactPlayback,
@@ -513,6 +515,36 @@ app.post("/jobs/live-montage/process", requireWorkerAuth, async (req, res) => {
     return;
   }
   const jobKey = `live:${projectId}`;
+  if ("captionInstruction" in (req.body ?? {}) || "timelineInstruction" in (req.body ?? {})) {
+    const rawCaption = req.body?.captionInstruction;
+    const rawTimeline = req.body?.timelineInstruction;
+    const instruction = typeof rawCaption === "string" ? parseLiveCaptionEdit(rawCaption) : null;
+    const timeline = typeof rawTimeline === "string" && parseLiveTimelineEdit(rawTimeline) ? rawTimeline : null;
+    const sourceVersion = req.body?.sourceVersion;
+    if (Boolean(instruction) === Boolean(timeline) || !Number.isSafeInteger(sourceVersion) || sourceVersion < 1) {
+      res.status(400).json({ ok: false, code: "MALFORMED_LOCAL_REVISION" });
+      return;
+    }
+    if (RUNNING.has(jobKey)) {
+      res.status(409).json({ ok: false, code: "LIVE_MONTAGE_RUNNING" });
+      return;
+    }
+    RUNNING.add(jobKey);
+    try {
+      if (timeline) {
+        const live = await finishLiveMontage({ userId, projectId, previewKind: "final", forceNewVersion: true, reuseOnly: true,
+          timelineRevision: { instruction: timeline, sourceVersion } });
+        res.status(200).json({ ok: true, live, changed: live.previewVersion !== sourceVersion });
+      } else if (instruction) {
+        res.status(200).json({ ok: true, ...(await finishLiveCaptionRevision({ userId, projectId, instruction, sourceVersion })) });
+      }
+    } catch (error) {
+      res.status(409).json({ ok: false, code: error instanceof Error ? error.message : "LIVE_CAPTION_EDIT_FAILED" });
+    } finally {
+      RUNNING.delete(jobKey);
+    }
+    return;
+  }
   if (RUNNING.has(jobKey)) {
     res.status(200).json({ ok: true, status: "running" });
     return;
@@ -521,10 +553,11 @@ app.post("/jobs/live-montage/process", requireWorkerAuth, async (req, res) => {
   const previewKind = req.body?.previewKind === "storyboard" ? "storyboard" : "final";
   const force = req.body?.force === true;
   const forceNewVersion = req.body?.forceNewVersion === true;
+  const reuseOnly = req.body?.reuseOnly === true;
   const versionNote = typeof req.body?.versionNote === "string" ? req.body.versionNote : undefined;
   res.status(200).json({ ok: true, status: "running" });
   try {
-    await finishLiveMontage({ userId, projectId, previewKind, force, forceNewVersion, versionNote });
+    await finishLiveMontage({ userId, projectId, previewKind, force, forceNewVersion, reuseOnly, versionNote });
   } catch (error) {
     const code = error instanceof Error ? error.message : "LIVE_MONTAGE_FAILED";
     await failLiveMontage({ userId, projectId, error: code }).catch(() => undefined);

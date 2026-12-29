@@ -21,6 +21,8 @@ import { applyTurnToDraft, interpretationRoute, planCustomerTurn } from "@/lib/s
 import { isEventSoundInstruction } from "@/lib/studio-event-sfx";
 import { isMusicVolumeInstruction } from "@/lib/studio-music-intent";
 import { isStyleInstruction } from "@/lib/studio-live-style-edit";
+import { parseLiveCaptionEdit } from "@/lib/studio-live-caption-revision";
+import { parseLiveTimelineEdit } from "@/lib/studio-live-timeline-edit";
 import { attachmentFromName, customerRoleLabel, fileSupport, type ChatAttachment } from "@/lib/studio-2-customer-files";
 import { parseCustomerMemory, storeScenarios, STUDIO_CUSTOMER_MEMORY_KEY, type CustomerMemory } from "@/lib/studio-2-customer-memory";
 import type { SeriesMemory } from "@/lib/studio-2-series";
@@ -282,7 +284,7 @@ export default function StudioHomePage() {
   const [picking, setPicking] = useState<(typeof ROLES)[number] | null>(null);
   const [roleNote, setRoleNote] = useState("");
   const [notice, setNotice] = useState("");
-  const [pendingCapability, setPendingCapability] = useState<{ capabilityId: string; message: string; hc: number | null } | null>(null);
+  const [pendingCapability, setPendingCapability] = useState<{ capabilityId: string; message: string; hc: number | null; projectId?: string | null; sourceVersion?: number } | null>(null);
   const [chatPreviewUrl, setChatPreviewUrl] = useState("");
   const [directorChoices, setDirectorChoices] = useState<string[]>([]);
   const tiktokAllowed = useTikTokInternalAccess();
@@ -897,6 +899,14 @@ export default function StudioHomePage() {
           const recovered = local.patches.some((patch) => patch.setting === "scenarioVersion") || local.questions.length > 0 || /productieconcept blijft/.test(local.summary);
           void (async () => {
           const soundProjectId = selection?.id || new URLSearchParams(window.location.search).get("edit");
+          if (parseLiveCaptionEdit(chatText) || parseLiveTimelineEdit(chatText)) {
+            const turn = await runChatCapabilityTurn({ message: chatText, projectId: soundProjectId });
+            if (turn) {
+              setNotice(turn.reply);
+              setPendingCapability(turn.pending ?? null);
+            }
+            return;
+          }
           if (soundProjectId && (isEventSoundInstruction(chatText) || isMusicVolumeInstruction(chatText) || isStyleInstruction(chatText))) {
             const styleOnly = isStyleInstruction(chatText) && !isEventSoundInstruction(chatText) && !isMusicVolumeInstruction(chatText);
             const edited = await fetch("/api/studio/customer-production", {
@@ -1222,18 +1232,23 @@ export default function StudioHomePage() {
       {pendingCapability ? (
         <p>
           <button className="s2-primary" type="button" onClick={() => {
+            const step = pendingCapability;
+            setPendingCapability(null);
+            if (step.sourceVersion) setNotice(en ? "Preparing your private revision…" : "Studio verwerkt je privéwijziging…");
             void runChatCapabilityTurn({
-              message: pendingCapability.message,
-              capabilityId: pendingCapability.capabilityId,
+              message: step.message,
+              capabilityId: step.capabilityId,
+              projectId: step.projectId,
+              sourceVersion: step.sourceVersion,
               confirmed: true,
-              consentConfirmed: /toestemming|consent/i.test(pendingCapability.message),
+              consentConfirmed: /toestemming|consent/i.test(step.message),
             }).then((turn) => {
               if (!turn) return;
               setNotice(turn.reply);
               setPendingCapability(turn.pending ?? null);
               if (turn.previewUrl) setChatPreviewUrl(turn.previewUrl);
             });
-          }}>{en ? "Approve this step" : "Keur deze stap goed"}{pendingCapability.hc ? ` (${pendingCapability.hc} HC)` : ""}</button>
+          }}>{en ? "Approve this step" : "Keur deze stap goed"}{pendingCapability.hc != null ? ` (${pendingCapability.hc} HC)` : ""}</button>
         </p>
       ) : null}
       {chatPreviewUrl ? (

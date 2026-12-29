@@ -74,8 +74,9 @@ function splitLongSubtitlePart(part: string, maxChars = 68): string[] {
 }
 
 function stamp(seconds: number): string {
-  const whole = Math.floor(Math.max(0, seconds));
-  const ms = Math.round((Math.max(0, seconds) - whole) * 1000);
+  const totalMs = Math.round(Math.max(0, seconds) * 1000);
+  const whole = Math.floor(totalMs / 1000);
+  const ms = totalMs % 1000;
   const h = String(Math.floor(whole / 3600)).padStart(2, "0");
   const m = String(Math.floor((whole % 3600) / 60)).padStart(2, "0");
   const s = String(whole % 60).padStart(2, "0");
@@ -156,11 +157,12 @@ ${events.join("\n")}
 }
 
 function assTime(seconds: number): string {
-  const whole = Math.max(0, seconds);
+  const totalCs = Math.round(Math.max(0, seconds) * 100);
+  const whole = Math.floor(totalCs / 100);
   const h = Math.floor(whole / 3600);
   const m = Math.floor((whole % 3600) / 60);
   const s = Math.floor(whole % 60);
-  const cs = Math.round((whole - Math.floor(whole)) * 100);
+  const cs = totalCs % 100;
   return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(cs).padStart(2, "0")}`;
 }
 

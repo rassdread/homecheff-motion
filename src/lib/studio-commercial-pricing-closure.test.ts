@@ -9,6 +9,7 @@ import { activeActionHc } from "./studio-production-price-catalog";
 import { STUDIO_INTRO_HC_CATALOG } from "./studio-intro-pricing-catalog";
 import { studioActionToCentralHcAction } from "@/server/studio-account/studio-central-hc-spend-policy";
 import { resolveFusionRenderCreditsRequired } from "@/server/editor/editor-fusion-render-billing";
+import { studioTestMediaPath } from "./studio-test-media-root";
 
 const ROOT = process.cwd();
 const introOn = { STUDIO_INTRO_PRICING_V567C: "on" };
@@ -112,11 +113,10 @@ test("local language rerender and existing media fixtures stay available without
   assert.match(languageRoute, /actionType: "publish_mp4_export"/);
   assert.match(languageRoute, /alreadyTranslated \? "publish_mp4_export"/);
 
-  const clip = join(ROOT, "public/fixtures/phase4f2a-clip.mp4");
-  const tone = join(ROOT, "public/fixtures/phase4f2a-tone.wav");
+  const clip = studioTestMediaPath("public/fixtures/phase4f2a-clip.mp4");
+  const tone = studioTestMediaPath("public/fixtures/phase4f2a-tone.wav");
   const scene = join(ROOT, "public/fixtures/phase4f2b4-scene.png");
-  assert.equal(existsSync(clip), true);
-  assert.equal(existsSync(tone), true);
+  assert.ok(existsSync(clip) && existsSync(tone), "Original test video/audio not found; supply STUDIO_TEST_MEDIA_ROOT");
   assert.equal(existsSync(scene), true);
   assert.ok(statSync(clip).size > 0);
   assert.ok(statSync(tone).size > 0);

@@ -46,6 +46,7 @@ import { publishStudioNotification } from "@/server/studio/live-notification-sto
 import { recordInfraCost, recordQcCost } from "@/server/studio/live-cost-recorder";
 import { quoteLiveCustomerProduction } from "@/lib/studio-live-customer-quote";
 import { shotPictureReady, shotSpeechTurns } from "@/lib/studio-live-speech-turns";
+import { reuseLiveShot } from "@/lib/studio-live-shot-reuse";
 import { applyApprovedAffiliatePlates } from "@/lib/studio-affiliate-approved-plates";
 import { loadApprovedAffiliatePlates } from "@/server/studio/studio-affiliate-approved-plates";
 import { extendLiveCustomerHc, reserveLiveCustomerHc, settleLiveCustomerHc } from "@/server/studio/live-customer-hc";
@@ -62,6 +63,10 @@ import {
   writeFase510bLedger,
 } from "@/lib/studio-fase510b-budget";
 import { parseStyleInstruction } from "@/lib/studio-live-style-edit";
+import { parseLiveCaptionEdit } from "@/lib/studio-live-caption-revision";
+import { parseLiveTimelineEdit, planLiveTimelineEdit } from "@/lib/studio-live-timeline-edit";
+import { assertRegisteredExecutableCapability } from "@/lib/studio-universal-director";
+import { capabilityHc } from "@/lib/studio-universal-capability-registry";
 import { resolveLiveVoice } from "@/lib/studio-live-voice";
 import { speechReuseAllowed } from "@/lib/studio-character-voice-binding";
 import { seriesIdentityFromLibrary, wantsSameCharacters, wantsSameFinish } from "@/lib/studio-series-identity";
@@ -72,6 +77,7 @@ import { downloadStudioMedia } from "@/lib/vercel-blob-config";
 import { isLiveLocalMediaUrl, persistLiveProductionBytes, readLiveLocalMedia, viduReachableMedia } from "@/server/studio/live-local-media";
 import { buildViduImageToVideoRequestBody } from "@/lib/vidu-image-to-video-request";
 import {
+  finishLiveCaptionRevision,
   finishLiveMontage,
   restoreCompletedStoryboardPreview,
   readLiveProductionState,
@@ -298,8 +304,8 @@ async function persistRemote(url: string, pathname: string, contentType: string,
     pathname,
     body: await download(url),
     contentType,
-    addRandomSuffix: false,
-    allowOverwrite: true,
+    addRandomSuffix: true,
+    allowOverwrite: false,
     context: { uploadTarget: "live-production-persist", provider: "vercel_blob" },
   });
   return uploaded.url;
@@ -333,8 +339,8 @@ async function speakerFaceRef(input: {
     pathname: `studio/${input.ownerId}/live/${input.projectId}/${input.shotId}-face.jpg`,
     body: cropped,
     contentType: "image/jpeg",
-    addRandomSuffix: false,
-    allowOverwrite: true,
+    addRandomSuffix: true,
+    allowOverwrite: false,
     context: { uploadTarget: "live-production-face-ref", provider: "vercel_blob" },
   });
   return uploaded.url;
@@ -367,8 +373,8 @@ async function padSpeechForLipsync(input: {
       pathname: `studio/${input.ownerId}/live/${input.projectId}/${input.shotId}-speech-padded.wav`,
       body: await readFile(dest),
       contentType: "audio/wav",
-      addRandomSuffix: false,
-      allowOverwrite: true,
+      addRandomSuffix: true,
+      allowOverwrite: false,
       context: { uploadTarget: "live-production-lipsync-pad", provider: "vercel_blob" },
     });
     return uploaded.url;
@@ -669,6 +675,7 @@ async function remountLiveMontageForEdit(input: { userId: string; projectId: str
       previewKind: "final",
       force: true,
       forceNewVersion: true,
+      reuseOnly: true,
       versionNote: input.versionNote,
     });
   }
@@ -684,6 +691,7 @@ async function remountLiveMontageForEdit(input: { userId: string; projectId: str
       previewKind: "final",
       force: true,
       forceNewVersion: true,
+      reuseOnly: true,
       versionNote: input.versionNote,
     }),
     signal: AbortSignal.timeout(270_000),
@@ -700,6 +708,11 @@ async function remountLiveMontageForEdit(input: { userId: string; projectId: str
   throw new Error("WORKER_MONTAGE_INCOMPLETE");
 }
 
+function needsOriginalTimeline(state: LiveState): boolean {
+  // Recovered masters can contain splices that are not represented in the shot plan.
+  return "affiliateRevision" in state || "recovery" in state;
+}
+
 export async function applyLiveSoundEdit(input: { userId: string; projectId: string; instruction: string }) {
   const { parseEventSoundInstruction } = await import("@/lib/studio-event-sfx");
   const { defaultAudioLayers } = await import("@/lib/studio-audio-layers");
@@ -707,6 +720,8 @@ export async function applyLiveSoundEdit(input: { userId: string; projectId: str
   if (!project) return { ok: false as const, code: "PROJECT_NOT_FOUND" };
   const state = readState(project.studioHandoffJson);
   if (!state) return { ok: false as const, code: "LIVE_STATE_MISSING" };
+  if (needsOriginalTimeline(state)) return { ok: false as const, code: "ORIGINAL_TIMELINE_REQUIRED",
+    summary: "De bestaande export blijft staan. Deze geluidswijziging heeft de oorspronkelijke montagetijdlijn nodig." };
   try {
     await assertLiveReleaseCompatible();
   } catch (error) {
@@ -744,6 +759,8 @@ export async function applyLiveMusicVolumeEdit(input: { userId: string; projectI
   if (!project) return { ok: false as const, code: "PROJECT_NOT_FOUND" };
   const state = readState(project.studioHandoffJson);
   if (!state) return { ok: false as const, code: "LIVE_STATE_MISSING" };
+  if (needsOriginalTimeline(state)) return { ok: false as const, code: "ORIGINAL_TIMELINE_REQUIRED",
+    summary: "De bestaande export blijft staan. Deze wijziging heeft de oorspronkelijke montagetijdlijn nodig." };
   try {
     await assertLiveReleaseCompatible();
   } catch (error) {
@@ -772,7 +789,57 @@ export async function applyLiveMusicVolumeEdit(input: { userId: string; projectI
   return { ok: true as const, pictureRegen: false, live: done, summary: quieter ? "De achtergrondmuziek is iets zachter gezet. Beeld, stem en ondertiteling blijven." : "De achtergrondmuziek is aangepast. Beeld, stem en ondertiteling blijven." };
 }
 
-export async function applyLiveStyleEdit(input: { userId: string; projectId: string; instruction: string }) {
+export async function applyLiveTimelineEdit(input: { userId: string; projectId: string; instruction: string; sourceVersion?: number }) {
+  const { userId, projectId, instruction, sourceVersion } = input;
+  const source = await readLiveProduction(userId, projectId);
+  const edit = parseLiveTimelineEdit(instruction);
+  if (!source || !edit || !sourceVersion || source.previewVersion !== sourceVersion) {
+    return { ok: false as const, code: "STALE_REVIEW_VERSION", summary: "Vraag de wijziging opnieuw aan voor je huidige versie. Er is niets aangepast." };
+  }
+  const prepared = planLiveTimelineEdit(source, edit);
+  if (!prepared.ok) return { ok: false as const, code: "TIMELINE_SOURCE_UNAVAILABLE", summary: prepared.reason };
+  try {
+    if (capabilityHc(assertRegisteredExecutableCapability("montage_local")) !== 0) throw new Error("FREE_MONTAGE_PRICE_REQUIRED");
+    const montageStarted = performance.now();
+    let live = source;
+    if (prepared.changed) {
+      await assertLiveReleaseCompatible();
+      const base = getVideoWorkerBaseUrl();
+      const secret = getVideoWorkerSecret();
+      if (base && secret) {
+        const response = await fetch(`${base}/jobs/live-montage/process`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ userId, projectId, timelineInstruction: instruction, sourceVersion }),
+          signal: AbortSignal.timeout(250_000),
+        });
+        const result = await response.json().catch(() => null) as { live?: LiveState; code?: string } | null;
+        if (!response.ok || !result?.live) throw new Error(result?.code ?? "WORKER_MONTAGE_FAILED");
+        live = result.live;
+      } else {
+        live = await finishLiveMontage({ userId, projectId, previewKind: "final", forceNewVersion: true, reuseOnly: true,
+          timelineRevision: { instruction, sourceVersion } });
+      }
+    }
+    const changed = live.previewVersion !== sourceVersion;
+    const previewUrl = `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-previous&id=${live.previewVersion}`;
+    const measured = changed ? live.exportMeasurements : undefined;
+    const seconds = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
+    const timing = measured ? ` Montage ${seconds(measured.montageMs)}, controle ${seconds(measured.verificationMs)}, opslag ${seconds(measured.storageMs)}.` : "";
+    return { ok: true as const, changed, projectId, previewUrl, downloadUrl: `${previewUrl}&download=1`,
+      measurements: { elapsedMs: Math.round(performance.now() - montageStarted), ...measured },
+      summary: changed ? `Privéversie ${live.previewVersion} is klaar. Bestaande bronnen zijn hergebruikt: 0 HC.${timing}`
+        : "Deze wijziging is al toegepast of verandert niets. Er is niets gerenderd of afgeschreven." };
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "WORKER_MONTAGE_FAILED";
+    return { ok: false as const, code, summary: /^MONTAGE_REQUIRES_EXISTING|LOCKED_MUSIC_MISSING|SHOT_MEDIA_MISSING/.test(code)
+      ? "Een benodigde bron ontbreekt. De vorige versie blijft staan; er is niets besteld."
+      : code === "STALE_REVIEW_VERSION" ? "De bronversie is inmiddels gewijzigd. Vraag een nieuw voorstel aan."
+      : "De montage kon niet worden afgerond. De vorige versie blijft beschikbaar; er is niets besteld." };
+  }
+}
+
+export async function applyLiveStyleEdit(input: { userId: string; projectId: string; instruction: string; sourceVersion?: number }) {
   const project = await prisma.animationProject.findFirst({ where: { id: input.projectId, ownerId: input.userId } });
   if (!project) return { ok: false as const, code: "PROJECT_NOT_FOUND" };
   const state = readState(project.studioHandoffJson);
@@ -784,8 +851,42 @@ export async function applyLiveStyleEdit(input: { userId: string; projectId: str
   }
   const followUp = liveFollowUpDecision({ status: state.status, error: state.error, masterUrl: state.masterUrl, instruction: input.instruction });
   if (!followUp.allowed || !followUp.remount) return { ok: false as const, code: "FOLLOW_UP_NOT_READY", summary: followUp.reason };
+  const caption = parseLiveCaptionEdit(input.instruction);
+  if (caption) {
+    try {
+      if (!input.sourceVersion || input.sourceVersion !== state.previewVersion) throw new Error("STALE_REVIEW_VERSION");
+      if (capabilityHc(assertRegisteredExecutableCapability("text_layers_local")) !== 0) throw new Error("FREE_MONTAGE_PRICE_REQUIRED");
+      const base = getVideoWorkerBaseUrl();
+      const secret = getVideoWorkerSecret();
+      const done = base && secret ? await (async () => {
+        const res = await fetch(`${base}/jobs/live-montage/process`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: input.userId, projectId: input.projectId, captionInstruction: input.instruction, sourceVersion: input.sourceVersion }),
+          signal: AbortSignal.timeout(250_000),
+        });
+        const result = await res.json().catch(() => null) as { ok?: boolean; code?: string; live?: LiveState; changed?: boolean } | null;
+        if (!res.ok || !result?.live) throw new Error(result?.code ?? "WORKER_MONTAGE_FAILED");
+        return { live: result.live, changed: result.changed === true };
+      })() : await finishLiveCaptionRevision({ ...input, instruction: caption, sourceVersion: input.sourceVersion });
+      const previewUrl = `/api/studio/owned-media?projectId=${encodeURIComponent(input.projectId)}&kind=live-previous&id=${done.live.previewVersion}`;
+      return { ...done, ok: true as const, pictureRegen: false, previewUrl, downloadUrl: `${previewUrl}&download=1`,
+        summary: done.changed ? "De ondertiteling is aangepast. De beeldtijdlijn, stemmen, muziek en effecten zijn hergebruikt: 0 HC." : "Die ondertitelstijl stond al ingesteld. Er is niets opnieuw gerenderd of afgeschreven." };
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "WORKER_MONTAGE_FAILED";
+      return { ok: false as const, code, summary: code === "CAPTION_TEXT_NOT_UNIQUE"
+        ? "Die tekst komt niet precies één keer voor in de bestaande ondertiteling. Geef een uniek fragment op; de versie is niet gewijzigd."
+        : code === "STALE_REVIEW_VERSION"
+        ? "De huidige versie is gewijzigd sinds je voorstel. Vraag de ondertitelwijziging opnieuw aan."
+        : "De ondertitelwijziging is niet afgerond. De bestaande export blijft beschikbaar." };
+    }
+  }
+  if (needsOriginalTimeline(state)) return { ok: false as const, code: "ORIGINAL_TIMELINE_REQUIRED",
+    summary: "Deze montage kan ik niet uit de scèneplanning reconstrueren. Geef een specifieke ondertitelcorrectie op om de bestaande export te behouden." };
   const edit = parseStyleInstruction(input.instruction);
-  if (!edit) return { ok: false as const, code: "NO_STYLE_EDIT" };
+  if (!edit || (edit.subtitleScale === undefined && edit.logoCorner === undefined && edit.holdBrandLonger === undefined)) {
+    return { ok: false as const, code: "NO_STYLE_EDIT", summary: "Geef aan welke bestaande tekst je wilt vervangen of hoe de weergave moet veranderen. Er is niets gewijzigd." };
+  }
   state.styleEdit = {
     subtitleScale: edit.subtitleScale ?? state.styleEdit?.subtitleScale,
     logoCorner: edit.logoCorner ?? state.styleEdit?.logoCorner,
@@ -902,27 +1003,18 @@ export async function advanceLiveProduction(input: {
       const prior = previous.shots.find((item) => item.id === shot.id);
       if (!prior) return shot;
       const currentVoiceId = shot.speaker ? voiceFor(shot.speaker, input.email, libraryForSeries).voiceId : null;
-      const sameSpeech = prior.speech === shot.speech
-        && prior.speaker === shot.speaker
-        && speechReuseAllowed({
+      const turns = shotSpeechTurns(shot);
+      const voiceMatches = turns.length > 1
+        ? prior.speechTurnVoiceIds?.length === turns.length && turns.every((turn, index) =>
+          prior.speechTurnVoiceIds?.[index] === voiceFor(turn.speaker, input.email, libraryForSeries).voiceId)
+        : speechReuseAllowed({
           speaker: shot.speaker,
           storedVoiceId: prior.voiceId,
           currentVoiceId,
           homeCheffOwner: isHomeCheffSeriesOwnerEmail(input.email),
         });
-      const samePicture = prior.prompt === shot.prompt
-        && prior.characters.join("|") === shot.characters.join("|")
-        && (prior.locationId ?? "") === (shot.locationId ?? "");
-      return {
-        ...shot,
-        speechUrl: sameSpeech ? prior.speechUrl : undefined,
-        speechSeconds: sameSpeech ? prior.speechSeconds : undefined,
-        plateUrl: samePicture || (fase575PaidTestAllowed(input.email) && shot.id === "scene-1") ? prior.plateUrl : undefined,
-        motionTaskId: samePicture ? prior.motionTaskId : undefined,
-        motionUrl: samePicture ? prior.motionUrl : undefined,
-        lipsyncTaskId: samePicture && sameSpeech ? prior.lipsyncTaskId : undefined,
-        lipsyncUrl: samePicture && sameSpeech ? prior.lipsyncUrl : undefined,
-      };
+      return reuseLiveShot({ proposed: shot, prior, voiceMatches,
+        allowCertifiedStartPlate: fase575PaidTestAllowed(input.email) && shot.id === "scene-1" });
     });
     state = {
       status: "generating",
@@ -936,7 +1028,9 @@ export async function advanceLiveProduction(input: {
       shots: reusedShots,
       sfxCues: (plan.sfxCues ?? previous.sfxCues)?.map((cue) => {
         const prior = previous.sfxCues?.find((item) => item.id === cue.id);
-        return prior?.url ? { ...cue, url: prior.url } : cue;
+        const sameSound = prior?.family === cue.family && prior.label === cue.label
+          && prior.pitch === cue.pitch && prior.durationSeconds === cue.durationSeconds;
+        return sameSound && prior.url ? { ...cue, url: prior.url } : cue;
       }),
       audioLayers: previous.audioLayers,
       music: previous.music,
@@ -1123,8 +1217,8 @@ export async function advanceLiveProduction(input: {
         pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-plate.png`,
         body: cleaned,
         contentType: "image/png",
-        addRandomSuffix: false,
-        allowOverwrite: true,
+        addRandomSuffix: true,
+        allowOverwrite: false,
         context: { uploadTarget: "live-production-plate", provider: "vercel_blob" },
       });
       shot.plateUrl = uploaded.url;
@@ -1559,8 +1653,8 @@ export async function advanceLiveProduction(input: {
         pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-plate.png`,
         body: bytes,
         contentType: "image/png",
-        addRandomSuffix: false,
-        allowOverwrite: true,
+        addRandomSuffix: true,
+        allowOverwrite: false,
         context: { uploadTarget: "live-production-plate", provider: "vercel_blob" },
       });
       shot.plateUrl = uploaded.url;
@@ -1756,8 +1850,8 @@ export async function advanceLiveProduction(input: {
         pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-end-plate.png`,
         body: endPlateBytes,
         contentType: "image/png",
-        addRandomSuffix: false,
-        allowOverwrite: true,
+        addRandomSuffix: true,
+        allowOverwrite: false,
         context: { uploadTarget: "live-production-plate", provider: "vercel_blob" },
       });
       shot.endPlateUrl = uploaded.url;
@@ -1822,7 +1916,8 @@ export async function advanceLiveProduction(input: {
         shot.speechTurnUrls = shot.speechTurnUrls ?? [];
         const nextTurn = turns[shot.speechTurnUrls.length];
         if (nextTurn) {
-          const speechUsd = estimateElevenLabsTtsCostUsd({ characterCount: nextTurn.speech.length, modelId: voiceFor(nextTurn.speaker, input.email, speechLibrary).modelId });
+          const voice = voiceFor(nextTurn.speaker, input.email, speechLibrary);
+          const speechUsd = estimateElevenLabsTtsCostUsd({ characterCount: nextTurn.speech.length, modelId: voice.modelId });
           const speechBudget = budgetAllows({
             spentUsd: productionSpentUsd(input.email, state),
             reservedUsd: 0,
@@ -1841,12 +1936,15 @@ export async function advanceLiveProduction(input: {
             pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-speech-${shot.speechTurnUrls.length}.mp3`,
             body: audio,
             contentType: "audio/mpeg",
-            addRandomSuffix: false,
-            allowOverwrite: true,
+            addRandomSuffix: true,
+            allowOverwrite: false,
             context: { uploadTarget: "live-production-speech", provider: "vercel_blob" },
           });
+          // Do not infer the actor voice for historical takes whose voice was not stored.
+          if (!shot.speechTurnVoiceIds && shot.speechTurnUrls.length === 0) shot.speechTurnVoiceIds = [];
+          shot.speechTurnVoiceIds?.push(voice.voiceId);
           shot.speechTurnUrls.push(uploaded.url);
-          state.providers.push({ provider: "elevenlabs", model: voiceFor(nextTurn.speaker, input.email, speechLibrary).modelId, purpose: "dialogue", shotId: `${shot.id}-${shot.speechTurnUrls.length}`, estimatedUsd: speechUsd, actualUsd: speechUsd, result: "ok", reused: false });
+          state.providers.push({ provider: "elevenlabs", model: voice.modelId, purpose: "dialogue", shotId: `${shot.id}-${shot.speechTurnUrls.length}`, estimatedUsd: speechUsd, actualUsd: null, result: "ok", reused: false });
           await saveState(project.id, state);
           return progress(project.id, state, 1);
         }
@@ -1883,13 +1981,13 @@ export async function advanceLiveProduction(input: {
         pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-speech.mp3`,
         body: audio,
         contentType: "audio/mpeg",
-        addRandomSuffix: false,
-        allowOverwrite: true,
+        addRandomSuffix: true,
+        allowOverwrite: false,
         context: { uploadTarget: "live-production-speech", provider: "vercel_blob" },
       });
       shot.speechUrl = uploaded.url;
       shot.voiceId = voiceFor(shot.speaker, input.email, speechLibrary).voiceId;
-      state.providers.push({ provider: "elevenlabs", model: voiceFor(shot.speaker, input.email, speechLibrary).modelId, purpose: "dialogue", shotId: shot.id, estimatedUsd: speechUsd, actualUsd: speechUsd, result: "ok", reused: false });
+      state.providers.push({ provider: "elevenlabs", model: voiceFor(shot.speaker, input.email, speechLibrary).modelId, purpose: "dialogue", shotId: shot.id, estimatedUsd: speechUsd, actualUsd: null, result: "ok", reused: false });
       await recordCostEvent({
         provider: "elevenlabs",
         actionType: COST_ACTION.ELEVENLABS_TTS,

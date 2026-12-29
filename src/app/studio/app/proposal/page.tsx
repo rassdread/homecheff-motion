@@ -16,6 +16,8 @@ import { episode3ChristmasVisitChoices } from "@/lib/studio-live-clothing";
 import { isEventSoundInstruction } from "@/lib/studio-event-sfx";
 import { isMusicVolumeInstruction } from "@/lib/studio-music-intent";
 import { isStyleInstruction } from "@/lib/studio-live-style-edit";
+import { parseLiveCaptionEdit } from "@/lib/studio-live-caption-revision";
+import { parseLiveTimelineEdit } from "@/lib/studio-live-timeline-edit";
 import { emptyNoteHistory, noteRedo, noteRemember, noteUndo, readContinuityRequest, threadAfterRedo, threadAfterUndo, threadMatchingNote, type NoteHistory } from "@/lib/studio-2-continuity";
 import { speechProjectById, workingAudioContext } from "@/lib/studio-2-speech-project";
 import { performanceRevision, wireMeaningQuote } from "@/lib/studio-2-performance";
@@ -318,7 +320,7 @@ export default function CustomerProposalPage() {
   const [simulationNote, setSimulationNote] = useState("");
   const [chatVideoUrl, setChatVideoUrl] = useState("");
   const [chatPreviewUrls, setChatPreviewUrls] = useState<string[]>([]);
-  const [pendingCapability, setPendingCapability] = useState<{ capabilityId: string; message: string; hc: number | null } | null>(null);
+  const [pendingCapability, setPendingCapability] = useState<{ capabilityId: string; message: string; hc: number | null; projectId?: string | null; sourceVersion?: number } | null>(null);
   const [chatReviewHref, setChatReviewHref] = useState("");
   const [error, setError] = useState("");
   const [lookOrder, setLookOrder] = useState<{ expectedUsd: number; maximumUsd: number; ordered: boolean; providerCostUsd: number | null; plates: Array<{ name: string; change: string; referenceUrl: string; resultUrl?: string | null }> } | null>(null);
@@ -870,6 +872,16 @@ export default function CustomerProposalPage() {
     const earlier = messages;
     writeThread([...messages, next]);
     setFollowUp("");
+    if (parseLiveCaptionEdit(next) || parseLiveTimelineEdit(next)) {
+      const projectId = selection?.id || conceptProjectId || new URLSearchParams(window.location.search).get("projectId");
+      setPendingCapability(null);
+      setChatBusy(true);
+      void runChatCapabilityTurn({ message: next, projectId }).then((turn) => {
+        rememberNote(turn?.reply ?? "Het ondertitelvoorstel kon niet worden gemaakt. Er is niets aangepast.", next);
+        setPendingCapability(turn?.pending ?? null);
+      }).finally(() => setChatBusy(false));
+      return;
+    }
     const directed = planChatDirectorTurn({ message: next, earlier });
     window.sessionStorage.setItem("hc-chat-director", JSON.stringify(directed));
     window.dispatchEvent(new Event("hc-chat-director"));
@@ -952,7 +964,7 @@ export default function CustomerProposalPage() {
           message: next,
           assetIds: videoIds.length ? videoIds : imageIds,
           audioAssetId: audioId,
-          projectId,
+          projectId: selection?.id ?? projectId,
         });
         if (turn) {
           placeTurnReply(turn.reply);
@@ -1182,21 +1194,28 @@ export default function CustomerProposalPage() {
             {pendingCapability ? (
               <p className="s2-chat-line s2-chat-studio">
                 <button type="button" className="s2-primary" onClick={() => {
+                  const step = pendingCapability;
+                  setPendingCapability(null);
+                  if (step.sourceVersion) setSimulationNote(en ? "Preparing your private revision…" : "Studio verwerkt je privéwijziging…");
                   void runChatCapabilityTurn({
-                    message: pendingCapability.message,
-                    capabilityId: pendingCapability.capabilityId,
+                    message: step.message,
+                    capabilityId: step.capabilityId,
                     confirmed: true,
                     assetIds: chatMedia.filter((item) => item.progress === 100).map((item) => item.assetId),
                     audioAssetId: chatMedia.find((item) => item.kind === "audio" && item.progress === 100)?.assetId ?? null,
-                    projectId: conceptProjectId,
-                    consentConfirmed: /toestemming|consent/i.test(pendingCapability.message),
+                    projectId: step.projectId ?? conceptProjectId,
+                    sourceVersion: step.sourceVersion,
+                    consentConfirmed: /toestemming|consent/i.test(step.message),
                   }).then((turn) => {
                     if (!turn) return;
                     setStudioReplies((current) => [...current, turn.reply]);
-                    if (turn.previewUrl) setChatVideoUrl(turn.previewUrl);
+                    if (turn.previewUrl) {
+                      setChatPreviewUrls([]);
+                      setChatVideoUrl(turn.previewUrl);
+                    }
                     setPendingCapability(turn.pending ?? null);
-                  });
-                }}>{en ? "Approve this step" : "Keur deze stap goed"}{pendingCapability.hc ? ` (${pendingCapability.hc} HC)` : ""}</button>
+                  }).finally(() => { if (step.sourceVersion) setSimulationNote(""); });
+                }}>{en ? "Approve this step" : "Keur deze stap goed"}{pendingCapability.hc != null ? ` (${pendingCapability.hc} HC)` : ""}</button>
               </p>
             ) : null}
             {(chatPreviewUrls.length ? chatPreviewUrls : chatVideoUrl ? [chatVideoUrl] : []).map((previewUrl) => (

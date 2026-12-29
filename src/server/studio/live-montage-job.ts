@@ -5,12 +5,13 @@
  */
 
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import sharp from "sharp";
 import { selectBestStillFrame } from "@/lib/studio-still-frame-qc";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { prisma } from "@/lib/prisma";
 import { downloadStudioMedia } from "@/lib/vercel-blob-config";
@@ -22,6 +23,7 @@ import { defaultAudioLayers, RECOMMENDED_PREVIEW_BALANCE, type AudioLayerState }
 import { STUDIO_MIX_SAMPLE_RATE, commercialChangeRestartsMusic, dialogueChangeMovesMusicPlayhead } from "@/lib/studio-audio-timeline";
 import { generateElevenLabsMusic, generateElevenLabsSfx } from "@/lib/elevenlabs-music-sfx";
 import { paidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
+import { liveTimelineEditSummary, parseLiveTimelineEdit, planLiveTimelineEdit } from "@/lib/studio-live-timeline-edit";
 import { enterPaidActor } from "@/lib/studio-paid-actor";
 import { whooshFfmpegFilter, whooshSampleFilter, whooshSampleName } from "@/lib/studio-live-whoosh";
 import { footstepFfmpegFilter, footstepSampleFilter, footstepSampleName, shoeFromCueLabel } from "@/lib/studio-live-footstep";
@@ -40,6 +42,8 @@ import { countWindowOverlaps, commercialCardsFromPlan, commercialVoiceoversFromP
 import { overlappingWindowQc } from "@/lib/studio-live-finish-qc";
 import { defaultLiveDeliveryRequest, liveDeliveryComplete, liveDeliveryMissing } from "@/lib/studio-live-delivery-gate";
 import { customerDeliveryAllowed, finalExportQc } from "@/lib/studio-live-qc";
+import { measuredExportPeak, verifyLiveExport } from "@/lib/studio-live-export-verification";
+import { applyCaptionCorrection, existingCaptionCues, type LiveCaptionEdit } from "@/lib/studio-live-caption-revision";
 import { isCommercialSpeaker } from "@/lib/studio-homecheff-brand-voice";
 import { access } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -62,6 +66,7 @@ export type LiveShotState = LiveShot & {
   fragmentAssetId?: string;
   speechTurnUrls?: string[];
   speechTurnSeconds?: number[];
+  speechTurnVoiceIds?: string[];
   lipsyncTurnIndex?: number;
   lipsyncTurnUrls?: string[];
   lipsyncSegmentUrl?: string;
@@ -114,6 +119,8 @@ export type LiveProductionState = {
   followCtaText?: string;
   commercialText?: boolean;
   sfxCues?: EventSfxCue[];
+  captionOnlyRevision?: boolean;
+  localEndCardSeconds?: number;
   seriesIdentity?: unknown;
   styleEdit?: { subtitleScale?: number; logoCorner?: "top-left" | "top-right"; holdBrandLonger?: boolean };
   audioLayers?: AudioLayerState;
@@ -128,6 +135,7 @@ export type LiveProductionState = {
   error?: string;
   startedAt: string;
   durationSeconds?: number;
+  exportMeasurements?: { montageMs: number; verificationMs: number; storageMs: number };
   firstApproval?: { approvedAt: string; version: number; quoteHash: string } | null;
   finalApproval?: { approvedAt: string; version: number; quoteHash: string } | null;
   savedForLater?: boolean;
@@ -203,7 +211,7 @@ async function download(url: string): Promise<Buffer> {
   return Buffer.from(await res.arrayBuffer());
 }
 
-function run(command: string, args: string[]): Promise<string> {
+function run(command: string, args: string[], combineOutput = false): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { shell: false, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
@@ -221,7 +229,7 @@ function run(command: string, args: string[]): Promise<string> {
     child.on("error", reject);
     child.on("close", (code) => {
       clearTimeout(timer);
-      if (code === 0) resolve(stdout || stderr);
+      if (code === 0) resolve(combineOutput ? `${stdout}\n${stderr}` : stdout || stderr);
       else reject(new Error(stderr || "FFMPEG_FAILED"));
     });
   });
@@ -370,6 +378,7 @@ async function concatTimedClips(input: {
   clips: string[];
   durations: number[];
   outputPath: string;
+  limitToTimeline?: boolean;
 }): Promise<void> {
   if (!input.clips.length || input.clips.length !== input.durations.length) throw new Error("CONCAT_CLIP_MISMATCH");
   const args = ["-y"];
@@ -384,6 +393,7 @@ async function concatTimedClips(input: {
     "-filter_complex", filters.join(";"),
     "-map", "[v]",
     "-map", "[a]",
+    ...(input.limitToTimeline ? ["-frames:v", String(Math.round(input.durations.reduce((sum, duration) => sum + duration, 0) * 24))] : []),
     "-c:v", "libx264",
     "-pix_fmt", "yuv420p",
     "-c:a", "aac",
@@ -413,7 +423,7 @@ async function stillToClip(ffmpegPath: string, imagePath: string, outputPath: st
   ]);
 }
 
-export async function assembleLiveMontage(state: LiveProductionState, dir: string, previewKind: "storyboard" | "final" = "final", options?: { preserveExactSeconds?: boolean }): Promise<{
+export async function assembleLiveMontage(state: LiveProductionState, dir: string, previewKind: "storyboard" | "final" = "final", options?: { preserveExactSeconds?: boolean; reuseOnly?: boolean }): Promise<{
   master: string;
   branded: string;
   poster: string;
@@ -439,10 +449,21 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
 }> {
   const bins = await resolveFfmpegBinaries();
   if (!bins.ffmpegExists) throw new Error("FFMPEG_MISSING");
+  // Job-local only. Share transport, not authorization or data across owners.
+  const cachedFiles = new Map<string, string>();
+  const stageFile = async (url: string, file: string) => {
+    const staged = cachedFiles.get(url);
+    if (staged) {
+      if (staged !== file) await copyFile(staged, file);
+    } else {
+      await writeFile(file, await download(url));
+      cachedFiles.set(url, file);
+    }
+  };
   for (const shot of state.shots) {
     if (!shot.speechUrl) continue;
     const audio = path.join(dir, `${shot.id}-probe.mp3`);
-    await writeFile(audio, await download(shot.speechUrl));
+    await stageFile(shot.speechUrl, audio);
     if (bins.ffprobeExists) shot.speechSeconds = await probeSeconds(bins.ffprobePath, audio);
   }
   const planned = planLiveShots({ messages: state.messages, title: state.title });
@@ -487,26 +508,26 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     const clip = path.join(dir, `${shot.id}.mp4`);
     if (previewKind === "storyboard" && !shot.lipsyncUrl && !shot.motionUrl && shot.plateUrl) {
       const platePath = path.join(dir, `${shot.id}-plate.png`);
-      await writeFile(platePath, await download(shot.plateUrl));
+      await stageFile(shot.plateUrl, platePath);
       await stillToClip(bins.ffmpegPath, platePath, clip, shot.seconds);
     } else {
-      await writeFile(clip, await download(sourceUrl));
+      await stageFile(sourceUrl, clip);
     }
     let motionPath: string | null = null;
     if (shot.lipsyncUrl && shot.motionUrl && shot.motionUrl !== shot.lipsyncUrl) {
       motionPath = path.join(dir, `${shot.id}-motion.mp4`);
-      await writeFile(motionPath, await download(shot.motionUrl));
+      await stageFile(shot.motionUrl, motionPath);
     }
     const duration = shot.seconds;
     const isEmma = shot.speaker === "Emma" && Boolean(shot.speechUrl);
     let speechPath: string | null = null;
     if (shot.speechUrl && !isEmma) {
       speechPath = path.join(dir, `${shot.id}.mp3`);
-      await writeFile(speechPath, await download(shot.speechUrl));
+      await stageFile(shot.speechUrl, speechPath);
     }
     if (isEmma && shot.speechUrl) {
       const takePath = path.join(dir, `emma-vo-${emmaTakes.length}.mp3`);
-      await writeFile(takePath, await download(shot.speechUrl));
+      await stageFile(shot.speechUrl, takePath);
       emmaTakes.push({ path: takePath, start: cursor, seconds: shot.speechSeconds || duration, subtitle: shot.subtitle });
       if (!emmaSpeech) {
         emmaSpeech = takePath;
@@ -577,7 +598,8 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   } else {
     await run(bins.ffmpegPath, ["-y", "-i", concat, "-c", "copy", spoken]);
   }
-  const plannedCues = (state.sfxCues?.length ? state.sfxCues : planLiveShots({ messages: state.messages, title: state.title }).sfxCues ?? []).map((cue) => ({
+  const plannedCues = ((options?.reuseOnly ? state.sfxCues : state.sfxCues?.length ? state.sfxCues : undefined)
+    ?? planLiveShots({ messages: state.messages, title: state.title }).sfxCues ?? []).map((cue) => ({
     ...cue,
     volume: cue.family === "whoosh" || cue.family === "footstep" ? cue.volume : Math.max(cue.volume, cue.family === "chew" ? 2.4 : cue.family === "reggae_drumfill" ? 0.72 : /zak|bag|ritsel/i.test(cue.label) ? 3.2 : cue.pitch === "low" ? 0.74 : 0.78),
   }));
@@ -630,6 +652,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     if (state.audioLayers && plannedCues.every((item) => item.url || layers.cues?.find((row) => row.id === item.id)?.url)) {
       throw new Error("SFX_URL_MISSING");
     }
+    if (options?.reuseOnly) throw new Error("MONTAGE_REQUIRES_EXISTING_SFX");
     if (!paidLiveGenerationAllowed("sfx")) throw new Error("PAID_GENERATION_DISABLED:sfx");
     const generated = await generateElevenLabsSfx({ prompt: sfxPrompt(cue), durationSeconds: cue.durationSeconds });
     const cuePath = path.join(dir, `${cue.id}.mp3`);
@@ -666,7 +689,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     if (!cue.url || !/^https?:\/\//.test(cue.url)) continue;
     const ext = /\.wav(?:$|\?)/i.test(cue.url) ? "wav" : "mp3";
     const localCue = path.join(dir, `${cue.id}-src.${ext}`);
-    await writeFile(localCue, await download(cue.url));
+    await stageFile(cue.url, localCue);
     cue.url = localCue;
   }
   if (resolvedCues.length) {
@@ -733,6 +756,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   } else if (!bakeIntoDownload || Boolean(standaloneMusicUrl)) {
     if (!standaloneMusicUrl) {
       if (bakeIntoDownload) throw new Error("LOCKED_MUSIC_MISSING");
+      if (options?.reuseOnly) throw new Error("MONTAGE_REQUIRES_EXISTING_MUSIC");
       if (!paidLiveGenerationAllowed("music")) throw new Error("PAID_GENERATION_DISABLED:music");
       const budget = fase511MusicAllows({ rows: readFase511MusicLedger(), nextUsd: estimatedMusicUsd(Math.max(22, Math.ceil(cursor))) });
       if (!budget.allowed) throw new Error(`MUSIC_BUDGET_BLOCKED:${budget.reason}`);
@@ -762,7 +786,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
       }).catch(() => undefined);
     }
     const musicInput = standaloneMusicUrl.startsWith("http") ? path.join(dir, "standalone-music-dl.mp3") : standaloneMusicUrl;
-    if (standaloneMusicUrl.startsWith("http")) await writeFile(musicInput, await download(standaloneMusicUrl));
+    if (standaloneMusicUrl.startsWith("http")) await stageFile(standaloneMusicUrl, musicInput);
     const sourceSeconds = await probeSeconds(bins.ffprobePath, musicInput);
     const extendPlan = planStandaloneMusicExtension({ source: "ai_generated", sourceSeconds, targetSeconds: cursor });
     const extendedMusic = path.join(dir, "standalone-music-extended.mp3");
@@ -843,6 +867,9 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     branding: true,
     commercialLines: emmaSpeech ? defaultCommercialCards(emmaSubtitle) : [],
   });
+  if (state.localEndCardSeconds && state.localEndCardSeconds >= 2 && state.localEndCardSeconds <= 6) {
+    overlays.endCardSeconds = state.localEndCardSeconds;
+  }
   const marketTake = emmaTakes[0];
   const studioTake = emmaTakes[1];
   const commercialStartAt = marketTake?.start ?? commercialStart;
@@ -988,9 +1015,16 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
       "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "48000", "-ac", "2",
       endHold,
     ]);
-    const brandedList = path.join(dir, "branded-concat.txt");
-    await writeFile(brandedList, `file '${pictureBranded}'\nfile '${endHold}'\n`);
-    await run(bins.ffmpegPath, ["-y", "-f", "concat", "-safe", "0", "-i", brandedList, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "48000", "-ac", "2", branded]);
+    if (options?.preserveExactSeconds) {
+      // MP4 container durations include AAC priming/padding. Joining on those
+      // timestamps can duplicate a video frame at the end-card cut.
+      await concatTimedClips({ ffmpegPath: bins.ffmpegPath, clips: [pictureBranded, endHold],
+        durations: [cursor, overlays.endCardSeconds], outputPath: branded, limitToTimeline: true });
+    } else {
+      const brandedList = path.join(dir, "branded-concat.txt");
+      await writeFile(brandedList, `file '${pictureBranded}'\nfile '${endHold}'\n`);
+      await run(bins.ffmpegPath, ["-y", "-f", "concat", "-safe", "0", "-i", brandedList, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "48000", "-ac", "2", branded]);
+    }
   }
   if (followDraw) {
     const followed = path.join(dir, "branded-follow.mp4");
@@ -1113,9 +1147,14 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   await writeFile(assPath, liveSubtitleAss(visibleCues, 1080, 1920, state.styleEdit?.subtitleScale ?? 1, raisedWindows));
   const vttText = liveSubtitleVtt(visibleCues);
   const subtitled = path.join(dir, "subtitled.mp4");
-  await run(bins.ffmpegPath, ["-y", "-i", standalone, "-vf", `ass=${assPath}`, "-c:a", "copy", subtitled]);
   const full = path.join(dir, "full.mp4");
-  await run(bins.ffmpegPath, ["-y", "-i", branded, "-vf", `ass=${assPath}`, "-c:a", "copy", full]);
+  const durationSeconds = hasFinalPose ? cursor : cursor + overlays.endCardSeconds;
+  const burnCaptions = (source: string, result: string, duration: number) => run(bins.ffmpegPath, [
+    "-y", "-i", source, "-vf", `ass=${assPath}`, "-c:a", "copy",
+    ...(options?.preserveExactSeconds ? ["-frames:v", String(Math.round(duration * 24))] : []), result,
+  ]);
+  await burnCaptions(standalone, subtitled, cursor);
+  await burnCaptions(branded, full, durationSeconds);
   const dialogueStem = path.join(dir, "dialogue-stem.m4a");
   if (dialogueClips.length) {
     const dialogueArgs = ["-y"];
@@ -1148,7 +1187,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     full,
     srt: srtText,
     vtt: vttText,
-    durationSeconds: hasFinalPose ? cursor : cursor + overlays.endCardSeconds,
+    durationSeconds,
     sfxCues: resolvedCues,
     standaloneMusicUrl,
     subtitleCues: visibleCues,
@@ -1178,36 +1217,165 @@ function sfxPrompt(cue: EventSfxCue): string {
   return cue.label;
 }
 
-export async function finishLiveMontage(input: { userId: string; projectId: string; force?: boolean; forceNewVersion?: boolean; versionNote?: string; previewKind?: "storyboard" | "final" }): Promise<LiveProductionState> {
+async function verifyFinalFile(file: string, expectedSeconds: number, expectedFrameCount?: number) {
+  const bins = await resolveFfmpegBinaries();
+  if (!bins.ffprobeExists) throw new Error("FINAL_QC_PROBE_UNAVAILABLE");
+  const metadata = JSON.parse(await run(bins.ffprobePath, ["-v", "error", "-show_entries",
+    "stream=codec_type,width,height,duration:format=duration", "-of", "json", file]));
+  const decoded = await run(bins.ffmpegPath, ["-nostdin", "-nostats", "-xerror", "-v", "info", "-threads", "2",
+    "-i", file, "-map", "0:v:0", "-map", "0:a:0", "-af", "ebur128=framelog=verbose:peak=true",
+    "-threads", "2", "-progress", "pipe:1", "-f", "null", "-"], true);
+  const frames = [...decoded.matchAll(/^frame=(\d+)$/gm)].at(-1)?.[1];
+  const stream = metadata.streams?.find((stream: { codec_type?: string }) => stream.codec_type === "video");
+  if (stream) stream.nb_read_frames = frames;
+  const rejected = verifyLiveExport({ probe: metadata, expectedSeconds, expectedFrameCount, peakDbTp: measuredExportPeak(decoded) })
+    .filter((finding) => finding.verdict === "fail");
+  if (rejected.length) throw new Error(`FINAL_QC_FAILED:${rejected.map((finding) => finding.id).join(",")}`);
+}
+
+export async function finishLiveCaptionRevision(input: { userId: string; projectId: string; instruction: LiveCaptionEdit; sourceVersion: number }) {
+  const project = await prisma.animationProject.findFirst({ where: { id: input.projectId, ownerId: input.userId },
+    select: { id: true, ownerId: true, studioHandoffJson: true, updatedAt: true } });
+  if (!project) throw new Error("PROJECT_NOT_FOUND");
+  const state = readLiveProductionState(project.studioHandoffJson);
+  if (!state?.previewVersion || !state.durationSeconds || !state.srt || !state.brandedUrl ||
+      !["completed", "awaiting_final_approval"].includes(state.status)) throw new Error("CAPTIONS_SOURCE_MISSING");
+  if (state.previewVersion !== input.sourceVersion) throw new Error("STALE_REVIEW_VERSION");
+  const source = await prisma.projectRenderVersion.findFirst({
+    where: { projectId: project.id, renderVersionNumber: state.previewVersion, status: "completed", isDefault: true },
+  });
+  if (!source) throw new Error("STALE_REVIEW_VERSION");
+  const settings = settingsRecord(source.settingsSnapshot);
+  if (settings.brandedUrl !== state.brandedUrl) throw new Error("CAPTIONS_SOURCE_MISSING");
+  const captionEdit = input.instruction;
+  const scale = "scale" in captionEdit ? captionEdit.scale : state.styleEdit?.subtitleScale ?? 1;
+  if (!Number.isFinite(scale) || scale < 0.8 || scale > 1.4) throw new Error("CAPTIONS_INVALID_STYLE");
+  if ("scale" in captionEdit && scale === (state.styleEdit?.subtitleScale ?? 1)) return { live: state, changed: false };
+  const original = existingCaptionCues(state.srt, state.durationSeconds);
+  const cues = "from" in captionEdit ? applyCaptionCorrection(original, captionEdit) : original;
+  if (!cues) throw new Error("CAPTION_TEXT_NOT_UNIQUE");
+  const ownerPrefix = `/studio/${project.ownerId}/live/${project.id}/`;
+  const cleanStandalone = stringUrl(settings.standaloneUrl) ?? state.brandedUrl;
+  for (const raw of [state.brandedUrl, cleanStandalone]) {
+    const url = new URL(raw, "https://studio.homecheff.eu");
+    if (url.protocol !== "https:" || !url.hostname.endsWith(".private.blob.vercel-storage.com") || !url.pathname.startsWith(ownerPrefix)) {
+      throw new Error("CAPTIONS_PRIVATE_SOURCE_REQUIRED");
+    }
+  }
+  const dir = await mkdtemp(path.join(tmpdir(), "hc-live-captions-"));
+  const started = performance.now();
+  try {
+    const bins = await resolveFfmpegBinaries();
+    if (!bins.ffmpegExists || !bins.ffprobeExists) throw new Error("FFMPEG_MISSING");
+    const srtText = liveSubtitleSrt(cues);
+    const overlay = path.join(dir, "dialogue.ass");
+    await writeFile(overlay, liveSubtitleAss(cues, 1080, 1920, scale));
+    const render = async (url: string, name: string) => {
+      const clean = path.join(dir, `${name}-clean.mp4`);
+      const result = path.join(dir, `${name}.mp4`);
+      await writeFile(clean, await download(url));
+      const inputInfo = JSON.parse(await run(bins.ffprobePath, ["-v", "error", "-select_streams", "v:0",
+        "-show_entries", "stream=nb_frames:format=duration", "-of", "json", clean]));
+      const frameCount = Number(inputInfo.streams?.[0]?.nb_frames);
+      const duration = Number(inputInfo.format?.duration);
+      if (!Number.isInteger(frameCount) || frameCount < 1 || !Number.isFinite(duration) || duration <= 0) throw new Error("CAPTIONS_INVALID_SOURCE");
+      await run(bins.ffmpegPath, ["-nostdin", "-y", "-threads", "2", "-i", clean, "-vf", `ass=${overlay}`,
+        "-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-crf", "18", "-c:a", "copy", "-movflags", "+faststart", result]);
+      return { result, duration, frameCount };
+    };
+    const fullFile = await render(state.brandedUrl, "full");
+    const subFile = cleanStandalone === state.brandedUrl ? fullFile : await render(cleanStandalone, "subtitled");
+    const montageMs = Math.round(performance.now() - started);
+    const checkStart = performance.now();
+    await verifyFinalFile(fullFile.result, fullFile.duration, fullFile.frameCount);
+    if (subFile !== fullFile) await verifyFinalFile(subFile.result, subFile.duration, subFile.frameCount);
+    const verificationMs = Math.round(performance.now() - checkStart);
+    const saveStart = performance.now();
+    const exportId = randomUUID();
+    const upload = (name: string, body: Buffer | string, contentType: string) => persistLiveProductionBytes({
+      ownerId: project.ownerId, pathname: `${ownerPrefix.slice(1)}caption-${exportId}/${name}`, body, contentType,
+      addRandomSuffix: false, allowOverwrite: false,
+      context: { uploadTarget: "live-production-export", provider: "vercel_blob" },
+    });
+    const full = await upload("full.mp4", await readFile(fullFile.result), "video/mp4");
+    const subtitled = subFile === fullFile ? full : await upload("subtitled.mp4", await readFile(subFile.result), "video/mp4");
+    const srt = await upload("dialogue.srt", srtText, "application/x-subrip");
+    const vtt = await upload("dialogue.vtt", liveSubtitleVtt(cues), "text/vtt");
+    const assets = { fullUrl: full.url, subtitledUrl: subtitled.url, srtUrl: srt.url, vttUrl: vtt.url };
+    const exportMeasurements = { montageMs, verificationMs, storageMs: Math.round(performance.now() - saveStart) };
+    const previewVersion = state.previewVersion + 1;
+    const next: LiveProductionState = { ...state, ...assets, previewVersion, srt: srtText, captionOnlyRevision: true,
+      styleEdit: { ...state.styleEdit, subtitleScale: scale }, status: "awaiting_final_approval",
+      finalApproval: null, internalQcPassed: false, qcNeedsReview: true, savedForLater: false, exportMeasurements };
+    await prisma.$transaction(async (tx) => {
+      const locked = await tx.animationProject.updateMany({ where: { id: project.id, ownerId: input.userId, updatedAt: project.updatedAt },
+        data: { status: next.status, studioHandoffJson: {
+          ...settingsRecord(project.studioHandoffJson), liveProduction: next, importedMasterUrl: full.url,
+        } as Prisma.InputJsonValue } });
+      if (locked.count !== 1) throw new Error("STALE_REVIEW_VERSION");
+      await tx.projectRenderVersion.update({ where: { id: source.id }, data: { isDefault: false } });
+      const finalVideoUrl = `/api/studio/creative-production/media?projectId=${project.id}&version=${previewVersion}`;
+      await tx.projectRenderVersion.create({ data: {
+        projectId: project.id, renderVersionNumber: previewVersion, kind: "revision", status: "completed", isDefault: true,
+        createdFromRenderId: source.id, sourceImageSetId: source.sourceImageSetId,
+        promptSnapshot: source.promptSnapshot ?? Prisma.JsonNull,
+        storyboardSnapshot: source.storyboardSnapshot ?? Prisma.JsonNull,
+        settingsSnapshot: { ...settings, ...assets, liveMasterUrl: full.url, importedMasterUrl: full.url, qcNeedsReview: true, exportMeasurements } as Prisma.InputJsonValue,
+        versionNote: "Ondertiteling aangepast; beeldtijdlijn en audio hergebruikt", finalVideoUrl,
+        cleanVideoUrl: `${finalVideoUrl}&clean=1`, completedAt: new Date(),
+      } });
+    });
+    return { live: next, changed: true };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+export async function finishLiveMontage(input: { userId: string; projectId: string; force?: boolean; forceNewVersion?: boolean; reuseOnly?: boolean; versionNote?: string; previewKind?: "storyboard" | "final";
+  timelineRevision?: { instruction: string; sourceVersion: number } }): Promise<LiveProductionState> {
   const project = await prisma.animationProject.findFirst({
     where: { id: input.projectId, ownerId: input.userId },
-    select: { id: true, ownerId: true, studioHandoffJson: true, renderVersions: { select: { id: true, renderVersionNumber: true, promptSnapshot: true, settingsSnapshot: true } } },
+    select: { id: true, ownerId: true, updatedAt: true, studioHandoffJson: true, renderVersions: { select: { id: true, isDefault: true, status: true, renderVersionNumber: true, promptSnapshot: true, settingsSnapshot: true } } },
   });
   if (!project) throw new Error("PROJECT_NOT_FOUND");
   const owner = await prisma.user.findUnique({ where: { id: input.userId }, select: { email: true } });
   enterPaidActor(owner?.email ?? null);
-  const state = readLiveProductionState(project.studioHandoffJson);
+  let state = readLiveProductionState(project.studioHandoffJson);
   if (!state) throw new Error("LIVE_STATE_MISSING");
+  const revision = input.timelineRevision;
+  const revisionEdit = revision ? parseLiveTimelineEdit(revision.instruction) : null;
+  const revisionSource = revision && project.renderVersions.find((row) =>
+    row.renderVersionNumber === revision.sourceVersion && row.isDefault && row.status === "completed");
+  if (revision) {
+    if (!input.reuseOnly || !input.forceNewVersion || input.previewKind !== "final" || !revisionEdit) throw new Error("MALFORMED_TIMELINE_REVISION");
+    if (!revisionSource || state.previewVersion !== revision.sourceVersion ||
+        settingsRecord(revisionSource.settingsSnapshot).brandedUrl !== state.brandedUrl) throw new Error("STALE_REVIEW_VERSION");
+    const prepared = planLiveTimelineEdit(state, revisionEdit);
+    if (!prepared.ok) throw new Error("TIMELINE_SOURCE_UNAVAILABLE");
+    if (!prepared.changed) return state;
+    state = prepared.state;
+  }
   const handoffMusic = project.studioHandoffJson && typeof project.studioHandoffJson === "object"
     ? (project.studioHandoffJson as { music?: SelectedMusic }).music ?? null
     : null;
-  if (handoffMusic && !state.music) state.music = handoffMusic;
+  if (!revision && handoffMusic && !state.music) state.music = handoffMusic;
   const priorSameQuote = [...project.renderVersions].reverse().find((row) => {
     const snapshot = row.promptSnapshot as { quoteHash?: string } | null;
     return snapshot?.quoteHash === state.quoteHash;
   });
   const priorSettings = settingsRecord(priorSameQuote?.settingsSnapshot);
-  if (!state.sfxStemUrl) state.sfxStemUrl = stringUrl(priorSettings.sfxStemUrl);
-  if (!state.standaloneMusicUrl) state.standaloneMusicUrl = stringUrl(priorSettings.standaloneMusicUrl);
-  if ((!state.sfxCues?.length || state.sfxCues.every((cue) => !cue.url)) && Array.isArray(priorSettings.sfxCues)) {
+  if (!revision && !state.sfxStemUrl) state.sfxStemUrl = stringUrl(priorSettings.sfxStemUrl);
+  if (!revision && !state.standaloneMusicUrl) state.standaloneMusicUrl = stringUrl(priorSettings.standaloneMusicUrl);
+  if (!revision && (!state.sfxCues?.length || state.sfxCues.every((cue) => !cue.url)) && Array.isArray(priorSettings.sfxCues)) {
     state.sfxCues = priorSettings.sfxCues as EventSfxCue[];
   }
-  if (!input.force && state.status === "completed" && state.masterUrl) return state;
+  if (!revision && !input.force && state.status === "completed" && state.masterUrl) return state;
   const dir = await mkdtemp(path.join(tmpdir(), "hc-live-"));
   let durableSaved = false;
   try {
+  const montageStart = performance.now();
   const previewKind = input.previewKind ?? (state.previewKind === "storyboard" ? "storyboard" : "final");
-  if (previewKind === "final") {
+  if (previewKind === "final" && !revision) {
     let localPictureChanged = false;
     for (const shot of state.shots) {
       if (!shot.localPicture || shot.motionUrl) continue;
@@ -1223,7 +1391,16 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     }
     if (localPictureChanged) await saveLiveProductionState(project.id, state);
   }
-  const files = await assembleLiveMontage(state, dir, previewKind);
+  const files = await assembleLiveMontage(state, dir, previewKind, {
+    preserveExactSeconds: input.reuseOnly,
+    reuseOnly: input.reuseOnly,
+  });
+  const montageMs = Math.round(performance.now() - montageStart);
+  const qcStart = performance.now();
+  if (previewKind === "final") await verifyFinalFile(files.full, files.durationSeconds,
+    revision ? Math.round(files.durationSeconds * 24) : undefined);
+  const verificationMs = Math.round(performance.now() - qcStart);
+  const storageStart = performance.now();
   const latestVersions = await prisma.projectRenderVersion.findMany({
     where: { projectId: project.id },
     select: { id: true, renderVersionNumber: true, promptSnapshot: true, settingsSnapshot: true },
@@ -1247,8 +1424,8 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     pathname: `studio/${project.ownerId}/live/${project.id}/${prefix}${name}`,
     body,
     contentType,
-    addRandomSuffix: false,
-    allowOverwrite: true,
+    addRandomSuffix: true,
+    allowOverwrite: false,
     context: { uploadTarget: "live-production-export", provider: "vercel_blob" },
   });
   const master = await upload("master.mp4", await readFile(files.master), "video/mp4");
@@ -1286,7 +1463,7 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     firstApproval: previewKind === "storyboard" ? null : state.firstApproval ?? null,
     finalApproval: null,
     savedForLater: false,
-    shots: adaptLiveShotDurations((() => {
+    shots: revision ? state.shots : adaptLiveShotDurations((() => {
       const planned = planLiveShots({ messages: state.messages, title: state.title });
       const sameBoard = planned.shots.length === state.shots.length && planned.shots.every((shot, index) => shot.id === state.shots[index]?.id);
       return state.shots.map((shot) => {
@@ -1313,6 +1490,7 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     standaloneMusicUrl,
     srt: files.srt,
     durationSeconds: files.durationSeconds,
+    exportMeasurements: { montageMs, verificationMs, storageMs: Math.round(performance.now() - storageStart) },
     qcNeedsReview: true,
   };
   const qcFlags = resolveInternalQcFlags({ hasFail: false, needsHuman: true, mandatoryOpen: true });
@@ -1388,6 +1566,36 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     commercialText: files.commercialText,
   })) {
     throw new Error(`DELIVERY_INCOMPLETE_${missing.join("_")}`);
+  }
+  if (revision && revisionSource && revisionEdit) {
+    const settings = { ...settingsRecord(revisionSource.settingsSnapshot),
+      liveMasterUrl: full.url, importedMasterUrl: full.url, tiktokExportUrl: master.url, brandedUrl: branded.url,
+      fullUrl: full.url, standaloneUrl: standalone.url, subtitledUrl: subtitled.url, posterUrl: poster.url,
+      srtUrl: srt.url, vttUrl: vtt.url, audioMasterUrl: audio.url, dialogueStemUrl: dialogueStem.url,
+      commercialStemUrl: commercialStem.url, sfxStemUrl: sfxStem.url, standaloneMusicUrl: standaloneMusicUrl ?? null,
+      sfxCues: uploadedCues, durationSeconds: files.durationSeconds, qcNeedsReview: true, exportMeasurements: next.exportMeasurements,
+    };
+    await prisma.$transaction(async (tx) => {
+      const locked = await tx.animationProject.updateMany({
+        where: { id: project.id, ownerId: input.userId, updatedAt: project.updatedAt },
+        data: { status: next.status, studioHandoffJson: { ...settingsRecord(project.studioHandoffJson),
+          liveProduction: next, importedMasterUrl: full.url, importedPosterUrl: poster.url, liveMasterUrl: full.url,
+        } as Prisma.InputJsonValue },
+      });
+      if (locked.count !== 1) throw new Error("STALE_REVIEW_VERSION");
+      await tx.projectRenderVersion.update({ where: { id: revisionSource.id }, data: { isDefault: false } });
+      const finalVideoUrl = `/api/studio/creative-production/media?projectId=${project.id}&version=${versionNumber}`;
+      await tx.projectRenderVersion.create({ data: {
+        projectId: project.id, renderVersionNumber: versionNumber, kind: "revision", status: "completed", isDefault: true,
+        createdFromRenderId: revisionSource.id, sourceImageSetId: project.id,
+        finalVideoUrl, cleanVideoUrl: `${finalVideoUrl}&clean=1`,
+        promptSnapshot: { live: true, quoteHash: state.quoteHash },
+        storyboardSnapshot: { title: state.title, shots: state.shots.map((shot) => shot.id) },
+        settingsSnapshot: settings as Prisma.InputJsonValue, versionNote: liveTimelineEditSummary(revisionEdit), completedAt: new Date(),
+      } });
+    });
+    durableSaved = true;
+    return next;
   }
   const existingSameQuote = input.forceNewVersion ? undefined : latestVersions.find((row) => {
     const snapshot = row.promptSnapshot as { quoteHash?: string } | null;

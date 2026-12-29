@@ -248,7 +248,7 @@ test("a failed live reservation is reserved again and a finished storyboard prev
   assert.equal(montage.includes("P2002"), true);
   assert.equal(montage.includes("sfxCues: uploadedCues"), true);
   assert.equal(montage.includes("${cue.id}-src.${ext}"), true);
-  assert.equal(montage.includes("await writeFile(localCue, await download(cue.url))"), true);
+  assert.equal(montage.includes("await stageFile(cue.url, localCue)"), true);
   const approval = readFileSync(new URL("../app/api/studio/customer-approval/route.ts", import.meta.url), "utf8");
   const owned = readFileSync(new URL("../server/studio/owned-media.ts", import.meta.url), "utf8");
   assert.equal(approval.includes("owned(\"live-preview\")"), true);
@@ -294,7 +294,7 @@ test("a joint dialogue plate is not auto-failed by a single-portrait color histo
   const production = readFileSync(new URL("../server/studio/customer-live-production.ts", import.meta.url), "utf8");
   assert.equal(production.includes("shot.plateApproved === true) continue"), true);
   assert.equal(production.includes("!blocked && !state.firstApproval"), true);
-  assert.equal(production.includes("actualUsd: speechUsd, result: \"ok\""), true);
+  assert.equal(production.includes("estimatedUsd: speechUsd, actualUsd: null, result: \"ok\""), true);
   assert.equal(production.includes("UNKNOWN_COST_BLOCKS_PAID_CALL"), true);
   assert.equal(production.includes("assembleLiveDialogue(body)"), true);
   assert.equal(production.includes("if (bins.ffmpegExists)"), true);
