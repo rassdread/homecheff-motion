@@ -54,6 +54,6 @@ export function shotPictureReady(shot: {
   localPicture?: boolean;
   plateUrl?: string | null;
 }): boolean {
-  if (shot.localPicture) return Boolean(shot.plateUrl);
+  if (shot.localPicture) return Boolean(shot.motionUrl);
   return Boolean(shot.lipsyncUrl || (!shot.lipsync && shot.motionUrl));
 }
