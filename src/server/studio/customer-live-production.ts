@@ -1066,20 +1066,27 @@ export async function advanceLiveProduction(input: {
     if (!quote.priced) {
       return { ok: false as const, status: 409, code: "PRICE_REQUIRED", reason: "Een noodzakelijk onderdeel heeft nog geen klantprijs. De productie is niet gratis gestart.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
     }
-    try {
-      const reserved = await reserveLiveCustomerHc({
-        userId: input.userId,
-        projectId: project.id,
-        quoteHash: state.quoteHash,
-        totalHc: quote.totalHc,
-      });
-      state.hcReservationId = reserved.reservationId;
-      state.hcReserved = reserved.hcReserved;
-      state.customerQuoteHc = quote.totalHc;
+    if (!(quote.totalHc > 0)) {
+      state.hcReservationId = `local-reuse:${project.id}:${state.quoteHash}`;
+      state.hcReserved = 0;
+      state.customerQuoteHc = 0;
       await saveState(project.id, state);
-    } catch (error) {
-      const code = error instanceof Error ? error.message : "HC_RESERVE_FAILED";
-      return { ok: false as const, status: 409, code, reason: isolatedCertificationPaidAllowed(input.email) ? "De geïsoleerde testwallet kon de bevestigde HC niet reserveren. De centrale wallet blijft onaangeroerd." : "De centrale wallet kon de bevestigde HC niet reserveren. Er is niets besteld.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
+    } else {
+      try {
+        const reserved = await reserveLiveCustomerHc({
+          userId: input.userId,
+          projectId: project.id,
+          quoteHash: state.quoteHash,
+          totalHc: quote.totalHc,
+        });
+        state.hcReservationId = reserved.reservationId;
+        state.hcReserved = reserved.hcReserved;
+        state.customerQuoteHc = quote.totalHc;
+        await saveState(project.id, state);
+      } catch (error) {
+        const code = error instanceof Error ? error.message : "HC_RESERVE_FAILED";
+        return { ok: false as const, status: 409, code, reason: isolatedCertificationPaidAllowed(input.email) ? "De geïsoleerde testwallet kon de bevestigde HC niet reserveren. De centrale wallet blijft onaangeroerd." : "De centrale wallet kon de bevestigde HC niet reserveren. Er is niets besteld.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
+      }
     }
   } else if (state.chargeHc && state.hcReservationId && !state.hcSettled) {
     await extendLiveCustomerHc({ userId: input.userId, reservationId: state.hcReservationId });

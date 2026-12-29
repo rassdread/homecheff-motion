@@ -149,6 +149,20 @@ test("affiliate smoke brief plans two start-end fragments, dialogue, Eva and smo
       : shot), { sfx: 0, music: false });
     assert.equal(resumedQuote.lines.some((line) => line.action === "voice_reuse"), true);
     assert.equal(resumedQuote.totalHc, 394);
+    const finishedQuote = quoteLiveCustomerProduction(continued.map((shot) => {
+      if (shot.id === "affiliate-pre-dialogue") {
+        return { ...shot, plateUrl: "https://example.test/pre.png", speechUrl: "https://example.test/pre.wav", speechTurnUrls: ["https://example.test/a.mp3", "https://example.test/b.mp3", "https://example.test/c.mp3"], motionUrl: "https://example.test/pre.mp4", lipsyncUrl: "https://example.test/pre-lip.mp4" };
+      }
+      if (shot.id === "affiliate-walk-smoke" || shot.id === "affiliate-smoke-reveal") {
+        return { ...shot, plateUrl: shot.plateUrl ?? "https://example.test/plate.png", motionUrl: "https://example.test/motion.mp4" };
+      }
+      if (shot.id === "affiliate-dialogue") {
+        return { ...shot, plateUrl: "https://example.test/reveal.png", speechUrl: "https://example.test/post.wav", speechTurnUrls: ["https://example.test/d.mp3", "https://example.test/e.mp3"], motionUrl: "https://example.test/post.mp4", lipsyncUrl: "https://example.test/post-lip.mp4" };
+      }
+      return { ...shot, plateUrl: "/studio/affiliate-website/start.png", speechUrl: "https://example.test/eva.mp3" };
+    }), { sfx: 0, music: false });
+    assert.equal(finishedQuote.priced, true);
+    assert.equal(finishedQuote.totalHc, 0);
     assert.equal(continuedQuote.lines.some((line) => line.action === "motion_reuse"), true);
     assert.equal(continued.find((shot) => shot.id === "affiliate-walk-smoke")?.plateUrl, undefined);
     const transformationMessage = "Start nu de gezamenlijke rooktransformatie volgens de eerder goedgekeurde regie. Gebruik de goedgekeurde mascotte-startplaat. Na beoordeling gaan we verder met de dialogen en Eva's affiliate-uitleg.";
@@ -291,10 +305,13 @@ test("a joint dialogue plate is not auto-failed by a single-portrait color histo
   const turns = readFileSync(new URL("./studio-live-speech-turns.ts", import.meta.url), "utf8");
   assert.equal(turns.includes("if (shot.localPicture) return Boolean(shot.motionUrl);"), true);
   assert.equal(production.includes("if (!shot.localPicture || shot.motionUrl) continue;"), true);
+  assert.equal(production.includes("local-reuse:"), true);
   const montage = readFileSync(new URL("../server/studio/live-montage-job.ts", import.meta.url), "utf8");
   assert.equal(montage.includes("dialogue-turn-gap"), true);
   assert.equal(montage.includes("color=c=0x10261C:s=1080x1920"), true);
   assert.equal(montage.includes("Ontdek het affiliateprogramma."), true);
+  assert.equal(montage.includes("action: \"website-clip\""), true);
+  assert.equal(montage.includes("assembleLiveDialogue"), true);
 });
 
 test("isolated paid certification spends the StudioWallet and leaves central HC untouched", () => {

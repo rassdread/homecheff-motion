@@ -15,6 +15,7 @@ import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { prisma } from "@/lib/prisma";
 import { downloadStudioMedia } from "@/lib/vercel-blob-config";
 import { isLiveLocalMediaUrl, persistLiveProductionBytes, readLiveLocalMedia } from "@/server/studio/live-local-media";
+import { assembleLiveDialogue } from "@/server/studio/live-dialogue-job";
 import { planLiveShots, type LiveShot } from "@/lib/studio-live-shot-plan";
 import { cueStartSeconds, type EventSfxCue } from "@/lib/studio-event-sfx";
 import { defaultAudioLayers, RECOMMENDED_PREVIEW_BALANCE, type AudioLayerState } from "@/lib/studio-audio-layers";
@@ -1206,6 +1207,22 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
   let durableSaved = false;
   try {
   const previewKind = input.previewKind ?? (state.previewKind === "storyboard" ? "storyboard" : "final");
+  if (previewKind === "final") {
+    let localPictureChanged = false;
+    for (const shot of state.shots) {
+      if (!shot.localPicture || shot.motionUrl) continue;
+      const website = await assembleLiveDialogue({
+        userId: input.userId,
+        projectId: input.projectId,
+        shotId: shot.id,
+        action: "website-clip",
+        shotSeconds: shot.seconds,
+      });
+      shot.motionUrl = website.url;
+      localPictureChanged = true;
+    }
+    if (localPictureChanged) await saveLiveProductionState(project.id, state);
+  }
   const files = await assembleLiveMontage(state, dir, previewKind);
   const latestVersions = await prisma.projectRenderVersion.findMany({
     where: { projectId: project.id },
