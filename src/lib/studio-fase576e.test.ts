@@ -144,6 +144,11 @@ test("affiliate smoke brief plans two start-end fragments, dialogue, Eva and smo
     const continuedQuote = quoteLiveCustomerProduction(continued, { sfx: 0, music: false });
     assert.equal(continuedQuote.totalHc, 432);
     assert.equal(continuedQuote.totalHc <= 519, true);
+    const resumedQuote = quoteLiveCustomerProduction(continued.map((shot) => shot.id === "affiliate-pre-dialogue"
+      ? { ...shot, plateUrl: "https://example.test/pre.png", speechTurnUrls: ["https://example.test/a.mp3", "https://example.test/b.mp3", "https://example.test/c.mp3"] }
+      : shot), { sfx: 0, music: false });
+    assert.equal(resumedQuote.lines.some((line) => line.action === "voice_reuse"), true);
+    assert.equal(resumedQuote.totalHc, 394);
     assert.equal(continuedQuote.lines.some((line) => line.action === "motion_reuse"), true);
     assert.equal(continued.find((shot) => shot.id === "affiliate-walk-smoke")?.plateUrl, undefined);
     const transformationMessage = "Start nu de gezamenlijke rooktransformatie volgens de eerder goedgekeurde regie. Gebruik de goedgekeurde mascotte-startplaat. Na beoordeling gaan we verder met de dialogen en Eva's affiliate-uitleg.";

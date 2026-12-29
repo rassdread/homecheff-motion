@@ -16,6 +16,7 @@ export type LiveCustomerQuoteShot = {
   motionMode?: "img2video" | "start_end";
   endPlateUrl?: string | null;
   speechTurns?: Array<{ speaker: string; speech: string }> | null;
+  speechTurnUrls?: string[] | null;
   localPicture?: boolean;
   plateEdit?: boolean;
   plateReuseFrom?: string | null;
@@ -82,13 +83,15 @@ export function quoteLiveCustomerProduction(
     }
 
     const voiceCount = Math.max(shot.speechTurns?.length ?? 0, shot.speech ? 1 : 0);
+    const reusedTurns = (shot.speechTurns?.length ?? 0) > 0 && (shot.speechTurnUrls?.length ?? 0) >= (shot.speechTurns?.length ?? 0);
     if (voiceCount > 0) {
-      if (shot.speechUrl) {
+      if (shot.speechUrl || reusedTurns) {
         lines.push({ id: `voice-${n}`, action: "voice_reuse", hc: 0, reused: true });
       } else if (voiceHc == null) {
         priced = false;
       } else {
-        lines.push({ id: `voice-${n}`, action: "voice_generation", hc: voiceHc * voiceCount, reused: false });
+        const remainingTurns = Math.max(0, voiceCount - (shot.speechTurnUrls?.length ?? 0));
+        lines.push({ id: `voice-${n}`, action: "voice_generation", hc: voiceHc * remainingTurns, reused: remainingTurns === 0 });
       }
     }
 
