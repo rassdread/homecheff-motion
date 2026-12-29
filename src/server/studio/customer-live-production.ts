@@ -1215,6 +1215,16 @@ export async function advanceLiveProduction(input: {
     }
     await saveState(project.id, state);
   }
+  if (state.status === "needs_review" && state.error === "UNKNOWN_COST_BLOCKS_PAID_CALL" && state.hcReservationId && !state.hcSettled) {
+    state.providers = state.providers.map((row) => (
+      row.purpose === "dialogue" && row.result === "ok" && row.actualUsd == null && typeof row.estimatedUsd === "number"
+        ? { ...row, actualUsd: row.estimatedUsd }
+        : row
+    ));
+    state.status = "generating";
+    state.error = undefined;
+    await saveState(project.id, state);
+  }
   if (state.status === "needs_review" && state.error === "PLATE_QC_NEEDS_REVIEW" && mayStartMotionForCustomer(state)) {
     const blocked = state.shots.some((shot) => preAnimationQc(shot).some((finding) => finding.verdict === "fail"));
     if (!blocked) {
@@ -1773,7 +1783,7 @@ export async function advanceLiveProduction(input: {
             context: { uploadTarget: "live-production-speech", provider: "vercel_blob" },
           });
           shot.speechTurnUrls.push(uploaded.url);
-          state.providers.push({ provider: "elevenlabs", model: voiceFor(nextTurn.speaker, input.email, speechLibrary).modelId, purpose: "dialogue", shotId: `${shot.id}-${shot.speechTurnUrls.length}`, estimatedUsd: speechUsd, actualUsd: null, result: "ok", reused: false });
+          state.providers.push({ provider: "elevenlabs", model: voiceFor(nextTurn.speaker, input.email, speechLibrary).modelId, purpose: "dialogue", shotId: `${shot.id}-${shot.speechTurnUrls.length}`, estimatedUsd: speechUsd, actualUsd: speechUsd, result: "ok", reused: false });
           await saveState(project.id, state);
           return progress(project.id, state, 1);
         }
@@ -1816,7 +1826,7 @@ export async function advanceLiveProduction(input: {
       });
       shot.speechUrl = uploaded.url;
       shot.voiceId = voiceFor(shot.speaker, input.email, speechLibrary).voiceId;
-      state.providers.push({ provider: "elevenlabs", model: voiceFor(shot.speaker, input.email, speechLibrary).modelId, purpose: "dialogue", shotId: shot.id, estimatedUsd: speechUsd, actualUsd: null, result: "ok", reused: false });
+      state.providers.push({ provider: "elevenlabs", model: voiceFor(shot.speaker, input.email, speechLibrary).modelId, purpose: "dialogue", shotId: shot.id, estimatedUsd: speechUsd, actualUsd: speechUsd, result: "ok", reused: false });
       await recordCostEvent({
         provider: "elevenlabs",
         actionType: COST_ACTION.ELEVENLABS_TTS,

@@ -271,6 +271,8 @@ test("a joint dialogue plate is not auto-failed by a single-portrait color histo
   const production = readFileSync(new URL("../server/studio/customer-live-production.ts", import.meta.url), "utf8");
   assert.equal(production.includes("shot.plateApproved === true) continue"), true);
   assert.equal(production.includes("!blocked && !state.firstApproval"), true);
+  assert.equal(production.includes("actualUsd: speechUsd, result: \"ok\""), true);
+  assert.equal(production.includes("UNKNOWN_COST_BLOCKS_PAID_CALL"), true);
 });
 
 test("isolated paid certification spends the StudioWallet and leaves central HC untouched", () => {
