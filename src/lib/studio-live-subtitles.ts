@@ -4,6 +4,7 @@
  */
 
 import { normalizeHomeCheffSpelling } from "@/lib/studio-brand-spelling";
+import { speechTurnWindows } from "@/lib/studio-live-speech-turns";
 
 export type LiveSubtitleShot = {
   id: string;
@@ -13,6 +14,8 @@ export type LiveSubtitleShot = {
   subtitle: string | null;
   speechSeconds?: number | null;
   offScreen?: boolean;
+  speechTurns?: Array<{ speaker: string; speech: string; subtitle?: string | null }> | null;
+  speechTurnSeconds?: number[] | null;
 };
 
 export type LiveSubtitleCue = {
@@ -83,6 +86,23 @@ export function planLiveSubtitleCues(shots: LiveSubtitleShot[]): LiveSubtitleCue
   const cues: LiveSubtitleCue[] = [];
   let cursor = 0;
   for (const shot of shots) {
+    const turns = (shot.speechTurns ?? []).filter((turn) => turn.speaker && (turn.subtitle || turn.speech));
+    if (turns.length > 1) {
+      const measured = shot.speechTurnSeconds?.length === turns.length
+        ? shot.speechTurnSeconds
+        : turns.map(() => Math.max(0.7, (shot.speechSeconds && shot.speechSeconds > 0 ? shot.speechSeconds : shot.seconds) / turns.length));
+      const windows = speechTurnWindows(measured, shot.seconds);
+      turns.forEach((turn, index) => {
+        const text = wrapSubtitleLines(normalizeHomeCheffSpelling((turn.subtitle || turn.speech).trim()));
+        const window = windows[index];
+        if (!text || !window) return;
+        const start = cursor + window.start;
+        const end = cursor + window.start + window.duration;
+        if (end > start + 0.2) cues.push({ start, end, text });
+      });
+      cursor += shot.seconds;
+      continue;
+    }
     const spoken = normalizeHomeCheffSpelling((shot.subtitle || shot.speech || "").trim());
     const speechSeconds = shot.speechSeconds && shot.speechSeconds > 0 ? shot.speechSeconds : 0;
     if (spoken && shot.speaker && speechSeconds > 0.2) {

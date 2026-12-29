@@ -777,6 +777,11 @@ export async function applyLiveStyleEdit(input: { userId: string; projectId: str
   if (!project) return { ok: false as const, code: "PROJECT_NOT_FOUND" };
   const state = readState(project.studioHandoffJson);
   if (!state) return { ok: false as const, code: "LIVE_STATE_MISSING" };
+  try {
+    await assertLiveReleaseCompatible();
+  } catch (error) {
+    return { ok: false as const, code: error instanceof Error ? error.message : "WORKER_CONTRACT_MISSING" };
+  }
   const followUp = liveFollowUpDecision({ status: state.status, error: state.error, masterUrl: state.masterUrl, instruction: input.instruction });
   if (!followUp.allowed || !followUp.remount) return { ok: false as const, code: "FOLLOW_UP_NOT_READY", summary: followUp.reason };
   const edit = parseStyleInstruction(input.instruction);
@@ -787,19 +792,23 @@ export async function applyLiveStyleEdit(input: { userId: string; projectId: str
     holdBrandLonger: edit.holdBrandLonger ?? state.styleEdit?.holdBrandLonger,
   };
   await saveState(project.id, state);
-  const done = await finishLiveMontage({ userId: input.userId, projectId: input.projectId, force: true, forceNewVersion: true, versionNote: "Tekstlaag aangepast" });
-  await publishStudioNotification({
-    ownerId: input.userId,
-    email: "",
-    projectId: input.projectId,
-    kind: "preview_changed",
-    eventKey: `${input.projectId}:preview:${done.previewVersion ?? done.quoteHash}`,
-    internalQcPassed: done.internalQcPassed === true,
-    incomplete: false,
-    rejected: false,
-    previewVersion: done.previewVersion,
-  });
-  return { ok: true as const, pictureRegen: false, live: done, summary: edit.summary };
+  try {
+    const done = await remountLiveMontageForEdit({ userId: input.userId, projectId: input.projectId, versionNote: "Tekstlaag aangepast" });
+    await publishStudioNotification({
+      ownerId: input.userId,
+      email: "",
+      projectId: input.projectId,
+      kind: "preview_changed",
+      eventKey: `${input.projectId}:preview:${done.previewVersion ?? done.quoteHash}`,
+      internalQcPassed: done.internalQcPassed === true,
+      incomplete: false,
+      rejected: false,
+      previewVersion: done.previewVersion,
+    });
+    return { ok: true as const, pictureRegen: false, live: done, summary: edit.summary };
+  } catch (error) {
+    return { ok: false as const, code: error instanceof Error ? error.message : "WORKER_MONTAGE_FAILED", summary: "De tekstwijziging is niet afgerond. Het beeld blijft staan." };
+  }
 }
 
 export async function advanceLiveProduction(input: {

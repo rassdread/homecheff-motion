@@ -234,7 +234,11 @@ test("a failed live reservation is reserved again and a finished storyboard prev
   assert.equal(proposal.includes("soundProjectId"), true);
   assert.equal(proposal.includes("conceptProjectId || new URLSearchParams(window.location.search).get(\"projectId\")"), true);
   assert.equal(proposal.indexOf("isEventSoundInstruction(next)") < proposal.indexOf("directed.intent === \"other\""), true);
-  assert.equal(proposal.includes("isEventSoundInstruction(next) || isMusicVolumeInstruction(next)"), true);
+  assert.equal(proposal.includes("isEventSoundInstruction(next) || isMusicVolumeInstruction(next) || isStyleInstruction(next)"), true);
+  assert.equal(proposal.includes("isStyleInstruction"), true);
+  const studioAppSource = readFileSync(new URL("../app/studio/app/page.tsx", import.meta.url), "utf8");
+  assert.equal(studioAppSource.includes("isStyleInstruction(chatText)"), true);
+  assert.equal(production.includes("remountLiveMontageForEdit({ userId: input.userId, projectId: input.projectId, versionNote: \"Tekstlaag aangepast\" })"), true);
   assert.equal(production.includes("remountLiveMontageForEdit"), true);
   assert.equal(production.includes("forceNewVersion: true"), true);
   assert.equal(production.includes("Date.now() + 270_000"), true);
@@ -312,6 +316,9 @@ test("a joint dialogue plate is not auto-failed by a single-portrait color histo
   assert.equal(montage.includes("Ontdek het affiliateprogramma."), true);
   assert.equal(montage.includes("action: \"website-clip\""), true);
   assert.equal(montage.includes("assembleLiveDialogue"), true);
+  const subtitles = readFileSync(new URL("./studio-live-subtitles.ts", import.meta.url), "utf8");
+  assert.equal(subtitles.includes("speechTurnWindows"), true);
+  assert.equal(subtitles.includes("turns.length > 1"), true);
 });
 
 test("isolated paid certification spends the StudioWallet and leaves central HC untouched", () => {

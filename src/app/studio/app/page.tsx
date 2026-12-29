@@ -20,6 +20,7 @@ import { composeCustomerMessage, draftKey, emptyDraft, formatClock, parseDraft, 
 import { applyTurnToDraft, interpretationRoute, planCustomerTurn } from "@/lib/studio-2-customer-ai";
 import { isEventSoundInstruction } from "@/lib/studio-event-sfx";
 import { isMusicVolumeInstruction } from "@/lib/studio-music-intent";
+import { isStyleInstruction } from "@/lib/studio-live-style-edit";
 import { attachmentFromName, customerRoleLabel, fileSupport, type ChatAttachment } from "@/lib/studio-2-customer-files";
 import { parseCustomerMemory, storeScenarios, STUDIO_CUSTOMER_MEMORY_KEY, type CustomerMemory } from "@/lib/studio-2-customer-memory";
 import type { SeriesMemory } from "@/lib/studio-2-series";
@@ -896,7 +897,8 @@ export default function StudioHomePage() {
           const recovered = local.patches.some((patch) => patch.setting === "scenarioVersion") || local.questions.length > 0 || /productieconcept blijft/.test(local.summary);
           void (async () => {
           const soundProjectId = selection?.id || new URLSearchParams(window.location.search).get("edit");
-          if (soundProjectId && (isEventSoundInstruction(chatText) || isMusicVolumeInstruction(chatText))) {
+          if (soundProjectId && (isEventSoundInstruction(chatText) || isMusicVolumeInstruction(chatText) || isStyleInstruction(chatText))) {
+            const styleOnly = isStyleInstruction(chatText) && !isEventSoundInstruction(chatText) && !isMusicVolumeInstruction(chatText);
             const edited = await fetch("/api/studio/customer-production", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -904,8 +906,12 @@ export default function StudioHomePage() {
             });
             const body = (await edited.json().catch(() => null)) as { ok?: boolean; summary?: string; code?: string } | null;
             setNotice(body?.ok
-              ? (body.summary || (en ? "Only the sound layers changed. Picture and motion stay." : "Alleen de geluidslagen zijn veranderd. Beeld en beweging blijven staan."))
-              : (en ? "The sound change did not finish. The picture stays as it is." : "De geluidswijziging is niet afgerond. Het beeld blijft staan."));
+              ? (body.summary || (styleOnly
+                ? (en ? "Only the text layers changed. Picture and motion stay." : "Alleen de tekstlagen zijn veranderd. Beeld en beweging blijven staan.")
+                : (en ? "Only the sound layers changed. Picture and motion stay." : "Alleen de geluidslagen zijn veranderd. Beeld en beweging blijven staan.")))
+              : (styleOnly
+                ? (en ? "The text change did not finish. The picture stays as it is." : "De tekstwijziging is niet afgerond. Het beeld blijft staan.")
+                : (en ? "The sound change did not finish. The picture stays as it is." : "De geluidswijziging is niet afgerond. Het beeld blijft staan.")));
             return;
           }
           if (tiktokIntent.matched) {

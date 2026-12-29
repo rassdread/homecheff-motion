@@ -17,6 +17,26 @@ test("speech subtitles follow the spoken take and leave intentional silence empt
   assert.equal(wrapSubtitleLines("Ook zin in oliebollen? Ontdek wat er bij jou in de buurt te vinden is op HomeCheff.").split("\n").length <= 2, true);
 });
 
+test("joint dialogue keeps a separate subtitle for every spoken turn", () => {
+  const cues = planLiveSubtitleCues([{
+    id: "affiliate-pre-dialogue",
+    seconds: 6,
+    speaker: "DESIGNER",
+    speech: "Hoe zou het zijn om écht mens te zijn? Zullen we het ontdekken? Kom, we gaan!",
+    subtitle: "Hoe zou het zijn om écht mens te zijn? Zullen we het ontdekken? Kom, we gaan!",
+    speechSeconds: 5.02,
+    speechTurns: [
+      { speaker: "DESIGNER", speech: "Hoe zou het zijn om écht mens te zijn?", subtitle: "Hoe zou het zijn om écht mens te zijn?" },
+      { speaker: "RASTA", speech: "Zullen we het ontdekken?", subtitle: "Zullen we het ontdekken?" },
+      { speaker: "CHEFF", speech: "Kom, we gaan!", subtitle: "Kom, we gaan!" },
+    ],
+    speechTurnSeconds: [2.32, 1.44, 1.02],
+  }]);
+  assert.equal(cues.length, 3);
+  assert.equal(cues[2]?.text.includes("Kom, we gaan!"), true);
+  assert.equal((cues[2]?.start ?? 0) > (cues[1]?.start ?? 0), true);
+});
+
 test("commercial cards do not repeat the same spoken sentence on screen", () => {
   const cards = defaultCommercialCards("Ook zin in oliebollen? Ontdek wat er bij jou in de buurt te vinden is op HomeCheff.");
   assert.deepEqual(cards[0], "Ook zin in oliebollen?");

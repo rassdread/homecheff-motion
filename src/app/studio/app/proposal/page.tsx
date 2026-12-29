@@ -15,6 +15,7 @@ import { christmasLogicAllowed, draftFromConversation, ensureProductionSessionId
 import { episode3ChristmasVisitChoices } from "@/lib/studio-live-clothing";
 import { isEventSoundInstruction } from "@/lib/studio-event-sfx";
 import { isMusicVolumeInstruction } from "@/lib/studio-music-intent";
+import { isStyleInstruction } from "@/lib/studio-live-style-edit";
 import { emptyNoteHistory, noteRedo, noteRemember, noteUndo, readContinuityRequest, threadAfterRedo, threadAfterUndo, threadMatchingNote, type NoteHistory } from "@/lib/studio-2-continuity";
 import { speechProjectById, workingAudioContext } from "@/lib/studio-2-speech-project";
 import { performanceRevision, wireMeaningQuote } from "@/lib/studio-2-performance";
@@ -890,7 +891,7 @@ export default function CustomerProposalPage() {
       if (body.draft) {
         const stored = { ...body.draft, projectId: body.projectId ?? body.draft.projectId };
         rememberActiveChatDraft(stored);
-        if (!(isEventSoundInstruction(next) || isMusicVolumeInstruction(next))) {
+        if (!(isEventSoundInstruction(next) || isMusicVolumeInstruction(next) || isStyleInstruction(next))) {
           if (stored.summary) rememberNote([stored.summary, body.followUpQuestion].filter(Boolean).join(" "), next);
           if (stored.studioReplies?.length) setStudioReplies(stored.studioReplies);
         }
@@ -943,7 +944,7 @@ export default function CustomerProposalPage() {
         const body = await response.json().catch(() => null) as { reply?: string; previewUrl?: string } | null;
         placeTurnReply(body?.reply || (en ? "The clips could not be joined. Nothing was charged." : "De fragmenten konden niet worden samengevoegd. Er is niets afgeschreven."));
         if (body?.previewUrl) setChatVideoUrl(body.previewUrl);
-      } else if (isEventSoundInstruction(next) || isMusicVolumeInstruction(next)) {
+      } else if (isEventSoundInstruction(next) || isMusicVolumeInstruction(next) || isStyleInstruction(next)) {
         return;
       } else {
         const imageIds = chatMedia.filter((item) => item.kind === "image" && item.progress === 100).map((item) => item.assetId);
@@ -961,7 +962,8 @@ export default function CustomerProposalPage() {
       }
     });
     const soundProjectId = selection?.id || conceptProjectId || new URLSearchParams(window.location.search).get("projectId");
-    if (soundProjectId && (isEventSoundInstruction(next) || isMusicVolumeInstruction(next))) {
+    if (soundProjectId && (isEventSoundInstruction(next) || isMusicVolumeInstruction(next) || isStyleInstruction(next))) {
+      const styleOnly = isStyleInstruction(next) && !isEventSoundInstruction(next) && !isMusicVolumeInstruction(next);
       void fetch("/api/studio/customer-production", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -969,10 +971,16 @@ export default function CustomerProposalPage() {
       }).then(async (response) => {
         const body = (await response.json().catch(() => null)) as { ok?: boolean; summary?: string } | null;
         rememberNote(body?.ok
-          ? (body.summary || (en ? "Only the sound layers changed. Picture and motion stay." : "Alleen de geluidslagen zijn veranderd. Beeld en beweging blijven staan."))
-          : (en ? "The sound change did not finish. The picture stays as it is." : "De geluidswijziging is niet afgerond. Het beeld blijft staan."), next);
+          ? (body.summary || (styleOnly
+            ? (en ? "Only the text layers changed. Picture and motion stay." : "Alleen de tekstlagen zijn veranderd. Beeld en beweging blijven staan.")
+            : (en ? "Only the sound layers changed. Picture and motion stay." : "Alleen de geluidslagen zijn veranderd. Beeld en beweging blijven staan.")))
+          : (styleOnly
+            ? (en ? "The text change did not finish. The picture stays as it is." : "De tekstwijziging is niet afgerond. Het beeld blijft staan.")
+            : (en ? "The sound change did not finish. The picture stays as it is." : "De geluidswijziging is niet afgerond. Het beeld blijft staan.")), next);
       }).catch(() => {
-        rememberNote(en ? "The sound change did not finish. The picture stays as it is." : "De geluidswijziging is niet afgerond. Het beeld blijft staan.", next);
+        rememberNote(styleOnly
+          ? (en ? "The text change did not finish. The picture stays as it is." : "De tekstwijziging is niet afgerond. Het beeld blijft staan.")
+          : (en ? "The sound change did not finish. The picture stays as it is." : "De geluidswijziging is niet afgerond. Het beeld blijft staan."), next);
       });
       return;
     }
