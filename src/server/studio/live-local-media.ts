@@ -128,9 +128,11 @@ async function reachablePrivateMedia(url: string, kind: "image" | "audio" | "vid
   const bytes = Buffer.from(await response.arrayBuffer());
   if (kind === "image" && bytes.length >= VIDU_INLINE_IMAGE_MAX_BYTES) throw new Error("VIDU_IMAGE_TOO_LARGE");
   const fallbackType = kind === "image" ? "image/png" : kind === "audio" ? "audio/mpeg" : "video/mp4";
-  const contentType = response.headers.get("content-type") || fallbackType;
+  const headerType = response.headers.get("content-type") || "";
+  const contentType = !headerType || headerType.includes("octet-stream") ? fallbackType : headerType;
+  const extension = kind === "image" ? (contentType.includes("jpeg") || contentType.includes("jpg") ? "jpg" : "png") : kind === "audio" ? (contentType.includes("wav") ? "wav" : "mp3") : "mp4";
   const uploaded = await uploadPublicBlob({
-    pathname: `studio/provider-handoff/${createHash("sha256").update(bytes).digest("hex").slice(0, 24)}`,
+    pathname: `studio/provider-handoff/${createHash("sha256").update(bytes).digest("hex").slice(0, 24)}.${extension}`,
     body: bytes,
     contentType,
     addRandomSuffix: true,

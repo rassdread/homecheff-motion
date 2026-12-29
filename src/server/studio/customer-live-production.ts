@@ -2122,8 +2122,16 @@ export async function advanceLiveProduction(input: {
         ...(faceRef ? { ref_photo_url: await viduReachableMedia(faceRef, "image") } : {}),
       });
       if (!started.ok || typeof started.json.task_id !== "string") {
-        const errCode = typeof started.json.err_code === "string" ? started.json.err_code : "";
-        throw new Error(errCode ? `VIDU_LIPSYNC_${started.status}_${errCode}` : `VIDU_LIPSYNC_${started.status}`);
+        const errCode = typeof started.json.err_code === "string"
+          ? started.json.err_code
+          : typeof started.json.reason === "string"
+            ? started.json.reason
+            : typeof started.json.code === "string"
+              ? started.json.code
+              : "";
+        const detail = typeof started.json.message === "string" ? started.json.message.replace(/[^a-zA-Z0-9._ -]+/g, " ").slice(0, 80) : "";
+        console.error("[live-lipsync]", { status: started.status, json: started.json });
+        throw new Error(errCode || detail ? `VIDU_LIPSYNC_${started.status}_${[errCode, detail].filter(Boolean).join("_")}` : `VIDU_LIPSYNC_${started.status}`);
       }
       shot.lipsyncTaskId = started.json.task_id;
       state.providers.push({ provider: "vidu", model: "lip-sync", purpose: "lipsync", shotId: `${shot.id}-${turn.speaker}`, estimatedUsd: lipsyncQuote.usd, actualUsd: null, result: "started", reused: false });
@@ -2173,7 +2181,18 @@ export async function advanceLiveProduction(input: {
         audio_url: await viduReachableMedia(audioUrl, "audio"),
         ...(faceRef ? { ref_photo_url: await viduReachableMedia(faceRef, "image") } : {}),
       });
-      if (!started.ok || typeof started.json.task_id !== "string") throw new Error(`VIDU_LIPSYNC_${started.status}`);
+      if (!started.ok || typeof started.json.task_id !== "string") {
+        const errCode = typeof started.json.err_code === "string"
+          ? started.json.err_code
+          : typeof started.json.reason === "string"
+            ? started.json.reason
+            : typeof started.json.code === "string"
+              ? started.json.code
+              : "";
+        const detail = typeof started.json.message === "string" ? started.json.message.replace(/[^a-zA-Z0-9._ -]+/g, " ").slice(0, 80) : "";
+        console.error("[live-lipsync]", { status: started.status, json: started.json });
+        throw new Error(errCode || detail ? `VIDU_LIPSYNC_${started.status}_${[errCode, detail].filter(Boolean).join("_")}` : `VIDU_LIPSYNC_${started.status}`);
+      }
       shot.lipsyncTaskId = started.json.task_id;
       state.providers.push({ provider: "vidu", model: "lip-sync", purpose: "lipsync", shotId: shot.id, estimatedUsd: lipsyncQuote.usd, actualUsd: null, result: "started", reused: false });
       await recordCostEvent({

@@ -282,9 +282,10 @@ test("a joint dialogue plate is not auto-failed by a single-portrait color histo
   assert.equal(production.includes("if (bins.ffmpegExists)"), true);
   assert.equal(production.includes("state.status === \"failed\""), true);
   assert.equal(production.includes("padSpeechForLipsync"), true);
-  assert.equal(production.includes("VIDU_LIPSYNC_${started.status}_${errCode}"), true);
+  assert.equal(production.includes("[live-lipsync]"), true);
   const reachable = readFileSync(new URL("../server/studio/live-local-media.ts", import.meta.url), "utf8");
   assert.equal(reachable.includes("if (isPrivateBlobUrl(url)) return reachablePrivateMedia(url, kind);"), true);
+  assert.equal(reachable.includes(".${extension}"), true);
   const dialogue = readFileSync(new URL("../server/studio/live-dialogue-job.ts", import.meta.url), "utf8");
   assert.equal(dialogue.includes("Math.max(1.05, window.duration)"), true);
   const montage = readFileSync(new URL("../server/studio/live-montage-job.ts", import.meta.url), "utf8");
