@@ -122,12 +122,13 @@ function imageDataUrl(bytes: Buffer, contentType: string): string {
   return `data:${mime};base64,${bytes.toString("base64")}`;
 }
 
-async function reachablePrivateImage(url: string): Promise<string> {
+async function reachablePrivateMedia(url: string, kind: "image" | "audio" | "video"): Promise<string> {
   const response = await downloadStudioMedia(url);
   if (!response.ok) throw new Error("MEDIA_DOWNLOAD_FAILED");
   const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length >= VIDU_INLINE_IMAGE_MAX_BYTES) throw new Error("VIDU_IMAGE_TOO_LARGE");
-  const contentType = response.headers.get("content-type") || "image/png";
+  if (kind === "image" && bytes.length >= VIDU_INLINE_IMAGE_MAX_BYTES) throw new Error("VIDU_IMAGE_TOO_LARGE");
+  const fallbackType = kind === "image" ? "image/png" : kind === "audio" ? "audio/mpeg" : "video/mp4";
+  const contentType = response.headers.get("content-type") || fallbackType;
   const uploaded = await uploadPublicBlob({
     pathname: `studio/provider-handoff/${createHash("sha256").update(bytes).digest("hex").slice(0, 24)}`,
     body: bytes,
@@ -143,7 +144,7 @@ async function reachablePrivateImage(url: string): Promise<string> {
 
 export async function viduReachableMedia(url: string, kind: "image" | "audio" | "video"): Promise<string> {
   if (url.startsWith("data:")) return url;
-  if (kind === "image" && isPrivateBlobUrl(url)) return reachablePrivateImage(url);
+  if (isPrivateBlobUrl(url)) return reachablePrivateMedia(url, kind);
   if (url.startsWith("https://")) return url;
   if (!isLiveLocalMediaUrl(url)) return url;
   const media = await readLiveLocalMedia(url);

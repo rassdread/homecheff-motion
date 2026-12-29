@@ -1319,13 +1319,17 @@ export async function advanceLiveProduction(input: {
   if (state.status === "failed") {
     state.status = "generating";
     state.error = undefined;
-    state.providers = state.providers.map((row) => (
-      row.purpose === "dialogue" && row.result === "ok" && row.actualUsd == null && typeof row.estimatedUsd === "number"
-        ? { ...row, actualUsd: row.estimatedUsd }
-        : row
-    ));
+    state.providers = state.providers.map((row) => {
+      if (row.actualUsd != null || typeof row.estimatedUsd !== "number") return row;
+      if (row.purpose === "dialogue" && row.result === "ok") return { ...row, actualUsd: row.estimatedUsd };
+      if (row.purpose === "motion-1080p" && row.result === "started" && state.shots.some((shot) => shot.id === row.shotId && shot.motionUrl)) {
+        return { ...row, actualUsd: row.estimatedUsd, result: "ok" };
+      }
+      return row;
+    });
     const current = state.shots[state.cursor];
     if (current?.lipsyncTaskId && !current.lipsyncUrl) current.lipsyncTaskId = undefined;
+    if (current && !current.lipsyncUrl) current.lipsyncSegmentUrl = undefined;
     await saveState(project.id, state);
   }
 
@@ -1981,6 +1985,11 @@ export async function advanceLiveProduction(input: {
       }
       if (!url) return progress(project.id, state, 0);
       shot.motionUrl = await persistRemote(url, `studio/${input.userId}/live/${project.id}/${shot.id}-motion.mp4`, "video/mp4", input.userId);
+      const finishedMotion = [...state.providers].reverse().find((row) => row.purpose === "motion-1080p" && row.shotId === shot.id && row.result === "started");
+      if (finishedMotion && finishedMotion.actualUsd == null && typeof finishedMotion.estimatedUsd === "number") {
+        finishedMotion.actualUsd = finishedMotion.estimatedUsd;
+        finishedMotion.result = "ok";
+      }
       await completeCostEvent({ provider: "vidu", actionType: COST_ACTION.VIDU_RENDER, relatedJobId: shot.motionTaskId, status: "completed" }).catch(() => undefined);
       if (fase575PaidTestAllowed(input.email) && shot.plateUrl && shot.endPlateUrl) {
         const { inspectTransformationClip } = await import("@/server/studio/cheff-transformation-qc");
@@ -2096,12 +2105,26 @@ export async function advanceLiveProduction(input: {
         return progress(project.id, state, 0);
       }
       await assertViduBudget(lipsyncQuote.credits);
+      const turnAudio = shot.speechTurnUrls?.[shot.lipsyncTurnIndex] ?? shot.speechUrl;
+      const paddedTurnAudio = turnAudio
+        ? await padSpeechForLipsync({
+          speechUrl: turnAudio,
+          speechSeconds: shot.speechTurnSeconds?.[shot.lipsyncTurnIndex],
+          shotSeconds: Math.max(1.05, shot.speechTurnSeconds?.[shot.lipsyncTurnIndex] ?? 1.05),
+          ownerId: input.userId,
+          projectId: project.id,
+          shotId: `${shot.id}-turn-${shot.lipsyncTurnIndex}`,
+        })
+        : turnAudio;
       const started = await vidu("POST", "/ent/v2/lip-sync", {
         video_url: await viduReachableMedia(shot.lipsyncSegmentUrl, "video"),
-        audio_url: await viduReachableMedia(shot.speechTurnUrls?.[shot.lipsyncTurnIndex] ?? shot.speechUrl, "audio"),
+        audio_url: await viduReachableMedia(paddedTurnAudio, "audio"),
         ...(faceRef ? { ref_photo_url: await viduReachableMedia(faceRef, "image") } : {}),
       });
-      if (!started.ok || typeof started.json.task_id !== "string") throw new Error(`VIDU_LIPSYNC_${started.status}`);
+      if (!started.ok || typeof started.json.task_id !== "string") {
+        const errCode = typeof started.json.err_code === "string" ? started.json.err_code : "";
+        throw new Error(errCode ? `VIDU_LIPSYNC_${started.status}_${errCode}` : `VIDU_LIPSYNC_${started.status}`);
+      }
       shot.lipsyncTaskId = started.json.task_id;
       state.providers.push({ provider: "vidu", model: "lip-sync", purpose: "lipsync", shotId: `${shot.id}-${turn.speaker}`, estimatedUsd: lipsyncQuote.usd, actualUsd: null, result: "started", reused: false });
       await saveState(project.id, state);

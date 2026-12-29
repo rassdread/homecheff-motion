@@ -121,9 +121,11 @@ export async function assembleLiveDialogue(input: {
       await writeFile(motion, await download(input.motionUrl));
       const windows = speechTurnWindows(input.turnSeconds ?? [input.shotSeconds ?? 5], input.shotSeconds ?? 5);
       const window = windows[input.turnIndex ?? 0] ?? windows[0]!;
+      const duration = Math.max(1.05, window.duration);
+      const start = Math.max(0, Math.min(window.start, Math.max(0, (input.shotSeconds ?? 5) - duration)));
       const out = path.join(dir, "turn.mp4");
       await run(bins.ffmpegPath, [
-        "-y", "-ss", window.start.toFixed(3), "-i", motion, "-t", window.duration.toFixed(3),
+        "-y", "-ss", start.toFixed(3), "-i", motion, "-t", duration.toFixed(3),
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an", out,
       ]);
       const url = await persist(input.userId, `studio/${input.userId}/live/${input.projectId}/${input.shotId}-turn-${input.turnIndex ?? 0}.mp4`, out, "video/mp4");
