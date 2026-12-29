@@ -1072,6 +1072,19 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     else {
       const speechEnd = start + Math.min(shot.seconds, shot.speechSeconds ?? shot.seconds);
       if (end - speechEnd > 0.2) directedSilence.push({ start: Math.max(start, speechEnd - 0.5), end: end + 0.25, reason: "hold-after-line" });
+      const turnSeconds = shot.speechTurnSeconds ?? [];
+      if (turnSeconds.length > 1) {
+        let turnCursor = start;
+        for (let turn = 0; turn < turnSeconds.length - 1; turn += 1) {
+          turnCursor += turnSeconds[turn] ?? 0;
+          directedSilence.push({
+            start: Math.max(start, turnCursor - 0.35),
+            end: Math.min(end, turnCursor + 0.5),
+            reason: "dialogue-turn-gap",
+          });
+          turnCursor += 0.12;
+        }
+      }
     }
     silenceWalk += shot.seconds;
   }

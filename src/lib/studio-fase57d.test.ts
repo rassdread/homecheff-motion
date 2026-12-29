@@ -33,6 +33,13 @@ test("unexpected silence is detected and a directed pause stays allowed", () => 
     durationSeconds: 38.04,
     directed: [{ start: 27, end: 33, reason: "comic" }],
   }).length, 0);
+  const turnGap = parseSilenceDetect("silence_start: 2.10\nsilence_end: 2.57 | silence_duration: 0.47\n");
+  assert.equal(unexpectedSilences({ windows: turnGap, durationSeconds: 5 }).length, 1);
+  assert.equal(unexpectedSilences({
+    windows: turnGap,
+    durationSeconds: 5,
+    directed: [{ start: 1.97, end: 2.82, reason: "dialogue-turn-gap" }],
+  }).length, 0);
 });
 
 test("needs_human never auto-approves and recurring QC excludes the blind set", () => {

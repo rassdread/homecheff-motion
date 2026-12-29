@@ -281,6 +281,8 @@ test("a joint dialogue plate is not auto-failed by a single-portrait color histo
   assert.equal(production.includes("assembleLiveDialogue(body)"), true);
   assert.equal(production.includes("if (bins.ffmpegExists)"), true);
   assert.equal(production.includes("state.status === \"failed\""), true);
+  const montage = readFileSync(new URL("../server/studio/live-montage-job.ts", import.meta.url), "utf8");
+  assert.equal(montage.includes("dialogue-turn-gap"), true);
 });
 
 test("isolated paid certification spends the StudioWallet and leaves central HC untouched", () => {
