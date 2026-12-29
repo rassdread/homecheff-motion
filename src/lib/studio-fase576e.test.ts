@@ -273,6 +273,9 @@ test("a joint dialogue plate is not auto-failed by a single-portrait color histo
   assert.equal(production.includes("!blocked && !state.firstApproval"), true);
   assert.equal(production.includes("actualUsd: speechUsd, result: \"ok\""), true);
   assert.equal(production.includes("UNKNOWN_COST_BLOCKS_PAID_CALL"), true);
+  assert.equal(production.includes("assembleLiveDialogue(body)"), true);
+  assert.equal(production.includes("if (bins.ffmpegExists)"), true);
+  assert.equal(production.includes("state.status === \"failed\""), true);
 });
 
 test("isolated paid certification spends the StudioWallet and leaves central HC untouched", () => {

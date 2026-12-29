@@ -258,7 +258,25 @@ async function download(url: string): Promise<Buffer> {
   return Buffer.from(await res.arrayBuffer());
 }
 
-async function callLiveDialogueWorker(body: Record<string, unknown>): Promise<{ url: string; seconds?: number; turnSeconds?: number[] }> {
+async function callLiveDialogueWorker(body: {
+  userId: string;
+  projectId: string;
+  shotId: string;
+  action: "concat-speech" | "trim-turn" | "concat-picture" | "website-clip";
+  speechUrls?: string[];
+  motionUrl?: string;
+  pictureUrls?: string[];
+  turnIndex?: number;
+  turnSeconds?: number[];
+  shotSeconds?: number;
+  stillPaths?: string[];
+}): Promise<{ url: string; seconds?: number; turnSeconds?: number[] }> {
+  const bins = await resolveFfmpegBinaries();
+  if (bins.ffmpegExists) {
+    const { assembleLiveDialogue } = await import("@/server/studio/live-dialogue-job");
+    const assembled = await assembleLiveDialogue(body);
+    return { url: assembled.url, seconds: assembled.seconds, turnSeconds: assembled.turnSeconds };
+  }
   const base = getVideoWorkerBaseUrl();
   const secret = getVideoWorkerSecret();
   if (!base || !secret) throw new Error("WORKER_DIALOGUE_UNAVAILABLE");
@@ -1301,6 +1319,11 @@ export async function advanceLiveProduction(input: {
   if (state.status === "failed") {
     state.status = "generating";
     state.error = undefined;
+    state.providers = state.providers.map((row) => (
+      row.purpose === "dialogue" && row.result === "ok" && row.actualUsd == null && typeof row.estimatedUsd === "number"
+        ? { ...row, actualUsd: row.estimatedUsd }
+        : row
+    ));
     const current = state.shots[state.cursor];
     if (current?.lipsyncTaskId && !current.lipsyncUrl) current.lipsyncTaskId = undefined;
     await saveState(project.id, state);
