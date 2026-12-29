@@ -290,6 +290,7 @@ test("a joint dialogue plate is not auto-failed by a single-portrait color histo
   assert.equal(dialogue.includes("Math.max(1.05, window.duration)"), true);
   const turns = readFileSync(new URL("./studio-live-speech-turns.ts", import.meta.url), "utf8");
   assert.equal(turns.includes("if (shot.localPicture) return Boolean(shot.motionUrl);"), true);
+  assert.equal(production.includes("if (!shot.localPicture || shot.motionUrl) continue;"), true);
   const montage = readFileSync(new URL("../server/studio/live-montage-job.ts", import.meta.url), "utf8");
   assert.equal(montage.includes("dialogue-turn-gap"), true);
   assert.equal(montage.includes("color=c=0x10261C:s=1080x1920"), true);

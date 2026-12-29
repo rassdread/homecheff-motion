@@ -554,6 +554,24 @@ async function makePlate(input: { prompt: string; refs: Array<{ bytes: Buffer; c
 
 async function finish(projectId: string, ownerId: string, state: LiveState): Promise<LiveState> {
   const previewKind = mayStartMotionForCustomer(state) ? "final" : "storyboard";
+  if (previewKind === "final") {
+    const project = await prisma.animationProject.findFirst({ where: { id: projectId, ownerId }, select: { studioHandoffJson: true } });
+    const live = readState(project?.studioHandoffJson) ?? state;
+    let changed = false;
+    for (const shot of live.shots) {
+      if (!shot.localPicture || shot.motionUrl) continue;
+      const website = await callLiveDialogueWorker({
+        userId: ownerId,
+        projectId,
+        shotId: shot.id,
+        action: "website-clip",
+        shotSeconds: shot.seconds,
+      });
+      shot.motionUrl = website.url;
+      changed = true;
+    }
+    if (changed) await saveState(projectId, live);
+  }
   const bins = await resolveFfmpegBinaries();
   if (bins.ffmpegExists) {
     const done = await finishLiveMontage({ userId: ownerId, projectId, previewKind, force: previewKind === "storyboard", forceNewVersion: true, versionNote: previewKind === "storyboard" ? "Voorlopige storyboardvideo" : "Definitieve montage" });
@@ -1330,6 +1348,8 @@ export async function advanceLiveProduction(input: {
     const current = state.shots[state.cursor];
     if (current?.lipsyncTaskId && !current.lipsyncUrl) current.lipsyncTaskId = undefined;
     if (current && !current.lipsyncUrl) current.lipsyncSegmentUrl = undefined;
+    const nextCursor = state.shots.findIndex((shot) => !shotPictureReady(shot));
+    state.cursor = nextCursor < 0 ? state.shots.length : nextCursor;
     await saveState(project.id, state);
   }
 
