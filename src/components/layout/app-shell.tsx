@@ -8,6 +8,8 @@ import { StudioSessionIdentityGuard } from "@/components/identity/studio-session
 import { StudioAffiliateReferralBinder } from "@/components/affiliate/studio-affiliate-referral-binder";
 import { StudioUtmCapture } from "@/components/acquisition/studio-utm-capture";
 import { StudioCookieBanner } from "@/components/layout/studio-cookie-banner";
+import { StudioMetaVisit } from "@/components/acquisition/studio-meta-visit";
+import { studioMetaDeliveryConfig } from "@/server/acquisition/studio-meta";
 
 type AppShellProps = {
   children: ReactNode;
@@ -15,6 +17,7 @@ type AppShellProps = {
 };
 
 export function AppShell({ children, locale }: AppShellProps) {
+  const metaAvailable = Boolean(studioMetaDeliveryConfig());
   return (
     <LocaleSeedProvider locale={locale}>
     <StudioSessionIdentityGuard>
@@ -24,11 +27,12 @@ export function AppShell({ children, locale }: AppShellProps) {
         <Suspense fallback={null}>
           <StudioAffiliateReferralBinder />
           <StudioUtmCapture />
+          {metaAvailable ? <StudioMetaVisit /> : null}
         </Suspense>
         <div className="flex min-w-0 w-full flex-col overflow-visible">
           <AppShellChrome>{children}</AppShellChrome>
         </div>
-        <StudioCookieBanner />
+        <StudioCookieBanner metaAvailable={metaAvailable} />
       </div>
     </StudioSessionIdentityGuard>
     </LocaleSeedProvider>

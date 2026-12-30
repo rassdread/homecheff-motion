@@ -322,6 +322,8 @@ model User {
   editorCanvasProjects EditorCanvasProject[]
   homeCheffProjects    HomeCheffProject[]
   studioAccount        StudioAccount?
+  studioMarketingConsent StudioMarketingConsent?
+  studioMarketingCheckouts StudioMarketingCheckout[]
   studioWallet         StudioWallet?
   studioLedgerEntries  StudioLedgerEntry[]
   studioAutoTopUpAttempts StudioAutoTopUpAttempt[]
@@ -338,6 +340,37 @@ model User {
   tiktokPublishJobs      TikTokPublishJob[]
   tiktokMediaGrants      TikTokMediaGrant[]
   tiktokMusicFavorites   TikTokMusicFavorite[]
+}
+
+/// Explicit opt-in; absence or expiration never authorizes server-side Meta delivery.
+model StudioMarketingConsent {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  policy    Int
+  grantedAt DateTime?
+  expiresAt DateTime?
+  revokedAt DateTime?
+  adClick   String?
+}
+
+/// Opaque delivery receipts only; no Meta payloads, consent identifiers, or payment data.
+model StudioMarketingDelivery {
+  eventId      String   @id
+  createdAt   DateTime @default(now())
+  claimedUntil DateTime
+  deliveredAt DateTime?
+}
+
+model StudioMarketingCheckout {
+  sessionId  String   @id
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agent      String
+  path       String
+  grantedAt  DateTime
+  expiresAt  DateTime
+
+  @@index([expiresAt])
 }
 
 /** HomeCheff Studio account — plan, billing, credit policy (1:1 with User). */
@@ -1073,6 +1106,8 @@ model StudioGenerationJob {
   attempt            Int      @default(0)
   maxAttempts        Int      @default(1)
   startedAt          DateTime?
+  /** First committed worker claim for Studio acquisition reporting. Never resets on retry. */
+  firstProductionStartedAt DateTime?
   completedAt        DateTime?
   failedAt           DateTime?
   cancelledAt        DateTime?

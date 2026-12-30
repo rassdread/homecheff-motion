@@ -28,6 +28,16 @@ export function concurrencyLimit(raw = process.env.LIVE_PRODUCTION_CONCURRENCY):
   return Math.min(8, parsed);
 }
 
+/** Use in the atomic queued → generating claim only. A retry is not a new start. */
+export function liveProductionClaimData(attempt: number, now = new Date()) {
+  return {
+    status: "generating",
+    startedAt: now,
+    attempt: attempt + 1,
+    ...(attempt === 0 ? { firstProductionStartedAt: now } : {}),
+  };
+}
+
 export function canClaimJob(input: {
   job: QueueJob;
   runningCount: number;

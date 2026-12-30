@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { useLocale } from "@/i18n/client";
 import {
   captureStudioUtmFirstTouch,
   clearPersistedStudioUtm,
@@ -12,6 +13,8 @@ import { readStudioCookieConsent, STUDIO_COOKIE_CONSENT_KEY } from "@/components
  * Captures first-touch UTMs only after optional cookie consent.
  */
 export function StudioUtmCapture() {
+  const [locale] = useLocale();
+  const announcedCapture = useRef<string | null>(null);
   useEffect(() => {
     const run = () => {
       if (readStudioCookieConsent() !== "optional") {
@@ -19,7 +22,7 @@ export function StudioUtmCapture() {
         return;
       }
       const params = new URLSearchParams(window.location.search);
-      const capture = captureStudioUtmFirstTouch(params, window.location.pathname);
+      const capture = captureStudioUtmFirstTouch(params, window.location.pathname, locale === "nl" ? "nl" : "en");
       if (!hasStudioUtmSignal(capture) || !capture) return;
 
       const w = window as Window & {
@@ -27,7 +30,8 @@ export function StudioUtmCapture() {
         dataLayer?: Record<string, unknown>[];
       };
       const canEmitAnalytics = typeof w.gtag === "function" || Array.isArray(w.dataLayer);
-      if (!canEmitAnalytics) return;
+      if (!canEmitAnalytics || announcedCapture.current === capture.captured_at) return;
+      announcedCapture.current = capture.captured_at;
 
       const payload = {
         product: "studio",
@@ -59,7 +63,7 @@ export function StudioUtmCapture() {
       window.removeEventListener("studio-cookie-consent", run);
       window.removeEventListener("storage", clearIfRevokedInAnotherTab);
     };
-  }, []);
+  }, [locale]);
 
   return null;
 }

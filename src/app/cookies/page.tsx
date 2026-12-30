@@ -3,6 +3,7 @@ import Link from "next/link";
 import { StudioCookiePreferences } from "@/components/layout/studio-cookie-preferences";
 import { buildPageMetadata } from "@/lib/seo/site-metadata";
 import { PublicReadablePage } from "@/components/seo/public-readable-page";
+import { studioMetaDeliveryConfig } from "@/server/acquisition/studio-meta";
 
 export const metadata: Metadata = {
   ...buildPageMetadata({
@@ -23,7 +24,7 @@ export default function StudioCookiesPage() {
         <p>Sessie- en beveiligingscookies zijn nodig om in te loggen en Studio te gebruiken. Die cookies vragen geen marketingtoestemming.</p>
         <h2 className="text-xl font-semibold pt-4">Optioneel</h2>
         <p>Campagne- en affiliatiecookies worden alleen gezet nadat je optionele cookies toestaat. Je kunt die keuze later intrekken.</p>
-        <StudioCookiePreferences />
+        <StudioCookiePreferences metaAvailable={Boolean(studioMetaDeliveryConfig())} />
         <h2 className="text-xl font-semibold pt-4">Betalen</h2>
         <p>Stripe kan cookies zetten tijdens Checkout of het klantportaal.</p>
       </section>

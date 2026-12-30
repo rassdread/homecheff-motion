@@ -4,7 +4,8 @@
  */
 
 import { prisma } from "@/lib/prisma";
-import { canClaimJob, concurrencyLimit, LIVE_PRODUCTION_CAPABILITY, liveJobKey, STALE_LOCK_MS } from "@/lib/studio-live-queue";
+import { canClaimJob, concurrencyLimit, LIVE_PRODUCTION_CAPABILITY, liveJobKey, liveProductionClaimData, STALE_LOCK_MS } from "@/lib/studio-live-queue";
+import { notifyStudioProductionStart } from "@/server/acquisition/notify-studio-production-start";
 import { advanceLiveProduction, readLiveProduction } from "@/server/studio/customer-live-production";
 import { recordOrchestrationCost } from "@/server/studio/live-cost-recorder";
 import { paidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
@@ -174,10 +175,11 @@ export async function processLiveProductionQueue(limit = 1, localOnly = process.
     if (!claimable) continue;
     const locked = await prisma.studioGenerationJob.updateMany({
       where: { id: job.id, status: "queued", attempt: job.attempt },
-      data: { status: "generating", startedAt: new Date(), attempt: job.attempt + 1 },
+      data: liveProductionClaimData(job.attempt),
     });
     if (locked.count !== 1) continue;
     claimed += 1;
+    if (job.attempt === 0) notifyStudioProductionStart(job.id);
     const heartbeat = setInterval(() => {
       void prisma.studioGenerationJob.updateMany({
         where: { id: job.id, status: "generating", attempt: job.attempt + 1 },

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveUser } from "@/server/auth/permissions";
 import {
@@ -22,8 +22,22 @@ import {
   SUBSCRIPTION_CHECKOUT_PAUSED,
 } from "@/lib/studio-subscription-checkout-guard";
 import { readStudioUtmFromCookies } from "@/server/acquisition/read-studio-utm-cookie";
-import { upsertStudioAcquisitionFirstTouch } from "@/server/acquisition/studio-acquisition";
+import { readStudioCheckoutCampaignTouch, upsertStudioAcquisitionFirstTouch } from "@/server/acquisition/studio-acquisition";
 import { ensureStudioAccount } from "@/server/studio-account/ensure-studio-account";
+import { sendStudioMetaEvents, studioMetaCheckoutEvents, studioMetaDeliveryConfig } from "@/server/acquisition/studio-meta";
+import { saveStudioMarketingCheckout } from "@/server/acquisition/studio-account-marketing";
+
+function measureCheckout(request: Request, sessionId: string, kind: "subscription" | "credit_pack") {
+  const config = studioMetaDeliveryConfig();
+  if (!config) return;
+  const events = studioMetaCheckoutEvents(config, request, { sessionId, kind });
+  if (events.length) after(async () => { await sendStudioMetaEvents(config, events); });
+}
+
+async function measureCentralCheckout(request: Request, userId: string, sessionId: string, kind: "subscription" | "credit_pack") {
+  if (studioMetaDeliveryConfig()) await saveStudioMarketingCheckout(request, userId, sessionId).catch(() => undefined);
+  measureCheckout(request, sessionId, kind);
+}
 
 export async function POST(request: Request) {
   const user = await requireActiveUser();
@@ -128,6 +142,7 @@ export async function POST(request: Request) {
         billingInterval,
         successUrl,
         cancelUrl,
+        campaignTouch: await readStudioCheckoutCampaignTouch(user.id, acquisitionUtm).catch(() => null),
       });
       if (!central.ok || !central.json || !(central.json as { ok?: boolean }).ok) {
         const err = central.json as { code?: string; message?: string };
@@ -137,6 +152,7 @@ export async function POST(request: Request) {
         );
       }
       const data = central.json as { checkoutUrl: string; checkoutSessionId: string };
+      if (data.checkoutUrl && data.checkoutSessionId) await measureCentralCheckout(request, user.id, data.checkoutSessionId, "subscription");
       return NextResponse.json({ ok: true, url: data.checkoutUrl, sessionId: data.checkoutSessionId, central: true });
     }
 
@@ -172,6 +188,7 @@ export async function POST(request: Request) {
     if ("error" in result) {
       return NextResponse.json({ error: result.error, code: "CHECKOUT_FAILED" }, { status: 503 });
     }
+    if (result.url) measureCheckout(request, result.sessionId, "subscription");
     return NextResponse.json({ ok: true, ...result, central: false }, { status: 200 });
   }
 
@@ -205,6 +222,7 @@ export async function POST(request: Request) {
         packId: pack.slug,
         successUrl,
         cancelUrl,
+        campaignTouch: await readStudioCheckoutCampaignTouch(user.id, acquisitionUtm).catch(() => null),
       });
       if (!central.ok || !central.json || !(central.json as { ok?: boolean }).ok) {
         const err = central.json as { code?: string; message?: string };
@@ -214,6 +232,7 @@ export async function POST(request: Request) {
         );
       }
       const data = central.json as { checkoutUrl: string; checkoutSessionId: string };
+      if (data.checkoutUrl && data.checkoutSessionId) await measureCentralCheckout(request, user.id, data.checkoutSessionId, "credit_pack");
       return NextResponse.json({ ok: true, url: data.checkoutUrl, sessionId: data.checkoutSessionId, central: true });
     }
     if (!(await isStripeCheckoutAvailable())) {
@@ -239,6 +258,7 @@ export async function POST(request: Request) {
     if ("error" in result) {
       return NextResponse.json({ error: result.error, code: "CHECKOUT_FAILED" }, { status: 503 });
     }
+    if (result.url) measureCheckout(request, result.sessionId, "credit_pack");
     return NextResponse.json({ ok: true, ...result }, { status: 200 });
   }
 

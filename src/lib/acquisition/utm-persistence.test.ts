@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  captureStudioUtmFirstTouch,
   clearPersistedStudioUtm,
+  hasStudioUtmSignal,
+  parseStudioUtmCookieValue,
   readUtmFromSearchParams,
   scrubUtmValue,
   STUDIO_UTM_COOKIE,
@@ -61,6 +64,45 @@ describe("studio utm persistence", () => {
     assert.equal(meta.landing_path, "/pricing");
     assert.equal(meta.first_touch_at, "2026-09-02T12:00:00.000Z");
     assert.equal(meta.utm_campaign, undefined);
+  });
+
+  it("keeps Meta campaign, ad set and ad IDs separate in first-party attribution", () => {
+    const capture = readUtmFromSearchParams(
+      new URLSearchParams("utm_id=1234&adset_id=5678&ad_id=9876&fbclid=click-reference"),
+      "/make-ai-video",
+      "en",
+    );
+    assert.ok(hasStudioUtmSignal(capture));
+    assert.ok(capture);
+    assert.equal(capture.utm_id, "1234");
+    assert.equal(capture.adset_id, "5678");
+    assert.equal(capture.ad_id, "9876");
+    assert.equal(capture.landing_path, "/make-ai-video");
+    assert.equal(capture.landing_locale, "en");
+    assert.equal(utmQueryString(capture), "utm_id=1234&adset_id=5678&ad_id=9876");
+    assert.deepEqual(parseStudioUtmCookieValue(encodeURIComponent(JSON.stringify(capture))), capture);
+    assert.equal("fbclid" in capture, false);
+    assert.equal(Object.keys(studioUtmToStripeMetadata(capture)).includes("ad_id"), false);
+  });
+
+  it("does not capture private routes or carry non-allowlisted cookie fields", () => {
+    const params = new URLSearchParams("utm_source=meta&ad_id={{ad.id}}");
+    assert.equal(captureStudioUtmFirstTouch(params, "/projects/private-id", "en"), null);
+    const cap = readUtmFromSearchParams(params, "/pricing", "nl");
+    assert.equal(cap?.ad_id, undefined);
+    const parsed = parseStudioUtmCookieValue(JSON.stringify({
+      captured_at: new Date().toISOString(),
+      utm_source: "meta%20campaign",
+      utm_content: { unexpected: "object" },
+      landing_path: "/pricing?private=value",
+      landing_locale: "nl",
+      email: "not-an-attribution-field",
+    }));
+    assert.deepEqual(parsed, { captured_at: parsed?.captured_at, utm_source: "meta%20campaign" });
+    assert.equal(parseStudioUtmCookieValue(JSON.stringify({
+      captured_at: new Date(Date.now() - 31 * 86_400_000).toISOString(),
+      utm_source: "meta",
+    })), null);
   });
 
   it("clears the Studio campaign cookie even when session storage is blocked", (t) => {

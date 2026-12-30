@@ -3,6 +3,7 @@
  */
 import { homecheffIdentityOrigin } from "@/lib/identity/sso/exchange-client";
 import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
+import type { StudioUtmCapture } from "@/lib/acquisition/utm-persistence";
 
 const TIMEOUT_MS = 8_000;
 
@@ -183,6 +184,7 @@ export async function createCentralPackCheckout(input: {
   packId: string;
   successUrl: string;
   cancelUrl: string;
+  campaignTouch?: StudioUtmCapture | null;
 }) {
   return growthFetch("/api/internal/studio/billing/pack-checkout", {
     method: "POST",
@@ -200,6 +202,7 @@ export async function createCentralStudioCheckout(input: {
   billingInterval?: "monthly" | "yearly";
   successUrl: string;
   cancelUrl: string;
+  campaignTouch?: StudioUtmCapture | null;
 }) {
   return growthFetch("/api/internal/studio/billing/checkout", {
     method: "POST",

@@ -6,6 +6,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   hasStudioUtmSignal,
+  parseStudioUtmCookieValue,
   type StudioUtmCapture,
 } from "@/lib/acquisition/utm-persistence";
 
@@ -24,36 +25,25 @@ export async function upsertStudioAcquisitionFirstTouch(
   capture: StudioUtmCapture | null | undefined,
 ): Promise<boolean> {
   if (!hasStudioUtmSignal(capture) || !capture) return false;
-
-  const account = await prisma.studioAccount.findUnique({
-    where: { userId },
-    select: { id: true, acquisitionFirstTouch: true },
-  });
-  if (!account) return false;
-  if (account.acquisitionFirstTouch != null) return false;
-
   const updated = await prisma.studioAccount.updateMany({
-    where: { userId, acquisitionFirstTouch: { equals: Prisma.DbNull } },
+    where: { userId, acquisitionFirstTouch: { equals: Prisma.AnyNull } },
     data: {
       acquisitionFirstTouch: capture as unknown as Prisma.InputJsonValue,
     },
   });
-  // Some drivers treat missing Json as null without DbNull filter match — fallback once.
-  if (updated.count === 0) {
-    const again = await prisma.studioAccount.findUnique({
-      where: { userId },
-      select: { acquisitionFirstTouch: true },
-    });
-    if (again?.acquisitionFirstTouch != null) return false;
-    await prisma.studioAccount.update({
-      where: { userId },
-      data: {
-        acquisitionFirstTouch: capture as unknown as Prisma.InputJsonValue,
-      },
-    });
-    return true;
-  }
-  return true;
+  return updated.count === 1;
+}
+
+export async function readStudioCheckoutCampaignTouch(userId: string, browserTouch: StudioUtmCapture | null) {
+  // Withdrawing optional campaign cookies removes this signal. The historical
+  // account snapshot alone does not authorize forwarding a new checkout touch.
+  if (!hasStudioUtmSignal(browserTouch)) return null;
+  const account = await prisma.studioAccount.findUnique({
+    where: { userId },
+    select: { acquisitionFirstTouch: true },
+  });
+  if (!account?.acquisitionFirstTouch) return null;
+  return parseStudioUtmCookieValue(JSON.stringify(account.acquisitionFirstTouch));
 }
 
 /**

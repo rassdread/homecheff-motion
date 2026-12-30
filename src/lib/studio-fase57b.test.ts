@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applyFinalApproval, applyFirstApproval, mayStartMotionForCustomer, readyNotificationAllowed, saveForLater } from "./studio-live-approval";
 import { dedupeNotifications, emailAllowed, notificationCopy, reminderDue, shouldSendReadyNotice } from "./studio-live-notifications";
-import { canClaimJob, duplicatePaidCall, liveJobKey, resumeAfterInterruption } from "./studio-live-queue";
+import { canClaimJob, duplicatePaidCall, liveJobKey, liveProductionClaimData, resumeAfterInterruption } from "./studio-live-queue";
 import { identityForNewEpisode, seriesAppliesToEpisode, seriesLibraryFromIdentity } from "./studio-series-library";
 import { homecheffSeriesIdentity } from "./studio-series-identity";
 import { classifyProviderEvent, localQcProductionCost } from "./studio-live-cost-ledger";
@@ -43,6 +43,16 @@ test("queue resume reopens a stale lock and a second paid start is treated as du
   assert.equal(canClaimJob({ job: stale[0]!, runningCount: 0, limit: 2 }), true);
   assert.equal(canClaimJob({ job: stale[0]!, runningCount: 2, limit: 2 }), false);
   assert.equal(duplicatePaidCall("task-1", true), true);
+});
+
+test("the first worker claim records one logical start; claiming a retry only refreshes the lock", () => {
+  const firstTime = new Date("2026-12-29T10:00:00Z");
+  const retryTime = new Date("2026-12-29T10:10:00Z");
+  const first = liveProductionClaimData(0, firstTime);
+  const retry = liveProductionClaimData(first.attempt, retryTime);
+  assert.deepEqual(first, { status: "generating", attempt: 1, startedAt: firstTime, firstProductionStartedAt: firstTime });
+  assert.deepEqual(retry, { status: "generating", attempt: 2, startedAt: retryTime });
+  assert.equal({ ...first, ...retry }.firstProductionStartedAt, firstTime);
 });
 
 test("a new episode title still uses the stored series identity", () => {

@@ -4,6 +4,8 @@
  * Keep SEPARATE from hc_studio_aff_ref (affiliate).
  */
 
+import { marketingLanguagePaths } from "@/lib/seo/marketing-locales";
+
 export const STUDIO_UTM_COOKIE = "hc_studio_utm_v1";
 export const STUDIO_UTM_STORAGE_KEY = "hc_studio_utm_v1";
 export const STUDIO_UTM_TTL_DAYS = 30;
@@ -17,7 +19,11 @@ export type StudioUtmCapture = {
   utm_campaign?: string;
   utm_content?: string;
   utm_term?: string;
+  utm_id?: string;
+  adset_id?: string;
+  ad_id?: string;
   landing_path?: string;
+  landing_locale?: "nl" | "en";
   captured_at: string;
 };
 
@@ -28,6 +34,17 @@ const UTM_KEYS = [
   "utm_content",
   "utm_term",
 ] as const;
+
+const AD_ID_KEYS = ["utm_id", "adset_id", "ad_id"] as const;
+const QUERY_KEYS = [...UTM_KEYS, ...AD_ID_KEYS] as const;
+
+function scrubAdId(value: unknown): string | undefined {
+  return typeof value === "string" && /^\d{1,32}$/.test(value) ? value : undefined;
+}
+
+export function studioCampaignLandingPath(value: unknown): string | undefined {
+  return typeof value === "string" && marketingLanguagePaths(value) ? value : undefined;
+}
 
 function cookieSecure(): boolean {
   return typeof window !== "undefined" && window.location.protocol === "https:";
@@ -44,6 +61,7 @@ export function scrubUtmValue(value: string | null | undefined): string | undefi
 export function readUtmFromSearchParams(
   params: URLSearchParams,
   landingPath?: string,
+  landingLocale?: "nl" | "en",
 ): StudioUtmCapture | null {
   const out: StudioUtmCapture = { captured_at: new Date().toISOString() };
   let hit = false;
@@ -54,9 +72,19 @@ export function readUtmFromSearchParams(
       hit = true;
     }
   }
+  for (const key of AD_ID_KEYS) {
+    const id = scrubAdId(params.get(key));
+    if (id) {
+      out[key] = id;
+      hit = true;
+    }
+  }
   if (!hit) return null;
-  const path = scrubUtmValue(landingPath);
-  if (path) out.landing_path = path;
+  const path = studioCampaignLandingPath(landingPath);
+  if (path) {
+    out.landing_path = path;
+    if (landingLocale) out.landing_locale = landingLocale;
+  }
   return out;
 }
 
@@ -90,22 +118,36 @@ export function clearPersistedStudioUtm(): void {
 
 export function parseStudioUtmCookieValue(raw: string | null | undefined): StudioUtmCapture | null {
   if (!raw) return null;
-  try {
-    const decoded = decodeURIComponent(raw);
-    const parsed = JSON.parse(decoded) as StudioUtmCapture;
-    if (!parsed || typeof parsed !== "object") return null;
-    if (typeof parsed.captured_at !== "string") return null;
-    return parsed;
-  } catch {
-    try {
-      const parsed = JSON.parse(raw) as StudioUtmCapture;
-      if (!parsed || typeof parsed !== "object") return null;
-      if (typeof parsed.captured_at !== "string") return null;
-      return parsed;
-    } catch {
-      return null;
+  // Next's cookies() may already have decoded the value. Parse JSON first to
+  // avoid decoding percent escapes inside campaign names a second time.
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); }
+  catch { try { parsed = JSON.parse(decodeURIComponent(raw)); } catch { return null; } }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const record = parsed as Record<string, unknown>;
+  if (typeof record.captured_at !== "string") return null;
+  const timestamp = Date.parse(record.captured_at);
+  const now = Date.now();
+  if (!Number.isFinite(timestamp) || timestamp > now + 60_000
+    || now - timestamp > STUDIO_UTM_TTL_DAYS * 86_400_000) return null;
+  const result: StudioUtmCapture = { captured_at: new Date(timestamp).toISOString() };
+  for (const key of UTM_KEYS) {
+    const value = record[key];
+    const clean = typeof value === "string" ? scrubUtmValue(value) : undefined;
+    if (clean) result[key] = clean;
+  }
+  for (const key of AD_ID_KEYS) {
+    const clean = scrubAdId(record[key]);
+    if (clean) result[key] = clean;
+  }
+  const path = studioCampaignLandingPath(record.landing_path);
+  if (path) {
+    result.landing_path = path;
+    if (record.landing_locale === "nl" || record.landing_locale === "en") {
+      result.landing_locale = record.landing_locale;
     }
   }
+  return result;
 }
 
 export function readPersistedStudioUtm(): StudioUtmCapture | null {
@@ -113,7 +155,8 @@ export function readPersistedStudioUtm(): StudioUtmCapture | null {
   try {
     const fromSession = window.sessionStorage.getItem(STUDIO_UTM_STORAGE_KEY);
     if (fromSession) {
-      return JSON.parse(fromSession) as StudioUtmCapture;
+      const capture = parseStudioUtmCookieValue(fromSession);
+      if (capture) return capture;
     }
   } catch {
     /* fall through */
@@ -135,11 +178,13 @@ export function readPersistedStudioUtm(): StudioUtmCapture | null {
 export function captureStudioUtmFirstTouch(
   params: URLSearchParams,
   landingPath: string,
+  landingLocale?: "nl" | "en",
 ): StudioUtmCapture | null {
+  if (!studioCampaignLandingPath(landingPath)) return null;
   const existing = readPersistedStudioUtm();
-  if (existing?.utm_source || existing?.utm_campaign) return existing;
-  const next = readUtmFromSearchParams(params, landingPath);
-  if (!next) return existing;
+  if (hasStudioUtmSignal(existing)) return existing;
+  const next = readUtmFromSearchParams(params, landingPath, landingLocale);
+  if (!hasStudioUtmSignal(next) || !next) return existing;
   persistStudioUtm(next);
   return next;
 }
@@ -147,7 +192,7 @@ export function captureStudioUtmFirstTouch(
 export function utmQueryString(capture: StudioUtmCapture | null): string {
   if (!capture) return "";
   const sp = new URLSearchParams();
-  for (const key of UTM_KEYS) {
+  for (const key of QUERY_KEYS) {
     const v = capture[key];
     if (v) sp.set(key, v);
   }
@@ -162,7 +207,7 @@ export function withStudioUtm(href: string): string {
   const qs = utmQueryString(capture);
   if (!qs) return href;
   const u = new URL(href, window.location.origin);
-  for (const key of UTM_KEYS) {
+  for (const key of QUERY_KEYS) {
     if (!u.searchParams.has(key) && capture?.[key]) {
       u.searchParams.set(key, capture[key]!);
     }
@@ -194,5 +239,5 @@ export function studioUtmToStripeMetadata(
 }
 
 export function hasStudioUtmSignal(capture: StudioUtmCapture | null | undefined): boolean {
-  return Boolean(capture?.utm_source || capture?.utm_campaign);
+  return Boolean(capture?.utm_source || capture?.utm_campaign || capture?.utm_id);
 }
