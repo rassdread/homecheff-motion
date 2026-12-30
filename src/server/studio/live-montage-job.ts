@@ -43,7 +43,7 @@ import { overlappingWindowQc } from "@/lib/studio-live-finish-qc";
 import { defaultLiveDeliveryRequest, liveDeliveryComplete, liveDeliveryMissing } from "@/lib/studio-live-delivery-gate";
 import { customerDeliveryAllowed, finalExportQc } from "@/lib/studio-live-qc";
 import { measuredExportPeak, verifyLiveExport } from "@/lib/studio-live-export-verification";
-import { applyCaptionCorrection, existingCaptionCues, type LiveCaptionEdit } from "@/lib/studio-live-caption-revision";
+import { applyCaptionCorrection, existingCaptionCues, liveCaptionRenderArgs, type LiveCaptionEdit } from "@/lib/studio-live-caption-revision";
 import { liveMontageTimelineSnapshot, ownedMontageCaptionCues, parseOwnedMontageSource, restoreOwnedVersionTimeline, withOwnedMontageCaptionCorrection, type OWNED_MONTAGE_FORMAT } from "@/lib/studio-owned-montage";
 import { isCommercialSpeaker } from "@/lib/studio-homecheff-brand-voice";
 import { access } from "node:fs/promises";
@@ -1311,12 +1311,11 @@ export async function finishLiveCaptionRevision(input: { userId: string; project
       sourceDownload += performance.now() - sourceStarted;
       await writeFile(clean, bytes);
       const inputInfo = JSON.parse(await run(bins.ffprobePath, ["-v", "error", "-select_streams", "v:0",
-        "-show_entries", "stream=nb_frames:format=duration", "-of", "json", clean]));
+        "-show_entries", "stream=nb_frames,duration:format=duration", "-of", "json", clean]));
       const frameCount = Number(inputInfo.streams?.[0]?.nb_frames);
-      const duration = Number(inputInfo.format?.duration);
+      const duration = Number(inputInfo.streams?.[0]?.duration ?? inputInfo.format?.duration);
       if (!Number.isInteger(frameCount) || frameCount < 1 || !Number.isFinite(duration) || duration <= 0) throw new Error("CAPTIONS_INVALID_SOURCE");
-      await run(bins.ffmpegPath, ["-nostdin", "-y", "-threads", "2", "-i", clean, "-vf", `ass=${overlay}`,
-        "-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-crf", "18", "-c:a", "copy", "-movflags", "+faststart", result]);
+      await run(bins.ffmpegPath, liveCaptionRenderArgs(clean, overlay, result));
       return { result, duration, frameCount };
     };
     const fullFile = await render(brandedSource, "full");

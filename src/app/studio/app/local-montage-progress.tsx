@@ -10,13 +10,15 @@ export function LocalMontageProgress({ projectId, initial, en }: {
 }) {
   const [job, setJob] = useState(initial ?? null);
   const [disconnected, setDisconnected] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [followRetry, setFollowRetry] = useState<{ id: string } | null>(null);
 
   useEffect(() => {
-    if (initial?.status === "succeeded" || initial?.status === "failed") return;
+    if (!followRetry && (initial?.status === "succeeded" || initial?.status === "failed")) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const query = new URLSearchParams({ montageStatus: "1", projectId });
-    if (initial?.id) query.set("jobId", initial.id);
+    if (followRetry?.id || initial?.id) query.set("jobId", followRetry?.id ?? initial!.id);
     async function poll() {
       try {
         const reply = await fetch(`/api/studio/customer-production?${query}`, {
@@ -48,7 +50,34 @@ export function LocalMontageProgress({ projectId, initial, en }: {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [projectId, initial]);
+  }, [projectId, initial, followRetry]);
+
+  async function retry() {
+    if (!job?.retryable || retrying) return;
+    setRetrying(true);
+    try {
+      const response = await fetch("/api/studio/customer-production", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ retryMontageJobId: job.id }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      const body = await response.json() as { job?: LocalMontageJobStatus; code?: string };
+      if (body.code === "STALE_REVIEW_VERSION") {
+        setJob({ ...job, code: body.code, retryable: false });
+        return;
+      }
+      if (!response.ok || !body.job) throw new Error("RETRY_STATUS_UNAVAILABLE");
+      setJob(body.job);
+      setDisconnected(false);
+      setFollowRetry({ id: job.id });
+    } catch {
+      setDisconnected(true);
+      setFollowRetry({ id: job.id });
+    } finally {
+      setRetrying(false);
+    }
+  }
 
   if (!job && !disconnected) return null;
   return (
@@ -56,6 +85,9 @@ export function LocalMontageProgress({ projectId, initial, en }: {
       <p role="status">{disconnected
         ? en ? "Studio can’t check the status right now. This does not mean your edit failed." : "Studio kan de status nu niet ophalen. Dat betekent niet dat je bewerking is mislukt."
         : job ? localMontageStatusText(job, en) : ""}</p>
+      {job?.retryable ? <button className="s2-quiet" type="button" disabled={retrying || disconnected} onClick={() => void retry()}>
+        {en ? "Retry this edit (0 HC)" : "Probeer deze bewerking opnieuw (0 HC)"}
+      </button> : null}
       {job?.previewUrl && job.downloadUrl ? (
         <>
           <video controls src={job.previewUrl} style={{ width: "100%", maxWidth: 360 }} />

@@ -69,6 +69,7 @@ test("the persistent status lookup scopes project and job to their authenticated
     return {
       id: "job", storyboardId: request.projectId, status: "succeeded", metadataJson: { version: 3 },
       createdAt: new Date(0), startedAt: new Date(1000), completedAt: new Date(2000), errorCode: "", failedAt: null,
+      attempt: 1, maxAttempts: 2,
     };
   });
   assert.equal(await readLocalMontageJob("another-owner", request.projectId, "job", lookup), null);

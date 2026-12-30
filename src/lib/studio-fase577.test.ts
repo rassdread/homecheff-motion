@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { applyCaptionCorrection, existingCaptionCues, parseLiveCaptionEdit } from "./studio-live-caption-revision";
+import { applyCaptionCorrection, existingCaptionCues, liveCaptionRenderArgs, parseLiveCaptionEdit } from "./studio-live-caption-revision";
 import { measuredExportPeak, verifyLiveExport } from "./studio-live-export-verification";
 import { planUniversalDirectorTurn } from "./studio-universal-director";
 import { reuseLiveShot } from "./studio-live-shot-reuse";
@@ -78,7 +78,7 @@ test("the chat confirmation forwards the originally proposed version even if the
   assert.equal(confirmation?.reply, "Vraag de wijziging opnieuw aan.");
 });
 
-test("a synthetic caption revision burns corrected text, retains encoded audio and passes technical QC", (t) => {
+test("a caption revision of a nonzero-start export preserves frames and encoded audio and passes QC", (t) => {
   const require = createRequire(import.meta.url);
   const ffmpeg = require("ffmpeg-static") as string | null;
   const ffprobe = (require("ffprobe-static") as { path: string }).path;
@@ -90,12 +90,18 @@ test("a synthetic caption revision burns corrected text, retains encoded audio a
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const run = (args: string[]) => execFileSync(ffmpeg, ["-hide_banner", "-nostdin", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   run(["-v", "error", "-f", "lavfi", "-i", "color=c=black:s=1080x1920:r=24", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
-    "-t", "1", "-threads", "2", "-c:v", "libx264", "-c:a", "aac", "clean.mp4"]);
+    "-t", "1", "-threads", "2", "-c:v", "libx264", "-c:a", "aac", "-output_ts_offset", "0.083", "clean.mp4"]);
+  const start = (file: string) => JSON.parse(execFileSync(ffprobe, ["-v", "error", "-show_entries", "stream=codec_type,start_time", "-of", "json", file],
+    { cwd: dir, encoding: "utf8" })).streams as { codec_type: string; start_time: string }[];
+  const delta = (streams: ReturnType<typeof start>) => Number(streams.find(s => s.codec_type === "video")?.start_time)
+    - Number(streams.find(s => s.codec_type === "audio")?.start_time);
+  const inputStart = start("clean.mp4");
+  assert(Number(inputStart.find(s => s.codec_type === "video")?.start_time) > 0.05);
   const cues = applyCaptionCorrection([{ start: 0.1, end: 0.9, text: "Hallo oude versie" }], { from: "oude", to: "nieuwe" });
   assert(cues);
   writeFileSync(join(dir, "dialogue.ass"), liveSubtitleAss(cues), "utf8");
-  run(["-v", "error", "-threads", "2", "-i", "clean.mp4", "-vf", "ass=dialogue.ass",
-    "-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-crf", "18", "-c:a", "copy", "-movflags", "+faststart", "revision.mp4"]);
+  run(["-v", "error", ...liveCaptionRenderArgs("clean.mp4", "dialogue.ass", "revision.mp4")]);
+  assert(Math.abs(delta(inputStart) - delta(start("revision.mp4"))) < 0.003, "caption burn keeps the relative track start");
   const hash = (file: string) => run(["-v", "error", "-i", file, "-map", "0:a", "-c", "copy", "-f", "hash", "-"]);
   assert.equal(hash("clean.mp4"), hash("revision.mp4"));
   const luma = (file: string) => Number(run(["-v", "error", "-ss", "0.5", "-i", file, "-an", "-frames:v", "1",

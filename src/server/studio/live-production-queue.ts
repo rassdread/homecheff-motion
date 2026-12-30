@@ -123,7 +123,8 @@ export async function resumeStaleLiveJobs(localOnly = false): Promise<number> {
       where: { id: job.id, attempt: job.attempt, status: job.status, updatedAt: { lt: staleBefore } },
       data: local && job.attempt >= job.maxAttempts
         ? { status: "failed", failedAt: new Date(), errorCode: "LOCAL_MONTAGE_INTERRUPTED" }
-        : local ? { status: "queued", metadataJson: {} } : { status: "queued", attempt: job.attempt + 1 },
+        : local ? { status: "queued", startedAt: null, metadataJson: { queuedAt: new Date().toISOString() } }
+          : { status: "queued", attempt: job.attempt + 1 },
     });
   }
   return stale.length;

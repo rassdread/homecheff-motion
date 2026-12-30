@@ -15,9 +15,9 @@ import { finishOwnedMontage } from "@/server/studio/owned-montage-job";
 export const LOCAL_MONTAGE_ADAPTER = "studio-local-montage";
 type Request = { kind: "initial"; montage: OwnedMontageRequest } |
   { kind: "caption" | "timeline"; sourceVersion: number; instruction: string };
-type Metadata = { stage?: LocalMontageStage; version?: number; measurements?: LocalMontageMeasurements };
+type Metadata = { queuedAt?: string; stage?: LocalMontageStage; version?: number; measurements?: LocalMontageMeasurements };
 type StatusRow = Pick<StudioGenerationJob, "id" | "storyboardId" | "status" | "metadataJson" | "errorCode" |
-  "createdAt" | "startedAt" | "completedAt" | "failedAt">;
+  "createdAt" | "startedAt" | "completedAt" | "failedAt" | "attempt" | "maxAttempts">;
 export type LocalMontageProgress = {
   stage: (stage: LocalMontageStage) => Promise<void>;
   saved: (tx: Prisma.TransactionClient, version: number, measurements: LocalMontageMeasurements) => Promise<void>;
@@ -27,6 +27,8 @@ const publicErrors = new Set([
   "STALE_REVIEW_VERSION", "CAPTION_TEXT_NOT_UNIQUE", "CAPTIONS_SOURCE_MISSING", "TIMELINE_SOURCE_UNAVAILABLE",
   "MONTAGE_SOURCE_UNAVAILABLE", "MONTAGE_NEW_DRAFT_REQUIRED", "MONTAGE_SOURCE_CHANGED", "MONTAGE_MUSIC_RIGHTS_REQUIRED",
 ]);
+const canRetry = (job: StatusRow) => job.status === "failed" && job.attempt < job.maxAttempts &&
+  ["LOCAL_MONTAGE_FAILED", "LOCAL_MONTAGE_INTERRUPTED"].includes(job.errorCode);
 
 function serialize(job: StatusRow): LocalMontageJobStatus {
   const meta = job.metadataJson as Metadata | null;
@@ -36,8 +38,9 @@ function serialize(job: StatusRow): LocalMontageJobStatus {
     id: job.id, projectId: job.storyboardId!, status, version, stage: status === "processing" ? meta?.stage ?? null : null,
     ...(version ? localMontageMedia(job.storyboardId!, version) : { previewUrl: null, downloadUrl: null }),
     code: status === "failed" ? job.errorCode : null,
+    retryable: canRetry(job),
     measurements: status === "succeeded" ? meta?.measurements ?? null : null,
-    queuedAt: job.createdAt.toISOString(), startedAt: job.startedAt?.toISOString() ?? null,
+    queuedAt: meta?.queuedAt ?? job.createdAt.toISOString(), startedAt: job.startedAt?.toISOString() ?? null,
     completedAt: (job.completedAt ?? job.failedAt)?.toISOString() ?? null,
   };
 }
@@ -49,6 +52,31 @@ export async function readLocalMontageJob(ownerId: string, projectId?: string, j
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
   return job ? serialize(job) : null;
+}
+
+export async function retryLocalMontageJob(ownerId: string, jobId: string) {
+  const where = { id: jobId, ownerId, capability: LIVE_PRODUCTION_CAPABILITY, providerAdapter: LOCAL_MONTAGE_ADAPTER };
+  const job = await prisma.studioGenerationJob.findFirst({ where });
+  if (!job) throw new Error("JOB_NOT_FOUND");
+  if (!canRetry(job)) return serialize(job);
+  const input = job.inputSnapshotJson as Request | null;
+  if (!job.storyboardId || !input) throw new Error("JOB_NOT_FOUND");
+  const project = await prisma.animationProject.findFirst({
+    where: { ownerId, id: job.storyboardId },
+    select: { studioHandoffJson: true, status: true },
+  });
+  if (!project) throw new Error("JOB_NOT_FOUND");
+  const live = readLiveProductionState(project.studioHandoffJson);
+  if (input.kind === "initial" ? live || !["draft", "concept"].includes(project.status)
+    : !live || !["completed", "awaiting_final_approval"].includes(live.status) || live.previewVersion !== input.sourceVersion) {
+    throw new Error("STALE_REVIEW_VERSION");
+  }
+  await assertLiveReleaseCompatible({ localMontageQueue: true });
+  await prisma.studioGenerationJob.updateMany({
+    where: { ...where, status: "failed", attempt: job.attempt },
+    data: { status: "queued", startedAt: null, failedAt: null, errorCode: "", metadataJson: { queuedAt: new Date().toISOString() } },
+  });
+  return serialize(await prisma.studioGenerationJob.findFirstOrThrow({ where }));
 }
 
 export async function enqueueLocalMontage(ownerId: string, projectId: string, input: Request) {
@@ -107,16 +135,17 @@ export async function runLocalMontageJob(job: StudioGenerationJob) {
   const projectId = job.storyboardId;
   const attempt = job.attempt + 1;
   const lease = { id: job.id, status: "generating", attempt };
+  const queuedAt = (job.metadataJson as Metadata | null)?.queuedAt ?? job.createdAt.toISOString();
   const saved = async (tx: Pick<Prisma.TransactionClient, "studioGenerationJob">, version: number, measurements?: LocalMontageMeasurements) => {
     const result = await tx.studioGenerationJob.updateMany({ where: lease, data: {
       status: "succeeded", completedAt: new Date(), errorCode: "",
-      metadataJson: { version, ...(measurements ? { measurements } : {}) },
+      metadataJson: { queuedAt, version, ...(measurements ? { measurements } : {}) },
     } });
     if (result.count !== 1) throw new Error("LOCAL_MONTAGE_LEASE_LOST");
   };
   const progress: LocalMontageProgress = {
     stage: async (stage) => {
-      const result = await prisma.studioGenerationJob.updateMany({ where: lease, data: { metadataJson: { stage } } });
+      const result = await prisma.studioGenerationJob.updateMany({ where: lease, data: { metadataJson: { queuedAt, stage } } });
       if (result.count !== 1) throw new Error("LOCAL_MONTAGE_LEASE_LOST");
     },
     saved,
@@ -133,12 +162,16 @@ export async function runLocalMontageJob(job: StudioGenerationJob) {
           timelineRevision: { instruction: input.instruction, sourceVersion: input.sourceVersion }, progress });
     // A no-op doesn't have a version transaction; complete it under the same lease.
     if (live.previewVersion) await prisma.studioGenerationJob.updateMany({ where: lease, data: {
-      status: "succeeded", completedAt: new Date(), errorCode: "", metadataJson: { version: live.previewVersion },
+      status: "succeeded", completedAt: new Date(), errorCode: "", metadataJson: { queuedAt, version: live.previewVersion },
     } });
     else throw new Error("OWNED_MONTAGE_NOT_SAVED");
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
     if (code === "LOCAL_MONTAGE_LEASE_LOST") return;
+    console.warn("[studio-local-montage] attempt failed", {
+      jobId: job.id, attempt, kind: input?.kind,
+      code: publicErrors.has(code) || /^FINAL_QC_FAILED:(?:export-[a-z-]+,?)+$/.test(code) ? code : "LOCAL_MONTAGE_FAILED",
+    });
     await prisma.studioGenerationJob.updateMany({ where: lease, data: {
       status: "failed", failedAt: new Date(), errorCode: publicErrors.has(code) ? code : "LOCAL_MONTAGE_FAILED",
     } });

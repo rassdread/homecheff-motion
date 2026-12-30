@@ -17,6 +17,7 @@ export type LocalMontageJobStatus = {
   previewUrl: string | null;
   downloadUrl: string | null;
   code: string | null;
+  retryable?: boolean;
   queuedAt: string;
   startedAt: string | null;
   completedAt: string | null;

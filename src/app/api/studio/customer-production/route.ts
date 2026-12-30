@@ -19,7 +19,7 @@ import { customerSafeLiveError } from "@/lib/studio-live-customer-error";
 import { planLiveShots } from "@/lib/studio-live-shot-plan";
 import { isolatedCertificationPaidAllowed } from "@/lib/studio-fase576d-isolated-certification";
 import { ensureIsolatedCertificationWallet } from "@/server/studio/isolated-cert-wallet";
-import { readLocalMontageJob } from "@/server/studio/local-montage-queue";
+import { readLocalMontageJob, retryLocalMontageJob } from "@/server/studio/local-montage-queue";
 
 export const maxDuration = 300;
 
@@ -114,7 +114,19 @@ export async function POST(request: Request) {
     live?: unknown;
     title?: unknown;
     regenMode?: unknown;
+    retryMontageJobId?: unknown;
   } | null;
+  if (typeof body?.retryMontageJobId === "string" && body.retryMontageJobId.trim()) {
+    try {
+      const job = await retryLocalMontageJob(user.id, body.retryMontageJobId.trim());
+      return NextResponse.json({ ok: true, job, providerCalls: 0, hcReserved: 0, hcConsumed: 0 },
+        { status: job.status === "queued" || job.status === "processing" ? 202 : 200 });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      return NextResponse.json({ ok: false, code: code === "JOB_NOT_FOUND" || code === "STALE_REVIEW_VERSION" ? code : "MONTAGE_RETRY_UNAVAILABLE",
+        providerCalls: 0, hcReserved: 0, hcConsumed: 0 }, { status: code === "JOB_NOT_FOUND" ? 404 : code === "STALE_REVIEW_VERSION" ? 409 : 503 });
+    }
+  }
   if (typeof body?.instruction === "string" && (parseLiveCaptionEdit(body.instruction) || parseLiveTimelineEdit(body.instruction))) {
     return NextResponse.json({ ok: false, code: "USE_CAPABILITY_PROPOSAL",
       summary: "Bevestig het montagevoorstel in de chat. Er is niets aangepast.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 }, { status: 409 });

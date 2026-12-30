@@ -3,6 +3,13 @@ import { wrapSubtitleLines, type LiveSubtitleCue } from "@/lib/studio-live-subti
 export type LiveCaptionEdit = { scale: number } | { from: string; to: string };
 const QUOTED_CORRECTION = /^(?:vervang|wijzig|corrigeer)\s+(?:alleen\s+)?(?:in\s+)?(?:de\s+)?ondertiteling\s+[“"‘']([^“”"‘’']+)[”"’']\s+(?:door|naar)\s+[“"‘']([^“”"‘’']+)[”"’'][.!]?$/iu;
 
+export function liveCaptionRenderArgs(source: string, overlay: string, output: string): string[] {
+  // A nonzero start timestamp must not be rounded to a frame boundary or filled with duplicate pictures.
+  return ["-nostdin", "-y", "-threads", "2", "-i", source, "-vf", `ass=${overlay}`,
+    "-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-crf", "18",
+    "-fps_mode", "passthrough", "-enc_time_base:v", "1/90000", "-c:a", "copy", "-movflags", "+faststart", output];
+}
+
 export function parseLiveCaptionEdit(instruction: string): LiveCaptionEdit | null {
   const text = instruction.trim();
   const correction = QUOTED_CORRECTION.exec(text);
