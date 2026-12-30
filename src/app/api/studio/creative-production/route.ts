@@ -26,6 +26,7 @@ import { localPublicPortraitPath } from "@/lib/studio-2-character";
 import { characterMotionInstruction } from "@/lib/studio-2-character-motion";
 import { planCustomerProduction } from "@/lib/studio-2-customer-plan";
 import { APPLICATION_ADDITIONAL_IMAGE_CAP, attachEditImages, rankCharacterReferences } from "@/lib/studio-2-reference-selection";
+import { OWNED_MONTAGE_FORMAT } from "@/lib/studio-owned-montage";
 import type { OpenAiImageEditReferenceImage } from "@/lib/openai-image-generation";
 
 export const maxDuration = 300;
@@ -146,7 +147,17 @@ export async function GET(request: Request) {
     });
   }
   const projects = await prisma.animationProject.findMany({
-    where: { ownerId: user.id, userPrompt: { startsWith: "creative-preset:" } },
+    where: {
+      ownerId: user.id,
+      OR: [
+        { userPrompt: { startsWith: "creative-preset:" } },
+        // Projects started from existing media in chat need not have a preset prompt.
+        {
+          studioHandoffJson: { path: ["liveProduction", "ownedMontage", "schema"], equals: OWNED_MONTAGE_FORMAT.schema },
+          renderVersions: { some: { status: "completed", finalVideoUrl: { not: null } } },
+        },
+      ],
+    },
     orderBy: { createdAt: "desc" },
     take: 20,
     select: {
