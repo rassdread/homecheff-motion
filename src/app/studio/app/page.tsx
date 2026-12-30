@@ -38,6 +38,7 @@ import { planChatDirectorTurn } from "@/lib/studio-chat-director";
 import { runChatCapabilityTurn } from "@/lib/studio-chat-capability-client";
 import { requestsLocalMontage } from "@/lib/studio-chat-media";
 import { LocalMontageProgress } from "./local-montage-progress";
+import { studioEditorUrl } from "@/lib/studio-production-editor";
 import type { LocalMontageJobStatus } from "@/lib/studio-local-montage-status";
 import { bindStudioOwnerId, chatDraftStorageKey, currentChatDraftScope, draftFromConversation, ensureProductionSessionId, filledTemplateHref, readActiveChatDraft, rememberActiveChatDraft, startFreshProductionSession } from "@/lib/studio-chat-production-draft";
 import { resolveRegenFreedom, type RegenFreedomMode } from "@/lib/studio-regen-freedom";
@@ -1631,6 +1632,7 @@ export default function StudioHomePage() {
           const card = customerProjectCard(project, projects);
           const chosen = projects.find((item) => item.id === card.hrefId) ?? project;
           const earlier = projects.filter((item) => item.sourceProjectId === project.id && item.id !== chosen.id);
+          const editVersion = chosen.versionNumber && (chosen.videoUrl || chosen.previewKind === "video") ? chosen.versionNumber : null;
           return (
           <article key={project.id} className="s2-card">
             <div className="s2-vis">
@@ -1649,7 +1651,8 @@ export default function StudioHomePage() {
               <div className="s2-muted">{chosen.versionNumber != null ? `v${chosen.versionNumber} · ` : ""}{chosen.durationSeconds ? `${Math.round(chosen.durationSeconds)}s · ` : ""}{customerProjectStatus({ status: card.status, sceneDecision: card.sceneDecision, locale })}</div>
             </div>
             <div className="s2-actions">
-              <button type="button" className="s2-primary" onClick={() => chooseProject(chosen)}>{en ? "Edit" : "Bewerken"}</button>
+              {editVersion ? <Link className="s2-primary" href={studioEditorUrl(chosen.id, editVersion)}>{en ? "Edit" : "Bewerken"}</Link>
+                : <button type="button" className="s2-primary" onClick={() => chooseProject(chosen)}>{en ? "Open" : "Openen"}</button>}
               {chosen.series?.characters?.length ? <button type="button" className="s2-quiet" onClick={() => startSequel(chosen)}>{en ? "Make a sequel" : "Maak een vervolg"}</button> : null}
               {chosen.videoUrl || (chosen.previewKind === "video" ? chosen.previewUrl : null) ? <a className="s2-quiet" href={`${chosen.videoUrl || chosen.previewUrl || ""}${(chosen.videoUrl || chosen.previewUrl || "").includes("?") ? "&" : "?"}download=1`}>{en ? "Download" : "Download"}</a> : null}
               {tiktokAllowed ? <Link className="s2-quiet" href="/studio/app/tiktok/export">{en ? "TikTok" : "TikTok"}</Link> : null}
@@ -1657,6 +1660,7 @@ export default function StudioHomePage() {
             <details>
               <summary className="s2-muted">{en ? "More" : "Meer"}</summary>
               <div className="s2-actions">
+                {editVersion ? <button type="button" className="s2-quiet" onClick={() => chooseProject(chosen)}>{en ? "Open in chat" : "Open in chat"}</button> : null}
                 <button type="button" className="s2-quiet" onClick={() => startTemplate(chosen)}>{en ? "Use as a basis" : "Gebruik als basis"}</button>
                 <button type="button" className="s2-quiet" onClick={() => askAbout(chosen, en ? "Duplicate this project." : "Dupliceer dit project.")}>{en ? "Duplicate" : "Dupliceren"}</button>
                 <button type="button" className="s2-quiet" onClick={() => askAbout(chosen, en ? "Compare this version with the previous one." : "Vergelijk deze versie met de vorige.")}>{en ? "Compare" : "Vergelijken"}</button>
@@ -1669,10 +1673,16 @@ export default function StudioHomePage() {
               <details>
                 <summary className="s2-muted">{en ? "Earlier versions" : "Eerdere versies"}</summary>
                 {(chosen.versions ?? []).map((version) => (
-                  <button key={version.id} type="button" className="s2-quiet" onClick={() => chooseProject({ ...chosen, versionId: version.id, versionNumber: version.number, videoUrl: version.url, previewKind: "video", previewUrl: version.url, versions: [{ id: version.id, number: version.number, url: version.url, cleanUrl: version.cleanUrl }] })}>{`v${version.number}`}</button>
+                  <div key={version.id} className="s2-actions">
+                    <button type="button" className="s2-quiet" onClick={() => chooseProject({ ...chosen, versionId: version.id, versionNumber: version.number, videoUrl: version.url, previewKind: "video", previewUrl: version.url, versions: [{ id: version.id, number: version.number, url: version.url, cleanUrl: version.cleanUrl }] })}>{`v${version.number}`}</button>
+                    {version.url ? <Link className="s2-quiet" href={studioEditorUrl(chosen.id, version.number)}>{en ? "Edit" : "Bewerken"} v{version.number}</Link> : null}
+                  </div>
                 ))}
                 {earlier.map((version) => (
-                  <button key={version.id} type="button" className="s2-quiet" onClick={() => chooseProject(version)}>{version.versionNumber != null ? `v${version.versionNumber}` : version.status}</button>
+                  <div key={version.id} className="s2-actions">
+                    <button type="button" className="s2-quiet" onClick={() => chooseProject(version)}>{version.versionNumber != null ? `v${version.versionNumber}` : version.status}</button>
+                    {version.videoUrl && version.versionNumber ? <Link className="s2-quiet" href={studioEditorUrl(version.id, version.versionNumber)}>{en ? "Edit" : "Bewerken"} v{version.versionNumber}</Link> : null}
+                  </div>
                 ))}
               </details>
             ) : null}

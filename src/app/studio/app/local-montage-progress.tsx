@@ -1,12 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { localMontageStatusText, type LocalMontageJobStatus } from "@/lib/studio-local-montage-status";
+import { studioEditorUrl } from "@/lib/studio-production-editor";
 
-export function LocalMontageProgress({ projectId, initial, en }: {
+export function LocalMontageProgress({ projectId, initial, en, showEditorLink }: {
   projectId: string;
   initial?: LocalMontageJobStatus | null;
   en: boolean;
+  showEditorLink?: boolean;
 }) {
   const [job, setJob] = useState(initial ?? null);
   const [disconnected, setDisconnected] = useState(false);
@@ -92,6 +95,7 @@ export function LocalMontageProgress({ projectId, initial, en }: {
         <>
           <video controls src={job.previewUrl} style={{ width: "100%", maxWidth: 360 }} />
           <p><a href={job.downloadUrl}>{en ? "Download this version" : "Download deze versie"}</a></p>
+          {showEditorLink && job.version ? <Link className="s2-quiet" href={studioEditorUrl(projectId, job.version)}>Open versie {job.version} in de editor</Link> : null}
         </>
       ) : null}
     </div>

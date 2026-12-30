@@ -45,6 +45,7 @@ import { customerDeliveryAllowed, finalExportQc } from "@/lib/studio-live-qc";
 import { measuredExportPeak, verifyLiveExport } from "@/lib/studio-live-export-verification";
 import { applyCaptionCorrection, existingCaptionCues, liveCaptionRenderArgs, type LiveCaptionEdit } from "@/lib/studio-live-caption-revision";
 import { liveMontageTimelineSnapshot, ownedMontageCaptionCues, parseOwnedMontageSource, restoreOwnedVersionTimeline, withOwnedMontageCaptionCorrection, type OWNED_MONTAGE_FORMAT } from "@/lib/studio-owned-montage";
+import { applyEditorCaptionChanges, planEditorTimeline, prepareEditorTimeline, type EditorChange, type EditorWork } from "@/lib/studio-production-editor";
 import { isCommercialSpeaker } from "@/lib/studio-homecheff-brand-voice";
 import { access } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -124,6 +125,7 @@ export type LiveProductionState = {
   sfxCues?: EventSfxCue[];
   captionOnlyRevision?: boolean;
   localEndCardSeconds?: number;
+  localEndCardText?: string;
   seriesIdentity?: unknown;
   styleEdit?: { subtitleScale?: number; logoCorner?: "top-left" | "top-right"; holdBrandLonger?: boolean };
   audioLayers?: AudioLayerState;
@@ -1022,9 +1024,13 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
       : logo;
     if (affiliateFilm) await access(endLogo);
     const endHold = path.join(dir, "endhold.mp4");
+    const customEndCopy = path.join(dir, "end-card-copy.txt");
+    const useCustomCopy = Boolean(state.ownedMontage && state.localEndCardText);
+    if (useCustomCopy) await writeFile(customEndCopy, state.localEndCardText!, "utf8");
+    const endLine = useCustomCopy ? `textfile='${customEndCopy}':expansion=none` : "text='homecheff.eu'";
     const endCopy = affiliateFilm
       ? `[withlogo]drawtext=${commercialDrawtextStyle(font)}:text='Ontdek het affiliateprogramma.':x=(w-text_w)/2:y=h*0.40:fontsize=42,drawtext=${commercialDrawtextStyle(font)}:text='Deel. Verbind. Verdien.':x=(w-text_w)/2:y=h*0.48:fontsize=40,drawtext=${commercialDrawtextStyle(font)}:text='HomeCheff.eu':x=(w-text_w)/2:y=h*0.56:fontsize=36[v]`
-      : `[withlogo]drawtext=${commercialDrawtextStyle(font)}:text='HomeCheff':x=(w-text_w)/2:y=h*0.34:fontsize=64,drawtext=${commercialDrawtextStyle(font)}:text='homecheff.eu':x=(w-text_w)/2:y=h*0.40:fontsize=36,drawtext=${commercialDrawtextStyle(font)}:text='HomeCheff Studio':x=(w-text_w)/2:y=h*0.78:fontsize=28[v]`;
+      : `[withlogo]drawtext=${commercialDrawtextStyle(font)}:text='HomeCheff':x=(w-text_w)/2:y=h*0.34:fontsize=64,drawtext=${commercialDrawtextStyle(font)}:${endLine}:x=(w-text_w)/2:y=h*0.40:fontsize=36,drawtext=${commercialDrawtextStyle(font)}:text='HomeCheff Studio':x=(w-text_w)/2:y=h*0.78:fontsize=28[v]`;
     const endBase = affiliateFilm
       ? `color=c=0x10261C:s=1080x1920:d=${overlays.endCardSeconds}:r=24,format=yuv420p[base]`
       : `[0:v]trim=start=${Math.max(0, cursor - 0.08).toFixed(2)}:duration=0.08,setpts=PTS-STARTPTS,scale=1080:1920[bg];[bg]loop=loop=${Math.round(overlays.endCardSeconds * 24)}:size=1:start=0,trim=duration=${overlays.endCardSeconds},setpts=PTS-STARTPTS[base]`;
@@ -1260,7 +1266,8 @@ async function verifyFinalFile(file: string, expectedSeconds: number, expectedFr
   if (rejected.length) throw new Error(`FINAL_QC_FAILED:${rejected.map((finding) => finding.id).join(",")}`);
 }
 
-export async function finishLiveCaptionRevision(input: { userId: string; projectId: string; instruction: LiveCaptionEdit; sourceVersion: number;
+export async function finishLiveCaptionRevision(input: { userId: string; projectId: string; sourceVersion: number;
+  instruction: LiveCaptionEdit | { changes: EditorChange[] };
   progress?: import("@/server/studio/local-montage-queue").LocalMontageProgress }) {
   const project = await prisma.animationProject.findFirst({ where: { id: input.projectId, ownerId: input.userId },
     select: { id: true, ownerId: true, studioHandoffJson: true, updatedAt: true } });
@@ -1277,11 +1284,15 @@ export async function finishLiveCaptionRevision(input: { userId: string; project
   if (settings.brandedUrl !== state.brandedUrl) throw new Error("CAPTIONS_SOURCE_MISSING");
   if (state.ownedMontage) state = restoreOwnedVersionTimeline(state, settings.editableTimeline);
   const captionEdit = input.instruction;
-  const scale = "scale" in captionEdit ? captionEdit.scale : state.styleEdit?.subtitleScale ?? 1;
+  const previousScale = state.styleEdit?.subtitleScale ?? 1;
+  const editorScale = "changes" in captionEdit ? captionEdit.changes.find((item) => item.kind === "subtitleScale")?.scale : undefined;
+  const scale = "scale" in captionEdit ? captionEdit.scale : editorScale ?? previousScale;
   if (!Number.isFinite(scale) || scale < 0.8 || scale > 1.4) throw new Error("CAPTIONS_INVALID_STYLE");
-  if ("scale" in captionEdit && scale === (state.styleEdit?.subtitleScale ?? 1)) return { live: state, changed: false };
+  if ("scale" in captionEdit && scale === previousScale) return { live: state, changed: false };
   const original = existingCaptionCues(state.srt ?? "", state.durationSeconds ?? 0);
-  const cues = "from" in captionEdit ? applyCaptionCorrection(original, captionEdit) : original;
+  const editor = "changes" in captionEdit ? applyEditorCaptionChanges(original, captionEdit.changes) : null;
+  if (editor && !editor.changed && scale === previousScale) throw new Error("EDITOR_NO_CHANGES");
+  const cues = editor?.cues ?? ("from" in captionEdit ? applyCaptionCorrection(original, captionEdit) : original);
   if (!cues) throw new Error("CAPTION_TEXT_NOT_UNIQUE");
   const shots = state.ownedMontage ? withOwnedMontageCaptionCorrection(state.shots, cues) : state.shots;
   const ownerPrefix = `/studio/${project.ownerId}/live/${project.id}/`;
@@ -1374,7 +1385,7 @@ export async function finishLiveCaptionRevision(input: { userId: string; project
 
 export async function finishLiveMontage(input: { userId: string; projectId: string; force?: boolean; forceNewVersion?: boolean; reuseOnly?: boolean; versionNote?: string; previewKind?: "storyboard" | "final";
   initialOwnedMontage?: { state: LiveProductionState; files: ReadonlyMap<string, string>; updatedAt: Date; sourcePreparationMs: number; sourceDownloadMs?: number };
-  timelineRevision?: { instruction: string; sourceVersion: number };
+  timelineRevision?: { instruction: string; sourceVersion: number } | EditorWork;
   progress?: import("@/server/studio/local-montage-queue").LocalMontageProgress }): Promise<LiveProductionState> {
   const project = await prisma.animationProject.findFirst({
     where: { id: input.projectId, ownerId: input.userId },
@@ -1393,18 +1404,27 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
   let state = initial?.state ?? existingState;
   if (!state) throw new Error("LIVE_STATE_MISSING");
   const revision = input.timelineRevision;
-  const revisionEdit = revision ? parseLiveTimelineEdit(revision.instruction) : null;
+  const editWork = revision && "changes" in revision ? revision : null;
+  const revisionEdit = revision && "instruction" in revision ? parseLiveTimelineEdit(revision.instruction) : null;
+  const currentVersion = project.renderVersions.find((row) =>
+    row.renderVersionNumber === state!.previewVersion && row.isDefault && row.status === "completed");
   const revisionSource = revision && project.renderVersions.find((row) =>
-    row.renderVersionNumber === revision.sourceVersion && row.isDefault && row.status === "completed");
+    row.renderVersionNumber === revision.sourceVersion && row.status === "completed" && (editWork || row.isDefault));
   if (revision) {
-    if (!input.reuseOnly || !input.forceNewVersion || input.previewKind !== "final" || !revisionEdit) throw new Error("MALFORMED_TIMELINE_REVISION");
-    if (!revisionSource || state.previewVersion !== revision.sourceVersion ||
-        settingsRecord(revisionSource.settingsSnapshot).brandedUrl !== state.brandedUrl) throw new Error("STALE_REVIEW_VERSION");
-    if (state.ownedMontage) state = restoreOwnedVersionTimeline(state, settingsRecord(revisionSource.settingsSnapshot).editableTimeline);
-    const prepared = planLiveTimelineEdit(state, revisionEdit);
-    if (!prepared.ok) throw new Error("TIMELINE_SOURCE_UNAVAILABLE");
-    if (!prepared.changed) return state;
-    state = prepared.state;
+    if (!input.reuseOnly || !input.forceNewVersion || input.previewKind !== "final" || (!revisionEdit && !editWork)) {
+      throw new Error("MALFORMED_TIMELINE_REVISION");
+    }
+    if (!revisionSource || !currentVersion || state.previewVersion !== (editWork?.activeVersion ?? revision.sourceVersion) ||
+        settingsRecord(currentVersion.settingsSnapshot).brandedUrl !== state.brandedUrl) throw new Error("STALE_REVIEW_VERSION");
+    if (editWork) {
+      state = planEditorTimeline(prepareEditorTimeline(state, editWork.sourceVersion, revisionSource.settingsSnapshot), editWork);
+    } else {
+      if (state.ownedMontage) state = restoreOwnedVersionTimeline(state, settingsRecord(revisionSource.settingsSnapshot).editableTimeline);
+      const prepared = planLiveTimelineEdit(state, revisionEdit!);
+      if (!prepared.ok) throw new Error("TIMELINE_SOURCE_UNAVAILABLE");
+      if (!prepared.changed) return state;
+      state = prepared.state;
+    }
   }
   const handoffMusic = project.studioHandoffJson && typeof project.studioHandoffJson === "object"
     ? (project.studioHandoffJson as { music?: SelectedMusic }).music ?? null
@@ -1630,7 +1650,7 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
   const editableTimeline = liveMontageTimelineSnapshot({
     ...next, shots: files.shots, localEndCardSeconds: files.endCardSeconds, audioLayers: { ...files.audioLayers, cues: uploadedCues },
   });
-  if (initial || (revision && revisionSource && revisionEdit)) {
+  if (initial || (revision && revisionSource)) {
     const settings = { ...settingsRecord(revisionSource?.settingsSnapshot),
       liveMasterUrl: full.url, importedMasterUrl: full.url, tiktokExportUrl: master.url, brandedUrl: branded.url,
       fullUrl: full.url, standaloneUrl: standalone.url, subtitledUrl: subtitled.url, posterUrl: poster.url,
@@ -1647,7 +1667,7 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
         } as Prisma.InputJsonValue },
       });
       if (locked.count !== 1) throw new Error("STALE_REVIEW_VERSION");
-      if (revisionSource) await tx.projectRenderVersion.update({ where: { id: revisionSource.id }, data: { isDefault: false } });
+      if (revisionSource && currentVersion) await tx.projectRenderVersion.update({ where: { id: currentVersion.id }, data: { isDefault: false } });
       if (initial) {
         const assetIds = [...new Set([...initial.files.keys()].map((reference) => parseOwnedMontageSource(reference)!.assetId))];
         const lockedSources = await tx.studioLibraryAsset.updateMany({
@@ -1667,7 +1687,7 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
         promptSnapshot: { live: true, quoteHash: state.quoteHash },
         storyboardSnapshot: { title: state.title, shots: state.shots.map((shot) => shot.id) },
         settingsSnapshot: settings as Prisma.InputJsonValue,
-        versionNote: revisionEdit ? liveTimelineEditSummary(revisionEdit) : "Bewerkbare montage uit eigen media", completedAt: new Date(),
+        versionNote: editWork ? "Revisie uit de productie-editor" : revisionEdit ? liveTimelineEditSummary(revisionEdit) : "Bewerkbare montage uit eigen media", completedAt: new Date(),
       } });
       await input.progress?.saved(tx, versionNumber, next.exportMeasurements!);
     });

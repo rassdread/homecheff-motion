@@ -125,10 +125,11 @@ export function liveMontageTimelineSnapshot(state: LiveProductionState) {
       return { ...shot, startSeconds: start, endSeconds: startSeconds };
     }),
     music: state.music ?? null, musicIntent: state.musicIntent ?? null, standaloneMusicUrl: state.standaloneMusicUrl ?? null,
+    musicVolumeAdjusted: state.musicVolumeAdjusted ?? null,
     audioLayers: state.audioLayers ?? null, sfxCues: state.sfxCues ?? [],
     srt: state.srt ?? "", durationSeconds: state.durationSeconds ?? null,
     styleEdit: state.styleEdit ?? null, endCard: state.endCard ?? false,
-    endCardSeconds: state.localEndCardSeconds ?? null, commercialText: state.commercialText ?? false,
+    endCardSeconds: state.localEndCardSeconds ?? null, endCardText: state.localEndCardText ?? null, commercialText: state.commercialText ?? false,
     followCta: state.followCta ?? false, followCtaText: state.followCtaText ?? null,
     seriesIdentity: state.seriesIdentity ?? null, previewKind: state.previewKind ?? null,
   };
@@ -142,15 +143,18 @@ export function restoreOwnedVersionTimeline(state: LiveProductionState, value: u
         !Number.isFinite(shot.seconds) || shot.seconds <= 0 ||
         (shot.speechUrl && !parseOwnedMontageSource(shot.speechUrl)))) throw new Error("TIMELINE_SOURCE_UNAVAILABLE");
   return {
-    ...state, shots: timeline.shots.map(({ startSeconds, endSeconds, ...shot }) => {
+    ...state, title: timeline.title || state.title, shots: timeline.shots.map(({ startSeconds, endSeconds, ...shot }) => {
       if (!Number.isFinite(startSeconds) || !Number.isFinite(endSeconds) || Math.abs(endSeconds - startSeconds - shot.seconds) > 0.0001) {
         throw new Error("TIMELINE_SOURCE_UNAVAILABLE");
       }
       return shot;
     }),
     music: timeline.music, musicIntent: timeline.musicIntent ?? undefined, standaloneMusicUrl: timeline.standaloneMusicUrl ?? undefined,
+    musicVolumeAdjusted: timeline.musicVolumeAdjusted ?? Boolean(timeline.audioLayers && timeline.standaloneMusicUrl),
     audioLayers: timeline.audioLayers ?? undefined, sfxCues: timeline.sfxCues,
     srt: timeline.srt, durationSeconds: timeline.durationSeconds ?? undefined, styleEdit: timeline.styleEdit ?? undefined,
-    endCard: timeline.endCard, localEndCardSeconds: timeline.endCardSeconds ?? undefined,
+    endCard: timeline.endCard, localEndCardSeconds: timeline.endCardSeconds ?? undefined, localEndCardText: timeline.endCardText ?? undefined,
+    commercialText: timeline.commercialText, followCta: timeline.followCta, followCtaText: timeline.followCtaText ?? undefined,
+    seriesIdentity: timeline.seriesIdentity ?? undefined, previewKind: timeline.previewKind ?? undefined,
   };
 }

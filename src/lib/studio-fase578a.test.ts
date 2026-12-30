@@ -115,6 +115,7 @@ test("the existing FFmpeg renderer consumes pinned clips and separate audio with
   state.musicIntent = "REMOVE_MUSIC";
   state.standaloneMusicUrl = undefined;
   state.localEndCardSeconds = 2;
+  state.localEndCardText = "Bekijk HomeCheff: 100% echt";
   state.shots = [{ ...shot("open"), seconds: 1, speechUrl: reference("dialogue"), captionCues: [{ start: 0.1, end: 0.5, text: "Hallo!" }] }];
   const { assembleLiveMontage } = await import("@/server/studio/live-montage-job");
   const exported = await assembleLiveMontage(state, dir, "final", {

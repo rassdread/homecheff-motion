@@ -11,10 +11,13 @@ import { assertRegisteredExecutableCapability } from "@/lib/studio-universal-dir
 import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
 import { finishLiveCaptionRevision, finishLiveMontage, readLiveProductionState } from "@/server/studio/live-montage-job";
 import { finishOwnedMontage } from "@/server/studio/owned-montage-job";
+import { parseEditorWork, type EditorWork } from "@/lib/studio-production-editor";
+import { editorHc, editorQuoteHash, quoteStudioEditor } from "@/server/studio/production-editor";
 
 export const LOCAL_MONTAGE_ADAPTER = "studio-local-montage";
 type Request = { kind: "initial"; montage: OwnedMontageRequest } |
-  { kind: "caption" | "timeline"; sourceVersion: number; instruction: string };
+  { kind: "caption" | "timeline"; sourceVersion: number; instruction: string } |
+  { kind: "editor"; work: EditorWork; mode: "timeline" | "captions"; quoteHash: string };
 type Metadata = { queuedAt?: string; stage?: LocalMontageStage; version?: number; measurements?: LocalMontageMeasurements };
 type StatusRow = Pick<StudioGenerationJob, "id" | "storyboardId" | "status" | "metadataJson" | "errorCode" |
   "createdAt" | "startedAt" | "completedAt" | "failedAt" | "attempt" | "maxAttempts">;
@@ -26,6 +29,7 @@ export type LocalMontageProgress = {
 const publicErrors = new Set([
   "STALE_REVIEW_VERSION", "CAPTION_TEXT_NOT_UNIQUE", "CAPTIONS_SOURCE_MISSING", "TIMELINE_SOURCE_UNAVAILABLE",
   "MONTAGE_SOURCE_UNAVAILABLE", "MONTAGE_NEW_DRAFT_REQUIRED", "MONTAGE_SOURCE_CHANGED", "MONTAGE_MUSIC_RIGHTS_REQUIRED",
+  "CAPTION_TEXT_TOO_LONG", "EDITOR_NO_CHANGES", "QUOTE_CHANGED",
 ]);
 const canRetry = (job: StatusRow) => job.status === "failed" && job.attempt < job.maxAttempts &&
   ["LOCAL_MONTAGE_FAILED", "LOCAL_MONTAGE_INTERRUPTED"].includes(job.errorCode);
@@ -68,7 +72,8 @@ export async function retryLocalMontageJob(ownerId: string, jobId: string) {
   if (!project) throw new Error("JOB_NOT_FOUND");
   const live = readLiveProductionState(project.studioHandoffJson);
   if (input.kind === "initial" ? live || !["draft", "concept"].includes(project.status)
-    : !live || !["completed", "awaiting_final_approval"].includes(live.status) || live.previewVersion !== input.sourceVersion) {
+    : !live || !["completed", "awaiting_final_approval"].includes(live.status) ||
+      live.previewVersion !== (input.kind === "editor" ? input.work.activeVersion : input.sourceVersion)) {
     throw new Error("STALE_REVIEW_VERSION");
   }
   await assertLiveReleaseCompatible({ localMontageQueue: true });
@@ -85,12 +90,17 @@ export async function enqueueLocalMontage(ownerId: string, projectId: string, in
     select: { studioHandoffJson: true, status: true },
   });
   if (!project) throw new Error("PROJECT_NOT_FOUND");
-  const normalized = input.kind === "initial" ? planOwnedMontage(input.montage) :
+  const normalized = input.kind === "editor" ? parseEditorWork(input.work) : input.kind === "initial" ? planOwnedMontage(input.montage) :
     input.kind === "caption" ? parseLiveCaptionEdit(input.instruction) : parseLiveTimelineEdit(input.instruction);
   if (!normalized) throw new Error("INVALID_MONTAGE_INPUT");
+  if (input.kind === "editor") {
+    const work = parseEditorWork(normalized);
+    if (editorQuoteHash(projectId, work, editorHc(input.mode)) !== input.quoteHash) throw new Error("QUOTE_CHANGED");
+    input = { ...input, work };
+  }
   const inputHash = createHash("sha256").update(JSON.stringify([input.kind, normalized])).digest("hex");
   // An exact approval retry reuses this job, even after the source version advances.
-  const idempotencyKey = `local-montage:${projectId}:${input.kind === "initial" ? 0 : input.sourceVersion}:${inputHash}`;
+  const idempotencyKey = `local-montage:${projectId}:${input.kind === "initial" ? 0 : input.kind === "editor" ? input.work.sourceVersion : input.sourceVersion}:${inputHash}`;
   const identity = { ownerId, idempotencyKey };
   const unique = { ownerId_idempotencyKey: identity };
   const respond = (row: StudioGenerationJob) => {
@@ -104,6 +114,10 @@ export async function enqueueLocalMontage(ownerId: string, projectId: string, in
   const live = readLiveProductionState(project.studioHandoffJson);
   if (input.kind === "initial") {
     if (live || !["draft", "concept"].includes(project.status)) throw new Error("MONTAGE_NEW_DRAFT_REQUIRED");
+  } else if (input.kind === "editor") {
+    const quote = await quoteStudioEditor(ownerId, projectId, input.work);
+    if (quote.hash !== input.quoteHash || quote.mode !== input.mode) throw new Error("QUOTE_CHANGED");
+    if (quote.hc !== 0) throw new Error("FREE_MONTAGE_PRICE_REQUIRED");
   } else {
     if (!live || !["completed", "awaiting_final_approval"].includes(live.status) || !input.sourceVersion || live.previewVersion !== input.sourceVersion) {
       throw new Error("STALE_REVIEW_VERSION");
@@ -113,7 +127,7 @@ export async function enqueueLocalMontage(ownerId: string, projectId: string, in
       if (!planLiveTimelineEdit(live, edit).ok) throw new Error("TIMELINE_SOURCE_UNAVAILABLE");
     } else if (!live.srt || !live.brandedUrl) throw new Error("CAPTIONS_SOURCE_MISSING");
   }
-  if (capabilityHc(assertRegisteredExecutableCapability(input.kind === "caption" ? "text_layers_local" : "montage_local")) !== 0) {
+  if (input.kind !== "editor" && capabilityHc(assertRegisteredExecutableCapability(input.kind === "caption" ? "text_layers_local" : "montage_local")) !== 0) {
     throw new Error("FREE_MONTAGE_PRICE_REQUIRED");
   }
   await assertLiveReleaseCompatible({ localMontageQueue: true });
@@ -152,14 +166,22 @@ export async function runLocalMontageJob(job: StudioGenerationJob) {
   };
   try {
     if (!input || !projectId) throw new Error("INVALID_MONTAGE_INPUT");
-    if (capabilityHc(assertRegisteredExecutableCapability(input.kind === "caption" ? "text_layers_local" : "montage_local")) !== 0) throw new Error("FREE_MONTAGE_PRICE_REQUIRED");
+    const hc = input.kind === "editor" ? editorHc(input.mode) :
+      capabilityHc(assertRegisteredExecutableCapability(input.kind === "caption" ? "text_layers_local" : "montage_local"));
+    if (hc !== 0) throw new Error("FREE_MONTAGE_PRICE_REQUIRED");
     await progress.stage("sources");
     const caption = input.kind === "caption" ? parseLiveCaptionEdit(input.instruction) : null;
     if (input.kind === "caption" && !caption) throw new Error("INVALID_MONTAGE_INPUT");
-    const live = input.kind === "initial" ? await finishOwnedMontage(job.ownerId, projectId, input.montage, progress)
-      : caption ? (await finishLiveCaptionRevision({ userId: job.ownerId, projectId, instruction: caption, sourceVersion: input.sourceVersion, progress })).live
+    const live = input.kind === "editor"
+      ? input.mode === "captions"
+        ? (await finishLiveCaptionRevision({ userId: job.ownerId, projectId, instruction: { changes: input.work.changes },
+          sourceVersion: input.work.sourceVersion, progress })).live
         : await finishLiveMontage({ userId: job.ownerId, projectId, previewKind: "final", forceNewVersion: true, reuseOnly: true,
-          timelineRevision: { instruction: input.instruction, sourceVersion: input.sourceVersion }, progress });
+          timelineRevision: input.work, progress })
+      : input.kind === "initial" ? await finishOwnedMontage(job.ownerId, projectId, input.montage, progress)
+        : caption ? (await finishLiveCaptionRevision({ userId: job.ownerId, projectId, instruction: caption, sourceVersion: input.sourceVersion, progress })).live
+          : await finishLiveMontage({ userId: job.ownerId, projectId, previewKind: "final", forceNewVersion: true, reuseOnly: true,
+            timelineRevision: { instruction: input.instruction, sourceVersion: input.sourceVersion }, progress });
     // A no-op doesn't have a version transaction; complete it under the same lease.
     if (live.previewVersion) await prisma.studioGenerationJob.updateMany({ where: lease, data: {
       status: "succeeded", completedAt: new Date(), errorCode: "", metadataJson: { queuedAt, version: live.previewVersion },

@@ -1,0 +1,92 @@
+.editor {
+  max-width: 1050px;
+  margin-inline: auto;
+}
+.header {
+  margin-bottom: 1.25rem;
+}
+.header h1 {
+  margin: .75rem 0 .25rem;
+  overflow-wrap: anywhere;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(210px, 1fr) minmax(0, 1.7fr);
+  gap: clamp(1rem, 3vw, 2rem);
+  align-items: start;
+}
+.body,
+.preview,
+.controls {
+  display: grid;
+  min-width: 0;
+  gap: .75rem;
+}
+.preview {
+  justify-items: center;
+  position: sticky;
+  top: 1rem;
+}
+.preview video {
+  display: block;
+  max-width: 100%;
+  max-height: min(60vh, 500px);
+  border-radius: 14px;
+  background: #101914;
+}
+.categories,
+.quote {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.categories button[aria-pressed="true"] {
+  border-color: currentColor;
+  font-weight: 700;
+}
+.card,
+.quote {
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 12px;
+  padding: .8rem 1rem;
+}
+.card summary {
+  cursor: pointer;
+  line-height: 1.6;
+}
+.card summary small {
+  margin-inline-start: .55rem;
+  opacity: .8;
+}
+.card[open] > :not(summary) {
+  margin-block: .6rem 0;
+}
+.thumbnail {
+  width: 120px;
+  max-height: 110px;
+  object-fit: contain;
+  background: #101914;
+  border-radius: 8px;
+}
+.soundItem p,
+.quote p {
+  margin-block: .25rem;
+}
+.quote {
+  justify-content: space-between;
+  align-items: end;
+}
+.quote ul {
+  padding-inline-start: 1.2rem;
+}
+@media (max-width: 680px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  .preview {
+    position: static;
+  }
+  .preview video {
+    max-height: 36vh;
+  }
+}

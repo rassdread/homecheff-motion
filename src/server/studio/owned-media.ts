@@ -25,11 +25,22 @@ export type OwnedMediaKind =
   | "live-music"
   | "live-subtitled"
   | "live-srt"
+  | "live-version-plate"
   | "live-previous";
 
 function https(value: string | null | undefined): string | null {
   const trimmed = value?.trim() ?? "";
   return trimmed.startsWith("https://") ? trimmed : null;
+}
+
+export function privateVersionPlate(ownerId: string, value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.port && !url.username && !url.password &&
+      url.hostname.endsWith(".private.blob.vercel-storage.com") &&
+      [`/studio/${ownerId}/`, `/production/${ownerId}/`].some((prefix) => url.pathname.startsWith(prefix)) ? url.href : null;
+  } catch { return null; }
 }
 
 export async function resolveOwnedMediaUrl(input: {
@@ -38,6 +49,16 @@ export async function resolveOwnedMediaUrl(input: {
   kind: string;
   id: string;
 }): Promise<string | null> {
+  if (input.kind === "live-version-plate") {
+    const key = /^([1-9]\d{0,9})-([1-9]\d?)$/.exec(input.id);
+    if (!key || Number(key[1]) > 2_147_483_647) return null;
+    const row = await prisma.projectRenderVersion.findFirst({
+      where: { projectId: input.projectId, project: { ownerId: input.ownerId }, status: "completed", renderVersionNumber: Number(key[1]) },
+      select: { settingsSnapshot: true },
+    });
+    const snapshot = row?.settingsSnapshot as { editableTimeline?: { shots?: { plateUrl?: unknown }[] } } | undefined;
+    return privateVersionPlate(input.ownerId, snapshot?.editableTimeline?.shots?.[Number(key[2]) - 1]?.plateUrl);
+  }
   const project = await prisma.animationProject.findFirst({
     where: { id: input.projectId, ownerId: input.ownerId },
     select: {
