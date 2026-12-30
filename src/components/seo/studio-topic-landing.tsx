@@ -16,8 +16,9 @@ export function StudioTopicLanding(props: {
   lang?: "nl" | "en";
 }) {
   const en = props.lang === "en";
+  const locale = props.lang ?? "nl";
   return (
-    <PublicReadablePage>
+    <PublicReadablePage lang={locale}>
       <h1 className="text-3xl font-semibold text-zinc-900">{props.title}</h1>
       <p className="mt-4 text-sm leading-relaxed">{props.intro}</p>
       <h2 className="mt-8 text-xl font-semibold">{en ? "Example" : "Voorbeeld"}</h2>
@@ -37,9 +38,9 @@ export function StudioTopicLanding(props: {
       <p className="mt-6">
         <Link className="underline" href={props.presetHref}>{props.presetLabel}</Link>
         {" · "}
-        <Link className="underline" href="/pricing">{en ? "Pricing" : "Prijzen"}</Link>
+        <Link className="underline" href={`/pricing?lang=${locale}`}>{en ? "Pricing" : "Prijzen"}</Link>
         {" · "}
-        <Link className="underline" href="/abonnementen">{en ? "Plans" : "Abonnementen"}</Link>
+        <Link className="underline" href={`/abonnementen?lang=${locale}`}>{en ? "Plans" : "Abonnementen"}</Link>
       </p>
       <h2 className="mt-8 text-xl font-semibold">{en ? "Questions" : "Vragen"}</h2>
       <div className="mt-3 space-y-4">

@@ -1,8 +1,7 @@
 /**
- * First-party Studio acquisition UTMs — essential attribution (same class as affiliate cookies).
+ * First-party Studio acquisition UTMs persist after optional cookie consent.
  * Survives landing → login/register → checkout via sessionStorage + host cookie.
  * Keep SEPARATE from hc_studio_aff_ref (affiliate).
- * Analytics emission may still be gated; cookie persistence is always allowed.
  */
 
 export const STUDIO_UTM_COOKIE = "hc_studio_utm_v1";
@@ -72,6 +71,20 @@ export function persistStudioUtm(capture: StudioUtmCapture): void {
     }`;
   } catch {
     /* ignore */
+  }
+}
+
+export function clearPersistedStudioUtm(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(STUDIO_UTM_STORAGE_KEY);
+  } catch {
+    // A blocked session store does not prevent clearing the cookie.
+  }
+  try {
+    document.cookie = `${STUDIO_UTM_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${cookieSecure() ? "; Secure" : ""}`;
+  } catch {
+    // The browser may block writes to cookies as well.
   }
 }
 

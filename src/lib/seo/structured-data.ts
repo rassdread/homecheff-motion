@@ -1,6 +1,8 @@
 import { HOMECHEFF_BRAND_ICON_PATHS } from "@/lib/homecheff-brand-icon";
 import { getCanonicalStudioOrigin } from "@/lib/public-origin";
 import { absoluteUrl } from "@/lib/seo/site-metadata";
+import { studioHcPacks } from "@/lib/studio-plan-entitlements";
+import { pricingFaqSchema } from "@/lib/seo/pricing-faq";
 
 const SITE_NAME = "HomeCheff Studio";
 /** Studio product Organization — distinct from parent brand HomeCheff. */
@@ -54,14 +56,6 @@ export function buildWebSiteJsonLd() {
       name: PARENT_ORG_NAME,
       "@id": PARENT_ORG_ID,
     },
-    potentialAction: {
-      "@type": "SearchAction",
-      target: {
-        "@type": "EntryPoint",
-        urlTemplate: `${absoluteUrl("/help")}?q={search_term_string}`,
-      },
-      "query-input": "required name=search_term_string",
-    },
   };
 }
 
@@ -93,12 +87,6 @@ export function buildSoftwareApplicationJsonLd(input?: {
       "Subtitles and translation",
       "Multi-channel publishing",
     ],
-    offers: {
-      "@type": "Offer",
-      price: "0",
-      priceCurrency: "EUR",
-      url: absoluteUrl("/pricing"),
-    },
     publisher: {
       "@type": "Organization",
       name: PARENT_ORG_NAME,
@@ -107,27 +95,29 @@ export function buildSoftwareApplicationJsonLd(input?: {
   };
 }
 
-export function buildPricingProductJsonLd() {
+export function buildPricingProductJsonLd(locale: "nl" | "en" = "nl", available = false) {
+  const prices = studioHcPacks().map((pack) => pack.priceEur);
+  const url = `${absoluteUrl("/pricing")}?lang=${locale}`;
   return {
     "@context": "https://schema.org",
     "@type": "Product",
-    name: "HomeCheff Studio HC-pakketten",
-    description:
-      "Losse HC-pakketten voor HomeCheff Studio. Nieuwe abonnementen blijven dicht tot de commerciële opening. Maandelijkse HC komt in de centrale HomeCheff-wallet.",
+    name: locale === "nl" ? "HomeCheff Studio HC-pakketten" : "HomeCheff Studio HC packs",
+    description: locale === "nl"
+      ? "Losse HC-pakketten voor nieuwe AI-generaties, zonder verplicht abonnement."
+      : "One-off HC packs for new AI generation, without a mandatory subscription.",
     brand: {
       "@type": "Brand",
       name: PARENT_ORG_NAME,
     },
-    url: absoluteUrl("/pricing"),
-    offers: {
+    url,
+    ...(available && { offers: {
       "@type": "AggregateOffer",
       priceCurrency: "EUR",
-      lowPrice: "4.99",
-      highPrice: "49.99",
-      offerCount: 4,
-      url: absoluteUrl("/pricing"),
-      availability: "https://schema.org/InStock",
-    },
+      lowPrice: Math.min(...prices),
+      highPrice: Math.max(...prices),
+      offerCount: prices.length,
+      url,
+    } }),
   };
 }
 
@@ -269,73 +259,9 @@ export function buildFaqPageJsonLd(faqs: Array<{ question: string; answer: strin
   };
 }
 
-/** Pricing FAQ — English strings kept for tests and English locale. */
-export const PRICING_FAQ_SCHEMA: Array<{ question: string; answer: string }> = [
-  {
-    question: "Do credits expire?",
-    answer:
-      "Purchased credit packs do not expire while your account is active. Paid plans add the catalog monthly HC to the central wallet.",
-  },
-  {
-    question: "What does a subscription include?",
-    answer:
-      "Subscriptions add storage, plan benefits and monthly HC in the central wallet. Catalog prices: Creator €15, Pro €29 and Studio €79 per month, including VAT. Catalog HC amounts are 900, 1,800 and 5,000. Monthly checkout is available. Yearly checkout stays off.",
-  },
-  {
-    question: "What happens if I cancel my subscription?",
-    answer:
-      "You keep unused purchased credits. Subscription benefits (storage tiers and pack discounts) end when the paid period ends after cancel-at-period-end.",
-  },
-  {
-    question: "Can I buy credits without subscribing?",
-    answer: "Yes. Credit packs work on any plan, including free. Subscribers pay less per pack.",
-  },
-  {
-    question: "Where do I see my balance and receipts?",
-    answer:
-      "Sign in and open Billing & credits in your account for your balance, transaction history, and subscription management via the Stripe Customer Portal.",
-  },
-  {
-    question: "What is the difference between monthly and yearly?",
-    answer:
-      "Monthly billing renews each month and you can cancel anytime (at period end). Yearly billing is paid once per year at a lower effective cost than twelve monthly payments.",
-  },
-];
-
-export const PRICING_FAQ_SCHEMA_NL: Array<{ question: string; answer: string }> = [
-  {
-    question: "Verlopen credits?",
-    answer:
-      "Gekochte credits verlopen standaard niet. Bonuscredits uit campagnes kunnen eigen regels hebben. Die zie je bij het toepassen van een code.",
-  },
-  {
-    question: "Wat zit er in een abonnement?",
-    answer:
-      "Creator, Pro en Studio geven opslag, planvoordelen en maandelijkse HC in de centrale wallet. Catalogusprijzen: Creator €15, Pro €29 en Studio €79 per maand, inclusief btw. Catalogus-HC is 900, 1.800 en 5.000. Maandcheckout is beschikbaar. Jaarabonnementen blijven uit. HC-pakketten blijven beschikbaar.",
-  },
-  {
-    question: "Wat gebeurt er als ik mijn abonnement opzeg?",
-    answer:
-      "Je houdt elk credit dat al op je account staat. Planvoordelen stoppen, maar je saldo blijft beschikbaar als prepaid tegoed.",
-  },
-  {
-    question: "Kan ik credits kopen zonder abonnement?",
-    answer: "Ja. HC-pakketten werken op elk plan, ook gratis. Abonnees betalen minder per pakket.",
-  },
-  {
-    question: "Waar zie ik mijn saldo en bonnen?",
-    answer: "Log in en open Facturatie & credits in je account voor saldo, transactiegeschiedenis en abonnementsbeheer.",
-  },
-  {
-    question: "Wat is het verschil tussen maandelijks en jaarlijks?",
-    answer:
-      "Maandelijks betaal je per maand en kun je elk moment opzeggen. Jaarlijks betaal je één keer per jaar tegen een lagere prijs. Dezelfde planvoordelen gelden in beide gevallen.",
-  },
-];
-
-export function pricingFaqSchema(locale: "nl" | "en"): Array<{ question: string; answer: string }> {
-  return locale === "en" ? PRICING_FAQ_SCHEMA : PRICING_FAQ_SCHEMA_NL;
-}
+export { pricingFaqSchema };
+export const PRICING_FAQ_SCHEMA = pricingFaqSchema("en");
+export const PRICING_FAQ_SCHEMA_NL = pricingFaqSchema("nl");
 
 export function buildHelpArticleJsonLd(input: {
   title: string;

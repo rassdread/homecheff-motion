@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuthSession } from "@/hooks/use-auth-session";
-import { useActiveTranslator } from "@/i18n/client";
+import { useActiveTranslator, useLocale } from "@/i18n/client";
 import { brand } from "@/lib/brand";
 import {
   STUDIO_HOME_ADVANCED_HREF,
@@ -77,6 +77,7 @@ function IntentCard({
  */
 export function StudioUnifiedHomePage() {
   const t = useActiveTranslator();
+  const [locale] = useLocale();
   const auth = useAuthSession();
   const [shell, setShell] = useState<UserStudioDashboardReport | null>(null);
   const [continueError, setContinueError] = useState(false);
@@ -119,10 +120,20 @@ export function StudioUnifiedHomePage() {
           <p className="text-xs font-semibold uppercase tracking-wide text-[#006D52] [@media(max-height:500px)]:hidden">
             {brand.studioProductName}
           </p>
-          <p className="sr-only">{t("studio.slice1a.hero.subtitle")}</p>
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-900">
+            {locale === "nl" ? "Maak je productvideo in Studio" : "Make your product video in Studio"}
+          </h1>
+          <p className="text-sm text-zinc-600">
+            {locale === "nl"
+              ? "Begin met je idee of foto. De AI Director helpt je productie opzetten. Controleer het voorstel en de prijs vóór je nieuwe AI-generatie bevestigt."
+              : "Start with an idea or a photo. AI Director helps plan your production. Check the proposal and price before approving new AI generation."}
+          </p>
+          <Link href={`/pricing?lang=${locale}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-[#006D52] underline">
+            {locale === "nl" ? "Bekijk prijzen · geen verplicht abonnement" : "See pricing · no mandatory subscription"}
+          </Link>
         </header>
 
-        <StudioAiHomeComposer />
+        <StudioAiHomeComposer headingLevel="h2" />
 
         {auth.resolved && auth.user && hasContinue ?
           <section className="mt-8 space-y-3" data-testid="studio-home-continue">

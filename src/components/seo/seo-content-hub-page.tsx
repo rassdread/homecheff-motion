@@ -12,9 +12,10 @@ type Props = {
   intro: string;
   items: SeoContentLink[];
   hubLabel: string;
+  locale?: "nl" | "en";
 };
 
-export function SeoContentHubPage({ title, metaDescription, path, h1, intro, items, hubLabel }: Props) {
+export function SeoContentHubPage({ title, metaDescription, path, h1, intro, items, hubLabel, locale = "en" }: Props) {
   const jsonLd = buildCollectionPageJsonLd({
     title,
     description: metaDescription,
@@ -50,22 +51,22 @@ export function SeoContentHubPage({ title, metaDescription, path, h1, intro, ite
           </ul>
           <div className="mt-10 flex flex-wrap gap-3">
             <Link
-              href="/studio"
+              href={`/studio?lang=${locale}`}
               className="inline-flex rounded-xl bg-emerald-700 px-6 py-3 text-sm font-semibold text-white hover:bg-emerald-800"
             >
               Open Studio
             </Link>
             <Link
-              href="/pricing"
+              href={`/pricing?lang=${locale}`}
               className="inline-flex rounded-xl border border-zinc-300 bg-white px-6 py-3 text-sm font-semibold text-zinc-800 hover:bg-zinc-50"
             >
-              Pricing
+              {locale === "nl" ? "Prijzen" : "Pricing"}
             </Link>
             <Link
               href="/signup"
               className="inline-flex rounded-xl border border-emerald-300 bg-emerald-50 px-6 py-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
             >
-              Sign up
+              {locale === "nl" ? "Registreren" : "Sign up"}
             </Link>
           </div>
         </section>

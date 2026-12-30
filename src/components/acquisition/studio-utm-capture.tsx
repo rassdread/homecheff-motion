@@ -3,9 +3,10 @@
 import { useEffect } from "react";
 import {
   captureStudioUtmFirstTouch,
+  clearPersistedStudioUtm,
   hasStudioUtmSignal,
 } from "@/lib/acquisition/utm-persistence";
-import { readStudioCookieConsent } from "@/components/layout/studio-cookie-banner";
+import { readStudioCookieConsent, STUDIO_COOKIE_CONSENT_KEY } from "@/components/layout/studio-cookie-banner";
 
 /**
  * Captures first-touch UTMs only after optional cookie consent.
@@ -13,7 +14,10 @@ import { readStudioCookieConsent } from "@/components/layout/studio-cookie-banne
 export function StudioUtmCapture() {
   useEffect(() => {
     const run = () => {
-      if (readStudioCookieConsent() !== "optional") return;
+      if (readStudioCookieConsent() !== "optional") {
+        clearPersistedStudioUtm();
+        return;
+      }
       const params = new URLSearchParams(window.location.search);
       const capture = captureStudioUtmFirstTouch(params, window.location.pathname);
       if (!hasStudioUtmSignal(capture) || !capture) return;
@@ -44,9 +48,17 @@ export function StudioUtmCapture() {
         /* ignore */
       }
     };
+    const clearIfRevokedInAnotherTab = (event: StorageEvent) => {
+      if ((event.key === STUDIO_COOKIE_CONSENT_KEY || event.key === null)
+        && readStudioCookieConsent() !== "optional") clearPersistedStudioUtm();
+    };
     run();
     window.addEventListener("studio-cookie-consent", run);
-    return () => window.removeEventListener("studio-cookie-consent", run);
+    window.addEventListener("storage", clearIfRevokedInAnotherTab);
+    return () => {
+      window.removeEventListener("studio-cookie-consent", run);
+      window.removeEventListener("storage", clearIfRevokedInAnotherTab);
+    };
   }, []);
 
   return null;

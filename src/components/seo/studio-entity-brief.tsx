@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useActiveTranslator } from "@/i18n/client";
+import { useActiveTranslator, useLocale } from "@/i18n/client";
 
 /** Crawlable entity brief. Copy follows the same locale as the rest of the page. */
 export function StudioEntityBrief() {
   const t = useActiveTranslator();
+  const [locale] = useLocale();
   return (
     <section
       aria-labelledby="studio-entity-heading"
@@ -17,6 +18,22 @@ export function StudioEntityBrief() {
         </h2>
         <p>{t("entity.p1")}</p>
         <p>{t("entity.p2")}</p>
+        <p className="flex flex-wrap gap-x-4 gap-y-1">
+          <Link href={locale === "nl" ? "/ai-video-maken" : "/make-ai-video"} className="font-medium text-zinc-900 underline">
+            {locale === "nl" ? "Zo maak je een AI-video" : "How to make an AI video"}
+          </Link>
+          <Link href={`/alternatives?lang=${locale}`} className="font-medium text-zinc-900 underline">
+            {locale === "nl" ? "Vergelijk AI-videotools" : "Compare AI video tools"}
+          </Link>
+          <Link href={`/pricing?lang=${locale}`} className="font-medium text-zinc-900 underline">
+            {t("pricing.label")}
+          </Link>
+        </p>
+        <p className="pt-2">
+          {locale === "nl"
+            ? "Studio is voor maken, Marketplace voor verkopen en Growth voor promotie. Samen vormen ze het HomeCheff-ecosysteem."
+            : "Create with Studio, sell on Marketplace and promote with Growth. These are parts of the HomeCheff ecosystem."}
+        </p>
         <p className="flex flex-wrap gap-x-4 gap-y-1">
           <Link href="https://homecheff.eu/ecosystem" className="font-medium text-zinc-900 underline-offset-2 hover:underline">
             {t("footer.ecosystem")}

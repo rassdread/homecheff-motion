@@ -2,6 +2,7 @@ import Link from "next/link";
 import { JsonLd } from "@/components/seo/json-ld";
 import { brand } from "@/lib/brand";
 import { buildSeoLandingJsonLd } from "@/lib/seo/structured-data";
+import { marketingLanguagePaths } from "@/lib/seo/marketing-locales";
 import type { SeoContentPage } from "@/lib/seo/seo-content-types";
 
 const CTA_PRICING = { href: "/pricing", label: "Pricing" };
@@ -15,13 +16,13 @@ type Props = {
 
 export function SeoContentPageView({ page }: Props) {
   const isNl = page.locale === "nl";
-  const pricingCta = isNl ? CTA_PRICING_NL : CTA_PRICING;
+  const pricingCta = { ...(isNl ? CTA_PRICING_NL : CTA_PRICING), href: `/pricing?lang=${page.locale}` };
   const signupCta = isNl ? CTA_SIGNUP_NL : CTA_SIGNUP;
 
   const jsonLd = buildSeoLandingJsonLd({
     title: page.title,
     description: page.metaDescription,
-    path: page.path,
+    path: marketingLanguagePaths(page.path)?.[page.locale] ?? page.path,
     breadcrumbs: page.breadcrumbs.map((b) => ({ name: b.label, path: b.href })),
     faqs: page.faqs,
     sections: page.sections,
@@ -72,6 +73,21 @@ export function SeoContentPageView({ page }: Props) {
                 ) : null}
               </section>
             ))}
+
+            {page.sources && (
+              <section>
+                <h2 className="text-xl font-bold text-zinc-900">{isNl ? "Officiële bronnen" : "Official sources"}</h2>
+                <p className="mt-2 text-sm text-zinc-600">
+                  {isNl ? "Gecontroleerd op " : "Checked on "}
+                  <time dateTime={page.sources.checkedOn}>{page.sources.checkedOn}</time>.
+                </p>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+                  {page.sources.links.map(({ href, label }) => (
+                    <li key={href}><a href={href} className="break-words text-emerald-800 underline">{label}</a></li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             {page.comparisonTable ? (
               <section>

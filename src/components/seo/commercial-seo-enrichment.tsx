@@ -1,17 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActiveTranslator } from "@/i18n/client";
+import { useActiveTranslator, useLocale } from "@/i18n/client";
 import type { TranslationKey } from "@/i18n";
+import { marketingLanguagePaths, PRIORITY_COMPARISON_SLUGS } from "@/lib/seo/marketing-locales";
 
 type Variant = "studio" | "pricing" | "signup" | "motion";
 
-const COMPARISON_LINKS: Array<{ href: string; labelKey: TranslationKey }> = [
-  { href: "/alternatives/runway", labelKey: "seo.enrichment.links.runway" },
-  { href: "/alternatives/capcut", labelKey: "seo.enrichment.links.capcut" },
-  { href: "/alternatives/invideo", labelKey: "seo.enrichment.links.invideo" },
-  { href: "/alternatives/canva", labelKey: "seo.enrichment.links.canva" },
-];
+const COMPARISON_NAMES = { runway: "Runway", deevid: "DeeVid AI", invideo: "invideo", "ltx-studio": "LTX Studio" };
 
 const WORKFLOW_LINKS: Array<{ href: string; labelKey: TranslationKey }> = [
   { href: "/workflows/marketing", labelKey: "seo.enrichment.links.marketingWorkflow" },
@@ -72,6 +68,7 @@ type Props = { variant: Variant };
 
 export function CommercialSeoEnrichment({ variant }: Props) {
   const t = useActiveTranslator();
+  const [locale] = useLocale();
   const productLinks = PRODUCT_LINKS[variant];
   const faqs = FAQ_KEYS[variant];
   const copy = COPY_KEYS[variant];
@@ -93,7 +90,7 @@ export function CommercialSeoEnrichment({ variant }: Props) {
             <ul className="mt-2 space-y-1 text-sm">
               {productLinks.map((link) => (
                 <li key={link.href}>
-                  <Link href={link.href} className="font-medium text-emerald-800 hover:underline">
+                  <Link href={marketingLanguagePaths(link.href)?.[locale] ?? link.href} className="font-medium text-emerald-800 hover:underline">
                     {t(link.labelKey)}
                   </Link>
                 </li>
@@ -105,10 +102,10 @@ export function CommercialSeoEnrichment({ variant }: Props) {
               {t("seo.enrichment.compare")}
             </h3>
             <ul className="mt-2 space-y-1 text-sm">
-              {COMPARISON_LINKS.map((link) => (
-                <li key={link.href}>
-                  <Link href={link.href} className="text-zinc-700 hover:text-emerald-800 hover:underline">
-                    {t(link.labelKey)}
+              {PRIORITY_COMPARISON_SLUGS.map((slug) => (
+                <li key={slug}>
+                  <Link href={`/alternatives/${slug}?lang=${locale}`} className="text-zinc-700 hover:text-emerald-800 hover:underline">
+                    HomeCheff Studio vs. {COMPARISON_NAMES[slug]}
                   </Link>
                 </li>
               ))}

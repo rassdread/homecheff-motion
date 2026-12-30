@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, createElement, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { fixedMarketingLocale } from "@/lib/seo/marketing-locales";
 import {
   DEFAULT_LOCALE,
   getActiveLocale,
@@ -26,9 +28,11 @@ export function LocaleSeedProvider({
 
 export function useLocale(): [Locale, (locale: Locale) => void] {
   const seeded = useContext(LocaleSeedContext);
+  const pathname = usePathname();
   const locale = useSyncExternalStore(
     subscribeLocale,
-    () => (isI18nHydrated() ? getActiveLocale() : seeded),
+    () => fixedMarketingLocale(pathname, new URLSearchParams(window.location.search).get("lang"))
+      ?? (isI18nHydrated() ? getActiveLocale() : seeded),
     () => seeded,
   );
   return [locale, setActiveLocale];

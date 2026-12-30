@@ -72,24 +72,25 @@ describe("SEO launch readiness", () => {
     assert.match(read("src/app/animate/instant/layout.tsx"), /buildSoftwareApplicationJsonLd/);
   });
 
-  it("buildPageMetadata includes hreflang alternates", () => {
+  it("buildPageMetadata only emits hreflang for actual language variants", () => {
     const en = buildPageMetadata({
       title: "Test",
       description: "Test description for EN page.",
       path: "/guides/how-to-create-marketing-videos",
       locale: "en",
     });
-    assert.ok(en.alternates?.languages?.en);
-    assert.ok(en.alternates?.languages?.["x-default"]);
+    assert.equal(en.alternates?.languages, undefined);
 
     const nl = buildPageMetadata({
       title: "Test NL",
       description: "Test beschrijving voor NL pagina.",
-      path: "/guides/van-verhaal-naar-video",
+      path: "/pricing",
       locale: "nl",
+      requestedLang: "nl",
     });
-    assert.ok(nl.alternates?.languages?.["nl-NL"]);
-    assert.ok(nl.alternates?.languages?.en);
+    assert.equal(nl.alternates?.canonical, "https://studio.homecheff.eu/pricing?lang=nl");
+    assert.equal(nl.alternates?.languages?.nl, "https://studio.homecheff.eu/pricing?lang=nl");
+    assert.equal(nl.alternates?.languages?.en, "https://studio.homecheff.eu/pricing?lang=en");
     assert.deepEqual(nl.title, { absolute: "Test NL | HomeCheff Studio" });
   });
 
@@ -189,13 +190,13 @@ describe("SEO launch readiness", () => {
       assert.match(source, /PUBLIC_PAGE_SEO/);
       assert.match(source, /buildPageMetadata/);
     }
-    assert.match(read("src/app/pricing/layout.tsx"), /buildPageMetadata/);
-    assert.match(read("src/app/pricing/layout.tsx"), /locale: "nl"/);
+    assert.match(read("src/app/pricing/page.tsx"), /buildPageMetadata/);
+    assert.match(read("src/app/pricing/page.tsx"), /resolveStudioRequestLocale/);
   });
 
   it("how-it-works, why-studio and public examples have their own canonical metadata", () => {
     assert.match(read("src/app/hoe-het-werkt/layout.tsx"), /path: "\/hoe-het-werkt"/);
-    assert.match(read("src/app/hoe-werkt-studio/layout.tsx"), /path: "\/hoe-werkt-studio"/);
+    assert.match(read("src/app/hoe-werkt-studio/page.tsx"), /path: "\/hoe-werkt-studio"/);
     assert.match(read("src/app/studio/examples/layout.tsx"), /path: "\/studio\/examples"/);
     const pricing = read("src/components/billing/pricing-page-client.tsx");
     assert.doesNotMatch(pricing, /What stays included without a new paid generation/);
@@ -206,8 +207,8 @@ describe("SEO launch readiness", () => {
     assert.match(read("src/components/seo/public-readable-page.tsx"), /bg-zinc-50/);
     assert.match(read("src/app/faq/page.tsx"), /PublicReadablePage/);
     assert.match(read("src/app/terms/page.tsx"), /PublicReadablePage/);
-    assert.match(read("src/app/pricing/page.tsx"), /bg-zinc-50/);
-    assert.match(read("src/app/pricing/page.tsx"), /locale: "nl"/);
+    assert.match(read("src/components/billing/pricing-page-client.tsx"), /bg-zinc-50/);
+    assert.match(read("src/app/pricing/page.tsx"), /resolveStudioRequestLocale/);
     assert.match(read("src/app/pricing/layout.tsx"), /pricingFaqSchema/);
     assert.match(read("src/app/ai-video-maken/page.tsx"), /buildPageMetadata/);
     assert.match(read("src/lib/identity/return-path.ts"), /\/animate\/instant/);

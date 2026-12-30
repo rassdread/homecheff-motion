@@ -5,22 +5,17 @@ import {
   buildPricingProductJsonLd,
   pricingFaqSchema,
 } from "@/lib/seo/structured-data";
-import { buildPageMetadata } from "@/lib/seo/site-metadata";
 import { resolveStudioRequestLocale } from "@/i18n/request-locale";
-
-export const metadata = buildPageMetadata({
-  title: "Prijzen",
-  description:
-    "HomeCheff Studio prijzen: Creator €15, Pro €29 en Studio €79 per maand, plus losse HC-pakketten. Maandelijkse HC komt in de centrale HomeCheff-wallet.",
-  path: "/pricing",
-  locale: "nl",
-});
+import { isCentralStudioPaidCheckoutEnabled } from "@/lib/studio-central-billing-flags";
 
 export default async function PricingLayout({ children }: { children: React.ReactNode }) {
   const locale = await resolveStudioRequestLocale();
   return (
     <>
-      <JsonLd data={[buildPricingProductJsonLd(), buildFaqPageJsonLd(pricingFaqSchema(locale))]} />
+      <JsonLd data={[
+        buildPricingProductJsonLd(locale, isCentralStudioPaidCheckoutEnabled()),
+        buildFaqPageJsonLd(pricingFaqSchema(locale)),
+      ]} />
       {children}
       <CommercialSeoEnrichment variant="pricing" />
     </>

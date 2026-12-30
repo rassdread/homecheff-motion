@@ -8,6 +8,7 @@ import { getCanonicalStudioOrigin } from "@/lib/public-origin";
 import { HELP_ARTICLES } from "@/lib/help-center";
 import { PUBLIC_PAGE_SEO } from "@/lib/seo/public-pages";
 import { SEO_CONTENT_PATHS } from "@/lib/seo/seo-content-paths";
+import { fixedMarketingLocale, marketingLanguagePaths } from "@/lib/seo/marketing-locales";
 
 const SITE_NAME = "HomeCheff Studio";
 const DEFAULT_DESCRIPTION = PUBLIC_PAGE_SEO.home.description;
@@ -72,28 +73,37 @@ export function absoluteUrl(path: string): string {
   return `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
+export function publicMarketingUrl(path: string): string {
+  return new URL(path, "https://studio.homecheff.eu").href;
+}
+
+export function marketingAlternates(path: string, requestedLang?: string | null) {
+  const paths = marketingLanguagePaths(path);
+  if (!paths) return undefined;
+  const selected = fixedMarketingLocale(path, requestedLang);
+  return {
+    canonical: publicMarketingUrl(selected ? paths[selected] : path),
+    languages: { nl: publicMarketingUrl(paths.nl), en: publicMarketingUrl(paths.en), "x-default": publicMarketingUrl(paths["x-default"]) },
+  };
+}
+
 export function buildPageMetadata(input: {
   title: string;
   description: string;
   path: string;
   locale?: "en" | "nl";
+  requestedLang?: string | null;
 }): Metadata {
-  const url = absoluteUrl(input.path);
+  const alternates = marketingAlternates(input.path, input.requestedLang) ?? { canonical: absoluteUrl(input.path) };
+  const url = alternates.canonical;
   const ogImageUrl = absoluteUrl(HOMECHEFF_BRAND_ICON_PATHS.source);
   const locale = input.locale ?? "en";
-  const languages: Record<string, string> = {
-    "x-default": url,
-    nl: url,
-    "nl-NL": url,
-    en: url,
-  };
-
   const fullTitle = input.title.includes(SITE_NAME) ? input.title : `${input.title} | ${SITE_NAME}`;
 
   return {
     title: { absolute: fullTitle },
     description: input.description,
-    alternates: { canonical: url, languages },
+    alternates,
     icons: homeCheffSiteIcons(),
     manifest: HOMECHEFF_BRAND_ICON_PATHS.webManifest,
     openGraph: {
@@ -123,12 +133,6 @@ export const ROOT_SITE_METADATA: Metadata = {
   description: DEFAULT_DESCRIPTION,
   alternates: {
     canonical: absoluteUrl("/"),
-    languages: {
-      "x-default": absoluteUrl("/"),
-      nl: absoluteUrl("/"),
-      "nl-NL": absoluteUrl("/"),
-      en: absoluteUrl("/"),
-    },
   },
   icons: homeCheffSiteIcons(),
   manifest: HOMECHEFF_BRAND_ICON_PATHS.webManifest,

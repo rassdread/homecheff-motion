@@ -10,25 +10,22 @@ import {
 } from "@/components/billing/conversion-surface";
 import { AppCard } from "@/components/ui/app-card";
 import { GradientButton } from "@/components/ui/gradient-button";
-import { useActiveTranslator } from "@/i18n/client";
+import { useActiveTranslator, useLocale } from "@/i18n/client";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { useStudioCheckout } from "@/hooks/use-studio-checkout";
 import { trackBillingConversionEvent } from "@/lib/billing-conversion-analytics";
 import { brand } from "@/lib/brand";
-import { SUBSCRIPTION_YEARLY_SAVINGS_PERCENT } from "@/lib/studio-subscription-billing";
-import type { TranslationKey } from "@/i18n";
+import { formatPriceEur } from "@/lib/format-price-eur";
+import { pricingFaqSchema } from "@/lib/seo/pricing-faq";
 
-const FAQ_KEYS: { q: TranslationKey; a: TranslationKey }[] = [
-  { q: "pricing.faq.q1", a: "pricing.faq.a1" },
-  { q: "pricing.faq.q2", a: "pricing.faq.a2" },
-  { q: "pricing.faq.q3", a: "pricing.faq.a3" },
-  { q: "pricing.faq.q4", a: "pricing.faq.a4" },
-  { q: "pricing.faq.q5", a: "pricing.faq.a5" },
-  { q: "pricing.faq.q6", a: "pricing.faq.a6" },
-];
-
-export function PricingPageClient() {
+export function PricingPageClient({ packs, packCheckoutAvailable, actionRates }: {
+  packs: { id: string; hcGrant: number; priceEur: number }[];
+  packCheckoutAvailable: boolean;
+  actionRates: { nl: string; en: string; hc: number | null }[];
+}) {
   const t = useActiveTranslator();
+  const [locale] = useLocale();
+  const isNl = locale === "nl";
   const session = useAuthSession();
   const checkout = useStudioCheckout("/account/billing");
   const [openFaq, setOpenFaq] = useState<number | null>(null);
@@ -47,13 +44,10 @@ export function PricingPageClient() {
           >
             {t("pricing.label")}
           </p>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight text-zinc-50 sm:text-4xl">
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-zinc-50 sm:text-4xl">
             {t("pricing.title")}
-          </h2>
+          </h1>
           <p className="mt-4 text-base leading-relaxed text-zinc-200">{t("pricing.subtitle")}</p>
-          <p className="mt-2 text-sm leading-relaxed text-emerald-300">
-            {t("pricing.yearlySeo" as never, { percent: SUBSCRIPTION_YEARLY_SAVINGS_PERCENT })}
-          </p>
         </header>
 
         {session.resolved && !session.user ? (
@@ -62,18 +56,38 @@ export function PricingPageClient() {
           </div>
         ) : null}
 
-        <AppCard className="mt-8 border border-emerald-200 bg-emerald-50/80 p-6 sm:p-8">
-          <h2 className="text-lg font-bold text-emerald-900">{t("pricing.carryTitle")}</h2>
-          <p className="mt-3 text-sm leading-relaxed text-emerald-900/80">{t("pricing.carryBody")}</p>
+        <AppCard className="mt-8 bg-white p-6 sm:p-8">
+          <h2 className="text-lg font-bold text-zinc-900">{isNl ? "Losse HC-pakketten" : "One-off HC packs"}</h2>
+          <p className="mt-2 text-sm text-zinc-600">
+            {isNl ? "Koop tegoed voor nieuwe AI-generaties. Geen abonnement nodig." : "Buy credits for new AI generation. No subscription required."}
+          </p>
+          <ul className="mt-4 grid gap-2 sm:grid-cols-2" data-testid="public-price-facts">
+            {packs.map((pack) => (
+              <li key={pack.id} className="flex items-center justify-between gap-3 rounded-lg bg-zinc-50 px-3 py-2 text-sm text-zinc-900">
+                <strong>{pack.hcGrant.toLocaleString(locale)} HC</strong>
+                <span>{formatPriceEur(pack.priceEur, locale)}</span>
+              </li>
+            ))}
+          </ul>
+          {packCheckoutAvailable && session.resolved && (
+            <Link href={session.user ? "/account/billing" : "/signup?next=%2Faccount%2Fbilling"} prefetch={false}
+              className="mt-4 inline-flex min-h-11 items-center font-semibold text-[#006D52] underline">
+              {session.user
+                ? (isNl ? "Naar HC-pakketten in je account" : "Open HC packs in your account")
+                : (isNl ? "Maak een account voor losse HC" : "Create an account to buy HC")}
+            </Link>
+          )}
         </AppCard>
 
         <AppCard className="mt-6 bg-white p-6 sm:p-8">
           <h2 className="text-lg font-bold text-zinc-900">{t("pricing.includedTitle")}</h2>
           <p className="mt-3 text-sm leading-relaxed text-zinc-600">{t("pricing.includedBody")}</p>
           <p className="mt-3 text-sm">
-            <Link href="/hoe-werkt-studio" className="font-semibold text-[#006D52] underline">{t("pricing.howStudioWorks")}</Link>
+            <Link href={isNl ? "/ai-video-maken" : "/make-ai-video"} className="font-semibold text-[#006D52] underline">{t("pricing.howStudioWorks")}</Link>
             {" · "}
-            <Link href="/ai-disclosure" className="font-semibold text-[#006D52] underline">{t("pricing.aiDisclosure")}</Link>
+            <Link href={`/abonnementen?lang=${locale}`} className="font-semibold text-[#006D52] underline">
+              {isNl ? "Wat zit er bij een abonnement?" : "What does a subscription include?"}
+            </Link>
           </p>
         </AppCard>
 
@@ -82,13 +96,18 @@ export function PricingPageClient() {
           <p className="mt-3 text-sm leading-relaxed text-zinc-600">
             {t("pricing.plans.sectionIntro" as never)}
           </p>
+          <p className="mt-2 text-sm text-zinc-600">
+            {isNl
+              ? "Online afsluiten is bedoeld voor klanten met een Nederlands factuuradres. Prijzen staan in euro’s."
+              : "Self-service subscriptions are for customers with a Dutch billing address. Prices are in euros."}
+          </p>
           <div className="mt-6">
             <SubscriptionPlanCards
               theme="light"
               loadingPlanId={checkout.loadingPackId}
               onSubscribe={(planId, interval) => {
                 if (!session.user) {
-                  window.location.href = `/signup?plan=${encodeURIComponent(planId)}&interval=${interval}`;
+                  window.location.href = "/signup?next=%2Faccount%2Fbilling";
                   return;
                 }
                 void checkout.startCheckout("subscription", planId, { billingInterval: interval });
@@ -124,27 +143,42 @@ export function PricingPageClient() {
           <div className="mt-6">
             <CreditPricingCatalog full showDescriptions />
           </div>
+          <details className="mt-4 rounded-lg border border-zinc-200 p-4 text-sm text-zinc-800">
+            <summary className="cursor-pointer font-semibold">
+              {isNl ? "Tekstherkenning, chat en analyse" : "Text recognition, chat and analysis"}
+            </summary>
+            <dl className="mt-3 space-y-2" data-testid="public-action-rates">
+              {actionRates.map((rate) => (
+                <div key={rate.en} className="flex items-start justify-between gap-3">
+                  <dt>{rate[locale]}</dt>
+                  <dd className="shrink-0">{rate.hc === null
+                    ? (isNl ? "Geen klantprijs" : "No customer price")
+                    : `${rate.hc.toLocaleString(locale)} HC`}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
         </AppCard>
 
         <AppCard className="bg-white p-6 sm:p-8">
           <h2 className="text-lg font-bold text-zinc-900">{t("pricing.faq.title")}</h2>
             <ul className="mt-4 space-y-2">
-              {FAQ_KEYS.map((row, index) => {
+              {pricingFaqSchema(locale).map((row, index) => {
                 const expanded = openFaq === index;
                 return (
-                  <li key={row.q} className="rounded-lg border border-zinc-200">
+                  <li key={row.question} className="rounded-lg border border-zinc-200">
                     <button
                       type="button"
                       onClick={() => setOpenFaq(expanded ? null : index)}
                       className="flex w-full min-h-[44px] items-start justify-between gap-3 px-4 py-3 text-left text-sm font-medium text-zinc-900"
                       aria-expanded={expanded}
                     >
-                      <span>{t(row.q)}</span>
+                      <span>{row.question}</span>
                       <span className="text-zinc-400">{expanded ? "−" : "+"}</span>
                     </button>
                     {expanded ? (
                       <p className="border-t border-zinc-100 px-4 py-3 text-sm leading-relaxed text-zinc-600">
-                        {t(row.a)}
+                        {row.answer}
                       </p>
                     ) : null}
                   </li>

@@ -15,6 +15,7 @@ import {
   resolveEcosystemLanguage,
   shouldUseSharedHomecheffLocaleDomain,
 } from "@/lib/ecosystem-locale";
+import { fixedMarketingLocale } from "@/lib/seo/marketing-locales";
 
 function originMatchesRequestHost(request: NextRequest, origin: string): boolean {
   const host = request.headers.get("host");
@@ -188,21 +189,20 @@ export function proxy(request: NextRequest) {
         }
       }
     }
-    const lang = resolveRequestLocale(request);
-    const requestHeaders = new Headers(request.headers);
-    requestHeaders.set("x-hc-locale", lang);
-    requestHeaders.set("x-hc-pathname", pathname);
-    const response = NextResponse.next({
-      request: { headers: requestHeaders },
-    });
-    if (accept.includes("text/html")) {
-      applySafariFaviconLinkHeader(response);
-    }
-    applyLocaleSeed(request, response, lang);
-    return response;
   }
 
-  return NextResponse.next();
+  const fixed = fixedMarketingLocale(pathname, request.nextUrl.searchParams.get("lang"));
+  const lang = fixed ?? resolveRequestLocale(request);
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-hc-locale", lang);
+  requestHeaders.set("x-hc-pathname", pathname);
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  if (process.env.VERCEL_ENV === "preview") response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  if (isDocumentGet) {
+    if (accept.includes("text/html")) applySafariFaviconLinkHeader(response);
+    if (!fixed) applyLocaleSeed(request, response, lang);
+  }
+  return response;
 }
 
 export const config = {

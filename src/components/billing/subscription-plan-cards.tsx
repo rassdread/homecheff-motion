@@ -40,6 +40,7 @@ type CatalogAcquisition = {
   publicAcquisitionEnabled: boolean;
   paidCheckoutEnabled: boolean;
   subscriptionCheckoutEnabled?: boolean;
+  yearlyCheckoutEnabled?: boolean;
 };
 
 type Props = {
@@ -114,6 +115,8 @@ export function SubscriptionPlanCards({
 
   const showNlB2cTarget = Boolean(acquisition?.technicalReady && nlB2cTarget?.length);
   const paidCheckoutEnabled = acquisition?.subscriptionCheckoutEnabled === true;
+  const yearlyCheckoutEnabled = paidCheckoutEnabled && acquisition?.yearlyCheckoutEnabled === true;
+  const activeInterval = yearlyCheckoutEnabled ? interval : "monthly";
 
   const displayPlans = useMemo(() => {
     const base = plans.length > 0 ? plans : buildFallbackPlans(t);
@@ -125,8 +128,6 @@ export function SubscriptionPlanCards({
       return {
         ...plan,
         monthlyPriceEur: target.grossConsumerPriceEur,
-        yearlyPriceEur: null,
-        yearlyCheckoutAvailable: false,
         monthlyHcGrant: target.monthlyHcGrant,
         vatInclusive: true,
       };
@@ -143,17 +144,17 @@ export function SubscriptionPlanCards({
       planId,
       source: "subscription_plan_cards",
     });
-    if (interval === "yearly") {
+    if (activeInterval === "yearly") {
       trackBillingConversionEvent("yearly_selected", { planId, source: "subscription_plan_cards" });
     } else {
       trackBillingConversionEvent("monthly_selected", { planId, source: "subscription_plan_cards" });
     }
-    onSubscribe?.(planId, interval);
+    onSubscribe?.(planId, activeInterval);
   };
 
   return (
     <div className="space-y-4">
-      {showIntervalToggle && !showNlB2cTarget ? (
+      {showIntervalToggle && yearlyCheckoutEnabled ? (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <BillingIntervalToggle value={interval} onChange={setInterval} theme={theme} />
           <p
@@ -171,10 +172,10 @@ export function SubscriptionPlanCards({
             plan.monthlyPriceEur != null && yearly != null
               ? computeSubscriptionYearlySavingsPercent(plan.monthlyPriceEur, yearly)
               : SUBSCRIPTION_YEARLY_SAVINGS_PERCENT;
-          const yearlyAvailable = plan.yearlyCheckoutAvailable !== false && yearly != null;
+          const yearlyAvailable = yearlyCheckoutEnabled && plan.yearlyCheckoutAvailable === true && yearly != null;
           const checkoutDisabled =
             !paidCheckoutEnabled ||
-            (interval === "yearly" ? !yearlyAvailable : plan.monthlyPriceEur == null);
+            (activeInterval === "yearly" ? !yearlyAvailable : plan.monthlyPriceEur == null);
 
           return (
             <div key={plan.id} className={cardClass} data-testid={`subscription-plan-card-${plan.id}`}>
@@ -182,7 +183,7 @@ export function SubscriptionPlanCards({
                 {plan.name}
               </h3>
 
-              <div className="mt-3 space-y-1">
+              {yearlyAvailable ? <div className="mt-3 space-y-1">
                 <p className={`text-sm ${theme === "dark" ? "text-white/70" : "text-zinc-600"}`}>
                   {t("billing.interval.monthlyPrice" as never)}:{" "}
                   <span className={`font-semibold ${theme === "dark" ? "text-white" : "text-zinc-900"}`}>
@@ -202,9 +203,9 @@ export function SubscriptionPlanCards({
                 <p className={`text-xs ${theme === "dark" ? "text-emerald-300" : "text-emerald-700"}`}>
                   {t("billing.interval.savingsLabel" as never, { percent: savings })}
                 </p>
-              </div>
+              </div> : null}
 
-              {interval === "yearly" && yearly != null ? (
+              {activeInterval === "yearly" && yearlyAvailable && yearly != null ? (
                 <p className={`mt-2 text-2xl font-bold ${theme === "dark" ? "text-white" : "text-zinc-900"}`}>
                   {formatPriceEur(yearly, locale)}
                   <span className={`text-sm font-normal ${theme === "dark" ? "text-white/50" : "text-zinc-500"}`}>
@@ -234,19 +235,6 @@ export function SubscriptionPlanCards({
                     {locale.startsWith("nl")
                       ? "Inbegrepen in de centrale HomeCheff-wallet."
                       : "Included in the central HomeCheff wallet."}
-                  </p>
-                  <p className={`text-xs ${theme === "dark" ? "text-white/50" : "text-zinc-500"}`}>
-                    {plan.monthlyHcGrant >= 5000
-                      ? locale.startsWith("nl")
-                        ? "Richtlijn: ≈11 Motion-renders of ≈160 scènebeelden / maand"
-                        : "Approx. ≈11 Motion renders or ≈160 scene images / month"
-                      : plan.monthlyHcGrant >= 1800
-                        ? locale.startsWith("nl")
-                          ? "Richtlijn: ≈4 Motion-renders of ≈60 scènebeelden / maand"
-                          : "Approx. ≈4 Motion renders or ≈60 scene images / month"
-                        : locale.startsWith("nl")
-                          ? "Richtlijn: ≈2 Motion-renders of ≈30 scènebeelden / maand"
-                          : "Approx. ≈2 Motion renders or ≈30 scene images / month"}
                   </p>
                 </div>
               ) : (

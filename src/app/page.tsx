@@ -7,35 +7,23 @@ import { getTranslator } from "@/i18n";
 import { resolveStudioRequestLocale } from "@/i18n/request-locale";
 import { getAuthenticatedUser } from "@/server/auth/session";
 import { redirect } from "next/navigation";
+import { buildPageMetadata } from "@/lib/seo/site-metadata";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata(): Promise<Metadata> {
+export async function generateMetadata({ searchParams }: {
+  searchParams: Promise<{ lang?: string | string[] }>;
+}): Promise<Metadata> {
   const locale = await resolveStudioRequestLocale();
   const t = getTranslator(locale);
-  return {
-    title: { absolute: t("seo.home.title") },
+  const { lang } = await searchParams;
+  return buildPageMetadata({
+    title: t("seo.home.title"),
     description: t("seo.home.description"),
-    alternates: {
-      canonical: "https://studio.homecheff.eu/",
-      languages: {
-        "x-default": "https://studio.homecheff.eu/",
-        nl: "https://studio.homecheff.eu/",
-        "nl-NL": "https://studio.homecheff.eu/",
-        en: "https://studio.homecheff.eu/",
-      },
-    },
-    openGraph: {
-      title: t("seo.home.title"),
-      description: t("seo.home.description"),
-      locale: locale === "nl" ? "nl_NL" : "en_GB",
-    },
-    twitter: {
-      card: "summary",
-      title: t("seo.home.title"),
-      description: t("seo.home.description"),
-    },
-  };
+    path: "/",
+    locale,
+    requestedLang: typeof lang === "string" ? lang : null,
+  });
 }
 
 /**

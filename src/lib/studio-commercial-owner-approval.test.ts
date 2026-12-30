@@ -43,6 +43,7 @@ test("public catalog keeps accountant VAT pending after owner approval", () => {
   assert.match(catalog, /vatPresentation: STUDIO_COMMERCIAL_OWNER_APPROVAL\.vatPresentation/);
   assert.match(catalog, /accountantConfirmationReceived/);
   assert.equal(STUDIO_COMMERCIAL_OWNER_APPROVAL.vatPresentation, "INCLUSIVE_PENDING_ACCOUNTANT");
-  const pricing = readFileSync(join(ROOT, "src/app/pricing/page.tsx"), "utf8");
-  assert.match(pricing, /Maandabonnementen zijn beschikbaar/);
+  const planCards = readFileSync(join(ROOT, "src/components/billing/subscription-plan-cards.tsx"), "utf8");
+  assert.match(planCards, /acquisition\?\.subscriptionCheckoutEnabled === true/);
+  assert.match(planCards, /acquisition\?\.yearlyCheckoutEnabled === true/);
 });

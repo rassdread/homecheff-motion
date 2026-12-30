@@ -17,9 +17,9 @@ export default function KostenAiVideoPage() {
       example="Een bestaande scène aanpassen in tekst of volume is lokaal. Dezelfde scène opnieuw laten genereren is een nieuwe betaalde poging."
       input="Het aantal scènes, of je eigen foto’s hergebruikt, en of je stem, muziek of lipsync nodig hebt."
       steps={["Beschrijf de video.", "Bekijk welke stappen lokaal zijn.", "Bekijk de HC-indicatie.", "Bevestig een maximum voordat betaald werk start."]}
-      limits="De drie interne HomeCheff-films zijn een eerste praktijkbenchmark, geen statistisch gemiddelde voor alle klanten. Ontbrekende kostengegevens blijven onbekend."
-      cost="Live klanttarieven blijven de bestaande catalogus tot financiële goedkeuring. Voorgestelde presetprijzen zijn niet actief. HC-pakketten blijven de huidige aankooproute zolang maandelijkse bijschrijving uit staat."
-      included="Prijsuitleg, abonnementenoverzicht en de melding dat automatische maandelijkse HC nog niet wordt bijgeschreven."
+      limits="De prijs van een productie hangt af van je opdracht, lengte en de stappen waarvoor nieuw beeld of geluid nodig is. Niet elke oudere export heeft alle losse onderdelen voor een revisie."
+      cost="Je kunt losse HC kopen zonder abonnement. Optionele maandabonnementen bevatten maandelijks HC. De prijspagina toont de actuele tarieven; in Studio zie je de prijs voor jouw opdracht vóór je bevestigt."
+      included="Corrigeer bijvoorbeeld tekst of ondertitels, of wijzig het muziekvolume voor 0 HC op een ondersteunde videoversie. De handmatige productie-editor start geen nieuwe AI-generatie."
       presetHref="/abonnementen"
       presetLabel="Bekijk wat inbegrepen is"
       faqs={[

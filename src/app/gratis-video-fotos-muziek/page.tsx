@@ -17,9 +17,9 @@ export default function GratisVideoFotosMuziekPage() {
       example="Een weekaanbieding met drie productfoto’s, een prijs en een nummer uit de gratis muziekbibliotheek."
       input="Eigen foto’s, een korte tekst, en eigen muziek of een toegestaan bibliotheeknummer."
       steps={["Open Studio.", "Upload foto’s.", "Zet tekst en muziek.", "Download het resultaat binnen je limiet."]}
-      limits="Nieuwe AI-beelden, animatie, voice-over of AI-muziek zijn niet gratis. Servercapaciteit is eindig."
-      cost="Deze lokale route start geen nieuwe providergeneratie. Er blijven wel infrastructuurkosten voor HomeCheff, daarom horen quota bij het gratis niveau."
-      included="Tekst, ondertiteling, volume, volgorde, eindkaart en de Basisassistent."
+      limits="Nieuwe AI-beelden, animatie, voice-over of AI-muziek kosten HC. Opslag en export vallen onder je gebruikslimieten."
+      cost="Met bestaand materiaal kun je lokaal monteren zonder generatiecredits te gebruiken. Je hebt geen abonnement nodig."
+      included="Pas op een ondersteunde videoversie bijvoorbeeld een tekst, ondertitel of muziekvolume aan voor 0 HC."
       presetHref="/video-van-fotos"
       presetLabel="Lees hoe een fotovideo werkt"
       faqs={[

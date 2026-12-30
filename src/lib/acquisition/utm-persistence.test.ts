@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  clearPersistedStudioUtm,
   readUtmFromSearchParams,
   scrubUtmValue,
+  STUDIO_UTM_COOKIE,
+  STUDIO_UTM_STORAGE_KEY,
   studioUtmToStripeMetadata,
   utmQueryString,
   type StudioUtmCapture,
@@ -58,5 +61,30 @@ describe("studio utm persistence", () => {
     assert.equal(meta.landing_path, "/pricing");
     assert.equal(meta.first_touch_at, "2026-09-02T12:00:00.000Z");
     assert.equal(meta.utm_campaign, undefined);
+  });
+
+  it("clears the Studio campaign cookie even when session storage is blocked", (t) => {
+    const removeItem = t.mock.fn((key: string) => {
+      assert.equal(key, STUDIO_UTM_STORAGE_KEY);
+      throw new Error("session storage blocked");
+    });
+    const document = { cookie: "" };
+    const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+    const previousDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+    try {
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: { location: { protocol: "https:" }, sessionStorage: { removeItem } },
+      });
+      Object.defineProperty(globalThis, "document", { configurable: true, value: document });
+      clearPersistedStudioUtm();
+      assert.equal(removeItem.mock.callCount(), 1);
+      assert.equal(document.cookie, `${STUDIO_UTM_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax; Secure`);
+    } finally {
+      if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);
+      else Reflect.deleteProperty(globalThis, "window");
+      if (previousDocument) Object.defineProperty(globalThis, "document", previousDocument);
+      else Reflect.deleteProperty(globalThis, "document");
+    }
   });
 });

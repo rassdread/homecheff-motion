@@ -40,6 +40,7 @@ export type SeoContentPage = {
   linkedAlternatives?: SeoContentLink[];
   productLinks?: SeoContentLink[];
   disclaimers?: string[];
+  sources?: { checkedOn: string; links: SeoContentLink[] };
   locale: "en" | "nl";
   breadcrumbs: SeoContentLink[];
 };

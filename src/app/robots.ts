@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { absoluteUrl } from "@/lib/seo/site-metadata";
+import { publicMarketingUrl } from "@/lib/seo/site-metadata";
 
 const DISALLOW = [
   "/admin/",
@@ -12,6 +12,8 @@ const DISALLOW = [
   "/signup/",
   "/login/",
   "/studio/app/",
+  "/studio/app$",
+  "/studio/videos/",
   "/studio/creative",
 ] as const;
 
@@ -39,8 +41,11 @@ function crawlRule(userAgent: string): {
 }
 
 export default function robots(): MetadataRoute.Robots {
+  if (process.env.VERCEL_ENV === "preview") {
+    return { rules: { userAgent: "*", disallow: "/" } };
+  }
   return {
     rules: [crawlRule("*"), ...AI_SEARCH_USER_AGENTS.map(crawlRule)],
-    sitemap: absoluteUrl("/sitemap.xml"),
+    sitemap: publicMarketingUrl("/sitemap.xml"),
   };
 }

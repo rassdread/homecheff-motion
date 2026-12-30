@@ -1,7 +1,9 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { SUPPORTED_LOCALES } from "@/i18n";
 import { useLocale } from "@/i18n/client";
+import { marketingLanguagePaths } from "@/lib/seo/marketing-locales";
 import { studioVisual } from "@/lib/studio-visual-tokens";
 
 const LOCALE_STYLES = {
@@ -21,6 +23,8 @@ const LOCALE_STYLES = {
 
 export function LanguageSwitch() {
   const [locale, setLocale] = useLocale();
+  const pathname = usePathname();
+  const languagePaths = marketingLanguagePaths(pathname);
 
   return (
     <div className={studioVisual.langSwitch} role="group" aria-label="Language">
@@ -30,7 +34,17 @@ export function LanguageSwitch() {
           <button
             key={option}
             type="button"
-            onClick={() => setLocale(option)}
+            onClick={() => {
+              setLocale(option);
+              if (!languagePaths) return;
+              const target = new URL(languagePaths[option], window.location.origin);
+              const current = new URL(window.location.href);
+              for (const [key, value] of current.searchParams) {
+                if (key !== "lang") target.searchParams.append(key, value);
+              }
+              target.hash = current.hash;
+              if (target.href !== current.href) window.location.assign(target.href);
+            }}
             className={locale === option ? styles.active : styles.inactive}
             aria-pressed={locale === option}
             data-lang={option}

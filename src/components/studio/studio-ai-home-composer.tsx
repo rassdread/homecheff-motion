@@ -101,7 +101,8 @@ type ComedySourcePanel = {
   };
 };
 
-export function StudioAiHomeComposer() {
+export function StudioAiHomeComposer({ headingLevel = "h1" }: { headingLevel?: "h1" | "h2" } = {}) {
+  const Heading = headingLevel;
   const t = useActiveTranslator();
   const [locale] = useLocale();
   const auth = useAuthSession();
@@ -854,9 +855,9 @@ export function StudioAiHomeComposer() {
   return (
     <section className="space-y-4 overflow-x-hidden [@media(max-height:500px)]:space-y-2" data-testid="studio-ai-home-composer">
       <div className="space-y-1">
-        <h1 className="text-xl font-bold tracking-tight text-zinc-900 sm:text-2xl [@media(max-height:500px)]:text-lg">
+        <Heading className="text-xl font-bold tracking-tight text-zinc-900 sm:text-2xl [@media(max-height:500px)]:text-lg">
           {t("studio.aiHome.prompt.title")}
-        </h1>
+        </Heading>
         <p className="text-sm text-zinc-600 [@media(max-height:500px)]:hidden">{t("studio.aiHome.prompt.subtitle")}</p>
       </div>
 

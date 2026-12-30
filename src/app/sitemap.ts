@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
-import { absoluteUrl, SEO_SITEMAP_PATHS } from "@/lib/seo/site-metadata";
+import { marketingAlternates, publicMarketingUrl, SEO_SITEMAP_PATHS } from "@/lib/seo/site-metadata";
+import { BILINGUAL_MARKETING_PATHS } from "@/lib/seo/marketing-locales";
 
 function priorityForPath(path: string): number {
   if (path === "/") return 1;
@@ -12,11 +13,19 @@ function priorityForPath(path: string): number {
 }
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const now = new Date();
-  return SEO_SITEMAP_PATHS.map((path) => ({
-    url: absoluteUrl(path),
-    lastModified: now,
-    changeFrequency: "weekly" as const,
-    priority: priorityForPath(path),
-  }));
+  if (process.env.VERCEL_ENV === "preview") return [];
+  return [...new Set(SEO_SITEMAP_PATHS)].flatMap((path) => {
+    const alternates = marketingAlternates(path);
+    const fields = {
+      priority: priorityForPath(path),
+      ...(alternates && { alternates: { languages: alternates.languages } }),
+    };
+    return alternates && BILINGUAL_MARKETING_PATHS.has(path)
+      ? [
+          { ...fields, url: alternates.canonical },
+          { ...fields, url: alternates.languages.nl },
+          { ...fields, url: alternates.languages.en },
+        ]
+      : [{ ...fields, url: publicMarketingUrl(path) }];
+  });
 }

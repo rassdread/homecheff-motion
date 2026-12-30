@@ -4,36 +4,25 @@ import { getTranslator, type TranslationKey } from "@/i18n";
 import { resolveStudioRequestLocale } from "@/i18n/request-locale";
 import { STUDIO_PUBLIC_FAQ } from "@/lib/studio-public-faq";
 import { PublicReadablePage } from "@/components/seo/public-readable-page";
+import { buildPageMetadata } from "@/lib/seo/site-metadata";
 
 function faqKey(id: string, part: "q" | "a"): TranslationKey {
   return `faq.${part}.${id}` as TranslationKey;
 }
 
-export async function generateMetadata(): Promise<Metadata> {
+export async function generateMetadata({ searchParams }: {
+  searchParams: Promise<{ lang?: string | string[] }>;
+}): Promise<Metadata> {
   const locale = await resolveStudioRequestLocale();
   const t = getTranslator(locale);
-  const title = t("faq.meta.title");
-  const description = t("faq.meta.description");
-  return {
-    title: title.includes("HomeCheff Studio") ? { absolute: title } : title,
-    description,
-    robots: { index: true, follow: true },
-    alternates: {
-      canonical: "/faq",
-      languages: { "x-default": "/faq", nl: "/faq", "nl-NL": "/faq", en: "/faq" },
-    },
-    openGraph: {
-      title,
-      description,
-      url: "https://studio.homecheff.eu/faq",
-      locale: locale === "nl" ? "nl_NL" : "en_GB",
-    },
-    twitter: {
-      card: "summary",
-      title,
-      description,
-    },
-  };
+  const { lang } = await searchParams;
+  return buildPageMetadata({
+    title: t("faq.meta.title"),
+    description: t("faq.meta.description"),
+    path: "/faq",
+    locale,
+    requestedLang: typeof lang === "string" ? lang : null,
+  });
 }
 
 export default async function StudioFaqPage() {
@@ -66,7 +55,7 @@ export default async function StudioFaqPage() {
         ))}
       </div>
       <nav className="mt-12 flex flex-wrap gap-4 border-t border-zinc-200 pt-6 text-sm">
-        <Link href="/pricing" className="underline">
+        <Link href={`/pricing?lang=${locale}`} className="underline">
           {t("faq.pricing")}
         </Link>
         <Link href="/cookies" className="underline">

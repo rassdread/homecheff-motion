@@ -34,20 +34,20 @@ Arrias Beheer B.V. (KvK 80532829)
 ## What Studio does
 HomeCheff Studio helps people make promotional images and videos from their own photos, products, characters and ideas. Customers can upload their own material, reuse earlier work, edit existing text and subtitles, and download finished files.
 
-The free Basic assistant answers guided questions and never starts a paid generation by itself. Paid AI Studio chat uses the approved monthly chat budget. Public catalog prices on /pricing are Creator €15, Pro €29 and Studio €79 per month, including VAT. Catalog HC amounts of 900, 1,800 and 5,000 are granted monthly to the central wallet. Monthly subscription checkout is available. Yearly checkout stays off.
+AI Director helps turn a brief into a production proposal. New AI generation uses HomeCheff Credits (HC); check the price before approving. Studio does not require a subscription. See the public pricing page for one-off HC packs and optional plans. Self-service subscriptions are for customers with a Dutch billing address.
 
 HomeCheff is the local marketplace. HomeCheff Studio makes the content. HomeCheff Growth is the growth and promotion layer.
 
 Automatic quality checks can mark a result PASS, FAIL, UNCERTAIN or NEEDS_HUMAN_REVIEW. Uncertain results are never treated as an automatic pass. Customers choose how much automatic repair is allowed. A confirmed cost maximum is meant to be enforced before extra paid retries.
 
-Local edits such as changing existing text, subtitles, music volume or scene order do not start a new paid provider generation. New AI images, animation, lipsync, external voice-over and new AI music do use credits.
-
-Published prices stay the prices already shown on the pricing page.
+On supported video versions, edits such as changing an existing subtitle or adjusting music volume render for 0 HC. Use Studio chat or choose Edit on a version in the project feed. Each completed revision saves a new version while retaining the original. Older flattened exports may not be editable by layer. The manual production editor does not start paid AI generation.
 
 ## Public pages
-- Pricing: https://studio.homecheff.eu/pricing
-- Subscriptions: https://studio.homecheff.eu/abonnementen
-- Make an AI video: https://studio.homecheff.eu/ai-video-maken
+- Pricing (English): https://studio.homecheff.eu/pricing?lang=en
+- Prijzen (Nederlands): https://studio.homecheff.eu/pricing?lang=nl
+- Make an AI video: https://studio.homecheff.eu/make-ai-video
+- AI-video maken: https://studio.homecheff.eu/ai-video-maken
+- Compare AI video tools: https://studio.homecheff.eu/alternatives?lang=en
 - Examples: https://studio.homecheff.eu/voorbeelden
 - Privacy: https://studio.homecheff.eu/privacy
 - Terms: https://studio.homecheff.eu/terms

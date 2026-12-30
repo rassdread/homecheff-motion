@@ -11,14 +11,6 @@ import {
   resolveUniverseStartProjectHref,
 } from "@/lib/universe-public-landing";
 
-const VERSION_KEYS = [
-  "universe.whyStudio.versions.voice",
-  "universe.whyStudio.versions.language",
-  "universe.whyStudio.versions.music",
-  "universe.whyStudio.versions.branding",
-  "universe.whyStudio.versions.cta",
-] as const;
-
 const EXAMPLE_KEYS = [
   "universe.whyStudio.examples.marketing",
   "universe.whyStudio.examples.affiliate",
@@ -88,18 +80,10 @@ export function UniverseWhyStudioPage() {
         <section className="universe-glass mt-4 rounded-2xl p-6 sm:p-8">
           <h2 className="text-lg font-semibold text-white">{t("universe.whyStudio.versions.title")}</h2>
           <p className="mt-3 text-sm leading-relaxed text-white/70 sm:text-base">
-            {t("universe.whyStudio.versions.body")}
+            {en
+              ? "On a supported version, choose Edit in your project feed or ask Studio chat. Correct subtitles, change end-card copy or turn down existing music for 0 HC. A completed revision saves a new version. Some older exports have no separate editable layers."
+              : "Open Bewerken bij een ondersteunde videoversie in je projectenfeed of vraag het in Studio-chat. Corrigeer ondertitels, wijzig eindkaarttekst of zet bestaande muziek zachter voor 0 HC. Een afgeronde revisie wordt een nieuwe versie. Sommige oudere exports hebben geen losse bewerkbare onderdelen."}
           </p>
-          <ul className="mt-4 space-y-1.5 text-sm text-white/65">
-            {VERSION_KEYS.map((key) => (
-              <li key={key} className="flex items-center gap-2">
-                <span className="text-[#5eb8e8]" aria-hidden>
-                  •
-                </span>
-                {t(key)}
-              </li>
-            ))}
-          </ul>
         </section>
 
         <section className="universe-glass mt-4 rounded-2xl p-6 sm:p-8">
@@ -115,14 +99,13 @@ export function UniverseWhyStudioPage() {
           <h2 className="text-lg font-semibold text-white">{en ? "How a Studio production works" : "Zo werkt een Studio-productie"}</h2>
           <ul className="mt-4 space-y-2 text-sm text-white/65">
             <li>• {en ? "The free Basic assistant answers guided questions and never starts a paid generation by itself." : "De gratis Basisassistent beantwoordt gerichte vragen en start zelf nooit een betaalde generatie."}</li>
-            <li>• {en ? "The paid AI Studio assistant stays off until a paid subscription and a separately approved chat budget exist." : "De betaalde AI-Studioassistent blijft uit tot een betaald abonnement en een apart goedgekeurd chatbudget bestaan."}</li>
+            <li>• {en ? "AI Director helps turn your brief into a production proposal. Check the price in HC before approving new generation." : "AI Director helpt je opdracht uit te werken tot een productievoorstel. Bekijk de prijs in HC vóór je een nieuwe generatie bevestigt."}</li>
             <li>• {en ? "Automatic quality checks can return PASS, FAIL, UNCERTAIN or NEEDS_HUMAN_REVIEW. Uncertain is never an automatic pass." : "Automatische kwaliteitscontrole kan PASS, FAIL, UNCERTAIN of NEEDS_HUMAN_REVIEW geven. Onzeker is nooit een automatische goedkeuring."}</li>
             <li>• {en ? "You choose whether Studio only reports problems or may try limited repairs inside a confirmed maximum." : "Je kiest of Studio alleen problemen meldt of beperkt mag herstellen binnen een bevestigd maximum."}</li>
-            <li>• {en ? "Changing existing text, subtitles, music volume or scene order does not start a new paid provider generation." : "Bestaande tekst, ondertiteling, muziekvolume of scènevolgorde wijzigen start geen nieuwe betaalde providergeneratie."}</li>
-            <li>• {en ? "Published prices stay the prices on the pricing page. Proposed new subscription prices are not active." : "Gepubliceerde prijzen blijven de prijzen op de prijspagina. Voorgestelde nieuwe abonnementsprijzen zijn niet actief."}</li>
+            <li>• {en ? "Use a one-off HC pack without subscribing, or choose an optional monthly plan. The manual editor does not start paid AI generation." : "Gebruik een los HC-pakket zonder abonnement of kies een optioneel maandplan. De handmatige editor start geen betaalde AI-generatie."}</li>
           </ul>
           <p className="mt-4 text-sm text-white/65">
-            <Link href="/pricing" className="underline">{en ? "Current prices" : "Actuele prijzen"}</Link>
+            <Link href={`/pricing?lang=${locale}`} className="underline">{en ? "Current prices" : "Actuele prijzen"}</Link>
             {" · "}
             <Link href="/ai-disclosure" className="underline">{en ? "AI disclosure" : "AI-toelichting"}</Link>
           </p>

@@ -56,7 +56,7 @@ describe("SEO content pages implementation", () => {
       const path = `/industries/${slug}`;
       assert.ok(SEO_PUBLIC_PATHS.includes(path as (typeof SEO_PUBLIC_PATHS)[number]), path);
     }
-    assert.equal(SEO_CONTENT_PATHS.length, 284);
+    assert.equal(SEO_CONTENT_PATHS.length, 286);
   });
 
   it("wave 2 adds 100 indexable pages", () => {
@@ -94,11 +94,15 @@ describe("SEO content pages implementation", () => {
     assert.match(view, /faq/i);
   });
 
-  it("each alternative has FAQs and disclaimer", () => {
+  it("each alternative has a disclaimer and either checked sources or FAQs", () => {
     for (const slug of ALTERNATIVE_SLUGS) {
       const page = ALTERNATIVES_CONTENT[slug as keyof typeof ALTERNATIVES_CONTENT];
       assert.ok(page, slug);
-      assert.equal(page.faqs.length, 5, slug);
+      if (page.sources) {
+        assert.ok(page.sources.links.length >= 2, slug);
+      } else {
+        assert.equal(page.faqs.length, 5, slug);
+      }
       assert.ok(page.disclaimers?.some((d) => /not affiliated/i.test(d)), slug);
     }
   });
