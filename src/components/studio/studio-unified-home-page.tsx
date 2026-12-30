@@ -12,6 +12,7 @@ import {
 } from "@/lib/studio-slice1a-home";
 import { studioVisual } from "@/lib/studio-visual-tokens";
 import { StudioAiHomeComposer } from "@/components/studio/studio-ai-home-composer";
+import { StudioPublicChat } from "@/components/studio/studio-public-chat";
 import type { UserStudioDashboardReport } from "@/types/studio-profitability";
 
 function trackStudioHomeEvent(event: string) {
@@ -75,7 +76,7 @@ function IntentCard({
  * Above fold: brand + primary composer (+ compact inspiration inside composer).
  * Below fold: continue, then collapsed "all capabilities".
  */
-export function StudioUnifiedHomePage() {
+export function StudioUnifiedHomePage({ signedIn }: { signedIn: boolean }) {
   const t = useActiveTranslator();
   const [locale] = useLocale();
   const auth = useAuthSession();
@@ -133,7 +134,9 @@ export function StudioUnifiedHomePage() {
           </Link>
         </header>
 
-        <StudioAiHomeComposer headingLevel="h2" />
+        {(auth.resolved ? Boolean(auth.user) : signedIn)
+          ? <StudioAiHomeComposer headingLevel="h2" />
+          : <StudioPublicChat />}
 
         {auth.resolved && auth.user && hasContinue ?
           <section className="mt-8 space-y-3" data-testid="studio-home-continue">

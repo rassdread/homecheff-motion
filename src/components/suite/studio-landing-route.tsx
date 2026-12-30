@@ -6,18 +6,18 @@ import { StudioRootPage } from "@/components/studio/studio-root-page";
 import { StudioUnifiedHomePage } from "@/components/studio/studio-unified-home-page";
 import { studioRouteNeedsRootPage } from "@/lib/studio-product-landing-routes";
 
-function StudioLandingContent() {
+function StudioLandingContent({ signedIn }: { signedIn: boolean }) {
   const searchParams = useSearchParams();
   if (studioRouteNeedsRootPage(searchParams)) {
     return <StudioRootPage />;
   }
-  return <StudioUnifiedHomePage />;
+  return <StudioUnifiedHomePage signedIn={signedIn} />;
 }
 
-export function StudioLandingRoute() {
+export function StudioLandingRoute({ signedIn }: { signedIn: boolean }) {
   return (
     <Suspense fallback={null}>
-      <StudioLandingContent />
+      <StudioLandingContent signedIn={signedIn} />
     </Suspense>
   );
 }

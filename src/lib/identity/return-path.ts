@@ -3,6 +3,7 @@
  */
 
 import { filmConcept } from "@/lib/studio-film-concept";
+import { STUDIO_PUBLIC_CHAT_RETURN_TO } from "@/lib/studio-public-chat-handoff";
 
 export const DEFAULT_STUDIO_RETURN_TO = "/";
 
@@ -51,7 +52,7 @@ function normalizePath(path: string): string {
 
 /**
  * Normalize and validate an internal Studio path.
- * Preserves a safe query string only for `/studio?storyboardId=…`.
+ * Preserves only explicitly allowed query values on supported routes.
  */
 export function validateStudioReturnTo(raw: string | null | undefined): string {
   if (raw == null || typeof raw !== "string") return DEFAULT_STUDIO_RETURN_TO;
@@ -112,6 +113,7 @@ export function validateStudioReturnTo(raw: string | null | undefined): string {
   if (pathname === "/studio/app" && search.startsWith("?")) {
     try {
       const params = new URLSearchParams(search.slice(1));
+      if (search === "?resume=public-chat") return STUDIO_PUBLIC_CHAT_RETURN_TO;
       const concept = params.get("concept")?.trim() ?? "";
       if (filmConcept(concept)) return `/studio/app?concept=${concept}`;
     } catch {

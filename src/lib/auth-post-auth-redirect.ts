@@ -1,3 +1,5 @@
+import { STUDIO_PUBLIC_CHAT_RETURN_TO } from "@/lib/studio-public-chat-handoff";
+
 /** Default destination after login/signup when no valid `?next=` is provided. */
 export const DEFAULT_POST_AUTH_PATH = "/";
 
@@ -21,6 +23,7 @@ export function isAllowedPostAuthPath(path: string): boolean {
   if (!path.startsWith("/") || path.startsWith("//")) {
     return false;
   }
+  if (path === STUDIO_PUBLIC_CHAT_RETURN_TO) return true;
 
   try {
     const url = new URL(path, "http://local");

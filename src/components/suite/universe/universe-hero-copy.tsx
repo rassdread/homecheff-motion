@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { StudioPublicChat } from "@/components/studio/studio-public-chat";
 import { useActiveTranslator, useLocale } from "@/i18n/client";
 import { trackBillingConversionEvent } from "@/lib/billing-conversion-analytics";
 import { resolveUniverseWelcomeName } from "@/lib/universe-home-config";
@@ -52,6 +53,7 @@ export function UniverseHeroCopy({ isAuthenticated, email, reducedMotion = false
         <>
           <p className="mt-2 text-sm font-medium text-white/82 sm:text-base">{t("universe.hero.leadA")}</p>
           <p className="text-sm font-medium text-white/82 sm:text-base">{t("universe.hero.leadB")}</p>
+          <StudioPublicChat />
         </>
       )}
 
@@ -86,7 +88,7 @@ export function UniverseHeroCopy({ isAuthenticated, email, reducedMotion = false
             <Link
               href={resolveUniverseStartProjectHref(isAuthenticated)}
               prefetch={false}
-              className="inline-flex min-h-11 items-center rounded-full bg-gradient-to-r from-[#006D52] to-[#0067B1] px-5 py-2.5 text-sm font-semibold text-white shadow-lg hover:opacity-95"
+              className="inline-flex min-h-11 items-center rounded-full border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-semibold text-white backdrop-blur-sm hover:bg-white/15"
             >
               {t(resolveUniversePrimaryCtaKey(false))}
             </Link>

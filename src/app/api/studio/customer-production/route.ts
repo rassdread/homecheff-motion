@@ -112,6 +112,7 @@ export async function POST(request: Request) {
     quoteHash?: unknown;
     confirmed?: unknown;
     live?: unknown;
+    approvedMaxHc?: unknown;
     title?: unknown;
     regenMode?: unknown;
     retryMontageJobId?: unknown;
@@ -144,6 +145,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ ...edited, providerCalls: 0, hcReserved: 0, hcConsumed: 0 }, { status: edited.ok ? 200 : 409 });
   }
   if (body?.live === true) {
+    const approvedMaxHc = body.approvedMaxHc;
+    if (approvedMaxHc !== undefined && (typeof approvedMaxHc !== "number" || !Number.isSafeInteger(approvedMaxHc) || approvedMaxHc < 0)) {
+      return failure(new Error("PRICE_REQUIRED"));
+    }
     if (isolatedCertificationPaidAllowed(user.email)) {
       await ensureIsolatedCertificationWallet({ userId: user.id, email: user.email });
     }
@@ -155,6 +160,7 @@ export async function POST(request: Request) {
       messages,
       quoteHash: typeof body.quoteHash === "string" ? body.quoteHash : "live",
       confirmed: body.confirmed === true,
+      approvedMaxHc,
       projectId: typeof body.projectId === "string" ? body.projectId : null,
       title: typeof body.title === "string" ? body.title : null,
       stopBeforeMotion: true,

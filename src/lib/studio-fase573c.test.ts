@@ -6,7 +6,7 @@ import { canonicalCharacterName, inheritCharacterLocks, inheritLocksFromNamedOri
 import { characterMotionInstruction } from "./studio-2-character-motion";
 import { buildSceneImageGenerationPrompt } from "./studio-scene-image-prompt";
 import { buildScenePrompt } from "./studio-prompt-builder";
-import { STALE_LOCK_MS } from "./studio-live-queue";
+import { canClaimJob, liveProductionClaimData, STALE_LOCK_MS } from "./studio-live-queue";
 import { clothingProfileFor, selectOutfit } from "./studio-live-clothing";
 import { wardrobeFor } from "./studio-digital-wardrobe";
 import { planLiveShots } from "./studio-live-shot-plan";
@@ -101,9 +101,19 @@ test("stale live jobs can be reclaimed after a restart window", () => {
   assert.equal(STALE_LOCK_MS, 90_000);
   const queue = readFileSync(new URL("../server/studio/live-production-queue.ts", import.meta.url), "utf8");
   assert.match(queue, /setInterval/);
-  assert.match(queue, /startedAt: new Date\(\)/);
+  assert.match(queue, /data: liveProductionClaimData\(job\.attempt\)/);
   assert.match(queue, /updatedAt: new Date\(\)/);
   assert.match(queue, /clearInterval\(heartbeat\)/);
+
+  const now = new Date("2026-01-01T00:02:00.000Z");
+  assert.equal(canClaimJob({
+    job: { id: "job", ownerId: "owner", projectId: "project", phase: "preproduction", idempotencyKey: "job",
+      attempt: 1, status: "running", lockedAt: "2026-01-01T00:00:29.000Z" },
+    runningCount: 0,
+    limit: 1,
+    now,
+  }), true);
+  assert.deepEqual(liveProductionClaimData(1, now), { status: "generating", startedAt: now, attempt: 2 });
 });
 
 test("a photoreal commercial keeps one outfit and does not ask the model to draw the logo", () => {

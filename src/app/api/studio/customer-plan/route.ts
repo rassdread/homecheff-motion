@@ -11,6 +11,9 @@ import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 import { assertLocalTestDatabase } from "@/server/studio/customer-local-revision";
 import { parseCustomerMemory } from "@/lib/studio-2-customer-memory";
 import { planCustomerRun } from "@/lib/studio-2-customer-production";
+import { planLiveShots } from "@/lib/studio-live-shot-plan";
+import { quoteLiveCustomerProduction } from "@/lib/studio-live-customer-quote";
+import { musicWishFromMessages } from "@/lib/studio-music-intent";
 import { matchOwnedEpisodeLibrary } from "@/server/studio/customer-library-match";
 import { publicConceptBrief } from "@/lib/studio-film-concept";
 import { requireUser } from "@/server/auth/permissions";
@@ -128,6 +131,21 @@ export async function POST(request: Request) {
     }
   }
   const insight = buildChatPriceInsight({ proposal, availableHc });
+  let livePriceHc: number | null = null;
+  if (ownerId && body?.quoteForPublicChat === true && thread.length > 0) {
+    try {
+      const live = planLiveShots({ messages: thread });
+      const affiliate = live.shots.some((shot) => shot.id.startsWith("affiliate-"));
+      const sfx = live.sfxCues?.length ?? 0;
+      const quote = quoteLiveCustomerProduction(live.shots, {
+        sfx: affiliate ? Math.min(1, sfx) : sfx,
+        music: musicWishFromMessages(thread) === "GENERATE_NEW_MUSIC",
+      });
+      if (live.catalogPriced && quote.priced) livePriceHc = quote.totalHc;
+    } catch {
+      // The standard proposal stays available if this plan has no supported live price.
+    }
+  }
   const director = planChatDirectorTurn({
     message: thread.at(-1) ?? "",
     earlier: thread.slice(0, -1),
@@ -196,6 +214,7 @@ export async function POST(request: Request) {
     memory,
     variantTurn,
     availableHc,
+    ...(body?.quoteForPublicChat === true ? { livePriceHc } : {}),
     isolatedWallet,
     filmBudgets,
     musicStoryboard,

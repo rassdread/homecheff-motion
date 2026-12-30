@@ -44,7 +44,7 @@ import { loadOrSeedSeriesLibrary } from "@/server/studio/live-series-store";
 import { seriesAppliesToEpisode } from "@/lib/studio-series-library";
 import { publishStudioNotification } from "@/server/studio/live-notification-store";
 import { recordInfraCost, recordQcCost } from "@/server/studio/live-cost-recorder";
-import { quoteLiveCustomerProduction } from "@/lib/studio-live-customer-quote";
+import { liveQuoteWithinApprovedMax, quoteLiveCustomerProduction } from "@/lib/studio-live-customer-quote";
 import { shotPictureReady, shotSpeechTurns } from "@/lib/studio-live-speech-turns";
 import { reuseLiveShot } from "@/lib/studio-live-shot-reuse";
 import { applyApprovedAffiliatePlates } from "@/lib/studio-affiliate-approved-plates";
@@ -919,6 +919,7 @@ export async function advanceLiveProduction(input: {
   messages: string[];
   quoteHash: string;
   confirmed: boolean;
+  approvedMaxHc?: number;
   projectId?: string | null;
   title?: string | null;
   stopBeforeMotion?: boolean;
@@ -981,6 +982,18 @@ export async function advanceLiveProduction(input: {
   }
   const gate = liveProductionGate({ email: input.email, role: input.role, confirmed: input.confirmed, catalogPriced: plan.catalogPriced, certification: certification573bAllowed(input.email) });
   if (!gate.allowed) return { ok: false as const, status: gate.code === "CONFIRMATION_REQUIRED" ? 409 : 403, code: gate.code, reason: gate.reason, providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
+  const quoteChanged = () => ({ ok: false as const, status: 409, code: "QUOTE_CHANGED",
+    reason: "De actuele productieprijs past niet binnen je bevestigde HC-bedrag. Er is niets gereserveerd of besteld.",
+    providerCalls: 0, hcReserved: 0, hcConsumed: 0 });
+  if (gate.chargeHc && input.approvedMaxHc !== undefined && !input.projectId) {
+    const affiliate = plan.shots.some((shot) => shot.id.startsWith("affiliate-"));
+    const sfx = plan.sfxCues?.length ?? 0;
+    const quote = quoteLiveCustomerProduction(plan.shots, {
+      sfx: affiliate ? Math.min(1, sfx) : sfx,
+      music: musicWishFromMessages(input.messages) === "GENERATE_NEW_MUSIC",
+    });
+    if (!liveQuoteWithinApprovedMax(quote, input.approvedMaxHc)) return quoteChanged();
+  }
   try {
     await assertLiveReleaseCompatible();
   } catch (error) {
@@ -1169,6 +1182,9 @@ export async function advanceLiveProduction(input: {
     if (!quote.priced) {
       return { ok: false as const, status: 409, code: "PRICE_REQUIRED", reason: "Een noodzakelijk onderdeel heeft nog geen klantprijs. De productie is niet gratis gestart.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
     }
+    const approvedMaxHc = input.approvedMaxHc ?? state.approvedMaxHc;
+    if (approvedMaxHc !== undefined && !liveQuoteWithinApprovedMax(quote, approvedMaxHc)) return quoteChanged();
+    if (approvedMaxHc !== undefined) state.approvedMaxHc = approvedMaxHc;
     if (!(quote.totalHc > 0)) {
       state.hcReservationId = `local-reuse:${project.id}:${state.quoteHash}`;
       state.hcReserved = 0;

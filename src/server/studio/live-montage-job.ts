@@ -99,6 +99,7 @@ export type LiveProductionState = {
   hcReservationId?: string;
   hcSettled?: boolean;
   customerQuoteHc?: number;
+  approvedMaxHc?: number;
   customerQuoteNote?: string;
   shots: LiveShotState[];
   cursor: number;

@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { LibraryPicker, clearHomePick, replaceHomePick } from "@/components/studio-2/library-view";
+import { setActiveLocale } from "@/i18n";
 import { useLocale } from "@/i18n/client";
+import { fetchAuthSessionJson } from "@/lib/auth-session-client";
 import {
   itemFitsRole,
   STUDIO_HOME_PICKS_KEY,
@@ -43,6 +45,7 @@ import type { LocalMontageJobStatus } from "@/lib/studio-local-montage-status";
 import { bindStudioOwnerId, chatDraftStorageKey, currentChatDraftScope, draftFromConversation, ensureProductionSessionId, filledTemplateHref, readActiveChatDraft, rememberActiveChatDraft, startFreshProductionSession } from "@/lib/studio-chat-production-draft";
 import { resolveRegenFreedom, type RegenFreedomMode } from "@/lib/studio-regen-freedom";
 import { commercialProfileForOwner, customerCommercialProfile, HOMECHEFF_SERIES_COMMERCIAL_PROFILE, type CommercialProfile } from "@/lib/studio-commercial-roles";
+import { STUDIO_PUBLIC_CHAT_PROPOSAL, STUDIO_PUBLIC_CHAT_RETURN_TO, takePublicChatDraft } from "@/lib/studio-public-chat-handoff";
 
 type Project = {
   id: string;
@@ -356,18 +359,46 @@ export default function StudioHomePage() {
     draftRef.current = draft;
   }, [draft]);
   useEffect(() => {
-    void fetch("/api/me/account", { cache: "no-store" })
-      .then((response) => response.json())
-      .then((body: { id?: string; user?: { id?: string } }) => {
-        const ownerId = body.id ?? body.user?.id ?? null;
+    let active = true;
+    const resumesPublicChat = `${window.location.pathname}${window.location.search}` === STUDIO_PUBLIC_CHAT_RETURN_TO;
+    const owner = resumesPublicChat
+      ? fetchAuthSessionJson().then(({ user }) => user?.isActive ? user.id : null)
+      : fetch("/api/me/account", { cache: "no-store" })
+        .then((response) => response.json() as Promise<{ id?: string; user?: { id?: string } }>)
+        .then((body) => body.id ?? body.user?.id ?? null);
+    void owner
+      .then((ownerId) => {
+        if (!active) return;
         bindStudioOwnerId(ownerId);
         if (!ownerId) return;
+        if (resumesPublicChat) {
+          const handoff = takePublicChatDraft(window.sessionStorage);
+          if (handoff) {
+            const { prompt, locale } = handoff;
+            if (locale) setActiveLocale(locale, { persist: true });
+            const session = startFreshProductionSession();
+            window.sessionStorage.setItem(homePromptStorageKey(session), prompt);
+            window.sessionStorage.setItem(customerThreadStorageKey(null, session), JSON.stringify([{ id: "public-chat", text: prompt }]));
+            // Resume as an editable new idea, never as an instruction to an open production.
+            window.sessionStorage.removeItem(STUDIO_SELECTION_KEY);
+            window.sessionStorage.removeItem(STUDIO_HOME_PICKS_KEY);
+            window.sessionStorage.removeItem("hc-studio-pending-item");
+            window.sessionStorage.removeItem(STUDIO_FILM_CONCEPT_KEY);
+            publishSelection();
+            window.dispatchEvent(new Event("hc-studio-home-picks"));
+            window.dispatchEvent(new Event("hc-studio-pending-item"));
+            window.dispatchEvent(new Event("hc-studio-home-prompt"));
+            router.replace(STUDIO_PUBLIC_CHAT_PROPOSAL);
+            return;
+          }
+        }
         const params = new URLSearchParams(window.location.search);
         const projectId = params.get("edit") || params.get("projectId") || readActiveChatDraft<{ projectId?: string | null }>()?.projectId;
         if (projectId) setMontageProjectId((current) => current ?? projectId);
       })
       .catch(() => undefined);
-  }, []);
+    return () => { active = false; };
+  }, [router]);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const resumeProjectId = params.get("projectId") ?? "";

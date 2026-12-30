@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } fro
 import { useLocale } from "@/i18n/client";
 import { currentProposalMessages, customerThreadStorageKey, parseCustomerThread, STUDIO_CUSTOMER_THREAD_KEY } from "@/lib/studio-2-customer-intent";
 import { STUDIO_FILM_CONCEPT_KEY } from "@/lib/studio-film-concept";
+import { publicChatQuoteState, STUDIO_PUBLIC_CHAT_PROPOSAL } from "@/lib/studio-public-chat-handoff";
 import { STUDIO_HOME_PICKS_KEY, type LibraryPick } from "@/lib/studio-2-library";
 import type { CustomerProposal, ProposalCost, ProposalReference } from "@/lib/studio-2-customer-proposal";
 import type { ChatPriceInsight } from "@/lib/studio-chat-price-insight";
@@ -76,6 +77,7 @@ const MIX_LABELS: Record<string, string> = {
 };
 
 type PlanResponse = {
+  livePriceHc?: number | null;
   ok: boolean;
   proposal: CustomerProposal;
   insight?: ChatPriceInsight;
@@ -138,6 +140,10 @@ function readThread(): string[] {
   threadKey = raw;
   threadCache = parseCustomerThread(raw).map((entry) => entry.text);
   return threadCache;
+}
+
+function readPublicChatSource() {
+  return `${window.location.pathname}${window.location.search}` === STUDIO_PUBLIC_CHAT_PROPOSAL;
 }
 
 function writeThread(messages: string[]) {
@@ -297,6 +303,7 @@ export default function CustomerProposalPage() {
   );
   const current = currentProposalMessages(messages);
   const currentKey = current.join("\n");
+  const fromPublicChat = useSyncExternalStore(() => () => undefined, readPublicChatSource, () => false);
   const storedDirector = useSyncExternalStore(subscribeDirector, readDirector, () => null);
   const [followUp, setFollowUp] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
@@ -306,6 +313,7 @@ export default function CustomerProposalPage() {
   const [chatMedia, setChatMedia] = useState<ChatMediaCard[]>([]);
   const [noteHistory, setNoteHistory] = useState<NoteHistory>(emptyNoteHistory);
   const [plan, setPlan] = useState<PlanResponse | null>(null);
+  const [quotedKey, setQuotedKey] = useState("");
   const [variantEditPreview, setVariantEditPreview] = useState<string | null>(null);
   const [variantEditNote, setVariantEditNote] = useState("");
   const [reviewPlateUrls, setReviewPlateUrls] = useState<string[]>([]);
@@ -350,6 +358,9 @@ export default function CustomerProposalPage() {
   const [activeLine, setActiveLine] = useState("hello");
   const [musicVolume, setMusicVolume] = useState(0.28);
   useEffect(() => {
+    // A resumed public idea is already in its own session-scoped thread.
+    // Do not replace it with a previous project or the latest server draft.
+    if (readPublicChatSource()) return;
     const seriesSelection = readProposalSelection()?.id === "local-episode-onder-de-lampen";
     if (seriesSelection) {
       void fetch("/api/studio/customer-speech-order?projectId=local-episode-onder-de-lampen", { cache: "no-store" })
@@ -691,9 +702,9 @@ export default function CustomerProposalPage() {
   }
 
   async function startLiveProduction() {
-    if (simulating) return;
+    if (simulating || (fromPublicChat && (!confirmed || publicQuote !== "ready"))) return;
     setSimulating(true);
-    setSimulationNote(en ? "Production has started." : "De productie is gestart.");
+    setSimulationNote(en ? "Starting production…" : "Productie wordt gestart…");
     try {
       const started = await fetch("/api/studio/customer-production", {
         method: "POST",
@@ -701,16 +712,24 @@ export default function CustomerProposalPage() {
         body: JSON.stringify({
           live: true,
           confirmed: true,
-          messages: messages.length ? messages : [savedConcept?.request || editedStoryboard?.title || "O DENNENBOOM"],
+          messages: fromPublicChat ? currentKey.split("\n") : messages.length ? messages : [savedConcept?.request || editedStoryboard?.title || "O DENNENBOOM"],
           quoteHash: "live",
-          title: editedStoryboard?.title ?? savedConcept?.storyboard?.title ?? plan?.musicStoryboard?.title ?? null,
-          projectId: conceptProjectId || new URLSearchParams(window.location.search).get("projectId") || undefined,
+          approvedMaxHc: fromPublicChat ? plan?.livePriceHc : undefined,
+          title: fromPublicChat ? null : editedStoryboard?.title ?? savedConcept?.storyboard?.title ?? plan?.musicStoryboard?.title ?? null,
+          projectId: fromPublicChat ? undefined : conceptProjectId || new URLSearchParams(window.location.search).get("projectId") || undefined,
           regenMode: window.localStorage.getItem("studio-regen-freedom") || "review_myself",
         }),
       });
       const body = (await started.json()) as { ok?: boolean; code?: string; projectId?: string; status?: string; videoUrl?: string | null; reason?: string };
       if (!started.ok || !body.ok || !body.projectId) {
-        setSimulationNote(body.reason || body.code || (en ? "Production did not start. Nothing was ordered." : "De productie is niet gestart. Er is niets besteld."));
+        if (fromPublicChat && body.code === "QUOTE_CHANGED") {
+          setConfirmed(false);
+          setQuotedKey("");
+          setPlanRefresh((value) => value + 1);
+        }
+        setSimulationNote(body.code === "QUOTE_CHANGED"
+          ? (en ? "The current price exceeds the approved amount. Nothing was ordered." : "De actuele prijs is hoger dan het bevestigde bedrag. Er is niets besteld.")
+          : body.reason || body.code || (en ? "Production did not start. Nothing was ordered." : "De productie is niet gestart. Er is niets besteld."));
         setSimulating(false);
         return;
       }
@@ -779,6 +798,7 @@ export default function CustomerProposalPage() {
   }
 
   useEffect(() => {
+    if (readPublicChatSource()) return;
     const query = new URLSearchParams({ quote: "1", messages: current.join("\n") });
     void fetch(`/api/studio/customer-production?${query.toString()}`, { cache: "no-store" })
       .then(async (response) => {
@@ -796,14 +816,15 @@ export default function CustomerProposalPage() {
   }, [currentKey]);
 
   useEffect(() => {
-    const conceptId = new URLSearchParams(window.location.search).get("musicConcept") || readRememberedMusicConceptId();
+    const publicSource = readPublicChatSource();
+    const conceptId = publicSource ? null : new URLSearchParams(window.location.search).get("musicConcept") || readRememberedMusicConceptId();
     if (!currentKey && !conceptId) return;
     const controller = new AbortController();
     const references = [
       ...(selection ? [{ kind: "video" as const, id: selection.id, name: selection.title }] : []),
       ...picks.map((pick) => ({ kind: pick.item.kind, id: pick.item.id, name: pick.item.name })),
     ];
-    const music = readRememberedMusic();
+    const music = publicSource ? null : readRememberedMusic();
     queueMicrotask(() => setSelectedMusic(music));
     if (conceptId) {
       rememberMusicConceptId(conceptId);
@@ -832,8 +853,9 @@ export default function CustomerProposalPage() {
         recentMessages: messages.slice(-8),
         references,
         locale: en ? "en" : "nl",
-        conceptId: window.sessionStorage.getItem(STUDIO_FILM_CONCEPT_KEY),
-        memory: JSON.parse(window.sessionStorage.getItem(STUDIO_CUSTOMER_MEMORY_KEY) || "null"),
+        quoteForPublicChat: publicSource,
+        conceptId: publicSource ? null : window.sessionStorage.getItem(STUDIO_FILM_CONCEPT_KEY),
+        memory: publicSource ? null : JSON.parse(window.sessionStorage.getItem(STUDIO_CUSTOMER_MEMORY_KEY) || "null"),
         music,
         platforms: ["tiktok"],
         cast: selection?.id === "local-episode-onder-de-lampen"
@@ -845,7 +867,9 @@ export default function CustomerProposalPage() {
       .then(async (response) => {
         if (!response.ok) throw new Error("plan");
         const nextPlan = (await response.json()) as PlanResponse;
+        if (controller.signal.aborted) return;
         setPlan(nextPlan);
+        setQuotedKey(currentKey);
         setEditedStoryboard((current) => current ?? nextPlan.musicStoryboard ?? null);
         setError("");
         setConfirmed(false);
@@ -1093,7 +1117,69 @@ export default function CustomerProposalPage() {
   const correctionReady = Boolean(correction && correction.lineCount === 3 && correction.withinCeiling && correction.takes.some((take) => take.text.startsWith("Mon dieu… laat maar zien")));
   const visuals = selection?.id === "local-episode-onder-de-lampen" ? lampVisualChoice() : null;
   const proposal = plan?.proposal;
+  const publicQuote = publicChatQuoteState({
+    currentKey,
+    quotedKey,
+    totalHc: plan?.livePriceHc,
+    availableHc: plan?.availableHc,
+  });
   const director = plan?.director ?? storedDirector;
+
+  if (fromPublicChat) {
+    const price = quotedKey === currentKey ? plan?.livePriceHc : null;
+    return (
+      <main className="s2-home">
+        <h1>{en ? "Your Studio proposal" : "Jouw Studio-voorstel"}</h1>
+        <section className="s2-note" aria-label={en ? "Your request" : "Jouw opdracht"}>
+          {messages.map((message, index) => <p key={index} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{message}</p>)}
+          {proposal?.summary && quotedKey === currentKey ? <p>{proposal.summary}</p> : null}
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            if (!followUp.trim() || simulating) return;
+            setConfirmed(false);
+            setSimulationNote("");
+            writeThread([...messages, followUp.trim()]);
+            setFollowUp("");
+          }}>
+            <label>
+              {en ? "Refine your idea" : "Verfijn je idee"}
+              <textarea value={followUp} maxLength={400} rows={2} onChange={(event) => setFollowUp(event.target.value)} />
+            </label>
+            <button type="submit" className="s2-quiet" disabled={!followUp.trim() || simulating}>{en ? "Update proposal" : "Werk voorstel bij"}</button>
+          </form>
+        </section>
+        <section className="s2-price-card" aria-label={en ? "Price estimate" : "Prijsinschatting"}>
+          <h2>{en ? "Production price" : "Productieprijs"}</h2>
+          <p>{typeof price === "number"
+            ? (en ? `Up to ${price} HC for this production` : `Maximaal ${price} HC voor deze productie`)
+            : error || (quotedKey !== currentKey && currentKey
+              ? (en ? "Calculating the HC price…" : "Prijs in HC wordt berekend…")
+              : (en ? "There is no live price for this proposal. Nothing can be started." : "Voor dit voorstel is nog geen live prijs beschikbaar. Er kan niets starten."))}</p>
+          {typeof price === "number" && typeof plan?.availableHc === "number"
+            ? <p>{en ? `Balance: ${plan.availableHc} HC` : `Saldo: ${plan.availableHc} HC`}</p>
+            : typeof price === "number" ? <p>{en ? "The HC balance could not be verified." : "Het HC-saldo kon niet worden gecontroleerd."}</p> : null}
+          {publicQuote === "insufficient" ? (
+            <p>
+              {en ? "Your balance is too low. " : "Je saldo is te laag. "}
+              <Link href={`/pricing?lang=${locale}`} prefetch={false}>{en ? "View HC packs" : "Bekijk HC-pakketten"}</Link>
+            </p>
+          ) : null}
+          <p>{en ? "No HC is reserved until you start production." : "Er wordt pas HC gereserveerd als je de productie start."}</p>
+          <button className="s2-primary" type="button" disabled={simulating || publicQuote !== "ready"} onClick={() => setConfirmed(true)}>
+            {en ? "Keep this proposal" : "Dit voorstel aanhouden"}
+          </button>
+          {confirmed && publicQuote === "ready" ? (
+            <button className="s2-primary" type="button" disabled={simulating} onClick={() => void startLiveProduction()}>
+              {en ? "Start production" : "Start productie"}
+            </button>
+          ) : null}
+          {simulationNote ? <p role="status">{simulationNote}</p> : null}
+          {chatReviewHref ? <Link href={chatReviewHref}>{en ? "Open your project" : "Open je project"}</Link> : null}
+        </section>
+        <Link href="/studio/app">{en ? "Open the Studio workspace" : "Open de Studio-werkruimte"}</Link>
+      </main>
+    );
+  }
 
   return (
     <main className="s2-home">
@@ -1421,6 +1507,7 @@ export default function CustomerProposalPage() {
           {plan?.memory?.characters.length ? (
             <p className="s2-muted">{en ? "Available characters" : "Beschikbare personages"}: {plan.memory.characters.map((item) => item.name).join(", ")}</p>
           ) : null}
+          </details>
           <section className="s2-price-card" aria-label={en ? "Price estimate" : "Prijsinschatting"}>
             <strong>{proposal.summary}</strong>
             <p className="s2-muted">
@@ -1452,11 +1539,15 @@ export default function CustomerProposalPage() {
                 : (en ? "Sign in to see your HC balance." : "Log in om je HC-saldo te zien.")}
             </p>
             {plan?.insight?.insufficientBalance ? (
-              <p className="s2-note">{en ? "This balance is not enough. Nothing is reserved." : "Dit saldo is niet genoeg. Er is niets gereserveerd."}</p>
+              <div className="s2-note">
+                <p>{en ? "This balance is not enough. Nothing is reserved." : "Dit saldo is niet genoeg. Er is niets gereserveerd."}</p>
+                <Link className="s2-quiet" href={`/pricing?lang=${locale}`} prefetch={false}>
+                  {en ? "View and buy HC packs" : "Bekijk en koop HC-pakketten"}
+                </Link>
+              </div>
             ) : null}
             <p className="s2-muted">{en ? "A chat message never spends HC. Production starts only after you confirm." : "Een chatbericht verbruikt nooit HC. Productie start pas na jouw bevestiging."}</p>
           </section>
-          </details>
           <details>
             <summary>{en ? "All changes, costs and technical settings" : "Alle wijzigingen, kosten en technische instellingen"}</summary>
           <p>{proposal.summary}</p>

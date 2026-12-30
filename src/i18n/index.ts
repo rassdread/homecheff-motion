@@ -196,8 +196,9 @@ export function alignStudioLocaleWhenUnset(): void {
   setActiveLocale("nl");
 }
 
-export function setActiveLocale(locale: Locale): void {
-  if (activeLocale === locale) {
+export function setActiveLocale(locale: Locale, options?: { persist?: boolean }): void {
+  const changed = activeLocale !== locale;
+  if (!changed && !options?.persist) {
     return;
   }
   activeLocale = locale;
@@ -205,7 +206,7 @@ export function setActiveLocale(locale: Locale): void {
     window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
     writeBrowserLocaleCookie(locale, true);
   }
-  localeListeners.forEach((listener) => listener());
+  if (changed) localeListeners.forEach((listener) => listener());
 }
 
 export function subscribeLocale(listener: () => void): () => void {

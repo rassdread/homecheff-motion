@@ -30,5 +30,5 @@ export default async function StudioPage({ searchParams }: Props) {
   const user = await getAuthenticatedUser();
   const entry = user ? authenticatedStudioEntry("/studio", search) : null;
   if (entry) redirect(entry);
-  return <StudioLandingRoute />;
+  return <StudioLandingRoute signedIn={Boolean(user)} />;
 }

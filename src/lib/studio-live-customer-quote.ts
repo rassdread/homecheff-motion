@@ -35,6 +35,10 @@ export type LiveCustomerQuote = {
   lines: LiveCustomerQuoteLine[];
 };
 
+export function liveQuoteWithinApprovedMax(quote: LiveCustomerQuote, approvedMaxHc: number): boolean {
+  return quote.priced && Number.isSafeInteger(approvedMaxHc) && approvedMaxHc >= 0 && quote.totalHc <= approvedMaxHc;
+}
+
 function blocks5s(seconds: number): number {
   return Math.max(1, Math.ceil(Math.max(1, seconds) / 5));
 }
