@@ -122,7 +122,10 @@ export function StudioPublicChat() {
       ) : null}
       <ul className="space-y-1 border-t border-white/15 pt-3 text-sm text-zinc-200">
         <li>{en ? "See the HC price before you approve. No subscription required." : "Zie de prijs in HC vóór je akkoord gaat. Geen verplicht abonnement."}</li>
+        <li>{en ? "Purchased credits remain available under the applicable terms." : "Gekochte credits blijven behouden volgens de geldende voorwaarden."}</li>
+        <li>{en ? "No paid generation starts without your approval." : "Er start geen betaalde generatie zonder jouw akkoord."}</li>
         <li>{en ? "Reuse existing material. Revisions that only need local edits can cost 0 HC." : "Hergebruik bestaand materiaal. Revisies die alleen een lokale bewerking vragen, kunnen 0 HC kosten."}</li>
+        <li>{en ? "Productions stay private." : "Producties blijven privé."}</li>
         <li><Link href={`/pricing?lang=${locale}`} prefetch={false} className="font-semibold text-[#a5e3d2] underline">{en ? "See packs and credit terms" : "Bekijk pakketten en creditvoorwaarden"}</Link></li>
       </ul>
       {error ? (

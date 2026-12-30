@@ -78,6 +78,11 @@ test("the home embeds the guest chat without replacing SEO or invoking productio
   assert.match(guest, /continueInStudio\("\/signup"\)/);
   assert.match(guest, /continueInStudio\("\/login"\)/);
   assert.match(guest, /STUDIO_AI_HOME_INSPIRATION\.slice/);
+  assert.match(guest, /Geen verplicht abonnement/);
+  assert.match(guest, /Gekochte credits blijven behouden volgens de geldende voorwaarden/);
+  assert.match(guest, /Er start geen betaalde generatie zonder jouw akkoord/);
+  assert.match(guest, /kunnen 0 HC kosten/);
+  assert.match(guest, /Producties blijven privé/);
   assert.doesNotMatch(guest, /\bfetch\s*\(|localStorage|\/api\/|generationAllowed/);
 });
 
