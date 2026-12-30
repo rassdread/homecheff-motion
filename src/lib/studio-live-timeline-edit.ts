@@ -93,7 +93,7 @@ export function planLiveTimelineEdit(source: LiveProductionState, edit: Timeline
   if (edit.kind === "remount") return success();
   if (edit.kind === "end") {
     const last = state.shots.at(-1)!;
-    if (!last.speech && !last.lipsync) return reject("De eindkaart is onderdeel van een bestaand beeldfragment; Studio kan de kaartduur niet afzonderlijk aanpassen.");
+    if (!state.ownedMontage && !last.speech && !last.lipsync) return reject("De eindkaart is onderdeel van een bestaand beeldfragment; Studio kan de kaartduur niet afzonderlijk aanpassen.");
     const changed = (state.localEndCardSeconds ?? 3) !== edit.seconds;
     state.localEndCardSeconds = edit.seconds;
     return success(changed);
@@ -111,7 +111,8 @@ export function planLiveTimelineEdit(source: LiveProductionState, edit: Timeline
   }
   if (edit.kind === "trim") {
     const seconds = Math.round(edit.seconds * 24) / 24;
-    if (seconds >= shot.seconds || shotSpeechTurns(shot).length || shot.lipsync || state.shots.at(-1) === shot ||
+    if (seconds >= shot.seconds || shotSpeechTurns(shot).length || shot.speechUrl || shot.embeddedAudio || shot.lipsync ||
+        (!state.ownedMontage && state.shots.at(-1) === shot) || shot.captionCues?.some((cue) => cue.end > seconds) ||
         cues.some((cue) => cue.shotId === shot.id && cue.offsetSeconds + cue.durationSeconds > seconds)) {
       return reject("Kies een kortere duur voor een scène zonder dialoog of afgesneden effect. De eindkaart blijft staan.");
     }
@@ -120,7 +121,7 @@ export function planLiveTimelineEdit(source: LiveProductionState, edit: Timeline
   }
   if (edit.kind === "move") {
     const before = state.shots[edit.before - 1];
-    if (!before || shot === state.shots.at(-1)) return reject("Kies een bestaande doelscène en laat de laatste scène staan.");
+    if (!before || (!state.ownedMontage && shot === state.shots.at(-1))) return reject("Kies een bestaande doelscène en laat de laatste scène staan.");
     if (before === shot || edit.before === edit.scene + 1) return success(false);
     state.shots.splice(edit.scene - 1, 1);
     state.shots.splice(state.shots.indexOf(before), 0, shot);
@@ -143,6 +144,9 @@ export function planLiveTimelineEdit(source: LiveProductionState, edit: Timeline
     return success(changed);
   }
   if (!from.motionUrl || from.plateApproved === false || from.endPlateApproved === false || from.lipsync || shot.lipsync ||
+      from.embeddedAudio || shot.embeddedAudio || from.speechUrl || shot.speechUrl ||
+      (state.ownedMontage && (!shot.continuityGroup || shot.continuityGroup !== from.continuityGroup ||
+        Boolean(shot.captionCues?.length || from.captionCues?.length))) ||
       from.motionMode !== shot.motionMode || from.endPrompt !== shot.endPrompt ||
       JSON.stringify(from.endCharacters ?? []) !== JSON.stringify(shot.endCharacters ?? []) ||
       shotSpeechTurns(shot).length || shotSpeechTurns(from).length ||

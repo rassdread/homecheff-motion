@@ -18,6 +18,7 @@ import { assembleOwnedChatMedia } from "../src/server/studio/chat-media-montage"
 import { executeExistingContinuityEdit } from "../src/server/studio/existing-continuity-edit";
 import { finishComedyMontage } from "../src/server/studio/generative-montage-production";
 import { failLiveMontage, finishLiveCaptionRevision, finishLiveMontage } from "../src/server/studio/live-montage-job";
+import { finishOwnedMontage } from "../src/server/studio/owned-montage-job";
 import { parseLiveCaptionEdit } from "../src/lib/studio-live-caption-revision";
 import { parseLiveTimelineEdit } from "../src/lib/studio-live-timeline-edit";
 import { assembleLiveDialogue } from "../src/server/studio/live-dialogue-job";
@@ -515,6 +516,22 @@ app.post("/jobs/live-montage/process", requireWorkerAuth, async (req, res) => {
     return;
   }
   const jobKey = `live:${projectId}`;
+  if ("ownedMontage" in (req.body ?? {})) {
+    if (RUNNING.has(jobKey)) {
+      res.status(409).json({ ok: false, code: "LIVE_MONTAGE_RUNNING" });
+      return;
+    }
+    RUNNING.add(jobKey);
+    try {
+      const live = await finishOwnedMontage(userId, projectId, req.body.ownedMontage ?? {});
+      res.status(200).json({ ok: true, live });
+    } catch (error) {
+      res.status(409).json({ ok: false, code: error instanceof Error ? error.message : "OWNED_MONTAGE_FAILED" });
+    } finally {
+      RUNNING.delete(jobKey);
+    }
+    return;
+  }
   if ("captionInstruction" in (req.body ?? {}) || "timelineInstruction" in (req.body ?? {})) {
     const rawCaption = req.body?.captionInstruction;
     const rawTimeline = req.body?.timelineInstruction;

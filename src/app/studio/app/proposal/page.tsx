@@ -868,7 +868,7 @@ export default function CustomerProposalPage() {
   function addFollowUp(event: FormEvent) {
     event.preventDefault();
     const next = followUp.trim();
-    if (!next) return;
+    if (!next || chatBusy) return;
     const earlier = messages;
     writeThread([...messages, next]);
     setFollowUp("");
@@ -877,9 +877,40 @@ export default function CustomerProposalPage() {
       setPendingCapability(null);
       setChatBusy(true);
       void runChatCapabilityTurn({ message: next, projectId }).then((turn) => {
-        rememberNote(turn?.reply ?? "Het ondertitelvoorstel kon niet worden gemaakt. Er is niets aangepast.", next);
+        rememberNote(turn?.reply ?? "Het revisievoorstel kon niet worden gemaakt. Er is niets aangepast.", next);
         setPendingCapability(turn?.pending ?? null);
       }).finally(() => setChatBusy(false));
+      return;
+    }
+    const videoIds = chatMedia.filter((item) => item.kind === "video" && item.progress === 100).map((item) => item.assetId);
+    if (videoIds.length && requestsLocalMontage(next) && !requestsSemanticVideoAnalysis(next)) {
+      const audioAssetIds = chatMedia.filter((item) => item.kind === "audio" && item.progress === 100).map((item) => item.assetId);
+      setPendingCapability(null);
+      setChatBusy(true);
+      setSimulationNote(en ? "Assembling your private project…" : "Studio monteert je privéproductie…");
+      void (async () => {
+        const draft = await fetch("/api/studio/customer-chat-draft", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ projectId: conceptProjectId ?? undefined, messages: [...messages, next], live: false }),
+        }).then((response) => response.ok ? response.json() : null);
+        if (!draft?.projectId) throw new Error("DRAFT_UNAVAILABLE");
+        setConceptProjectId(draft.projectId);
+        if (draft.draft) rememberActiveChatDraft(draft.draft);
+        const response = await fetch("/api/studio/chat-media", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "montage", projectId: draft.projectId, assetIds: videoIds, audioAssetIds, message: next }),
+        });
+        const body = await response.json() as { reply?: string; projectId?: string; previewUrl?: string };
+        rememberNote(body.reply ?? "De montage is niet opgeslagen. Er is niets afgeschreven.", next);
+        if (response.ok && body.projectId && body.previewUrl) {
+          setChatPreviewUrls([]);
+          setChatVideoUrl(body.previewUrl);
+          setChatReviewHref(`/studio/app/projects/${body.projectId}/review`);
+        }
+      })().catch(() => rememberNote("De montage is niet afgerond in de chat. Controleer je project; er is niets afgeschreven.", next))
+        .finally(() => { setChatBusy(false); setSimulationNote(""); });
       return;
     }
     const directed = planChatDirectorTurn({ message: next, earlier });
@@ -947,15 +978,6 @@ export default function CustomerProposalPage() {
         });
         const body = await response.json().catch(() => null) as { reply?: string } | null;
         placeTurnReply(body?.reply || (en ? "The video could not be analyzed. Nothing was charged." : "De video kon niet worden geanalyseerd. Er is niets afgeschreven."));
-      } else if (videoIds.length && requestsLocalMontage(next)) {
-        const response = await fetch("/api/studio/chat-media", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "montage", projectId, assetIds: videoIds, audioAssetId: audioId, message: next }),
-        });
-        const body = await response.json().catch(() => null) as { reply?: string; previewUrl?: string } | null;
-        placeTurnReply(body?.reply || (en ? "The clips could not be joined. Nothing was charged." : "De fragmenten konden niet worden samengevoegd. Er is niets afgeschreven."));
-        if (body?.previewUrl) setChatVideoUrl(body.previewUrl);
       } else if (isEventSoundInstruction(next) || isMusicVolumeInstruction(next) || isStyleInstruction(next)) {
         return;
       } else {
@@ -1815,7 +1837,12 @@ export default function CustomerProposalPage() {
           style={{ minHeight: 72, border: "1px solid var(--line)", borderRadius: 16, padding: 12, background: "var(--surface)" }}
         />
         <StudioChatAddMenu en={en} items={chatMedia} onItems={setChatMedia} onNote={setProductNote} />
-        <button className="s2-primary" type="submit">{en ? "Send" : "Stuur"}</button>
+        {chatMedia.some((item) => item.kind === "video") ? (
+          <small>{en
+            ? "Clips follow attachment order. For separate tracks, add a line such as “Audio 1: muziek”. Use only media you have permission to edit and export."
+            : "Clips volgen de volgorde van de bijlagen. Geef losse sporen per regel op, bijvoorbeeld ‘Audio 1: muziek’. Gebruik alleen materiaal dat je mag bewerken en exporteren."}</small>
+        ) : null}
+        <button className="s2-primary" type="submit" disabled={chatBusy}>{en ? "Send" : "Stuur"}</button>
       </form>
     </main>
   );

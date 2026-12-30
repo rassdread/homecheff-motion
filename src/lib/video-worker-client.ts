@@ -407,14 +407,17 @@ export async function requestWorkerVisionDetect(input: {
 export async function requestWorkerLiveMontage(input: {
   userId: string;
   projectId: string;
-}): Promise<WorkerJobResponse> {
+  ownedMontage?: import("@/lib/studio-owned-montage").OwnedMontageRequest;
+}): Promise<WorkerJobResponse & { live?: import("@/server/studio/live-montage-job").LiveProductionState }> {
   const res = await fetch(`${workerBaseUrl()}/jobs/live-montage/process`, {
     method: "POST",
     headers: workerHeaders(),
     body: JSON.stringify(input),
     signal: AbortSignal.timeout(270_000),
   });
-  const body = (await res.json().catch(() => ({}))) as WorkerJobResponse & { error?: string; code?: string };
+  const body = (await res.json().catch(() => ({}))) as WorkerJobResponse & {
+    error?: string; code?: string; live?: import("@/server/studio/live-montage-job").LiveProductionState;
+  };
   if (!res.ok) {
     throw new Error(body.error ?? body.code ?? body.message ?? `Worker request failed (${res.status})`);
   }

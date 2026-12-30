@@ -22,22 +22,25 @@ export async function readCustomerChatDraft(ownerId: string, projectId: string):
 }
 
 export async function saveCustomerChatDraft(ownerId: string, projectId: string, draft: ChatProductionDraft): Promise<ChatProductionDraft> {
-  const project = await prisma.animationProject.findFirst({
-    where: { id: projectId, ownerId },
-    select: { studioHandoffJson: true },
-  });
-  if (!project) throw new Error("PROJECT_NOT_FOUND");
   const next = { ...draft, projectId, paidStarted: false as const };
-  await prisma.animationProject.update({
-    where: { id: projectId },
-    data: {
-      studioHandoffJson: {
-        ...asRecord(project.studioHandoffJson),
-        chatProductionDraft: next,
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const project = await prisma.animationProject.findFirst({
+      where: { id: projectId, ownerId },
+      select: { studioHandoffJson: true, updatedAt: true },
+    });
+    if (!project) throw new Error("PROJECT_NOT_FOUND");
+    const saved = await prisma.animationProject.updateMany({
+      where: { id: projectId, ownerId, updatedAt: project.updatedAt },
+      data: {
+        studioHandoffJson: {
+          ...asRecord(project.studioHandoffJson),
+          chatProductionDraft: next,
+        },
       },
-    },
-  });
-  return next;
+    });
+    if (saved.count === 1) return next;
+  }
+  throw new Error("CHAT_DRAFT_CHANGED");
 }
 
 export async function readLatestCustomerChatDraft(ownerId: string): Promise<ChatProductionDraft | null> {

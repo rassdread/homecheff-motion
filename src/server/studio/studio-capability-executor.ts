@@ -7,7 +7,9 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { assembleOwnedChatMedia, readOwnedChatMediaBytes } from "@/server/studio/chat-media-montage";
+import { readOwnedChatMediaBytes } from "@/server/studio/chat-media-montage";
+import { makeCustomerOwnedMontage } from "@/server/studio/owned-montage-job";
+import { legacyMontageAudio } from "@/lib/studio-owned-montage";
 import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
 import { serializeLibraryAsset } from "@/server/studio-library/serialize";
 import { readLocalVision } from "@/server/studio/studio-2-media-store";
@@ -298,13 +300,11 @@ export async function executeRegisteredStudioCapability(input: CapabilityExecuti
       const done = await applyLiveTimelineEdit({ userId: input.ownerId, projectId: input.projectId, sourceVersion: input.sourceVersion, instruction: input.message });
       return { ...done, reply: done.summary, paidStarted: false, providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
     }
-    const result = await assembleOwnedChatMedia({
+    const result = await makeCustomerOwnedMontage({
       ownerId: input.ownerId,
+      projectId: input.projectId ?? undefined,
       videoAssetIds: input.assetIds ?? [],
-      audioAssetId: input.audioAssetId ?? null,
-      musicAssetId: input.musicAssetId ?? null,
-      sfxAssetId: input.sfxAssetId ?? null,
-      ducking: /zachter wanneer iemand praat|ducking/i.test(input.message ?? ""),
+      ...legacyMontageAudio(input, input.message ?? ""),
     });
     return { ...result, capabilityId: capability.id, paidStarted: false, providerCalls: 0, hcConsumed: 0 };
   }

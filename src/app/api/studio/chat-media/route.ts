@@ -4,7 +4,8 @@ import { localVideoAnalysisReply, type LocalVideoAnalysis } from "@/lib/studio-c
 import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
 import { serializeLibraryAsset } from "@/server/studio-library/serialize";
 import { readLocalVision } from "@/server/studio/studio-2-media-store";
-import { assembleOwnedChatMedia } from "@/server/studio/chat-media-montage";
+import { makeCustomerOwnedMontage } from "@/server/studio/owned-montage-job";
+import { legacyMontageAudio } from "@/lib/studio-owned-montage";
 import { saveCustomerChatDraft, readCustomerChatDraft } from "@/server/studio/customer-chat-draft-store";
 import { executeRegisteredStudioCapability } from "@/server/studio/studio-capability-executor";
 
@@ -18,6 +19,7 @@ export async function POST(request: Request) {
     action?: string;
     projectId?: string;
     assetIds?: string[];
+    audioAssetIds?: string[];
     audioAssetId?: string | null;
     musicAssetId?: string | null;
     sfxAssetId?: string | null;
@@ -68,20 +70,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ ...result, paidStarted: false, providerCalls: 0, hcConsumed: 0 }, { status: result.ok === false ? 409 : 200 });
   }
   if (body?.action === "montage") {
-    const result = await assembleOwnedChatMedia({
+    const audio = Array.isArray(body.audioAssetIds) ? { audioAssetIds: body.audioAssetIds, message: body.message ?? "" }
+      : legacyMontageAudio(body, body.message ?? "");
+    const result = await makeCustomerOwnedMontage({
       ownerId: user.id,
+      projectId: typeof body.projectId === "string" ? body.projectId : undefined,
       videoAssetIds: assetIds,
-      audioAssetId: body.audioAssetId ?? null,
-      musicAssetId: body.musicAssetId ?? null,
-      sfxAssetId: body.sfxAssetId ?? null,
-      ducking: /zachter wanneer iemand praat|ducking/i.test(body.message ?? ""),
+      ...audio,
     });
-    if (!result.ok) return NextResponse.json({ ...result, chargedHc: 0, providerCalls: 0 }, { status: result.status });
-    return NextResponse.json({
-      ...result,
-      reply: "De fragmenten zijn lokaal samengevoegd. Je kunt de export bekijken en downloaden. Er is geen nieuwe AI-video gemaakt.",
-      paidStarted: false,
-    });
+    return NextResponse.json({ ...result, paidStarted: false }, { status: result.ok ? 200 : result.status });
   }
   return NextResponse.json({ ok: false, code: "UNKNOWN_ACTION", chargedHc: 0, providerCalls: 0 }, { status: 400 });
 }
