@@ -16,7 +16,13 @@ function subscribe(onChange: () => void) {
   };
 }
 
-export function StudioCookiePreferences({ metaAvailable }: { metaAvailable: boolean }) {
+export function StudioCookiePreferences({
+  metaAvailable,
+  accountGrantAvailable,
+}: {
+  metaAvailable: boolean;
+  accountGrantAvailable: boolean;
+}) {
   const [locale] = useLocale();
   const nl = locale === "nl";
   const metaConsent = useSyncExternalStore(subscribe, () => hasStudioMetaConsent(document.cookie), () => false);
@@ -28,7 +34,6 @@ export function StudioCookiePreferences({ metaAvailable }: { metaAvailable: bool
 
   async function withdrawMeta() {
     saveStudioMetaConsent(false);
-    if (!metaAvailable) return;
     setWithdrawing(true);
     setWithdrawFailed(false);
     try {
@@ -53,7 +58,7 @@ export function StudioCookiePreferences({ metaAvailable }: { metaAvailable: bool
         <button type="button" className="rounded border px-3 py-2" disabled={busy} onClick={() => chooseCookies("optional")}>{nl ? "Optioneel toestaan" : "Allow optional cookies"}</button>
         <button type="button" className="rounded border px-3 py-2" disabled={busy} onClick={() => chooseCookies(null)}>{nl ? "Keuze intrekken" : "Withdraw choice"}</button>
       </div>
-      {metaAvailable && (
+      {(metaAvailable || metaConsent) && (
         <div className="space-y-2 border-t pt-4">
           <h3 className="font-semibold">{nl ? "Advertentiemeting met Meta" : "Ad measurement with Meta"}</h3>
           <p>
@@ -84,7 +89,7 @@ export function StudioCookiePreferences({ metaAvailable }: { metaAvailable: bool
           </button>
         </div>
       )}
-      {metaAvailable && <StudioAccountMarketingPreference key={accountRevision} locked={withdrawing} onSavingChange={setSavingAccount} />}
+      <StudioAccountMarketingPreference key={accountRevision} locked={withdrawing} allowGrant={accountGrantAvailable} onSavingChange={setSavingAccount} />
     </div>
   );
 }

@@ -35,7 +35,9 @@ function measureCheckout(request: Request, sessionId: string, kind: "subscriptio
 }
 
 async function measureCentralCheckout(request: Request, userId: string, sessionId: string, kind: "subscription" | "credit_pack") {
-  if (studioMetaDeliveryConfig()) await saveStudioMarketingCheckout(request, userId, sessionId).catch(() => undefined);
+  if (studioMetaDeliveryConfig()?.events.has("Purchase")) {
+    await saveStudioMarketingCheckout(request, userId, sessionId).catch(() => undefined);
+  }
   measureCheckout(request, sessionId, kind);
 }
 

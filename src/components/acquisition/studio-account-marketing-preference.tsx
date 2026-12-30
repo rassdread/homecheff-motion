@@ -8,9 +8,11 @@ import {
 } from "@/lib/acquisition/studio-meta-consent-client";
 
 export function StudioAccountMarketingPreference({
+  allowGrant,
   locked,
   onSavingChange,
 }: {
+  allowGrant: boolean;
   locked: boolean;
   onSavingChange: (saving: boolean) => void;
 }) {
@@ -32,7 +34,7 @@ export function StudioAccountMarketingPreference({
     return () => request.abort();
   }, []);
 
-  if (granted === null) return null;
+  if (granted === null || (!granted && !allowGrant)) return null;
   return (
     <div className="space-y-2 border-t pt-4">
       <h3 className="font-semibold">{nl ? "Advertentiemeting voor je account" : "Ad measurement for your account"}</h3>

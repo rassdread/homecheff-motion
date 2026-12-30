@@ -37,13 +37,14 @@ function status(code: number) {
 export async function POST(request: Request) {
   if (!isInternal(request)) return status(401);
   const config = studioMetaDeliveryConfig();
-  if (!config) return status(204);
+  if (!config || (!config.events.has("StudioProductionStarted") && !config.events.has("Purchase"))) return status(204);
   const length = Number(request.headers.get("content-length"));
   if (!Number.isSafeInteger(length) || length < 1 || length > 1024) return status(400);
   const signal = Signal.safeParse(await request.json().catch(() => null));
   if (!signal.success) return status(400);
 
   const data = signal.data;
+  if (!config.events.has(data.kind === "production" ? "StudioProductionStarted" : "Purchase")) return status(204);
   const job = data.kind === "production" ? await prisma.studioGenerationJob.findFirst({
     where: { id: data.jobId, capability: LIVE_PRODUCTION_CAPABILITY, owner: { isActive: true } },
     select: { ownerId: true, firstProductionStartedAt: true },

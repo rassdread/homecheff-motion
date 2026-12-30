@@ -10,11 +10,16 @@ import {
   studioMetaVisitEvents,
 } from "./studio-meta";
 
-const config = { token: "offline-test-token", eventKey: "a-dedicated-test-key-not-for-production" };
+const config = {
+  token: "offline-test-token",
+  eventKey: "a-dedicated-test-key-not-for-production",
+  events: new Set(["PageView", "ViewContent", "InitiateCheckout", "StudioProductionStarted", "Purchase"] as const),
+};
 const settings = {
   ...process.env,
   VERCEL_ENV: "production",
   STUDIO_META_DELIVERY: "enabled",
+  STUDIO_META_EVENTS: [...config.events].join(","),
   STUDIO_META_DATASET_ID: "1055469524190840",
   STUDIO_META_ACCESS_TOKEN: config.token,
   STUDIO_META_EVENT_KEY: config.eventKey,
@@ -42,12 +47,33 @@ test("delivery is disabled in Preview, for wrong datasets and with a test code",
     { VERCEL_ENV: "preview" },
     { STUDIO_META_TEST_EVENT_CODE: "TEST123" },
     { STUDIO_META_DELIVERY: undefined },
+    { STUDIO_META_EVENTS: undefined },
+    { STUDIO_META_EVENTS: "PageView,Typo" },
     { STUDIO_META_DATASET_ID: "1234567890" },
     { STUDIO_META_ACCESS_TOKEN: undefined },
     { STUDIO_META_EVENT_KEY: undefined },
   ]) {
     assert.equal(studioMetaDeliveryConfig({ ...settings, ...change }), null);
   }
+});
+
+test("the first rollout stage only permits PageView, even on pricing or if passed a conversion", async () => {
+  const pageViewOnly = studioMetaDeliveryConfig({ ...settings, STUDIO_META_EVENTS: "PageView" });
+  assert.ok(pageViewOnly);
+  const req = request();
+  const views = studioMetaVisitEvents(pageViewOnly, req, visit);
+  assert.deepEqual(views.map(({ event_name }) => event_name), ["PageView"]);
+  assert.deepEqual(studioMetaVisitEvents(pageViewOnly, request({ cookie: "" }), visit), []);
+  assert.deepEqual(studioMetaCheckoutEvents(pageViewOnly, req, { sessionId: "cs_live_checkout", kind: "credit_pack" }), []);
+  assert.equal(await sendStudioMetaEvents(pageViewOnly, studioMetaVisitEvents(config, req, visit),
+    async () => assert.fail("A mixed batch must not bypass the rollout allowlist")), false);
+  assert.equal(await sendStudioMetaEvents(pageViewOnly, views, async (_target, init) => {
+    assert.deepEqual(JSON.parse(String(init?.body)).data, views);
+    return Response.json({ events_received: 1 });
+  }), true);
+  assert.equal(studioMetaDeliveryConfig({
+    ...settings, STUDIO_META_EVENTS: "PageView", STUDIO_META_DELIVERY: "disabled",
+  }), null);
 });
 
 test("optional first-party consent, withdrawal and duplicate consent cookies cannot authorize Meta", () => {

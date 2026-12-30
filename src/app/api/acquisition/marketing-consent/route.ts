@@ -2,6 +2,7 @@ import { getAuthenticatedUser } from "@/server/auth/session";
 import { readStudioAccountMarketing, setStudioAccountMarketing } from "@/server/acquisition/studio-account-marketing";
 import { STUDIO_ACCOUNT_MARKETING_POLICY } from "@/lib/acquisition/studio-account-marketing-policy";
 import { readStudioMetaClickCookie } from "@/lib/acquisition/studio-meta-policy";
+import { studioMetaDeliveryConfig } from "@/server/acquisition/studio-meta";
 
 function reply(body: object, status = 200) {
   return Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
@@ -25,6 +26,10 @@ export async function POST(request: Request) {
   const choice = body?.choice;
   if (choice !== "grant" && choice !== "withdraw") return reply({}, 400);
   if (choice === "grant" && body.policy !== STUDIO_ACCOUNT_MARKETING_POLICY) return reply({}, 409);
+  if (choice === "grant" && process.env.VERCEL_ENV === "production") {
+    const events = studioMetaDeliveryConfig()?.events;
+    if (!events?.has("StudioProductionStarted") && !events?.has("Purchase")) return reply({}, 409);
+  }
   await setStudioAccountMarketing(user.id, choice, readStudioMetaClickCookie(request.headers.get("cookie")));
   return reply({ granted: choice === "grant", policy: STUDIO_ACCOUNT_MARKETING_POLICY });
 }

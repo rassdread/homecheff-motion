@@ -17,7 +17,9 @@ type AppShellProps = {
 };
 
 export function AppShell({ children, locale }: AppShellProps) {
-  const metaAvailable = Boolean(studioMetaDeliveryConfig());
+  const events = studioMetaDeliveryConfig()?.events;
+  const measureVisits = Boolean(events?.has("PageView") || events?.has("ViewContent"));
+  const metaAvailable = measureVisits || Boolean(events?.has("InitiateCheckout"));
   return (
     <LocaleSeedProvider locale={locale}>
     <StudioSessionIdentityGuard>
@@ -27,7 +29,7 @@ export function AppShell({ children, locale }: AppShellProps) {
         <Suspense fallback={null}>
           <StudioAffiliateReferralBinder />
           <StudioUtmCapture />
-          {metaAvailable ? <StudioMetaVisit /> : null}
+          {measureVisits ? <StudioMetaVisit /> : null}
         </Suspense>
         <div className="flex min-w-0 w-full flex-col overflow-visible">
           <AppShellChrome>{children}</AppShellChrome>

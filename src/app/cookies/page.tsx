@@ -16,6 +16,7 @@ export const metadata: Metadata = {
 };
 
 export default function StudioCookiesPage() {
+  const events = studioMetaDeliveryConfig()?.events;
   return (
     <PublicReadablePage>
       <h1 className="text-3xl font-semibold text-zinc-900">Cookies — HomeCheff Studio</h1>
@@ -24,7 +25,10 @@ export default function StudioCookiesPage() {
         <p>Sessie- en beveiligingscookies zijn nodig om in te loggen en Studio te gebruiken. Die cookies vragen geen marketingtoestemming.</p>
         <h2 className="text-xl font-semibold pt-4">Optioneel</h2>
         <p>Campagne- en affiliatiecookies worden alleen gezet nadat je optionele cookies toestaat. Je kunt die keuze later intrekken.</p>
-        <StudioCookiePreferences metaAvailable={Boolean(studioMetaDeliveryConfig())} />
+        <StudioCookiePreferences
+          metaAvailable={Boolean(events?.has("PageView") || events?.has("ViewContent") || events?.has("InitiateCheckout"))}
+          accountGrantAvailable={Boolean(events?.has("StudioProductionStarted") || events?.has("Purchase"))}
+        />
         <h2 className="text-xl font-semibold pt-4">Betalen</h2>
         <p>Stripe kan cookies zetten tijdens Checkout of het klantportaal.</p>
       </section>

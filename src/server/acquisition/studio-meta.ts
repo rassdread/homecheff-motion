@@ -5,20 +5,28 @@ import { OFFICIAL_STUDIO_ORIGIN } from "@/lib/public-origin";
 
 const DATASET_ID = "1055469524190840";
 const EVENTS_URL = `https://graph.facebook.com/v25.0/${DATASET_ID}/events`;
+const EVENT_NAMES = ["PageView", "ViewContent", "InitiateCheckout", "StudioProductionStarted", "Purchase"] as const;
+type EventName = typeof EVENT_NAMES[number];
+type CheckoutKind = "credit_pack" | "subscription";
 
-export function studioMetaDeliveryConfig(env: NodeJS.ProcessEnv = process.env) {
+type Config = {
+  token: string;
+  eventKey: string;
+  events: ReadonlySet<EventName>;
+};
+
+export function studioMetaDeliveryConfig(env: NodeJS.ProcessEnv = process.env): Config | null {
   // Meta documents that test_event_code is not an isolation boundary. Preview
   // and test runs must exercise this adapter with an injected, offline sender.
   if (env.VERCEL_ENV !== "production" || env.STUDIO_META_DELIVERY !== "enabled"
     || env.STUDIO_META_TEST_EVENT_CODE || env.STUDIO_META_DATASET_ID?.trim() !== DATASET_ID) return null;
+  const configured = env.STUDIO_META_EVENTS?.split(",").map((event) => event.trim());
+  if (!configured?.length || configured.some((event) => !EVENT_NAMES.some((name) => name === event))) return null;
+  const events = new Set(EVENT_NAMES.filter((name) => configured.includes(name)));
   const token = env.STUDIO_META_ACCESS_TOKEN?.trim();
   const eventKey = env.STUDIO_META_EVENT_KEY?.trim();
-  return token && eventKey && eventKey.length >= 32 ? { token, eventKey } : null;
+  return token && eventKey && eventKey.length >= 32 ? { token, eventKey, events } : null;
 }
-
-type Config = NonNullable<ReturnType<typeof studioMetaDeliveryConfig>>;
-type EventName = "PageView" | "ViewContent" | "InitiateCheckout" | "StudioProductionStarted" | "Purchase";
-type CheckoutKind = "credit_pack" | "subscription";
 
 export function studioMetaAcceptsRequest(request: Request) {
   return request.headers.get("origin") === OFFICIAL_STUDIO_ORIGIN
@@ -51,7 +59,7 @@ export function studioMetaVisitEvents(config: Config, request: Request, body: un
   const identity = websiteIdentity(request, now, visit.click);
   if (!identity) return [];
   const names: EventName[] = visit.page.viewContent ? ["PageView", "ViewContent"] : ["PageView"];
-  return names.map((name) => {
+  return names.filter((name) => config.events.has(name)).map((name) => {
     return makeEvent(config, name, visit.navigationId, visit.page.path, identity, now);
   });
 }
@@ -62,7 +70,8 @@ export function studioMetaCheckoutEvents(
   checkout: { sessionId: string; kind: CheckoutKind },
   now = Date.now(),
 ) {
-  if (!studioMetaAcceptsRequest(request) || !/^cs_live_[A-Za-z0-9]+$/.test(checkout.sessionId)) return [];
+  if (!config.events.has("InitiateCheckout")
+    || !studioMetaAcceptsRequest(request) || !/^cs_live_[A-Za-z0-9]+$/.test(checkout.sessionId)) return [];
   const identity = websiteIdentity(request, now);
   if (!identity) return [];
   const source = URL.parse(request.headers.get("referer") ?? "");
@@ -105,6 +114,7 @@ export function studioMetaAccountEvent(
   occurredAt: Date,
   adClick?: string | null,
 ): WireEvent | null {
+  if (!config.events.has("jobId" in source ? "StudioProductionStarted" : "Purchase")) return null;
   const identity = {
     external_id: [createHmac("sha256", config.eventKey).update(`studio-account:${userId}`).digest("hex")],
     ...(adClick ? { fbc: adClick } : {}),
@@ -132,7 +142,7 @@ export function studioMetaAccountEvent(
 }
 
 export async function sendStudioMetaEvents(config: Config, data: WireEvent[], send: typeof fetch = fetch) {
-  if (!data.length) return false;
+  if (!data.length || data.some(({ event_name }) => !config.events.has(event_name))) return false;
   try {
     const response = await send(EVENTS_URL, {
       method: "POST",

@@ -23,7 +23,8 @@ test("marketing permission requires a current, explicit grant at occurrence and 
 });
 
 test("confirmed Studio signals have stable IDs and never carry raw account or Stripe IDs", () => {
-  const config = { eventKey: "test-key-not-for-production-123456", token: "offline" };
+  const config = { eventKey: "test-key-not-for-production-123456", token: "offline",
+    events: new Set(["Purchase", "StudioProductionStarted"] as const) };
   const occurredAt = new Date("2026-12-30T12:00:00Z");
   const account = "private-customer-id";
   const payment = { paymentId: "pi_stripe_reference", amountCents: 499, currency: "eur", category: "credit_pack",
@@ -75,11 +76,11 @@ test("withdrawal updates the account through the same-origin consent route and r
   await assert.rejects(saveStudioAccountMetaConsent("grant", async () => new Response(null, { status: 401 })));
 });
 
-test("account delivery is inert on Preview even with an internal request", async (t) => {
+test("account delivery is inert on Preview and during the live PageView-only stage", async (t) => {
   const previous = process.env;
   t.after(() => { process.env = previous; });
   process.env = {
-    ...previous, VERCEL_ENV: "preview", STUDIO_META_DELIVERY: "enabled",
+    ...previous, VERCEL_ENV: "preview", STUDIO_META_DELIVERY: "enabled", STUDIO_META_EVENTS: "Purchase,StudioProductionStarted",
     STUDIO_META_DATASET_ID: "1055469524190840", STUDIO_META_ACCESS_TOKEN: "fake",
     STUDIO_META_EVENT_KEY: "offline-key-not-for-production-123",
     STUDIO_HC_INTERNAL_SECRET: "offline-internal-key",
@@ -90,5 +91,17 @@ test("account delivery is inert on Preview even with an internal request", async
   assert.equal((await confirmedEvent(new Request(endpoint, {
     method: "POST", headers: { "x-studio-hc-internal-secret": "offline-internal-key" },
   }))).status, 204);
+  process.env = { ...process.env, VERCEL_ENV: "production", STUDIO_META_EVENTS: "PageView" };
+  for (const payload of [
+    { kind: "production", jobId: "offline-job" },
+    { kind: "purchase", centralUserId: "12345678-1234-4234-8234-123456789012",
+      paymentId: "pi_offline", occurredAt: new Date().toISOString(), category: "credit_pack", amountCents: 499, currency: "eur" },
+  ]) {
+    const body = JSON.stringify(payload);
+    assert.equal((await confirmedEvent(new Request(endpoint, {
+      method: "POST", body,
+      headers: { "x-studio-hc-internal-secret": "offline-internal-key", "content-length": String(Buffer.byteLength(body)) },
+    }))).status, 204);
+  }
   assert.equal(send.mock.callCount(), 0);
 });
