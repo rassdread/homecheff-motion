@@ -12,10 +12,6 @@ import type { EventSfxCue } from "@/lib/studio-event-sfx";
 import { OWNED_MONTAGE_FORMAT, ownedMontageSource, parseOwnedMontageSource, planOwnedMontage, type OwnedMontageRequest } from "@/lib/studio-owned-montage";
 import { assertRegisteredExecutableCapability } from "@/lib/studio-universal-director";
 import { capabilityHc } from "@/lib/studio-universal-capability-registry";
-import { isVideoRenderWorkerMode, isVideoWorkerConfigured } from "@/lib/video-render-mode";
-import { requestWorkerLiveMontage } from "@/lib/video-worker-client";
-import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
-import { ensureCustomerChatProject } from "@/server/studio/customer-chat-draft-store";
 import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
 import { resolveStoredMediaFile } from "@/server/studio/studio-2-media-store";
 import { finishLiveMontage, readLiveProductionState, type LiveProductionState, type LiveShotState } from "@/server/studio/live-montage-job";
@@ -52,23 +48,10 @@ export async function readPinnedMontageSource(ownerId: string, reference: string
 
 export async function makeCustomerOwnedMontage(input: OwnedMontageRequest & { ownerId: string; projectId?: string }) {
   const { ownerId, videoAssetIds, audioAssetIds, message } = input;
-  const request = { videoAssetIds, audioAssetIds, message };
-  const started = performance.now();
   try {
-    planOwnedMontage(request);
-    if (capabilityHc(assertRegisteredExecutableCapability("montage_local")) !== 0) throw new Error("FREE_MONTAGE_PRICE_REQUIRED");
-    const remote = isVideoRenderWorkerMode();
-    if ((process.env.VERCEL && !remote) || (remote && !isVideoWorkerConfigured())) throw new Error("WORKER_CONTRACT_MISSING");
-    await assertLiveReleaseCompatible();
-    const projectId = input.projectId || await ensureCustomerChatProject(ownerId, "Montage uit eigen media");
-    const live = remote
-      ? (await requestWorkerLiveMontage({ userId: ownerId, projectId, ownedMontage: request })).live
-      : await finishOwnedMontage(ownerId, projectId, request);
-    if (!live?.ownedMontage || !live.previewVersion || !live.fullUrl) throw new Error("OWNED_MONTAGE_NOT_SAVED");
-    const previewUrl = `/api/studio/owned-media?projectId=${encodeURIComponent(projectId)}&kind=live-previous&id=${live.previewVersion}`;
-    return { ok: true as const, projectId, version: live.previewVersion, previewUrl, downloadUrl: `${previewUrl}&download=1`,
-      reply: `Privéversie ${live.previewVersion} is klaar. Scènes en sporen zijn bewerkbaar opgeslagen. Kosten: 0 HC.`,
-      chargedHc: 0, providerCalls: 0, measurements: { elapsedMs: Math.round(performance.now() - started), ...live.exportMeasurements } };
+    if (!input.projectId) throw new Error("MONTAGE_PROJECT_REQUIRED");
+    const { enqueueLocalMontage } = await import("@/server/studio/local-montage-queue");
+    return await enqueueLocalMontage(ownerId, input.projectId, { kind: "initial", montage: { videoAssetIds, audioAssetIds, message } });
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
     const messages: Record<string, string> = {
@@ -82,6 +65,7 @@ export async function makeCustomerOwnedMontage(input: OwnedMontageRequest & { ow
       MONTAGE_MUSIC_RIGHTS_REQUIRED: "Kies een eigen muziekupload waarvoor je de rechten hebt om deze in een download te gebruiken.",
       MONTAGE_INVALID_SCENE_TIMING: "Controleer de bronduur, ondertitels en audiolengte. De scènes mogen samen maximaal twee minuten duren.",
       MONTAGE_NEW_DRAFT_REQUIRED: "Begin deze montage in een nieuw Studiogesprek. Je bestaande productie blijft ongewijzigd.",
+      MONTAGE_PROJECT_REQUIRED: "Open eerst een Studiogesprek voor de nieuwe montage.",
       WORKER_CONTRACT_MISSING: "De montageworker is niet beschikbaar. Probeer het later opnieuw.",
     };
     const known = Object.hasOwn(messages, code);
@@ -91,7 +75,8 @@ export async function makeCustomerOwnedMontage(input: OwnedMontageRequest & { ow
   }
 }
 
-export async function finishOwnedMontage(userId: string, projectId: string, input: OwnedMontageRequest) {
+export async function finishOwnedMontage(userId: string, projectId: string, input: OwnedMontageRequest,
+  progress?: import("@/server/studio/local-montage-queue").LocalMontageProgress) {
   if (capabilityHc(assertRegisteredExecutableCapability("montage_local")) !== 0) throw new Error("FREE_MONTAGE_PRICE_REQUIRED");
   const phaseStart = performance.now();
   const plan = planOwnedMontage(input);
@@ -108,12 +93,15 @@ export async function finishOwnedMontage(userId: string, projectId: string, inpu
   if (!bins.ffmpegExists || !bins.ffprobeExists) throw new Error("FFMPEG_MISSING");
   const dir = await mkdtemp(path.join(tmpdir(), "hc-owned-montage-"));
   const files = new Map<string, string>();
+  let sourceDownloadMs = 0;
   const probed = new Map<string, { reference: string; seconds: number; hasAudio: boolean; hasVideo: boolean;
     title: string; ownUpload: boolean }>();
   async function source(id: string) {
     const cached = probed.get(id);
     if (cached) return cached;
+    const sourceStarted = performance.now();
     const { bytes, asset } = await loadOwnedSource(userId, id);
+    sourceDownloadMs += performance.now() - sourceStarted;
     const reference = ownedMontageSource(id, digest(bytes));
     const file = path.join(dir, `source-${probed.size}`);
     await writeFile(file, bytes);
@@ -175,7 +163,8 @@ export async function finishOwnedMontage(userId: string, projectId: string, inpu
     };
     return await finishLiveMontage({
       userId, projectId, previewKind: "final", forceNewVersion: true, reuseOnly: true,
-      initialOwnedMontage: { state, files, updatedAt: project.updatedAt, sourcePreparationMs: Math.round(performance.now() - phaseStart) },
+      initialOwnedMontage: { state, files, updatedAt: project.updatedAt, sourcePreparationMs: Math.round(performance.now() - phaseStart), sourceDownloadMs },
+      progress,
     });
   } finally {
     await rm(dir, { recursive: true, force: true });

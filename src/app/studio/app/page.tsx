@@ -36,7 +36,10 @@ import { marketplacePromptHint, mayUseMarketplaceItem, type MarketplaceItem } fr
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
 import { planChatDirectorTurn } from "@/lib/studio-chat-director";
 import { runChatCapabilityTurn } from "@/lib/studio-chat-capability-client";
-import { bindStudioOwnerId, chatDraftStorageKey, currentChatDraftScope, draftFromConversation, ensureProductionSessionId, filledTemplateHref, rememberActiveChatDraft, startFreshProductionSession } from "@/lib/studio-chat-production-draft";
+import { requestsLocalMontage } from "@/lib/studio-chat-media";
+import { LocalMontageProgress } from "./local-montage-progress";
+import type { LocalMontageJobStatus } from "@/lib/studio-local-montage-status";
+import { bindStudioOwnerId, chatDraftStorageKey, currentChatDraftScope, draftFromConversation, ensureProductionSessionId, filledTemplateHref, readActiveChatDraft, rememberActiveChatDraft, startFreshProductionSession } from "@/lib/studio-chat-production-draft";
 import { resolveRegenFreedom, type RegenFreedomMode } from "@/lib/studio-regen-freedom";
 import { commercialProfileForOwner, customerCommercialProfile, HOMECHEFF_SERIES_COMMERCIAL_PROFILE, type CommercialProfile } from "@/lib/studio-commercial-roles";
 
@@ -284,8 +287,12 @@ export default function StudioHomePage() {
   const [picking, setPicking] = useState<(typeof ROLES)[number] | null>(null);
   const [roleNote, setRoleNote] = useState("");
   const [notice, setNotice] = useState("");
-  const [pendingCapability, setPendingCapability] = useState<{ capabilityId: string; message: string; hc: number | null; projectId?: string | null; sourceVersion?: number } | null>(null);
+  const [pendingCapability, setPendingCapability] = useState<{ capabilityId: string; message: string; hc: number | null; projectId?: string | null; sourceVersion?: number;
+    montage?: { assetIds: string[]; audioAssetId: string | null } } | null>(null);
   const [chatPreviewUrl, setChatPreviewUrl] = useState("");
+  const [montageJob, setMontageJob] = useState<LocalMontageJobStatus | null>(null);
+  const [montageProjectId, setMontageProjectId] = useState<string | null>(null);
+  const [montageRefresh, setMontageRefresh] = useState(0);
   const [directorChoices, setDirectorChoices] = useState<string[]>([]);
   const tiktokAllowed = useTikTokInternalAccess();
   const [tiktokChatTracks, setTiktokChatTracks] = useState<Array<{
@@ -351,7 +358,12 @@ export default function StudioHomePage() {
     void fetch("/api/me/account", { cache: "no-store" })
       .then((response) => response.json())
       .then((body: { id?: string; user?: { id?: string } }) => {
-        bindStudioOwnerId(body.id ?? body.user?.id ?? null);
+        const ownerId = body.id ?? body.user?.id ?? null;
+        bindStudioOwnerId(ownerId);
+        if (!ownerId) return;
+        const params = new URLSearchParams(window.location.search);
+        const projectId = params.get("edit") || params.get("projectId") || readActiveChatDraft<{ projectId?: string | null }>()?.projectId;
+        if (projectId) setMontageProjectId((current) => current ?? projectId);
       })
       .catch(() => undefined);
   }, []);
@@ -900,6 +912,7 @@ export default function StudioHomePage() {
           void (async () => {
           const soundProjectId = selection?.id || new URLSearchParams(window.location.search).get("edit");
           if (parseLiveCaptionEdit(chatText) || parseLiveTimelineEdit(chatText)) {
+            setMontageProjectId(soundProjectId);
             const turn = await runChatCapabilityTurn({ message: chatText, projectId: soundProjectId });
             if (turn) {
               setNotice(turn.reply);
@@ -1088,17 +1101,21 @@ export default function StudioHomePage() {
             });
             return;
           }
+          const projectForCapability = storedDraft?.projectId ?? (requestsLocalMontage(chatText) ? (await persistChat).projectId : production.projectId);
+          const montage = { assetIds: picks.filter((pick) => pick.item.kind !== "audio" && pick.item.previewUrl?.startsWith("/api/studio/library/media/")).map((pick) => pick.item.id),
+            audioAssetId: picks.find((pick) => pick.item.kind === "audio")?.item.id ?? null };
           const capabilityTurn = await runChatCapabilityTurn({
             message: chatText,
             assetIds: picks.filter((pick) => pick.item.previewUrl?.startsWith("/api/studio/library/media/")).map((pick) => pick.item.id),
-            audioAssetId: picks.find((pick) => pick.item.kind === "audio")?.item.id ?? null,
-            projectId: storedDraft?.projectId ?? production.projectId,
+            audioAssetId: montage.audioAssetId,
+            projectId: projectForCapability,
             text: patched.spoken || undefined,
           });
           if (capabilityTurn) {
             rememberDraft(patched);
             setNotice(capabilityTurn.reply);
-            setPendingCapability(capabilityTurn.pending ?? null);
+            setPendingCapability(capabilityTurn.pending?.capabilityId === "montage_local" && !capabilityTurn.pending.sourceVersion
+              ? { ...capabilityTurn.pending, montage } : capabilityTurn.pending ?? null);
             if (capabilityTurn.previewUrl) setChatPreviewUrl(capabilityTurn.previewUrl);
             void persistChat;
             return;
@@ -1234,23 +1251,39 @@ export default function StudioHomePage() {
           <button className="s2-primary" type="button" onClick={() => {
             const step = pendingCapability;
             setPendingCapability(null);
-            if (step.sourceVersion) setNotice(en ? "Preparing your private revision…" : "Studio verwerkt je privéwijziging…");
+            if (step.projectId && (step.sourceVersion || step.capabilityId === "montage_local")) {
+              setMontageProjectId(step.projectId);
+              setNotice(en ? "Confirming your private edit…" : "Studio bevestigt je privébewerking…");
+            }
             void runChatCapabilityTurn({
               message: step.message,
               capabilityId: step.capabilityId,
               projectId: step.projectId,
               sourceVersion: step.sourceVersion,
+              assetIds: step.montage?.assetIds,
+              audioAssetId: step.montage?.audioAssetId,
               confirmed: true,
               consentConfirmed: /toestemming|consent/i.test(step.message),
             }).then((turn) => {
               if (!turn) return;
               setNotice(turn.reply);
-              setPendingCapability(turn.pending ?? null);
-              if (turn.previewUrl) setChatPreviewUrl(turn.previewUrl);
+              setPendingCapability(turn.retryable ? step : turn.pending ?? null);
+              if (turn.job) setMontageJob(turn.job);
+              else if (turn.previewUrl) setChatPreviewUrl(turn.previewUrl);
+              if (turn.retryable) {
+                setMontageJob(null);
+                setMontageRefresh((value) => value + 1);
+              }
             });
           }}>{en ? "Approve this step" : "Keur deze stap goed"}{pendingCapability.hc != null ? ` (${pendingCapability.hc} HC)` : ""}</button>
         </p>
       ) : null}
+      {(() => {
+        const projectId = selection?.id ?? montageProjectId;
+        if (!projectId) return null;
+        const job = montageJob?.projectId === projectId ? montageJob : null;
+        return <LocalMontageProgress key={`${projectId}:${job?.id ?? "latest"}:${montageRefresh}`} projectId={projectId} initial={job} en={en} />;
+      })()}
       {chatPreviewUrl ? (
         <p>
           {/\.(png|jpe?g|webp|gif)(\?|$)/i.test(chatPreviewUrl)

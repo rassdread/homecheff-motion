@@ -138,7 +138,7 @@ export type LiveProductionState = {
   error?: string;
   startedAt: string;
   durationSeconds?: number;
-  exportMeasurements?: { montageMs: number; verificationMs: number; storageMs: number; sourcePreparationMs?: number };
+  exportMeasurements?: import("@/lib/studio-local-montage-status").LocalMontageMeasurements;
   ownedMontage?: typeof OWNED_MONTAGE_FORMAT;
   firstApproval?: { approvedAt: string; version: number; quoteHash: string } | null;
   finalApproval?: { approvedAt: string; version: number; quoteHash: string } | null;
@@ -431,7 +431,7 @@ async function stillToClip(ffmpegPath: string, imagePath: string, outputPath: st
   ]);
 }
 
-export async function assembleLiveMontage(state: LiveProductionState, dir: string, previewKind: "storyboard" | "final" = "final", options?: { preserveExactSeconds?: boolean; reuseOnly?: boolean; sourceFiles?: ReadonlyMap<string, string> }): Promise<{
+export async function assembleLiveMontage(state: LiveProductionState, dir: string, previewKind: "storyboard" | "final" = "final", options?: { preserveExactSeconds?: boolean; reuseOnly?: boolean; sourceFiles?: ReadonlyMap<string, string>; onSourceDownload?: (ms: number) => void }): Promise<{
   master: string;
   branded: string;
   poster: string;
@@ -468,9 +468,11 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     if (staged) {
       if (staged !== file) await copyFile(staged, file);
     } else {
+      const sourceStarted = performance.now();
       const bytes = isOwnedSource(url) && state.ownerId
         ? await (await import("@/server/studio/owned-montage-job")).readPinnedMontageSource(state.ownerId, url)
         : await download(url);
+      options?.onSourceDownload?.(performance.now() - sourceStarted);
       await writeFile(file, bytes);
       cachedFiles.set(url, file);
     }
@@ -1258,7 +1260,8 @@ async function verifyFinalFile(file: string, expectedSeconds: number, expectedFr
   if (rejected.length) throw new Error(`FINAL_QC_FAILED:${rejected.map((finding) => finding.id).join(",")}`);
 }
 
-export async function finishLiveCaptionRevision(input: { userId: string; projectId: string; instruction: LiveCaptionEdit; sourceVersion: number }) {
+export async function finishLiveCaptionRevision(input: { userId: string; projectId: string; instruction: LiveCaptionEdit; sourceVersion: number;
+  progress?: import("@/server/studio/local-montage-queue").LocalMontageProgress }) {
   const project = await prisma.animationProject.findFirst({ where: { id: input.projectId, ownerId: input.userId },
     select: { id: true, ownerId: true, studioHandoffJson: true, updatedAt: true } });
   if (!project) throw new Error("PROJECT_NOT_FOUND");
@@ -1293,6 +1296,8 @@ export async function finishLiveCaptionRevision(input: { userId: string; project
   const dir = await mkdtemp(path.join(tmpdir(), "hc-live-captions-"));
   const started = performance.now();
   try {
+    let sourceDownload = 0;
+    await input.progress?.stage("montage");
     const bins = await resolveFfmpegBinaries();
     if (!bins.ffmpegExists || !bins.ffprobeExists) throw new Error("FFMPEG_MISSING");
     const srtText = liveSubtitleSrt(cues);
@@ -1301,7 +1306,10 @@ export async function finishLiveCaptionRevision(input: { userId: string; project
     const render = async (url: string, name: string) => {
       const clean = path.join(dir, `${name}-clean.mp4`);
       const result = path.join(dir, `${name}.mp4`);
-      await writeFile(clean, await download(url));
+      const sourceStarted = performance.now();
+      const bytes = await download(url);
+      sourceDownload += performance.now() - sourceStarted;
+      await writeFile(clean, bytes);
       const inputInfo = JSON.parse(await run(bins.ffprobePath, ["-v", "error", "-select_streams", "v:0",
         "-show_entries", "stream=nb_frames:format=duration", "-of", "json", clean]));
       const frameCount = Number(inputInfo.streams?.[0]?.nb_frames);
@@ -1313,11 +1321,13 @@ export async function finishLiveCaptionRevision(input: { userId: string; project
     };
     const fullFile = await render(brandedSource, "full");
     const subFile = cleanStandalone === brandedSource ? fullFile : await render(cleanStandalone, "subtitled");
-    const montageMs = Math.round(performance.now() - started);
+    const montageMs = Math.round(Math.max(0, performance.now() - started - sourceDownload));
+    await input.progress?.stage("verification");
     const checkStart = performance.now();
     await verifyFinalFile(fullFile.result, fullFile.duration, fullFile.frameCount);
     if (subFile !== fullFile) await verifyFinalFile(subFile.result, subFile.duration, subFile.frameCount);
     const verificationMs = Math.round(performance.now() - checkStart);
+    await input.progress?.stage("storage");
     const saveStart = performance.now();
     const exportId = randomUUID();
     const upload = (name: string, body: Buffer | string, contentType: string) => persistLiveProductionBytes({
@@ -1330,7 +1340,7 @@ export async function finishLiveCaptionRevision(input: { userId: string; project
     const srt = await upload("dialogue.srt", srtText, "application/x-subrip");
     const vtt = await upload("dialogue.vtt", liveSubtitleVtt(cues), "text/vtt");
     const assets = { fullUrl: full.url, subtitledUrl: subtitled.url, srtUrl: srt.url, vttUrl: vtt.url };
-    const exportMeasurements = { montageMs, verificationMs, storageMs: Math.round(performance.now() - saveStart) };
+    const exportMeasurements = { montageMs, verificationMs, storageMs: Math.round(performance.now() - saveStart), sourceDownloadMs: Math.round(sourceDownload) };
     const previewVersion = input.sourceVersion + 1;
     const next: LiveProductionState = { ...state, ...assets, shots, previewVersion, srt: srtText, captionOnlyRevision: !state.ownedMontage,
       styleEdit: { ...state.styleEdit, subtitleScale: scale }, status: "awaiting_final_approval",
@@ -1355,6 +1365,7 @@ export async function finishLiveCaptionRevision(input: { userId: string; project
         versionNote: "Ondertiteling aangepast; beeldtijdlijn en audio hergebruikt", finalVideoUrl,
         cleanVideoUrl: `${finalVideoUrl}&clean=1`, completedAt: new Date(),
       } });
+      await input.progress?.saved(tx, previewVersion, exportMeasurements);
     });
     return { live: next, changed: true };
   } finally {
@@ -1363,15 +1374,18 @@ export async function finishLiveCaptionRevision(input: { userId: string; project
 }
 
 export async function finishLiveMontage(input: { userId: string; projectId: string; force?: boolean; forceNewVersion?: boolean; reuseOnly?: boolean; versionNote?: string; previewKind?: "storyboard" | "final";
-  initialOwnedMontage?: { state: LiveProductionState; files: ReadonlyMap<string, string>; updatedAt: Date; sourcePreparationMs: number };
-  timelineRevision?: { instruction: string; sourceVersion: number } }): Promise<LiveProductionState> {
+  initialOwnedMontage?: { state: LiveProductionState; files: ReadonlyMap<string, string>; updatedAt: Date; sourcePreparationMs: number; sourceDownloadMs?: number };
+  timelineRevision?: { instruction: string; sourceVersion: number };
+  progress?: import("@/server/studio/local-montage-queue").LocalMontageProgress }): Promise<LiveProductionState> {
   const project = await prisma.animationProject.findFirst({
     where: { id: input.projectId, ownerId: input.userId },
     select: { id: true, ownerId: true, updatedAt: true, studioHandoffJson: true, renderVersions: { select: { id: true, isDefault: true, status: true, renderVersionNumber: true, promptSnapshot: true, settingsSnapshot: true } } },
   });
   if (!project) throw new Error("PROJECT_NOT_FOUND");
-  const owner = await prisma.user.findUnique({ where: { id: input.userId }, select: { email: true } });
-  enterPaidActor(owner?.email ?? null);
+  if (!input.reuseOnly) {
+    const owner = await prisma.user.findUnique({ where: { id: input.userId }, select: { email: true } });
+    enterPaidActor(owner?.email ?? null);
+  }
   const initial = input.initialOwnedMontage;
   const existingState = readLiveProductionState(project.studioHandoffJson);
   if (initial && (existingState || project.renderVersions.length || initial.updatedAt.getTime() !== project.updatedAt.getTime())) {
@@ -1411,6 +1425,7 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
   const dir = await mkdtemp(path.join(tmpdir(), "hc-live-"));
   let durableSaved = false;
   try {
+  await input.progress?.stage("montage");
   const montageStart = performance.now();
   const previewKind = input.previewKind ?? (state.previewKind === "storyboard" ? "storyboard" : "final");
   if (previewKind === "final" && !revision) {
@@ -1429,16 +1444,20 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     }
     if (localPictureChanged) await saveLiveProductionState(project.id, state);
   }
+  let sourceDownload = 0;
   const files = await assembleLiveMontage(state, dir, previewKind, {
     preserveExactSeconds: input.reuseOnly || Boolean(state.ownedMontage),
     reuseOnly: input.reuseOnly || Boolean(state.ownedMontage),
     sourceFiles: initial?.files,
+    onSourceDownload: (ms) => { sourceDownload += ms; },
   });
-  const montageMs = Math.round(performance.now() - montageStart);
+  const montageMs = Math.round(Math.max(0, performance.now() - montageStart - sourceDownload));
+  await input.progress?.stage("verification");
   const qcStart = performance.now();
   if (previewKind === "final") await verifyFinalFile(files.full, files.durationSeconds,
     revision || initial ? Math.round(files.durationSeconds * 24) : undefined);
   const verificationMs = Math.round(performance.now() - qcStart);
+  await input.progress?.stage("storage");
   const storageStart = performance.now();
   const latestVersions = await prisma.projectRenderVersion.findMany({
     where: { projectId: project.id },
@@ -1531,6 +1550,7 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     srt: files.srt,
     durationSeconds: files.durationSeconds,
     exportMeasurements: { montageMs, verificationMs, storageMs: Math.round(performance.now() - storageStart),
+      sourceDownloadMs: Math.round(sourceDownload + (initial?.sourceDownloadMs ?? 0)),
       ...(initial ? { sourcePreparationMs: initial.sourcePreparationMs } : {}) },
     qcNeedsReview: true,
   };
@@ -1650,6 +1670,7 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
         settingsSnapshot: settings as Prisma.InputJsonValue,
         versionNote: revisionEdit ? liveTimelineEditSummary(revisionEdit) : "Bewerkbare montage uit eigen media", completedAt: new Date(),
       } });
+      await input.progress?.saved(tx, versionNumber, next.exportMeasurements!);
     });
     durableSaved = true;
     return next;

@@ -65,10 +65,15 @@ export async function POST(request: Request) {
         sourceVersion: body.sourceVersion,
         voiceId: body.voiceId,
       });
-      return NextResponse.json(result, { status: result.ok === false ? 409 : 200 });
+      return NextResponse.json(result, { status: result.ok === false ? 409 : "queued" in result && result.queued === true ? 202 : 200 });
     } catch (error) {
       const code = error instanceof Error ? error.message : "CAPABILITY_FAILED";
-      return NextResponse.json({ ok: false, code, paidStarted: false, providerCalls: 0, hcConsumed: 0 }, { status: 409 });
+      const reply = code === "STALE_REVIEW_VERSION"
+        ? "De bronversie is gewijzigd. Vraag een nieuw voorstel aan."
+        : code === "TIMELINE_SOURCE_UNAVAILABLE" || code === "CAPTIONS_SOURCE_MISSING"
+          ? "Een benodigde bron is niet beschikbaar. De eerdere versies blijven staan."
+          : undefined;
+      return NextResponse.json({ ok: false, code, reply, paidStarted: false, providerCalls: 0, hcConsumed: 0 }, { status: 409 });
     }
   }
   const message = body?.message?.trim() ?? "";

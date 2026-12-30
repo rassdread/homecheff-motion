@@ -19,6 +19,7 @@ import { customerSafeLiveError } from "@/lib/studio-live-customer-error";
 import { planLiveShots } from "@/lib/studio-live-shot-plan";
 import { isolatedCertificationPaidAllowed } from "@/lib/studio-fase576d-isolated-certification";
 import { ensureIsolatedCertificationWallet } from "@/server/studio/isolated-cert-wallet";
+import { readLocalMontageJob } from "@/server/studio/local-montage-queue";
 
 export const maxDuration = 300;
 
@@ -32,6 +33,13 @@ export async function GET(request: Request) {
   const user = await requireActiveUser();
   if (user instanceof NextResponse) return user;
   const url = new URL(request.url);
+  if (url.searchParams.get("montageStatus") === "1") {
+    const projectId = url.searchParams.get("projectId")?.trim() || undefined;
+    const jobId = url.searchParams.get("jobId")?.trim() || undefined;
+    if (!projectId && !jobId) return NextResponse.json({ ok: false, code: "PROJECT_REQUIRED" }, { status: 400 });
+    const job = await readLocalMontageJob(user.id, projectId, jobId);
+    return NextResponse.json({ ok: true, job }, { headers: { "Cache-Control": "private, no-store" } });
+  }
   if (url.searchParams.get("quote") === "1") {
     const messages = (url.searchParams.get("messages") ?? "").split("\n").map((item) => item.trim()).filter(Boolean);
     const characters = await prisma.studioCharacter.findMany({

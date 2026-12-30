@@ -3,11 +3,15 @@
  * It talks to the capability API and never imports the server registry.
  */
 
+import type { LocalMontageJobStatus } from "@/lib/studio-local-montage-status";
+
 export type ChatCapabilityTurn = {
   reply: string;
   previewUrl?: string | null;
   downloadUrl?: string | null;
   projectId?: string | null;
+  job?: LocalMontageJobStatus | null;
+  retryable?: boolean;
   pending?: {
     capabilityId: string;
     message: string;
@@ -32,6 +36,7 @@ type CapabilityPlanResponse = {
 
 type CapabilityExecuteResponse = {
   ok?: boolean;
+  job?: LocalMontageJobStatus;
   reply?: string;
   previewUrl?: string | null;
   downloadUrl?: string | null;
@@ -44,6 +49,7 @@ type CapabilityExecuteResponse = {
 export async function runChatCapabilityTurn(input: {
   message: string;
   assetIds?: string[];
+  audioAssetIds?: string[];
   audioAssetId?: string | null;
   musicAssetId?: string | null;
   sfxAssetId?: string | null;
@@ -56,7 +62,7 @@ export async function runChatCapabilityTurn(input: {
   capabilityId?: string;
   sourceVersion?: number;
 }): Promise<ChatCapabilityTurn | null> {
-  const planned = await fetch("/api/studio/capabilities", {
+  const planned = input.confirmed && input.capabilityId ? null : await fetch("/api/studio/capabilities", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -79,23 +85,26 @@ export async function runChatCapabilityTurn(input: {
   if ((capabilityId === "text_layers_local" || capabilityId === "montage_local") && planned?.plan?.missing?.includes("project")) {
     return { reply: planned.plan.replyNl || "Selecteer eerst je eigen productie." };
   }
-  const paid = (planned?.plan?.hc ?? 0) > 0 || planned?.plan?.requiresApproval === true;
-  if (paid && input.confirmed !== true) {
+  const needsApproval = (planned?.plan?.hc ?? 0) > 0 || planned?.plan?.requiresApproval === true || capabilityId === "montage_local";
+  if (needsApproval && input.confirmed !== true) {
     return {
       reply: planned?.plan?.replyNl || "Ik start pas na jouw expliciete goedkeuring.",
       pending: { capabilityId, message: input.message, hc: planned?.plan?.hc ?? null, projectId: input.projectId, sourceVersion: planned?.sourceVersion },
     };
   }
-  const executed = await fetch("/api/studio/capabilities", {
+  const ownedMontage = capabilityId === "montage_local" && input.confirmed && !input.sourceVersion && input.audioAssetIds;
+  const executed = await fetch(ownedMontage ? "/api/studio/chat-media" : "/api/studio/capabilities", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       capabilityId,
-      confirmed: input.confirmed === true || !paid,
+      action: ownedMontage ? "montage" : undefined,
+      confirmed: input.confirmed === true || !needsApproval,
       message: input.message,
       prompt: input.message,
       text: input.text,
       assetIds: input.assetIds,
+      audioAssetIds: input.audioAssetIds,
       audioAssetId: input.audioAssetId,
       musicAssetId: input.musicAssetId,
       sfxAssetId: input.sfxAssetId,
@@ -105,9 +114,12 @@ export async function runChatCapabilityTurn(input: {
       voiceId: input.voiceId,
       consentConfirmed: input.consentConfirmed === true,
     }),
-  }).then((response) => response.json()).catch(() => null) as CapabilityExecuteResponse | null;
+  }).then((response) => response.status >= 500 ? null : response.json()).catch(() => null) as CapabilityExecuteResponse | null;
   if (!executed) {
-    return { reply: "De functie kon in dit gesprek niet worden uitgevoerd. Er is niets extra afgeschreven." };
+    const retryable = input.confirmed === true && (capabilityId === "montage_local" || (capabilityId === "text_layers_local" && Boolean(input.sourceVersion)));
+    return { retryable, reply: retryable
+      ? "Studio heeft geen ontvangstbevestiging gekregen. Controleer de status of bevestig hetzelfde voorstel opnieuw."
+      : "Studio heeft geen antwoord ontvangen. Controleer je project voordat je opnieuw bevestigt." };
   }
   if (executed.proposal) {
     return {
@@ -116,9 +128,12 @@ export async function runChatCapabilityTurn(input: {
     };
   }
   return {
-    reply: executed.reply || (executed as { replyNl?: string }).replyNl || planned?.plan?.replyNl || "Het resultaat staat in dit gesprek.",
+    reply: executed.reply || (executed as { replyNl?: string }).replyNl || (executed.ok === false
+      ? "Studio kon de opdracht niet bevestigen. Controleer je project."
+      : planned?.plan?.replyNl || "Het resultaat staat in dit gesprek."),
     previewUrl: executed.previewUrl,
     downloadUrl: executed.downloadUrl,
     projectId: executed.projectId,
+    job: executed.job,
   };
 }

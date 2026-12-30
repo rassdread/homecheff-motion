@@ -120,6 +120,7 @@ app.get("/health/video", async (_req, res) => {
     sourceCommitSha: workerSourceCommit(),
     releaseContract: STUDIO_RELEASE_CONTRACT,
     catalog1080pHc: activeActionHc("motion_render_5s_1080p_turbo"),
+    localMontageQueue: process.env.LIVE_PRODUCTION_POLLER !== "0" && !process.env.VERCEL,
   };
   res.status(body.ok ? 200 : 503).json(body);
 });

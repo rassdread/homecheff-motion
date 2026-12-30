@@ -9,8 +9,13 @@ import { fetchWorkerVideoHealth } from "@/lib/video-worker-client";
 import { assessReleaseCompatibility, STUDIO_RELEASE_CONTRACT } from "@/lib/studio-release-compatibility";
 import { activeActionHc } from "@/lib/studio-production-price-catalog";
 
-export async function assertLiveReleaseCompatible(): Promise<void> {
-  if (!isVideoRenderWorkerMode()) return;
+export async function assertLiveReleaseCompatible(options?: { localMontageQueue?: boolean }): Promise<void> {
+  if (!isVideoRenderWorkerMode()) {
+    if (options?.localMontageQueue && (process.env.VERCEL || process.env.LIVE_PRODUCTION_POLLER === "0")) {
+      throw new Error("WORKER_CONTRACT_MISSING");
+    }
+    return;
+  }
   const frontend = getAppBuildInfo();
   const worker = await fetchWorkerVideoHealth();
   const verdict = assessReleaseCompatibility({
@@ -28,4 +33,5 @@ export async function assertLiveReleaseCompatible(): Promise<void> {
   if (!verdict.ok) {
     throw new Error(verdict.code);
   }
+  if (options?.localMontageQueue && !worker?.localMontageQueue) throw new Error("WORKER_CONTRACT_MISSING");
 }

@@ -26,6 +26,7 @@ export type WorkerHealthResponse = VideoHealthResponse & {
     database?: string;
   } | null;
   catalog1080pHc?: number | null;
+  localMontageQueue?: boolean;
 };
 
 export type WorkerJobResponse = {

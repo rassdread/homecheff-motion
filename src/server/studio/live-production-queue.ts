@@ -11,6 +11,7 @@ import { paidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
 import { enterPaidActor } from "@/lib/studio-paid-actor";
 import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
 import { publishStudioNotification, sendDueReminders } from "@/server/studio/live-notification-store";
+import { LOCAL_MONTAGE_ADAPTER, runLocalMontageJob } from "@/server/studio/local-montage-queue";
 
 type JobMeta = {
   projectId: string;
@@ -104,46 +105,55 @@ async function runningCount(): Promise<number> {
   });
 }
 
-export async function resumeStaleLiveJobs(): Promise<number> {
+export async function resumeStaleLiveJobs(localOnly = false): Promise<number> {
   const staleBefore = new Date(Date.now() - STALE_LOCK_MS);
   const stale = await prisma.studioGenerationJob.findMany({
     where: {
       capability: LIVE_PRODUCTION_CAPABILITY,
+      ...(process.env.VERCEL ? { providerAdapter: { not: LOCAL_MONTAGE_ADAPTER } }
+        : localOnly ? { providerAdapter: LOCAL_MONTAGE_ADAPTER } : {}),
       status: { in: ["generating", "starting", "processing"] },
       updatedAt: { lt: staleBefore },
     },
-    select: { id: true, attempt: true },
+    select: { id: true, attempt: true, status: true, providerAdapter: true, maxAttempts: true },
   });
   for (const job of stale) {
-    await prisma.studioGenerationJob.update({
-      where: { id: job.id },
-      data: { status: "queued", attempt: job.attempt + 1 },
+    const local = job.providerAdapter === LOCAL_MONTAGE_ADAPTER;
+    await prisma.studioGenerationJob.updateMany({
+      where: { id: job.id, attempt: job.attempt, status: job.status, updatedAt: { lt: staleBefore } },
+      data: local && job.attempt >= job.maxAttempts
+        ? { status: "failed", failedAt: new Date(), errorCode: "LOCAL_MONTAGE_INTERRUPTED" }
+        : local ? { status: "queued", metadataJson: {} } : { status: "queued", attempt: job.attempt + 1 },
     });
   }
   return stale.length;
 }
 
-export async function processLiveProductionQueue(limit = 1): Promise<{ claimed: number; advanced: number }> {
-  await resumeStaleLiveJobs();
+export async function processLiveProductionQueue(limit = 1, localOnly = process.env.LIVE_PRODUCTION_POLLER === "local"): Promise<{ claimed: number; advanced: number }> {
+  if (localOnly && process.env.VERCEL) return { claimed: 0, advanced: 0 };
+  await resumeStaleLiveJobs(localOnly);
   const active = await runningCount();
   const room = Math.max(0, concurrencyLimit() - active);
   if (room <= 0) return { claimed: 0, advanced: 0 };
   const queued = await prisma.studioGenerationJob.findMany({
-    where: { capability: LIVE_PRODUCTION_CAPABILITY, status: "queued" },
+    where: { capability: LIVE_PRODUCTION_CAPABILITY, status: "queued",
+      ...(process.env.VERCEL ? { providerAdapter: { not: LOCAL_MONTAGE_ADAPTER } }
+        : localOnly ? { providerAdapter: LOCAL_MONTAGE_ADAPTER } : {}) },
     orderBy: { createdAt: "asc" },
     take: Math.min(limit, room),
   });
   let claimed = 0;
   let advanced = 0;
   for (const job of queued) {
+    const local = job.providerAdapter === LOCAL_MONTAGE_ADAPTER;
     const meta = metaOf(job.metadataJson);
-    if (!meta) continue;
-    if (!paidLiveGenerationAllowed("plate", meta.email) && job.errorCode.startsWith("PAID_GENERATION_DISABLED")) continue;
+    if (!local && !meta) continue;
+    if (!local && meta && !paidLiveGenerationAllowed("plate", meta.email) && job.errorCode.startsWith("PAID_GENERATION_DISABLED")) continue;
     try {
       await assertLiveReleaseCompatible();
     } catch (error) {
-      await prisma.studioGenerationJob.update({
-        where: { id: job.id },
+      await prisma.studioGenerationJob.updateMany({
+        where: { id: job.id, status: "queued", attempt: job.attempt },
         data: { status: "queued", errorCode: error instanceof Error ? error.message : "WORKER_CONTRACT_MISSING" },
       });
       continue;
@@ -152,8 +162,8 @@ export async function processLiveProductionQueue(limit = 1): Promise<{ claimed: 
       job: {
         id: job.id,
         ownerId: job.ownerId,
-        projectId: meta.projectId,
-        phase: meta.phase,
+        projectId: meta?.projectId ?? job.storyboardId ?? "",
+        phase: meta?.phase ?? "montage",
         status: "queued",
         idempotencyKey: job.idempotencyKey,
         attempt: job.attempt,
@@ -162,18 +172,24 @@ export async function processLiveProductionQueue(limit = 1): Promise<{ claimed: 
     });
     if (!claimable) continue;
     const locked = await prisma.studioGenerationJob.updateMany({
-      where: { id: job.id, status: "queued" },
+      where: { id: job.id, status: "queued", attempt: job.attempt },
       data: { status: "generating", startedAt: new Date(), attempt: job.attempt + 1 },
     });
     if (locked.count !== 1) continue;
     claimed += 1;
     const heartbeat = setInterval(() => {
       void prisma.studioGenerationJob.updateMany({
-        where: { id: job.id, status: "generating" },
-        data: { startedAt: new Date(), updatedAt: new Date() },
+        where: { id: job.id, status: "generating", attempt: job.attempt + 1 },
+        data: { updatedAt: new Date() },
       }).catch(() => undefined);
     }, 20_000);
     try {
+      if (local) {
+        await runLocalMontageJob(job);
+        advanced += 1;
+        continue;
+      }
+      if (!meta) continue;
       enterPaidActor(meta.email);
       const result = await advanceLiveProduction({
         userId: job.ownerId,
@@ -211,8 +227,8 @@ export async function processLiveProductionQueue(limit = 1): Promise<{ claimed: 
         },
       });
     } catch (error) {
-      await prisma.studioGenerationJob.update({
-        where: { id: job.id },
+      await prisma.studioGenerationJob.updateMany({
+        where: { id: job.id, status: "generating", attempt: job.attempt + 1 },
         data: { status: "queued", errorCode: error instanceof Error ? error.message : "QUEUE_FAILED" },
       });
     } finally {
@@ -228,7 +244,7 @@ export function startLiveProductionPoller(): void {
   if (timer || process.env.LIVE_PRODUCTION_POLLER === "0") return;
   timer = setInterval(() => {
     void processLiveProductionQueue(concurrencyLimit()).catch(() => undefined);
-    void sendDueReminders().catch(() => undefined);
+    if (process.env.LIVE_PRODUCTION_POLLER !== "local") void sendDueReminders().catch(() => undefined);
   }, 4000);
   timer.unref?.();
 }

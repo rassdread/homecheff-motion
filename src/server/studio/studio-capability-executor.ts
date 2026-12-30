@@ -47,10 +47,11 @@ import { withStudioCreditGate } from "@/server/studio-account/with-studio-credit
 import type { SessionUser } from "@/server/auth/session";
 import type { StudioAssetKind } from "@/types/studio-asset-creation";
 import type { FusionWizardRenderRequest } from "@/server/editor/editor-fusion-render-service";
-import { advanceLiveProduction, applyLiveStyleEdit, applyLiveTimelineEdit, liveQuoteHash, readLiveProduction } from "@/server/studio/customer-live-production";
+import { advanceLiveProduction, liveQuoteHash, readLiveProduction } from "@/server/studio/customer-live-production";
 import { parseLiveCaptionEdit } from "@/lib/studio-live-caption-revision";
 import { parseLiveTimelineEdit } from "@/lib/studio-live-timeline-edit";
 import { enqueueLiveProduction } from "@/server/studio/live-production-queue";
+import { enqueueLocalMontage } from "@/server/studio/local-montage-queue";
 import { isolatedCertificationPaidAllowed } from "@/lib/studio-fase576d-isolated-certification";
 import { ensureIsolatedCertificationWallet } from "@/server/studio/isolated-cert-wallet";
 import { EVA_DUTCH_VOICE } from "@/lib/studio-affiliate-film-budget";
@@ -297,9 +298,10 @@ export async function executeRegisteredStudioCapability(input: CapabilityExecuti
       if (!input.projectId || input.confirmed !== true || !Number.isSafeInteger(input.sourceVersion) || (input.sourceVersion ?? 0) < 1) {
         return { ok: false, code: "TIMELINE_PROPOSAL_REQUIRED", reply: "Bevestig het montagevoorstel voor je huidige privéversie. Er is niets aangepast.", hcConsumed: 0 };
       }
-      const done = await applyLiveTimelineEdit({ userId: input.ownerId, projectId: input.projectId, sourceVersion: input.sourceVersion, instruction: input.message });
-      return { ...done, reply: done.summary, paidStarted: false, providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
+      return enqueueLocalMontage(input.ownerId, input.projectId, { kind: "timeline", sourceVersion: input.sourceVersion!, instruction: input.message });
     }
+    if (!input.confirmed) return { ok: true, capabilityId: capability.id, proposal: true, hc: 0, providerCalls: 0, hcConsumed: 0,
+      reply: "Ik monteer je bestaande bronnen tot een bewerkbare privéproductie. Kosten: 0 HC." };
     const result = await makeCustomerOwnedMontage({
       ownerId: input.ownerId,
       projectId: input.projectId ?? undefined,
@@ -800,8 +802,7 @@ export async function executeRegisteredStudioCapability(input: CapabilityExecuti
       if (!Number.isSafeInteger(input.sourceVersion) || (input.sourceVersion ?? 0) < 1) {
         return { ok: false, code: "CAPTION_VERSION_REQUIRED", reply: "Vraag de ondertitelwijziging opnieuw aan voor de huidige versie. Er is niets aangepast.", hcConsumed: 0 };
       }
-      const done = await applyLiveStyleEdit({ userId: input.ownerId, projectId: input.projectId, instruction: input.message, sourceVersion: input.sourceVersion });
-      return { ...done, reply: done.summary, paidStarted: false, providerCalls: 0, hcConsumed: 0 };
+      return enqueueLocalMontage(input.ownerId, input.projectId, { kind: "caption", sourceVersion: input.sourceVersion!, instruction: input.message });
     }
     return {
       ok: true,

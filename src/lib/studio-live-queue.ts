@@ -11,7 +11,7 @@ export type QueueJob = {
   id: string;
   ownerId: string;
   projectId: string;
-  phase: "preproduction" | "animation";
+  phase: "preproduction" | "animation" | "montage";
   status: "queued" | "running" | "succeeded" | "failed";
   idempotencyKey: string;
   lockedAt?: string | null;

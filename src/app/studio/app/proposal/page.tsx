@@ -43,6 +43,8 @@ import { StudioMusicStoryboardPanel } from "@/components/studio-2/studio-music-s
 import { StudioChatAddMenu } from "@/components/studio-2/studio-chat-add-menu";
 import { requestsLocalMontage, requestsSemanticVideoAnalysis, type ChatMediaCard } from "@/lib/studio-chat-media";
 import { runChatCapabilityTurn } from "@/lib/studio-chat-capability-client";
+import { LocalMontageProgress } from "../local-montage-progress";
+import type { LocalMontageJobStatus } from "@/lib/studio-local-montage-status";
 import { latestStyleConversionRequest, styleConversionTargets } from "@/lib/studio-character-production-lock";
 
 const MIX_LABELS: Record<string, string> = {
@@ -320,7 +322,9 @@ export default function CustomerProposalPage() {
   const [simulationNote, setSimulationNote] = useState("");
   const [chatVideoUrl, setChatVideoUrl] = useState("");
   const [chatPreviewUrls, setChatPreviewUrls] = useState<string[]>([]);
-  const [pendingCapability, setPendingCapability] = useState<{ capabilityId: string; message: string; hc: number | null; projectId?: string | null; sourceVersion?: number } | null>(null);
+  const [pendingCapability, setPendingCapability] = useState<{ capabilityId: string; message: string; hc: number | null; projectId?: string | null; sourceVersion?: number; montage?: { assetIds: string[]; audioAssetIds: string[] } } | null>(null);
+  const [montageJob, setMontageJob] = useState<LocalMontageJobStatus | null>(null);
+  const [montageRefresh, setMontageRefresh] = useState(0);
   const [chatReviewHref, setChatReviewHref] = useState("");
   const [error, setError] = useState("");
   const [lookOrder, setLookOrder] = useState<{ expectedUsd: number; maximumUsd: number; ordered: boolean; providerCostUsd: number | null; plates: Array<{ name: string; change: string; referenceUrl: string; resultUrl?: string | null }> } | null>(null);
@@ -381,6 +385,7 @@ export default function CustomerProposalPage() {
       }
       if (stored?.conversation?.length) writeThread(stored.conversation.filter((line) => !stored.studioReplies?.includes(line)));
       const resumeProjectId = stored?.projectId || new URLSearchParams(window.location.search).get("projectId") || "";
+      if (resumeProjectId) queueMicrotask(() => setConceptProjectId(resumeProjectId));
       const canResumeLatest = Boolean(stored?.conversation?.length || readThread().length);
       if (!resumeProjectId && !canResumeLatest) return;
       const query = resumeProjectId ? `?projectId=${encodeURIComponent(resumeProjectId)}` : "?resume=latest";
@@ -887,7 +892,6 @@ export default function CustomerProposalPage() {
       const audioAssetIds = chatMedia.filter((item) => item.kind === "audio" && item.progress === 100).map((item) => item.assetId);
       setPendingCapability(null);
       setChatBusy(true);
-      setSimulationNote(en ? "Assembling your private project…" : "Studio monteert je privéproductie…");
       void (async () => {
         const draft = await fetch("/api/studio/customer-chat-draft", {
           method: "POST",
@@ -897,20 +901,11 @@ export default function CustomerProposalPage() {
         if (!draft?.projectId) throw new Error("DRAFT_UNAVAILABLE");
         setConceptProjectId(draft.projectId);
         if (draft.draft) rememberActiveChatDraft(draft.draft);
-        const response = await fetch("/api/studio/chat-media", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "montage", projectId: draft.projectId, assetIds: videoIds, audioAssetIds, message: next }),
-        });
-        const body = await response.json() as { reply?: string; projectId?: string; previewUrl?: string };
-        rememberNote(body.reply ?? "De montage is niet opgeslagen. Er is niets afgeschreven.", next);
-        if (response.ok && body.projectId && body.previewUrl) {
-          setChatPreviewUrls([]);
-          setChatVideoUrl(body.previewUrl);
-          setChatReviewHref(`/studio/app/projects/${body.projectId}/review`);
-        }
-      })().catch(() => rememberNote("De montage is niet afgerond in de chat. Controleer je project; er is niets afgeschreven.", next))
-        .finally(() => { setChatBusy(false); setSimulationNote(""); });
+        rememberNote("Ik monteer je bestaande bronnen tot een bewerkbare privéproductie. Kosten: 0 HC.", next);
+        setPendingCapability({ capabilityId: "montage_local", message: next, hc: 0, projectId: draft.projectId,
+          montage: { assetIds: videoIds, audioAssetIds } });
+      })().catch(() => rememberNote("Studio kon het montagevoorstel niet opslaan. Er is geen montage gestart.", next))
+        .finally(() => setChatBusy(false));
       return;
     }
     const directed = planChatDirectorTurn({ message: next, earlier });
@@ -1215,15 +1210,16 @@ export default function CustomerProposalPage() {
             {simulationNote ? <p className="s2-chat-line s2-chat-studio">{simulationNote}</p> : null}
             {pendingCapability ? (
               <p className="s2-chat-line s2-chat-studio">
-                <button type="button" className="s2-primary" onClick={() => {
+                <button type="button" className="s2-primary" disabled={chatBusy} onClick={() => {
                   const step = pendingCapability;
                   setPendingCapability(null);
-                  if (step.sourceVersion) setSimulationNote(en ? "Preparing your private revision…" : "Studio verwerkt je privéwijziging…");
+                  setChatBusy(true);
                   void runChatCapabilityTurn({
                     message: step.message,
                     capabilityId: step.capabilityId,
                     confirmed: true,
-                    assetIds: chatMedia.filter((item) => item.progress === 100).map((item) => item.assetId),
+                    assetIds: step.montage?.assetIds ?? chatMedia.filter((item) => item.progress === 100).map((item) => item.assetId),
+                    audioAssetIds: step.montage?.audioAssetIds,
                     audioAssetId: chatMedia.find((item) => item.kind === "audio" && item.progress === 100)?.assetId ?? null,
                     projectId: step.projectId ?? conceptProjectId,
                     sourceVersion: step.sourceVersion,
@@ -1231,15 +1227,28 @@ export default function CustomerProposalPage() {
                   }).then((turn) => {
                     if (!turn) return;
                     setStudioReplies((current) => [...current, turn.reply]);
-                    if (turn.previewUrl) {
+                    if (turn.job) {
+                      setMontageJob(turn.job);
+                      setChatReviewHref(`/studio/app/projects/${turn.job.projectId}/review`);
+                    } else if (turn.previewUrl) {
                       setChatPreviewUrls([]);
                       setChatVideoUrl(turn.previewUrl);
                     }
-                    setPendingCapability(turn.pending ?? null);
-                  }).finally(() => { if (step.sourceVersion) setSimulationNote(""); });
+                    if (turn.retryable) {
+                      setMontageJob(null);
+                      setMontageRefresh((value) => value + 1);
+                    }
+                    setPendingCapability(turn.retryable ? step : turn.pending ?? null);
+                  }).finally(() => setChatBusy(false));
                 }}>{en ? "Approve this step" : "Keur deze stap goed"}{pendingCapability.hc != null ? ` (${pendingCapability.hc} HC)` : ""}</button>
               </p>
             ) : null}
+            {(() => {
+              const projectId = selection?.id ?? conceptProjectId;
+              if (!projectId) return null;
+              const job = montageJob?.projectId === projectId ? montageJob : null;
+              return <LocalMontageProgress key={`${projectId}:${job?.id ?? "latest"}:${montageRefresh}`} projectId={projectId} initial={job} en={en} />;
+            })()}
             {(chatPreviewUrls.length ? chatPreviewUrls : chatVideoUrl ? [chatVideoUrl] : []).map((previewUrl) => (
               <div className="s2-chat-line s2-chat-studio" key={previewUrl}>
                 {/\.(png|jpe?g|webp|gif)(\?|$)/i.test(previewUrl) || previewUrl.startsWith("data:image") || /\/media\?kind=portrait/.test(previewUrl)

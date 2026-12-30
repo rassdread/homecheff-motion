@@ -71,9 +71,10 @@ test("the chat confirmation forwards the originally proposed version even if the
   assert(first?.pending);
   latest = 12;
   const confirmation = await runChatCapabilityTurn({ ...first.pending, confirmed: true });
-  assert.equal(requests[2]?.projectId, "private-fixture");
-  assert.equal(requests[2]?.sourceVersion, 11);
-  assert.equal(requests[2]?.confirmed, true);
+  assert.equal(requests.length, 2, "Approval submits the original offer without replanning");
+  assert.equal(requests[1]?.projectId, "private-fixture");
+  assert.equal(requests[1]?.sourceVersion, 11);
+  assert.equal(requests[1]?.confirmed, true);
   assert.equal(confirmation?.reply, "Vraag de wijziging opnieuw aan.");
 });
 

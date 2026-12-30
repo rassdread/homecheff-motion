@@ -70,6 +70,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ ...result, paidStarted: false, providerCalls: 0, hcConsumed: 0 }, { status: result.ok === false ? 409 : 200 });
   }
   if (body?.action === "montage") {
+    if (body.confirmed !== true) return NextResponse.json({ ok: true, proposal: true, hc: 0,
+      reply: "Ik monteer je bestaande bronnen tot een bewerkbare privéproductie. Kosten: 0 HC.", chargedHc: 0, providerCalls: 0 });
     const audio = Array.isArray(body.audioAssetIds) ? { audioAssetIds: body.audioAssetIds, message: body.message ?? "" }
       : legacyMontageAudio(body, body.message ?? "");
     const result = await makeCustomerOwnedMontage({
@@ -78,7 +80,7 @@ export async function POST(request: Request) {
       videoAssetIds: assetIds,
       ...audio,
     });
-    return NextResponse.json({ ...result, paidStarted: false }, { status: result.ok ? 200 : result.status });
+    return NextResponse.json({ ...result, paidStarted: false }, { status: result.ok ? (result.queued ? 202 : 200) : result.status });
   }
   return NextResponse.json({ ok: false, code: "UNKNOWN_ACTION", chargedHc: 0, providerCalls: 0 }, { status: 400 });
 }
