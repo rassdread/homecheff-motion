@@ -34,14 +34,15 @@ export async function reserveLiveCustomerHc(input: {
   projectId: string;
   quoteHash: string;
   totalHc: number;
+  centralOnly?: boolean;
 }): Promise<{ reservationId: string; hcReserved: number }> {
   if (!(input.totalHc > 0)) throw new Error("PRICE_REQUIRED");
-  if (localCreativeFixtureEnabled()) {
+  if (!input.centralOnly && localCreativeFixtureEnabled()) {
     return { reservationId: `local-${input.projectId}`, hcReserved: input.totalHc };
   }
-  const email = await userEmail(input.userId);
-  if (isolatedCertificationAllowed(email) && input.totalHc > ISOLATED_CERT_WALLET_HC) throw new Error("ISOLATED_CERT_HC_CEILING");
-  if (isolatedCertificationAllowed(email)) {
+  const email = input.centralOnly ? null : await userEmail(input.userId);
+  if (!input.centralOnly && isolatedCertificationAllowed(email) && input.totalHc > ISOLATED_CERT_WALLET_HC) throw new Error("ISOLATED_CERT_HC_CEILING");
+  if (!input.centralOnly && isolatedCertificationAllowed(email)) {
     const reserved = await reserveStudioCredits({
       userId: input.userId,
       credits: input.totalHc,

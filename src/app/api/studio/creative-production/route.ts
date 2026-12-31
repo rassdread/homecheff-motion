@@ -151,6 +151,10 @@ export async function GET(request: Request) {
       ownerId: user.id,
       OR: [
         { userPrompt: { startsWith: "creative-preset:" } },
+        {
+          studioHandoffJson: { path: ["customerPhotoMotion"], equals: true },
+          renderVersions: { some: { status: "completed", finalVideoUrl: { not: null } } },
+        },
         // Projects started from existing media in chat need not have a preset prompt.
         {
           studioHandoffJson: { path: ["liveProduction", "ownedMontage", "schema"], equals: OWNED_MONTAGE_FORMAT.schema },

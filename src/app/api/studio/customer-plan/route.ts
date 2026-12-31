@@ -15,6 +15,7 @@ import { parseCustomerMemory } from "@/lib/studio-2-customer-memory";
 import { planCustomerRun } from "@/lib/studio-2-customer-production";
 import { chatExecutionUnavailable, legacyChatExecution } from "@/lib/studio-chat-execution";
 import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
+import { chatPhotoReference, quoteChatPhotoMotion } from "@/server/studio/chat-photo-motion-quote";
 import { chatOwnedMontageRequest, planOwnedMontage, type OwnedMontageRequest } from "@/lib/studio-owned-montage";
 import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
 import { matchOwnedEpisodeLibrary } from "@/server/studio/customer-library-match";
@@ -145,6 +146,7 @@ export async function POST(request: Request) {
   }
   const insight = buildChatPriceInsight({ proposal, availableHc });
   let livePriceHc: number | null = null;
+  let photoMotionQuote: { hash: string; reference: ProposalReference } | null = null;
   let localMontage: OwnedMontageRequest | null = null;
   const compoundEdit = intent.workflow === "edit_video" && intent.keepExistingPicture && intent.parts.includes("voice_over");
   let publicQuoteUnavailable = basicScope && !proposal.basicAction
@@ -189,15 +191,28 @@ export async function POST(request: Request) {
   }
   if (ownerId && body?.quoteForPublicChat === true && thread.length > 0 && !publicQuoteUnavailable && !localMontage) {
     try {
-      const execution = legacyChatExecution(thread, raw.length + library.length + Number(Boolean(music)));
-      if (execution.blocked) {
-        publicQuoteUnavailable = chatExecutionUnavailable(execution.blocked, locale === "en");
+      if (proposal.basicAction?.kind === "image_to_video") {
+        const reference = raw.length === 1 && accepted.length === 1 && merged.length === 1 ? chatPhotoReference(raw[0]) : null;
+        if (!reference || music || brief || intent.creativeFocus === "sport" || user instanceof NextResponse || !user.isActive ||
+            isolatedWallet || availableHc == null || !isHcCentralAdapterReady()) {
+          throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
+        }
+        await assertLiveReleaseCompatible({ chatPhotoMotionQueue: true });
+        const quote = await quoteChatPhotoMotion({ ownerId, messages, reference, locale });
+        if (quote.priceHc !== proposal.totalHc) throw new Error("PRICE_REQUIRED");
+        livePriceHc = quote.priceHc;
+        photoMotionQuote = { hash: quote.hash, reference };
       } else {
-        await assertLiveReleaseCompatible({ customerPaidQueue: true });
-        if (proposal.totalKnown && proposal.totalHc === execution.quote.totalHc) {
-          livePriceHc = execution.quote.totalHc;
+        const execution = legacyChatExecution(thread, raw.length + library.length + Number(Boolean(music)));
+        if (execution.blocked) {
+          publicQuoteUnavailable = chatExecutionUnavailable(execution.blocked, locale === "en");
         } else {
-          publicQuoteUnavailable = chatExecutionUnavailable("PRICE_REQUIRED", locale === "en");
+          await assertLiveReleaseCompatible({ customerPaidQueue: true });
+          if (proposal.totalKnown && proposal.totalHc === execution.quote.totalHc) {
+            livePriceHc = execution.quote.totalHc;
+          } else {
+            publicQuoteUnavailable = chatExecutionUnavailable("PRICE_REQUIRED", locale === "en");
+          }
         }
       }
     } catch (error) {
@@ -278,7 +293,7 @@ export async function POST(request: Request) {
     memory,
     variantTurn,
     availableHc,
-    ...(body?.quoteForPublicChat === true ? { livePriceHc, publicQuoteUnavailable, executionUnavailable: publicQuoteUnavailable, localMontage } : {}),
+    ...(body?.quoteForPublicChat === true ? { livePriceHc, publicQuoteUnavailable, executionUnavailable: publicQuoteUnavailable, localMontage, photoMotionQuote } : {}),
     isolatedWallet,
     filmBudgets,
     musicStoryboard,

@@ -7,6 +7,7 @@ import type {
   VideoProvider,
 } from "./types";
 import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
+import { buildViduImageToVideoRequestBody } from "@/lib/vidu-image-to-video-request";
 import { buildViduStartEndRequestBody } from "@/lib/vidu-start-end-request";
 import { buildViduReferenceToVideoRequest, reference2VideoLiveEnabled } from "@/lib/vidu-reference-request";
 import {
@@ -370,6 +371,15 @@ export class ViduVideoProvider implements VideoProvider {
     const taskId = typeof body?.task_id === "string" ? body.task_id : "";
     if (!taskId) throw new Error("Vidu reference2video response missing task_id.");
     return { providerJobId: taskId, status: mapViduStateToLifecycle(typeof body?.state === "string" ? body.state : "created"), providerKey: "vidu", request };
+  }
+
+  async createImageToVideoJob(input: Parameters<typeof buildViduImageToVideoRequestBody>[0]): Promise<string> {
+    assertViduRealCallsEnabled();
+    const request = buildViduImageToVideoRequestBody(input);
+    const { ok, json } = await viduRequestJson("POST", "/ent/v2/img2video", request);
+    const taskId = (json as { task_id?: unknown } | null)?.task_id;
+    if (!ok || typeof taskId !== "string" || !taskId.trim()) throw new Error("VIDU_SUBMISSION_UNCONFIRMED");
+    return taskId.trim();
   }
 
   async getVideoJobStatus(providerJobId: string): Promise<VideoJobStatusResult> {

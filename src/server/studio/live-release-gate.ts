@@ -9,9 +9,9 @@ import { fetchWorkerVideoHealth } from "@/lib/video-worker-client";
 import { assessReleaseCompatibility, STUDIO_RELEASE_CONTRACT } from "@/lib/studio-release-compatibility";
 import { activeActionHc } from "@/lib/studio-production-price-catalog";
 
-export async function assertLiveReleaseCompatible(options?: { localMontageQueue?: boolean; customerPaidQueue?: boolean }): Promise<void> {
+export async function assertLiveReleaseCompatible(options?: { localMontageQueue?: boolean; customerPaidQueue?: boolean; chatPhotoMotionQueue?: boolean }): Promise<void> {
   if (!isVideoRenderWorkerMode()) {
-    if (options?.customerPaidQueue) throw new Error("WORKER_CONTRACT_MISSING");
+    if (options?.customerPaidQueue || options?.chatPhotoMotionQueue) throw new Error("WORKER_CONTRACT_MISSING");
     if (options?.localMontageQueue && (process.env.VERCEL || process.env.LIVE_PRODUCTION_POLLER === "0")) {
       throw new Error("WORKER_CONTRACT_MISSING");
     }
@@ -36,4 +36,5 @@ export async function assertLiveReleaseCompatible(options?: { localMontageQueue?
   }
   if (options?.localMontageQueue && !worker?.localMontageQueue) throw new Error("WORKER_CONTRACT_MISSING");
   if (options?.customerPaidQueue && worker?.customerPaidVideoQueue !== true) throw new Error("PAID_VIDEO_UNAVAILABLE");
+  if (options?.chatPhotoMotionQueue && worker?.chatPhotoMotionQueue !== true) throw new Error("PAID_VIDEO_UNAVAILABLE");
 }

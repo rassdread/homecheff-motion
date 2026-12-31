@@ -116,6 +116,7 @@ app.get("/health", (_req, res) => {
 
 app.get("/health/video", async (_req, res) => {
   const report = await checkVideoFfmpegCapability();
+  const { chatPhotoMotionWorkerReady } = await import("../src/server/studio/chat-photo-motion-job");
   const body = {
     ...toVideoHealthResponse(report),
     service: "instant-premium-video-worker",
@@ -123,6 +124,7 @@ app.get("/health/video", async (_req, res) => {
     releaseContract: STUDIO_RELEASE_CONTRACT,
     catalog1080pHc: activeActionHc("motion_render_5s_1080p_turbo"),
     localMontageQueue: process.env.LIVE_PRODUCTION_POLLER !== "0" && !process.env.VERCEL,
+    chatPhotoMotionQueue: chatPhotoMotionWorkerReady(),
     customerPaidVideoQueue: process.env.LIVE_PRODUCTION_POLLER !== "0" && process.env.LIVE_PRODUCTION_POLLER !== "local" &&
       !process.env.VERCEL && paidLiveGenerationAllowed("plate", null) && paidLiveGenerationAllowed("motion", null) &&
       isViduRealCallsEnabled() && Boolean(process.env.VIDU_API_KEY?.trim()) && isPrivateBlobConfigured(),

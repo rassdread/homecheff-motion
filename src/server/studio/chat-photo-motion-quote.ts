@@ -1,0 +1,102 @@
+import { createHash } from "node:crypto";
+import sharp from "sharp";
+import { downloadStudioMedia, isPrivateBlobConfigured, isPrivateBlobUrl } from "@/lib/vercel-blob-config";
+import { buildCustomerProposal, type ProposalReference } from "@/lib/studio-2-customer-proposal";
+import { quoteMotionProjectHc } from "@/lib/studio-production-price-catalog";
+import { detectMotionActionPresetFromMessage } from "@/lib/motion-action-presets";
+import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
+
+const IMAGE_LIMIT = 10 * 1024 * 1024 - 1;
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+export async function boundedMedia(response: Response, limit: number): Promise<Buffer> {
+  if (!response.ok || !response.body || Number(response.headers.get("content-length")) > limit) {
+    await response.body?.cancel();
+    throw new Error("MEDIA_UNAVAILABLE");
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      length += value.length;
+      if (length > limit) throw new Error("MEDIA_TOO_LARGE");
+      chunks.push(value);
+    }
+    if (!length) throw new Error("MEDIA_UNAVAILABLE");
+    return Buffer.concat(chunks, length);
+  } finally {
+    await reader.cancel();
+  }
+}
+
+export async function privateChatPhoto(ownerId: string, imageId: string) {
+  if (!isPrivateBlobConfigured()) throw new Error("MOTION_PHOTO_REQUIRED");
+  const asset = await getLibraryAssetForOwner(imageId, ownerId);
+  const raw = asset?.downloadUrl || asset?.previewUrl;
+  if (!asset || asset.family !== "image" || !IMAGE_TYPES.has(asset.mimeType) ||
+      asset.backingStore !== "blob_manifest" || !raw || !isPrivateBlobUrl(raw)) {
+    throw new Error("MOTION_PHOTO_REQUIRED");
+  }
+  const url = new URL(raw);
+  if (url.protocol !== "https:" || url.port || url.username || url.password ||
+      !url.hostname.endsWith(".private.blob.vercel-storage.com") ||
+      ![`/studio/${ownerId}/`, `/production/${ownerId}/`].some((prefix) => url.pathname.startsWith(prefix))) {
+    throw new Error("MOTION_PHOTO_REQUIRED");
+  }
+  const file = await boundedMedia(await downloadStudioMedia(url.href, 15_000), IMAGE_LIMIT);
+  const image = sharp(file, { limitInputPixels: 40_000_000 });
+  const info = await image.metadata();
+  if (!info.width || !info.height || !IMAGE_TYPES.has(`image/${info.format}`) || (info.pages ?? 1) !== 1) {
+    throw new Error("MOTION_PHOTO_REQUIRED");
+  }
+  const rotated = (info.orientation ?? 1) >= 5;
+  const ratio = rotated ? info.height / info.width : info.width / info.height;
+  if (ratio <= 0.25 || ratio >= 4) throw new Error("EXACT_OUTPUT_UNAVAILABLE");
+  return { asset, image, ratio, sourceHash: createHash("sha256").update(file).digest("hex") };
+}
+
+export type ChatPhotoMotionQuote = {
+  imageId: string;
+  sourceHash: string;
+  prompt: string;
+  durationSeconds: number;
+  priceHc: number;
+  hash: string;
+};
+
+export function chatPhotoReference(raw: unknown): ProposalReference | null {
+  if (!raw || typeof raw !== "object") return null;
+  const { id, kind, role, segment } = raw as Partial<ProposalReference>;
+  if (kind !== "image" || typeof id !== "string" || !/^[\w-]{1,120}$/.test(id) ||
+      (role != null && role !== "reference" && role !== "start") || (segment != null && segment !== 1)) return null;
+  return { kind, id, role, segment };
+}
+
+/** Rebuild the same narrow checkout contract on both preview and confirmation. */
+export async function quoteChatPhotoMotion(input: {
+  ownerId: string;
+  messages: string[];
+  reference: ProposalReference;
+  locale: "nl" | "en";
+}): Promise<ChatPhotoMotionQuote> {
+  const { ownerId, messages, reference, locale } = input;
+  if (messages.some((message) => detectMotionActionPresetFromMessage(message))) throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
+  const proposal = buildCustomerProposal({ messages, references: [reference], locale });
+  const action = proposal.basicAction;
+  if (messages.join("\n").length > 15_000 || action?.kind !== "image_to_video" ||
+      !action.prompt.trim() || action.prompt.length > 20_000 ||
+      proposal.questions.length || proposal.referencePlan?.missing.length) {
+    throw new Error("EXACT_OUTPUT_UNAVAILABLE");
+  }
+  const priceHc = quoteMotionProjectHc({ resolution: "1080p", durationSeconds: action.durationSeconds });
+  if (!priceHc || priceHc !== action.hc || !proposal.totalKnown || proposal.totalHc !== priceHc) throw new Error("PRICE_REQUIRED");
+  const source = await privateChatPhoto(ownerId, action.imageId);
+  const requestedRatio = action.aspect === "9:16" ? 9 / 16 : action.aspect === "16:9" ? 16 / 9 : null;
+  if (requestedRatio && Math.abs(source.ratio / requestedRatio - 1) > 0.01) throw new Error("EXACT_OUTPUT_UNAVAILABLE");
+  const contract = { imageId: action.imageId, sourceHash: source.sourceHash, prompt: action.prompt, durationSeconds: action.durationSeconds, priceHc };
+  const hash = createHash("sha256").update(JSON.stringify(["chat-photo-motion-v1", ownerId, contract])).digest("hex");
+  return { ...contract, hash };
+}

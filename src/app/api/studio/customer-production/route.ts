@@ -22,6 +22,9 @@ import { ensureIsolatedCertificationWallet } from "@/server/studio/isolated-cert
 import { readLocalMontageJob, retryLocalMontageJob } from "@/server/studio/local-montage-queue";
 import { legacyChatExecution } from "@/lib/studio-chat-execution";
 import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
+import { chatPhotoReference, quoteChatPhotoMotion } from "@/server/studio/chat-photo-motion-quote";
+import { enqueueChatPhotoMotion, readChatPhotoMotion } from "@/server/studio/chat-photo-motion-job";
+import { isHcCentralAdapterReady } from "@/server/studio-account/hc-central-adapter";
 
 export const maxDuration = 300;
 
@@ -79,6 +82,8 @@ export async function GET(request: Request) {
   }
   const projectId = url.searchParams.get("projectId")?.trim() ?? "";
   if (!projectId) return NextResponse.json({ ok: false, code: "PROJECT_REQUIRED" }, { status: 400 });
+  const photoMotion = await readChatPhotoMotion(user.id, projectId);
+  if (photoMotion) return NextResponse.json(photoMotion, { headers: { "Cache-Control": "private, no-store" } });
   const live = await readLiveProduction(user.id, projectId);
   if (!live) return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
   const complete = live.status === "completed" && Boolean(live.masterUrl || live.fullUrl);
@@ -119,6 +124,7 @@ export async function POST(request: Request) {
     regenMode?: unknown;
     retryMontageJobId?: unknown;
     chatOrder?: unknown;
+    photoMotion?: unknown;
   } | null;
   if (typeof body?.retryMontageJobId === "string" && body.retryMontageJobId.trim()) {
     try {
@@ -156,6 +162,21 @@ export async function POST(request: Request) {
     if (body.chatOrder === true) {
       if (body.confirmed !== true) return failure(new Error("CONFIRMATION_REQUIRED"));
       if (typeof approvedMaxHc !== "number" || !messages.length) return failure(new Error("PRICE_REQUIRED"));
+      if (body.photoMotion != null) {
+        try {
+          const order = body.photoMotion as { reference?: unknown; locale?: unknown; consent?: unknown };
+          const reference = chatPhotoReference(order.reference);
+          if (!reference || order.consent !== true || !isHcCentralAdapterReady()) return failure(new Error("MOTION_CONFIRMATION_REQUIRED"));
+          await assertLiveReleaseCompatible({ chatPhotoMotionQueue: true });
+          const quote = await quoteChatPhotoMotion({ ownerId: user.id, messages, reference, locale: order.locale === "en" ? "en" : "nl" });
+          if (quote.hash !== body.quoteHash || quote.priceHc !== approvedMaxHc) return failure(new Error("QUOTE_CHANGED"));
+          return NextResponse.json(await enqueueChatPhotoMotion(user.id, quote), { status: 202 });
+        } catch (error) {
+          const code = error instanceof Error ? error.message : "";
+          return failure(new Error(["PAID_VIDEO_UNAVAILABLE", "PRICE_REQUIRED", "EXACT_OUTPUT_UNAVAILABLE", "MOTION_PHOTO_REQUIRED", "SOURCE_HANDOFF_UNAVAILABLE"].includes(code)
+            ? code : "MOTION_ORDER_UNAVAILABLE"));
+        }
+      }
       const execution = legacyChatExecution(messages);
       if (execution.blocked) return failure(new Error(execution.blocked));
       if (execution.quote.totalHc !== approvedMaxHc) return failure(new Error("QUOTE_CHANGED"));

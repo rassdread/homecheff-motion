@@ -36,6 +36,11 @@ export function legacyChatExecution(messages: string[], referenceCount = 0, titl
 
 export function chatExecutionUnavailable(code: string, en: boolean): string {
   switch (code) {
+    case "MOTION_PHOTO_REQUIRED":
+    case "MEDIA_TOO_LARGE":
+    case "MEDIA_UNAVAILABLE":
+      return en ? "Choose an available private JPG, PNG or WebP under 10 MB from your library."
+        : "Kies een beschikbare privéfoto uit je bibliotheek: JPG, PNG of WebP, kleiner dan 10 MB.";
     case "SOURCE_HANDOFF_UNAVAILABLE":
       return en ? "Studio cannot yet order this exact preset or source-based production from this conversation. Your files stay attached and private."
         : "Studio kan deze preset of productie met bronbestanden nog niet in deze vorm bestellen vanuit het gesprek. Je bestanden blijven privé en gekoppeld.";

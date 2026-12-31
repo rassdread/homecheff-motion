@@ -79,6 +79,7 @@ const MIX_LABELS: Record<string, string> = {
 
 type PlanResponse = {
   livePriceHc?: number | null;
+  photoMotionQuote?: { hash: string; reference: { kind: "image"; id: string; role?: string; segment?: number } } | null;
   executionUnavailable?: string | null;
   localMontage?: OwnedMontageRequest | null;
   ok: boolean;
@@ -789,6 +790,7 @@ export default function CustomerProposalPage() {
     setSimulationNote(en ? "Starting production…" : "Productie wordt gestart…");
     try {
       const chatOrder = fromPublicChat || !savedConcept;
+      const photoMotion = plan?.photoMotionQuote;
       const started = await fetch("/api/studio/customer-production", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -797,7 +799,8 @@ export default function CustomerProposalPage() {
           confirmed: true,
           chatOrder,
           messages: chatOrder ? current : messages.length ? messages : [savedConcept?.request || editedStoryboard?.title || "O DENNENBOOM"],
-          quoteHash: "live",
+          quoteHash: photoMotion?.hash ?? "live",
+          ...(photoMotion ? { photoMotion: { reference: photoMotion.reference, locale, consent: true } } : {}),
           approvedMaxHc: fromPublicChat || !savedConcept ? plan?.livePriceHc : undefined,
           title: fromPublicChat ? null : editedStoryboard?.title ?? savedConcept?.storyboard?.title ?? plan?.musicStoryboard?.title ?? null,
           projectId: fromPublicChat ? undefined : conceptProjectId || new URLSearchParams(window.location.search).get("projectId") || undefined,
@@ -806,7 +809,7 @@ export default function CustomerProposalPage() {
       });
       const body = (await started.json()) as { ok?: boolean; code?: string; projectId?: string; status?: string; videoUrl?: string | null; reason?: string };
       if (!started.ok || !body.ok || !body.projectId) {
-        if (fromPublicChat && body.code === "QUOTE_CHANGED") {
+        if (body.code === "QUOTE_CHANGED") {
           setConfirmed(false);
           setQuotedKey("");
           setPlanRefresh((value) => value + 1);
@@ -818,6 +821,7 @@ export default function CustomerProposalPage() {
         return;
       }
       const projectId = body.projectId;
+      if (photoMotion) setConfirmed(false);
       for (let attempt = 0; attempt < 400; attempt += 1) {
         if (body.videoUrl) break;
         await new Promise((resolve) => setTimeout(resolve, 3000));
@@ -827,7 +831,7 @@ export default function CustomerProposalPage() {
           setSimulationNote(next.status === "needs_review"
             ? (en ? "Production needs a review before it can continue." : "De productie vraagt eerst een beoordeling voordat hij verder kan.")
             : (en ? "Your review is ready." : "Je beoordeling staat klaar."));
-          setChatReviewHref(`/studio/app/projects/${projectId}/review`);
+          setChatReviewHref(`/studio/app/projects/${projectId}${photoMotion ? "" : "/review"}`);
           if (next.videoUrl) setChatVideoUrl(next.videoUrl);
           setSimulating(false);
           return;
@@ -835,12 +839,16 @@ export default function CustomerProposalPage() {
         if (next.videoUrl && next.status === "completed") {
           setSimulationNote(en ? "The production is ready." : "De productie is klaar.");
           setChatVideoUrl(next.videoUrl);
-          setChatReviewHref(`/studio/app/projects/${projectId}/review`);
+          setChatReviewHref(`/studio/app/projects/${projectId}${photoMotion ? "" : "/review"}`);
           setSimulating(false);
           return;
         }
         if (!poll.ok || next.status === "failed") {
-          setSimulationNote(next.code || (en ? "Production stopped. Completed shots stay saved." : "De productie is gestopt. Afgeronde shots blijven bewaard."));
+          setSimulationNote(photoMotion
+            ? next.code === "INSUFFICIENT_HC"
+              ? (en ? "Insufficient HC. The photo was not sent." : "Onvoldoende HC. De foto is niet verstuurd.")
+              : (en ? "The animation could not be delivered. No HC was charged." : "De animatie kon niet worden geleverd. Er is geen HC afgeschreven.")
+            : next.code || (en ? "Production stopped. Completed shots stay saved." : "De productie is gestopt. Afgeronde shots blijven bewaard."));
           setSimulating(false);
           return;
         }
@@ -1221,7 +1229,9 @@ export default function CustomerProposalPage() {
     quotedKey === planKey && !plan?.executionUnavailable && proposal?.totalKnown && plan?.livePriceHc === proposal.totalHc &&
     typeof plan?.availableHc === "number" && plan.availableHc >= proposal.totalHc &&
     !proposal.questions.length && !proposal.referencePlan?.missing.length &&
-    !proposal.referencesReceived.length && !plan.rejected.length && !selection && !picks.length && !chatMedia.length &&
+    (plan.photoMotionQuote ? chatMedia.every((item) => item.progress === 100)
+      : !proposal.referencesReceived.length && !picks.length && !chatMedia.length) &&
+    !plan.rejected.length && !selection &&
     !chatBusy && !chatSaveError,
   );
   const publicQuote = publicChatQuoteState({
@@ -1276,9 +1286,13 @@ export default function CustomerProposalPage() {
             {en ? "Keep this proposal" : "Dit voorstel aanhouden"}
           </button>
           {confirmed && publicQuote === "ready" ? (
-            <button className="s2-primary" type="button" disabled={simulating} onClick={() => void startLiveProduction()}>
-              {en ? "Start production" : "Start productie"}
-            </button>
+            <>
+              {plan?.photoMotionQuote ? <p>{en ? "By ordering you confirm you have permission to animate the photo. Vidu may review the input and result."
+                : "Met je bestelling bevestig je dat je de foto mag animeren. Vidu kan de invoer en het resultaat beoordelen."}</p> : null}
+              <button className="s2-primary" type="button" disabled={simulating} onClick={() => void startLiveProduction()}>
+                {plan?.photoMotionQuote ? (en ? `Order for ${price} HC` : `Bestel voor ${price} HC`) : (en ? "Start production" : "Start productie")}
+              </button>
+            </>
           ) : null}
           {simulationNote ? <p role="status">{simulationNote}</p> : null}
           {chatReviewHref ? <Link href={chatReviewHref}>{en ? "Open your project" : "Open je project"}</Link> : null}
@@ -1763,7 +1777,9 @@ export default function CustomerProposalPage() {
               <li key={line.id}>{costLine(line, en)}</li>
             ))}
           </ul>
-          <p>{proposal.totalKnown ? (en ? `Expected use ${proposal.totalHc} HC. Nothing is reserved.` : `Verwacht verbruik ${proposal.totalHc} HC. Er is niets gereserveerd.`) : (en ? "There is no total yet. A necessary part has no customer price, and a missing price is not counted as zero." : "Er is nog geen totaal. Een noodzakelijk onderdeel heeft geen klantprijs, en een ontbrekende prijs telt niet als nul.")}</p></> : (
+          <p>{plan?.photoMotionQuote && quotedKey === planKey
+            ? (en ? `Final price: ${plan.livePriceHc} HC. Nothing is reserved yet.` : `Definitieve prijs: ${plan.livePriceHc} HC. Er is nog niets gereserveerd.`)
+            : proposal.totalKnown ? (en ? `Expected use ${proposal.totalHc} HC. Nothing is reserved.` : `Verwacht verbruik ${proposal.totalHc} HC. Er is niets gereserveerd.`) : (en ? "There is no total yet. A necessary part has no customer price, and a missing price is not counted as zero." : "Er is nog geen totaal. Een noodzakelijk onderdeel heeft geen klantprijs, en een ontbrekende prijs telt niet als nul.")}</p></> : (
             <p>{en ? "Local edit using only your supplied clips and layers: 0 HC. Output: 1080p vertical with Studio branding. Originals are unchanged." : "Lokale montage met alleen je aangeleverde clips en lagen: 0 HC. Uitvoer: verticaal 1080p met Studio-branding. Je originelen blijven ongewijzigd."}</p>
           )}
           {proposal.dryRun ? <p className="s2-muted">{en ? `Prepared request ${proposal.dryRun.motion.model}, ${proposal.dryRun.motion.resolution}, ${proposal.dryRun.motion.duration}s, audio off, then one lip-sync. Not sent.` : `Voorbereide aanvraag ${proposal.dryRun.motion.model}, ${proposal.dryRun.motion.resolution}, ${proposal.dryRun.motion.duration}s, audio uit, daarna één lipsync. Niet verzonden.`}</p> : null}
@@ -1804,9 +1820,14 @@ export default function CustomerProposalPage() {
             {en ? "Keep this proposal" : "Dit voorstel aanhouden"}
           </button>}
           {confirmed ? <p>{en ? "The proposal is kept. Production has not started yet." : "Het voorstel blijft staan. De productie is nog niet gestart."}</p> : null}
+          {confirmed && canStartChatProduction && plan?.photoMotionQuote ? <p className="s2-muted">{en
+            ? "By ordering you confirm you have permission to animate this photo. Vidu receives the photo privately and may review the input and result. The video is saved in your account."
+            : "Met je bestelling bevestig je dat je deze foto mag animeren. Vidu ontvangt de foto privé en kan de invoer en het resultaat beoordelen. De video wordt opgeslagen in jouw account."}</p> : null}
           {confirmed && canStartChatProduction ? (
             <button className="s2-primary" type="button" disabled={simulating} onClick={() => void startLiveProduction()}>
-              {simulating ? (en ? "Production is running…" : "Productie loopt…") : (en ? "Start production" : "Start productie")}
+              {simulating ? (en ? "Production is running…" : "Productie loopt…") : plan?.photoMotionQuote
+                ? (en ? `Order for ${plan.livePriceHc} HC` : `Bestel voor ${plan.livePriceHc} HC`)
+                : (en ? "Start production" : "Start productie")}
             </button>
           ) : null}
           {!selection && !plan?.localMontage && !canStartChatProduction ? <p className="s2-muted">{plan?.executionUnavailable ?? (en

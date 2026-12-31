@@ -13,6 +13,7 @@ import { enterPaidActor } from "@/lib/studio-paid-actor";
 import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
 import { publishStudioNotification, sendDueReminders } from "@/server/studio/live-notification-store";
 import { LOCAL_MONTAGE_ADAPTER, runLocalMontageJob } from "@/server/studio/local-montage-queue";
+import { CHAT_PHOTO_MOTION_ADAPTER, runChatPhotoMotionJob } from "@/server/studio/chat-photo-motion-job";
 
 type JobMeta = {
   projectId: string;
@@ -111,7 +112,7 @@ export async function resumeStaleLiveJobs(localOnly = false): Promise<number> {
   const stale = await prisma.studioGenerationJob.findMany({
     where: {
       capability: LIVE_PRODUCTION_CAPABILITY,
-      ...(process.env.VERCEL ? { providerAdapter: { not: LOCAL_MONTAGE_ADAPTER } }
+      ...(process.env.VERCEL ? { providerAdapter: { notIn: [LOCAL_MONTAGE_ADAPTER, CHAT_PHOTO_MOTION_ADAPTER] } }
         : localOnly ? { providerAdapter: LOCAL_MONTAGE_ADAPTER } : {}),
       status: { in: ["generating", "starting", "processing"] },
       updatedAt: { lt: staleBefore },
@@ -139,7 +140,7 @@ export async function processLiveProductionQueue(limit = 1, localOnly = process.
   if (room <= 0) return { claimed: 0, advanced: 0 };
   const queued = await prisma.studioGenerationJob.findMany({
     where: { capability: LIVE_PRODUCTION_CAPABILITY, status: "queued",
-      ...(process.env.VERCEL ? { providerAdapter: { not: LOCAL_MONTAGE_ADAPTER } }
+      ...(process.env.VERCEL ? { providerAdapter: { notIn: [LOCAL_MONTAGE_ADAPTER, CHAT_PHOTO_MOTION_ADAPTER] } }
         : localOnly ? { providerAdapter: LOCAL_MONTAGE_ADAPTER } : {}) },
     orderBy: { createdAt: "asc" },
     take: Math.min(limit, room),
@@ -148,8 +149,9 @@ export async function processLiveProductionQueue(limit = 1, localOnly = process.
   let advanced = 0;
   for (const job of queued) {
     const local = job.providerAdapter === LOCAL_MONTAGE_ADAPTER;
+    const photo = job.providerAdapter === CHAT_PHOTO_MOTION_ADAPTER;
     const meta = metaOf(job.metadataJson);
-    if (!local && !meta) continue;
+    if (!local && !photo && !meta) continue;
     if (!local && meta && !paidLiveGenerationAllowed("plate", meta.email) && job.errorCode.startsWith("PAID_GENERATION_DISABLED")) continue;
     try {
       await assertLiveReleaseCompatible();
@@ -189,6 +191,11 @@ export async function processLiveProductionQueue(limit = 1, localOnly = process.
     try {
       if (local) {
         await runLocalMontageJob(job);
+        advanced += 1;
+        continue;
+      }
+      if (photo) {
+        await runChatPhotoMotionJob(job);
         advanced += 1;
         continue;
       }
@@ -232,7 +239,7 @@ export async function processLiveProductionQueue(limit = 1, localOnly = process.
     } catch (error) {
       await prisma.studioGenerationJob.updateMany({
         where: { id: job.id, status: "generating", attempt: job.attempt + 1 },
-        data: { status: "queued", errorCode: error instanceof Error ? error.message : "QUEUE_FAILED" },
+        data: { status: "queued", errorCode: photo ? "MOTION_PROCESSING_DELAY" : error instanceof Error ? error.message : "QUEUE_FAILED" },
       });
     } finally {
       clearInterval(heartbeat);

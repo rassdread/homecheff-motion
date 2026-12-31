@@ -28,6 +28,7 @@ export type WorkerHealthResponse = VideoHealthResponse & {
   catalog1080pHc?: number | null;
   localMontageQueue?: boolean;
   customerPaidVideoQueue?: boolean;
+  chatPhotoMotionQueue?: boolean;
 };
 
 export type WorkerJobResponse = {
