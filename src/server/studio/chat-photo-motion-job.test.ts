@@ -17,6 +17,7 @@ test("photo references reject URLs and roles the single-shot renderer cannot ful
 test("preset and multi-layer requests cannot enter the single-photo executor", async () => {
   const input = { ownerId: "owner", reference: { kind: "image", id: "photo" }, locale: "nl" } as const;
   await assert.rejects(quoteChatPhotoMotion({ ...input, messages: ["Maak een doelpuntviering met de bijgevoegde foto."] }), /SOURCE_HANDOFF_UNAVAILABLE/);
+  await assert.rejects(quoteChatPhotoMotion({ ...input, messages: ["Maak een doelpuntviering met de bijgevoegde foto."], presetId: "score_goal" }), /SOURCE_HANDOFF_UNAVAILABLE/);
   await assert.rejects(quoteChatPhotoMotion({ ...input, messages: ["Animeer deze foto voor vijf seconden met een voice-over."] }), /EXACT_OUTPUT_UNAVAILABLE/);
 });
 

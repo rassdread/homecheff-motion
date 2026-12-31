@@ -48,6 +48,7 @@ import { localMontageSupportsRequest, type OwnedMontageRequest } from "@/lib/stu
 import { LocalMontageProgress } from "../local-montage-progress";
 import type { LocalMontageJobStatus } from "@/lib/studio-local-montage-status";
 import { latestStyleConversionRequest, styleConversionTargets } from "@/lib/studio-character-production-lock";
+import { readPresetChatId } from "@/lib/studio-preset-chat-handoff";
 
 const MIX_LABELS: Record<string, string> = {
   "complete-v4": "Versie 4, volledige montage",
@@ -80,6 +81,7 @@ const MIX_LABELS: Record<string, string> = {
 type PlanResponse = {
   livePriceHc?: number | null;
   photoMotionQuote?: { hash: string; reference: { kind: "image"; id: string; role?: string; segment?: number } } | null;
+  preset?: { id: string; title: string; orderable: boolean; comingSoon: boolean; checkoutHc: number | null } | null;
   executionUnavailable?: string | null;
   localMontage?: OwnedMontageRequest | null;
   ok: boolean;
@@ -328,7 +330,8 @@ export default function CustomerProposalPage() {
   const [noteHistory, setNoteHistory] = useState<NoteHistory>(emptyNoteHistory);
   const [planResult, setPlan] = useState<PlanResponse | null>(null);
   const [quotedKey, setQuotedKey] = useState("");
-  const planKey = JSON.stringify([current, selection?.id, picks, readyMedia]);
+  const presetId = useSyncExternalStore(() => () => undefined, () => new URLSearchParams(window.location.search).get("preset") || readPresetChatId(), () => null);
+  const planKey = JSON.stringify([current, selection?.id, picks, readyMedia, presetId]);
   const plan = quotedKey === planKey ? planResult : null;
   const [variantEditPreview, setVariantEditPreview] = useState<string | null>(null);
   const [variantEditNote, setVariantEditNote] = useState("");
@@ -801,6 +804,7 @@ export default function CustomerProposalPage() {
           messages: chatOrder ? current : messages.length ? messages : [savedConcept?.request || editedStoryboard?.title || "O DENNENBOOM"],
           quoteHash: photoMotion?.hash ?? "live",
           ...(photoMotion ? { photoMotion: { reference: photoMotion.reference, locale, consent: true } } : {}),
+          ...(presetId ? { presetId } : {}),
           approvedMaxHc: fromPublicChat || !savedConcept ? plan?.livePriceHc : undefined,
           title: fromPublicChat ? null : editedStoryboard?.title ?? savedConcept?.storyboard?.title ?? plan?.musicStoryboard?.title ?? null,
           projectId: fromPublicChat ? undefined : conceptProjectId || new URLSearchParams(window.location.search).get("projectId") || undefined,
@@ -957,6 +961,7 @@ export default function CustomerProposalPage() {
         locale: en ? "en" : "nl",
         quoteForPublicChat: publicSource || !selection,
         ownedMontage: !publicSource && !selection,
+        presetId: publicSource || selection ? null : presetId,
         conceptId: publicSource || !selection ? null : window.sessionStorage.getItem(STUDIO_FILM_CONCEPT_KEY),
         memory: publicSource || !selection ? null : parseCustomerMemory(window.sessionStorage.getItem(STUDIO_CUSTOMER_MEMORY_KEY)),
         music,
@@ -982,7 +987,7 @@ export default function CustomerProposalPage() {
         setError(en ? "The proposal could not be made." : "Het voorstel kon niet worden gemaakt.");
       });
     return () => controller.abort();
-  }, [current, messages, picks, readyMedia, planKey, en, selection, planRefresh]);
+  }, [current, messages, picks, readyMedia, planKey, en, selection, planRefresh, presetId]);
 
   function rememberNote(text: string, message = "") {
     setProductNote(text);
@@ -1231,6 +1236,7 @@ export default function CustomerProposalPage() {
     !proposal.questions.length && !proposal.referencePlan?.missing.length &&
     (plan.photoMotionQuote ? chatMedia.every((item) => item.progress === 100)
       : !proposal.referencesReceived.length && !picks.length && !chatMedia.length) &&
+    (!presetId || plan.preset?.orderable === true) &&
     !plan.rejected.length && !selection &&
     !chatBusy && !chatSaveError,
   );

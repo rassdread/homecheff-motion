@@ -16,6 +16,7 @@ import { planCustomerRun } from "@/lib/studio-2-customer-production";
 import { chatExecutionUnavailable, legacyChatExecution } from "@/lib/studio-chat-execution";
 import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
 import { chatPhotoReference, quoteChatPhotoMotion } from "@/server/studio/chat-photo-motion-quote";
+import { presetFollowUpBlocked, presetOrderSummary, presetOrderUnavailable, presetStartImage, studioPresetProposal } from "@/lib/studio-preset-proposal";
 import { chatOwnedMontageRequest, planOwnedMontage, type OwnedMontageRequest } from "@/lib/studio-owned-montage";
 import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
 import { matchOwnedEpisodeLibrary } from "@/server/studio/customer-library-match";
@@ -189,9 +190,34 @@ export async function POST(request: Request) {
       }
     }
   }
+  const presetId = typeof body?.presetId === "string" ? body.presetId.trim() : "";
+  const preset = presetId ? studioPresetProposal(presetId) : null;
+  if (preset) {
+    proposal.summary = presetOrderSummary(preset, locale === "en");
+    proposal.seconds = preset.seconds;
+    if (preset.prompt) proposal.scenes = preset.beats.map((beat) => `${beat.title}: ${beat.motion}`);
+  }
   if (ownerId && body?.quoteForPublicChat === true && thread.length > 0 && !publicQuoteUnavailable && !localMontage) {
     try {
-      if (proposal.basicAction?.kind === "image_to_video") {
+      if (presetId) {
+        const followUp = preset ? presetFollowUpBlocked(thread, locale) : null;
+        const reference = presetStartImage(accepted);
+        if (!preset?.orderable || followUp || !reference || music || brief || user instanceof NextResponse || !user.isActive ||
+            isolatedWallet || availableHc == null || !isHcCentralAdapterReady() || rejected.length) {
+          publicQuoteUnavailable = followUp ?? presetOrderUnavailable(preset ?? studioPresetProposal("business-series-guest")!, locale === "en");
+          throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
+        }
+        await assertLiveReleaseCompatible({ chatPhotoMotionQueue: true });
+        const quote = await quoteChatPhotoMotion({ ownerId, messages, reference, locale, presetId });
+        livePriceHc = quote.priceHc;
+        photoMotionQuote = { hash: quote.hash, reference };
+        proposal.totalKnown = true;
+        proposal.totalHc = quote.priceHc;
+        proposal.questions = [];
+        proposal.referencePlan = null;
+        proposal.costs = [{ id: "preset-motion", action: "motion_render_5s_1080p_turbo", status: "priced", hc: quote.priceHc, proposalHc: null, executed: false }];
+        publicQuoteUnavailable = null;
+      } else if (proposal.basicAction?.kind === "image_to_video") {
         const reference = raw.length === 1 && accepted.length === 1 && merged.length === 1 ? chatPhotoReference(raw[0]) : null;
         if (!reference || music || brief || intent.creativeFocus === "sport" || user instanceof NextResponse || !user.isActive ||
             isolatedWallet || availableHc == null || !isHcCentralAdapterReady()) {
@@ -216,7 +242,7 @@ export async function POST(request: Request) {
         }
       }
     } catch (error) {
-      publicQuoteUnavailable = chatExecutionUnavailable(error instanceof Error ? error.message : "", locale === "en");
+      if (!publicQuoteUnavailable) publicQuoteUnavailable = chatExecutionUnavailable(error instanceof Error ? error.message : "", locale === "en");
     }
   }
   const director = planChatDirectorTurn({
@@ -293,7 +319,7 @@ export async function POST(request: Request) {
     memory,
     variantTurn,
     availableHc,
-    ...(body?.quoteForPublicChat === true ? { livePriceHc, publicQuoteUnavailable, executionUnavailable: publicQuoteUnavailable, localMontage, photoMotionQuote } : {}),
+    ...(body?.quoteForPublicChat === true ? { livePriceHc, publicQuoteUnavailable, executionUnavailable: publicQuoteUnavailable, localMontage, photoMotionQuote, preset } : {}),
     isolatedWallet,
     filmBudgets,
     musicStoryboard,

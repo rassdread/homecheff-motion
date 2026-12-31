@@ -4,6 +4,7 @@ import { downloadStudioMedia, isPrivateBlobConfigured, isPrivateBlobUrl } from "
 import { buildCustomerProposal, type ProposalReference } from "@/lib/studio-2-customer-proposal";
 import { quoteMotionProjectHc } from "@/lib/studio-production-price-catalog";
 import { detectMotionActionPresetFromMessage } from "@/lib/motion-action-presets";
+import { presetFollowUpBlocked, presetMotionPrompt, studioPresetProposal } from "@/lib/studio-preset-proposal";
 import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
 
 const IMAGE_LIMIT = 10 * 1024 * 1024 - 1;
@@ -81,8 +82,11 @@ export async function quoteChatPhotoMotion(input: {
   messages: string[];
   reference: ProposalReference;
   locale: "nl" | "en";
+  presetId?: string | null;
 }): Promise<ChatPhotoMotionQuote> {
   const { ownerId, messages, reference, locale } = input;
+  const presetId = typeof input.presetId === "string" ? input.presetId.trim() : "";
+  if (presetId) return quoteChatPresetMotion({ ownerId, messages, reference, locale, presetId });
   if (messages.some((message) => detectMotionActionPresetFromMessage(message))) throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
   const proposal = buildCustomerProposal({ messages, references: [reference], locale });
   const action = proposal.basicAction;
@@ -99,4 +103,25 @@ export async function quoteChatPhotoMotion(input: {
   const contract = { imageId: action.imageId, sourceHash: source.sourceHash, prompt: action.prompt, durationSeconds: action.durationSeconds, priceHc };
   const hash = createHash("sha256").update(JSON.stringify(["chat-photo-motion-v1", ownerId, contract])).digest("hex");
   return { ...contract, hash };
+}
+
+async function quoteChatPresetMotion(input: {
+  ownerId: string;
+  messages: string[];
+  reference: ProposalReference;
+  locale: "nl" | "en";
+  presetId: string;
+}): Promise<ChatPhotoMotionQuote> {
+  const preset = studioPresetProposal(input.presetId);
+  const recipe = presetMotionPrompt(input.presetId);
+  if (!preset?.orderable || !recipe || !preset.seconds || preset.checkoutHc == null) throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
+  if (presetFollowUpBlocked(input.messages, input.locale)) throw new Error("EXACT_OUTPUT_UNAVAILABLE");
+  const prompt = [recipe, ...input.messages.map((message) => message.trim()).filter(Boolean)].join("\n");
+  if (input.messages.join("\n").length > 15_000 || prompt.length > 20_000) throw new Error("EXACT_OUTPUT_UNAVAILABLE");
+  const priceHc = quoteMotionProjectHc({ resolution: "1080p", durationSeconds: preset.seconds });
+  if (!priceHc || priceHc !== preset.checkoutHc) throw new Error("PRICE_REQUIRED");
+  const source = await privateChatPhoto(input.ownerId, input.reference.id);
+  const contract = { imageId: input.reference.id, sourceHash: source.sourceHash, prompt, durationSeconds: preset.seconds, priceHc, presetId: preset.id };
+  const hash = createHash("sha256").update(JSON.stringify(["chat-photo-motion-v1", input.ownerId, contract])).digest("hex");
+  return { imageId: contract.imageId, sourceHash: contract.sourceHash, prompt, durationSeconds: preset.seconds, priceHc, hash };
 }

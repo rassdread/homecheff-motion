@@ -38,6 +38,7 @@ import { musicCardPrompt, readRememberedMusic, rememberMusicConceptId, rememberS
 import { marketplacePromptHint, mayUseMarketplaceItem, type MarketplaceItem } from "@/lib/studio-homecheff-marketplace";
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
 import { studioPresetProposalHref } from "@/lib/studio-preset-chat-handoff";
+import { studioPresetIsComingSoon } from "@/lib/studio-preset-proposal";
 import { planChatDirectorTurn } from "@/lib/studio-chat-director";
 import { runChatCapabilityTurn } from "@/lib/studio-chat-capability-client";
 import { chatMediaKind, readChatMedia, requestsLocalMontage, writeChatMedia } from "@/lib/studio-chat-media";
@@ -1406,6 +1407,7 @@ export default function StudioHomePage() {
                   <img className="s2-preset-thumb" src={preset.previewUrl} alt="" width={168} height={96} />
                 ) : null}
                 <strong>{preset.title}</strong>
+                {studioPresetIsComingSoon(preset.id) ? <span className="s2-muted">{en ? "Coming soon" : "Binnenkort beschikbaar"}</span> : null}
               </Link>
             ))}
           </div>

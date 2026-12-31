@@ -125,6 +125,7 @@ export async function POST(request: Request) {
     retryMontageJobId?: unknown;
     chatOrder?: unknown;
     photoMotion?: unknown;
+    presetId?: unknown;
   } | null;
   if (typeof body?.retryMontageJobId === "string" && body.retryMontageJobId.trim()) {
     try {
@@ -168,7 +169,7 @@ export async function POST(request: Request) {
           const reference = chatPhotoReference(order.reference);
           if (!reference || order.consent !== true || !isHcCentralAdapterReady()) return failure(new Error("MOTION_CONFIRMATION_REQUIRED"));
           await assertLiveReleaseCompatible({ chatPhotoMotionQueue: true });
-          const quote = await quoteChatPhotoMotion({ ownerId: user.id, messages, reference, locale: order.locale === "en" ? "en" : "nl" });
+          const quote = await quoteChatPhotoMotion({ ownerId: user.id, messages, reference, locale: order.locale === "en" ? "en" : "nl", presetId: typeof body.presetId === "string" ? body.presetId : null });
           if (quote.hash !== body.quoteHash || quote.priceHc !== approvedMaxHc) return failure(new Error("QUOTE_CHANGED"));
           return NextResponse.json(await enqueueChatPhotoMotion(user.id, quote), { status: 202 });
         } catch (error) {

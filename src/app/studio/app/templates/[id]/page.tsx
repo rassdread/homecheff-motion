@@ -10,7 +10,7 @@ import { bindStudioOwnerId } from "@/lib/studio-chat-production-draft";
 import { uploadStudioLibraryMedia } from "@/lib/studio-chat-upload";
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
 import { presetChatHandoff, presetUploadFieldKinds, startPresetChat, type PresetChatAsset, type PresetUpload } from "@/lib/studio-preset-chat-handoff";
-import { activePresetHc } from "@/lib/studio-production-price-catalog";
+import { presetOrderSummary, studioPresetIsComingSoon, studioPresetProposal } from "@/lib/studio-preset-proposal";
 
 type StoredTemplate = {
   title?: string;
@@ -43,8 +43,8 @@ function PresetTemplate({ id }: { id: string }) {
   const [picking, setPicking] = useState<string | null>(null);
   const [pendingUploads, setPendingUploads] = useState(0);
   const [continuing, setContinuing] = useState(false);
-  const presetHc = activePresetHc(id);
-  const guestBlocked = id === "business-series-guest";
+  const presetPlan = studioPresetProposal(id);
+  const comingSoon = studioPresetIsComingSoon(id);
   const [balance, setBalance] = useState<number | null>(null);
 
   useEffect(() => {
@@ -172,9 +172,8 @@ function PresetTemplate({ id }: { id: string }) {
       ) : null}
       <div className="s2-quote">
         <strong>Prijsvoorstel</strong>
-        <p>{guestBlocked ? "Deze preset blijft geblokkeerd tot de kostprijs bekend is." : presetHc != null ? `${presetHc} HC` : "Live tarief volgt dezelfde actiecatalogus als de chat en de afschrijving."}</p>
-        <p className="s2-muted">{presetHc == null && !guestBlocked ? "Introductieprijzen zijn voorbereid en nog niet actief." : null} Beschikbaar saldo: {balance == null ? "onbekend tot je bent ingelogd" : `${balance} HC`}.</p>
-        <p className="s2-muted">Verwacht resterend saldo: {balance == null || presetHc == null ? "onbekend" : `${Math.max(0, balance - presetHc)} HC bij dit voorstel`}.</p>
+        <p>{comingSoon ? (en ? "Coming soon. This preset cannot be ordered yet." : "Binnenkort beschikbaar. Deze preset kan nog niet besteld worden.") : presetPlan ? presetOrderSummary(presetPlan, en) : null}</p>
+        <p className="s2-muted">{en ? "The chat shows the final HC price before you confirm." : "De chat toont de definitieve HC-prijs voordat je bevestigt."} {en ? "Balance" : "Beschikbaar saldo"}: {balance == null ? (en ? "unknown until you sign in" : "onbekend tot je bent ingelogd") : `${balance} HC`}.</p>
       </div>
       <p className="s2-muted">Lokale tekst, volgorde en bestaande muziek zijn inbegrepen. Nieuwe AI-onderdelen kosten HC. Productie start pas na een zichtbare kostenbevestiging in de chat.</p>
       <div className="s2-actions">
