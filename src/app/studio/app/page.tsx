@@ -1407,7 +1407,7 @@ export default function StudioHomePage() {
                   <img className="s2-preset-thumb" src={preset.previewUrl} alt="" width={168} height={96} />
                 ) : null}
                 <strong>{preset.title}</strong>
-                {studioPresetIsComingSoon(preset.id) ? <span className="s2-muted">{en ? "Coming soon" : "Binnenkort beschikbaar"}</span> : null}
+                {studioPresetIsComingSoon(preset.id) ? <span className="s2-muted">{en ? "Coming soon" : "Binnenkort beschikbaar"}</span> : <span className="s2-muted">{en ? "Complete preset" : "Complete preset"}</span>}
               </Link>
             ))}
           </div>

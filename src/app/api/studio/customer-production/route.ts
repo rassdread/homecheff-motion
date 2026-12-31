@@ -174,7 +174,7 @@ export async function POST(request: Request) {
           return NextResponse.json(await enqueueChatPhotoMotion(user.id, quote), { status: 202 });
         } catch (error) {
           const code = error instanceof Error ? error.message : "";
-          return failure(new Error(["PAID_VIDEO_UNAVAILABLE", "PRICE_REQUIRED", "EXACT_OUTPUT_UNAVAILABLE", "MOTION_PHOTO_REQUIRED", "SOURCE_HANDOFF_UNAVAILABLE"].includes(code)
+          return failure(new Error(["PAID_VIDEO_UNAVAILABLE", "PRICE_REQUIRED", "EXACT_OUTPUT_UNAVAILABLE", "MOTION_PHOTO_REQUIRED", "SOURCE_HANDOFF_UNAVAILABLE", "PRESET_SOUNDTRACK_UNAVAILABLE"].includes(code)
             ? code : "MOTION_ORDER_UNAVAILABLE"));
         }
       }

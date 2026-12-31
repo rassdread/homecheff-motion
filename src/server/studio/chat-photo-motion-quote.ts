@@ -5,6 +5,7 @@ import { buildCustomerProposal, type ProposalReference } from "@/lib/studio-2-cu
 import { quoteMotionProjectHc } from "@/lib/studio-production-price-catalog";
 import { detectMotionActionPresetFromMessage } from "@/lib/motion-action-presets";
 import { presetFollowUpBlocked, presetMotionPrompt, studioPresetProposal } from "@/lib/studio-preset-proposal";
+import type { PresetSoundtrack } from "@/lib/studio-preset-soundtrack";
 import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
 
 const IMAGE_LIMIT = 10 * 1024 * 1024 - 1;
@@ -66,6 +67,8 @@ export type ChatPhotoMotionQuote = {
   durationSeconds: number;
   priceHc: number;
   hash: string;
+  presetId?: string;
+  soundtrack?: PresetSoundtrack | null;
 };
 
 export function chatPhotoReference(raw: unknown): ProposalReference | null {
@@ -121,7 +124,9 @@ async function quoteChatPresetMotion(input: {
   const priceHc = quoteMotionProjectHc({ resolution: "1080p", durationSeconds: preset.seconds });
   if (!priceHc || priceHc !== preset.checkoutHc) throw new Error("PRICE_REQUIRED");
   const source = await privateChatPhoto(input.ownerId, input.reference.id);
-  const contract = { imageId: input.reference.id, sourceHash: source.sourceHash, prompt, durationSeconds: preset.seconds, priceHc, presetId: preset.id };
+  const soundtrack = preset.delivery === "complete" ? preset.soundtrack : null;
+  if (preset.delivery === "complete" && !soundtrack) throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
+  const contract = { imageId: input.reference.id, sourceHash: source.sourceHash, prompt, durationSeconds: preset.seconds, priceHc, presetId: preset.id, soundtrack };
   const hash = createHash("sha256").update(JSON.stringify(["chat-photo-motion-v1", input.ownerId, contract])).digest("hex");
-  return { imageId: contract.imageId, sourceHash: contract.sourceHash, prompt, durationSeconds: preset.seconds, priceHc, hash };
+  return { imageId: contract.imageId, sourceHash: contract.sourceHash, prompt, durationSeconds: preset.seconds, priceHc, hash, presetId: preset.id, soundtrack };
 }

@@ -101,6 +101,7 @@ test("worker reserves before submitting, delivers privately, and never retries a
     settle: async ({ capture }: { capture: boolean }) => { events.push(capture ? "capture" : "release"); },
     provider: () => provider,
     inspect: async () => ({ width: 1920, height: 1080, duration: 5 }),
+    mix: async () => { throw new Error("unexpected mix"); },
     upload: async ({ pathname }: { pathname: string }) => {
       assert.equal(pathname, "production/owner/job/motion.mp4");
       events.push("store");

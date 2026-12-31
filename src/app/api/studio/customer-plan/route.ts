@@ -215,7 +215,10 @@ export async function POST(request: Request) {
         proposal.totalHc = quote.priceHc;
         proposal.questions = [];
         proposal.referencePlan = null;
-        proposal.costs = [{ id: "preset-motion", action: "motion_render_5s_1080p_turbo", status: "priced", hc: quote.priceHc, proposalHc: null, executed: false }];
+        proposal.costs = [
+          { id: "preset-motion", action: "motion_render_5s_1080p_turbo", status: "priced", hc: quote.priceHc, proposalHc: null, executed: false },
+          { id: "preset-montage", action: "montage_local", status: "priced", hc: 0, proposalHc: null, executed: false },
+        ];
         publicQuoteUnavailable = null;
       } else if (proposal.basicAction?.kind === "image_to_video") {
         const reference = raw.length === 1 && accepted.length === 1 && merged.length === 1 ? chatPhotoReference(raw[0]) : null;

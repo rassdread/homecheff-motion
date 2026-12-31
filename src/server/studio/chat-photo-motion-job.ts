@@ -17,6 +17,7 @@ import { ViduVideoProvider } from "@/server/video-providers/vidu";
 import { getViduCreditBalance } from "@/server/video-providers/vidu-credits";
 import { reserveLiveCustomerHc, settleLiveCustomerHc } from "@/server/studio/live-customer-hc";
 import { boundedMedia, privateChatPhoto, type ChatPhotoMotionQuote } from "@/server/studio/chat-photo-motion-quote";
+import { mixPresetSoundtrackOntoVideo } from "@/server/studio/chat-preset-soundtrack-mix";
 import { isHcCentralAdapterReady } from "@/server/studio-account/hc-central-adapter";
 
 export const CHAT_PHOTO_MOTION_ADAPTER = "studio-chat-photo-motion-v1";
@@ -58,7 +59,7 @@ export async function readChatPhotoMotion(ownerId: string, id: string) {
 const motionMediaUrl = (id: string) => `/api/studio/creative-production/media?projectId=${encodeURIComponent(id)}&version=1`;
 const exec = promisify(execFile);
 
-async function checkMotionVideo(bytes: Buffer, quote: ChatPhotoMotionQuote, ratio: number) {
+async function checkMotionVideo(bytes: Buffer, quote: ChatPhotoMotionQuote, ratio: number, allowAudio = false) {
   const bins = await resolveFfmpegBinaries();
   if (!bins.ffprobeExists) throw new Error("MOTION_RESULT_UNREADABLE");
   const dir = await mkdtemp(join(tmpdir(), "studio-motion-"));
@@ -74,7 +75,8 @@ async function checkMotionVideo(bytes: Buffer, quote: ChatPhotoMotionQuote, rati
     const video = result.streams?.find((stream) => stream.codec_type === "video");
     const duration = Number(result.format?.duration);
     if (!video || !result.format?.format_name.split(",").includes("mp4") || !Number.isFinite(duration) ||
-        Math.abs(duration - quote.durationSeconds) > 0.1 || result.streams?.some((stream) => stream.codec_type === "audio") ||
+        Math.abs(duration - quote.durationSeconds) > 0.1 || (!allowAudio && result.streams?.some((stream) => stream.codec_type === "audio")) ||
+        (allowAudio && !result.streams?.some((stream) => stream.codec_type === "audio")) ||
         Math.min(video.width, video.height) < 1072 || Math.abs(video.width / video.height / ratio - 1) > 0.02) {
       throw new Error("MOTION_RESULT_UNREADABLE");
     }
@@ -96,6 +98,7 @@ const motionServices = {
   settle: settleLiveCustomerHc,
   provider: () => new ViduVideoProvider(),
   inspect: checkMotionVideo,
+  mix: mixPresetSoundtrackOntoVideo,
   upload: uploadCustomerMediaBlob,
 };
 
@@ -163,11 +166,21 @@ export async function runChatPhotoMotionJob(job: StudioGenerationJob, services =
     const bytes = await boundedMedia(await fetch(remote, { redirect: "error", signal: AbortSignal.timeout(45_000) }), 80 * 1024 * 1024);
     const measured = await services.inspect(bytes, quote, state.ratio).catch(() => null);
     if (!measured) return fail("MOTION_RESULT_UNREADABLE");
+    let deliver = bytes;
+    let finished = measured;
+    if (quote.soundtrack) {
+      const mixed = await services.mix({ video: bytes, durationSeconds: quote.durationSeconds, soundtrack: quote.soundtrack }).catch(() => null);
+      if (!mixed) return fail("PRESET_SOUNDTRACK_UNAVAILABLE");
+      const mixedMeasured = await services.inspect(mixed, quote, state.ratio, true).catch(() => null);
+      if (!mixedMeasured) return fail("MOTION_RESULT_UNREADABLE");
+      deliver = mixed;
+      finished = mixedMeasured;
+    }
     const stored = await services.upload({
-      pathname: `production/${ownerId}/${id}/motion.mp4`, body: bytes, contentType: "video/mp4",
+      pathname: `production/${ownerId}/${id}/motion.mp4`, body: deliver, contentType: "video/mp4",
       addRandomSuffix: false, allowOverwrite: true, context: { uploadTarget: "studio-chat-motion", provider: "vercel_blob" },
     });
-    await save({}, { ...state, output: { ...measured, url: stored.url } });
+    await save({}, { ...state, output: { ...finished, url: stored.url } });
   }
   const output = state.output!;
   if (!reservationId) return fail("MOTION_ACCOUNT_UNAVAILABLE");

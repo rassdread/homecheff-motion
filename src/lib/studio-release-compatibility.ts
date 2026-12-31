@@ -5,7 +5,7 @@
  */
 
 export const CHARACTER_RESOLVER_VERSION = "575-identity-variant-v1";
-export const JOB_PAYLOAD_CONTRACT_VERSION = "live-production-job-v4";
+export const JOB_PAYLOAD_CONTRACT_VERSION = "live-production-job-v5";
 export const MEDIA_PIPELINE_CONTRACT_VERSION = "private-blob-live-montage-v3";
 export const QC_CONTRACT_VERSION = "real-media-qc-v3";
 export const PROVIDER_ADAPTER_CONTRACT_VERSION = "openai-gpt-image-2-vidu-q3-elevenlabs-v1";

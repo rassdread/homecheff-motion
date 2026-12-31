@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState, useSyncExternalStore } from "react";
 import { useLocale } from "@/i18n/client";
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
-import { studioPresetIsComingSoon } from "@/lib/studio-preset-proposal";
+import { presetDeliveryLabel, studioPresetProposal } from "@/lib/studio-preset-proposal";
 
 const FUN = [
   { id: "sport", nl: "Sport", en: "Sport" },
@@ -75,7 +75,7 @@ function PresetLibrary() {
               ) : null}
               <strong>{preset.title}</strong>
               <div className="s2-muted">{preset.description}</div>
-              {studioPresetIsComingSoon(preset.id) ? <div className="s2-muted">{en ? "Coming soon" : "Binnenkort beschikbaar"}</div> : <div className="s2-muted">{en ? "Orderable from chat with your photo" : "Bestelbaar vanuit de chat met jouw foto"}</div>}
+              {(() => { const plan = studioPresetProposal(preset.id); return <div className="s2-muted">{plan ? presetDeliveryLabel(plan, en) : (en ? "Coming soon" : "Binnenkort beschikbaar")}</div>; })()}
             </Link>
             <div className="s2-actions">
               <button

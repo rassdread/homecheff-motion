@@ -18,11 +18,15 @@ test("prepared presets keep their recipe, and only reliable one-photo presets ar
     assert.equal(goal?.seconds, 8);
     assert.equal(goal?.checkoutHc, 164);
     assert.equal(goal?.catalogHc, 264);
+    assert.equal(goal?.delivery, "complete");
+    assert.equal(plans.filter((plan) => plan?.delivery === "complete").length, 65);
+    assert.equal(plans.filter((plan) => plan?.delivery === "silent").length, 0);
     assert.match(presetMotionPrompt("goal_celebration") ?? "", /football stadium|football pitch/);
     assert.match(presetMotionPrompt("goal_celebration") ?? "", /PRESET STORYBOARD/);
     assert.equal(studioPresetIsComingSoon("score_goal"), true);
     assert.equal(studioPresetIsComingSoon("goal_celebration"), false);
     assert.equal(presetFollowUpBlocked(["Ik wil een video van een doelpuntviering in een voetbalstadion, met de persoon op mijn bijgevoegde foto."]), null);
+    assert.equal(presetFollowUpBlocked(["Doelpunt vieren met muziek"]), null);
     assert.match(presetFollowUpBlocked(["Doelpunt vieren met voice-over"]) ?? "", /Spraak/);
     assert.deepEqual(presetStartImage([
       { kind: "image", id: "photo1" },
