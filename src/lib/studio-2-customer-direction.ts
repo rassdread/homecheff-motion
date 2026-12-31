@@ -191,7 +191,32 @@ export function say(intent: CustomerIntent, nl: string, en: string): string {
   return intent.locale === "en" ? en : nl;
 }
 
+export function perfumeCommercialShots(intent: CustomerIntent): DirectionShot[] {
+  const duration = intent.seconds ?? 8;
+  const designer = /\bdesigner\b/i.test(intent.requestText);
+  const beats = [
+    { id: "perfume-bottle", title: say(intent, "Flacon in strijklicht", "Bottle in grazing light"), camera: "detail_shot",
+      gaze: say(intent, "Een smalle lichtbaan onthult het glas, de dop en het echte etiket van dezelfde flacon.", "A narrow sweep of light reveals the glass, cap and true label of the same bottle.") },
+    { id: "perfume-presenter", title: designer ? "DESIGNER Realistisch" : say(intent, "Het parfum in gebruik", "The perfume in use"), camera: "close_up",
+      gaze: designer
+        ? say(intent, "DESIGNER Realistisch toont de flacon met een rustige, natuurlijke beweging.", "DESIGNER Realistisch presents the bottle with a calm, natural gesture.")
+        : say(intent, "Een hand draait de flacon langzaam naar het licht; het etiket blijft herkenbaar.", "A hand turns the bottle slowly toward the light; its label stays recognizable.") },
+    { id: "perfume-finale", title: say(intent, "Afsluitend productbeeld", "Closing product shot"), camera: "detail_shot",
+      gaze: say(intent, "Dezelfde flacon eindigt scherp in beeld. Het licht valt weg rond het product.", "The same bottle ends in sharp focus as the light falls away around it.") },
+  ];
+  const selected = duration <= 1 ? [beats[1]!] : duration === 2 ? beats.slice(0, 2) : beats;
+  return selected.map((beat, index) => ({
+    ...beat,
+    seconds: Math.floor((duration * (index + 1)) / selected.length) - Math.floor((duration * index) / selected.length),
+    speech: null,
+    lipsync: "none",
+    reuse: false,
+  }));
+}
+
 export function customerShots(intent: CustomerIntent, lines: SpokenLine[]): DirectionShot[] {
+  if (intent.workflow === "edit_video" && intent.keepExistingPicture) return [];
+  if (intent.perfumeCommercial && !intent.parts.includes("dialogue") && !intent.parts.includes("speak")) return perfumeCommercialShots(intent);
   const directed = dialogueShots(intent, lines);
   if (directed.length > 0) return directed;
   if (intent.parts.includes("dance")) {
@@ -258,6 +283,12 @@ export function customerShots(intent: CustomerIntent, lines: SpokenLine[]): Dire
 export type CustomerProductionChoice = "single_speaker" | "cinematic_dialogue" | "multi_character_compositing";
 
 export function chooseCustomerProduction(intent: CustomerIntent): { choice: CustomerProductionChoice; experimental: boolean; sentence: string } {
+  if (intent.workflow === "edit_video" && intent.keepExistingPicture) {
+    return { choice: "single_speaker", experimental: false, sentence: say(intent, "Montage op de bestaande beeldtijdlijn; geen nieuwe beelden of lipsync.", "Editing on the existing picture timeline; no new picture or lip sync.") };
+  }
+  if (intent.perfumeCommercial && !intent.parts.includes("dialogue") && !intent.parts.includes("speak")) {
+    return { choice: "single_speaker", experimental: false, sentence: say(intent, "Een stille productregie: details van dezelfde flacon en rustige camerabeweging.", "Product-led direction: details of the same bottle and restrained camera movement, without on-camera speech.") };
+  }
   const several = intent.parts.includes("dialogue") || intent.parts.includes("group_end") || intent.parts.includes("entrance");
   if (intent.parts.includes("stay_together") && several) {
     return {

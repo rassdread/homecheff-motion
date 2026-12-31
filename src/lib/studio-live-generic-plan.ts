@@ -11,7 +11,9 @@ import { normalizeHomeCheffSpelling } from "@/lib/studio-brand-spelling";
 import { applyLiveConversationDirection } from "@/lib/studio-live-conversation-director";
 import { applyLockedObjectPrompts, inferLockedObjects } from "@/lib/studio-live-object-continuity";
 import { isCommercialSpeaker } from "@/lib/studio-homecheff-brand-voice";
-import { requestedVisualStyle, selectSceneCharacters, selectVisualCharacter } from "@/lib/studio-character-variant-selection";
+import { proposalCharactersFromLibrary, requestedVisualStyle, selectSceneCharacters, selectVisualCharacter } from "@/lib/studio-character-variant-selection";
+import { readCustomerIntent } from "@/lib/studio-2-customer-intent";
+import { perfumeCommercialShots } from "@/lib/studio-2-customer-direction";
 
 export type GenericPlanCharacter = { id: string; name: string };
 
@@ -56,6 +58,32 @@ export function planGenericLiveShots(input: {
 }): { title: string; shots: LiveShot[] } {
   const text = input.messages.join("\n").trim() || "Korte verticale video";
   const known = input.characters ?? [];
+  const intent = readCustomerIntent(text);
+  if (intent.perfumeCommercial && !intent.parts.includes("dialogue") && !intent.parts.includes("speak")) {
+    const designer = proposalCharactersFromLibrary(text, known).find((character) => canonicalCharacterName(character.name) === "DESIGNER");
+    const shots = perfumeCommercialShots(intent).map((shot): LiveShot => {
+      const characters = shot.id === "perfume-presenter" && designer ? [designer.name] : [];
+      return {
+        id: shot.id,
+        seconds: shot.seconds,
+        speaker: null,
+        speech: null,
+        subtitle: null,
+        lipsync: false,
+        offScreen: false,
+        characters,
+        plateEdit: characters.length > 0,
+        locationId: "perfume-studio",
+        prompt: [
+          `${intent.aspect} luxury perfume commercial. One consistent bottle and label across shots; no invented brand marks.`,
+          `${shot.title}. ${shot.gaze}`,
+          characters.length ? `${designer!.name} only. Preserve the existing identity, hair and outfit from the reference. No extra people.` : "Product close-up with no faces.",
+          "Restrained camera motion and a dark, clean studio backdrop. No smoke, dialogue or generated titles.",
+        ].join(" "),
+      };
+    });
+    return { title: input.title?.trim() || (intent.locale === "nl" ? "Parfumcommercial" : "Perfume commercial"), shots };
+  }
   const lines = text.split(/\n+/).map((line) => line.trim()).filter(Boolean);
   const spoken = lines.filter((line) => /:/.test(line) || line.length > 12);
   const sceneCount = requestedSceneCount(text);

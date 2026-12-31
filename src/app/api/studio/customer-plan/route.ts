@@ -5,7 +5,8 @@ import { planChatDirectorTurn } from "@/lib/studio-chat-director";
 import { planUniversalDirectorTurn } from "@/lib/studio-universal-director";
 import { buildDirectorConversation } from "@/lib/studio-director-conversation";
 import { loadDirectorMemory } from "@/server/studio/director-memory";
-import { buildCustomerProposal, type ProposalReference } from "@/lib/studio-2-customer-proposal";
+import { buildCustomerProposal, usesExistingPerfume, type ProposalReference } from "@/lib/studio-2-customer-proposal";
+import { readCustomerIntent } from "@/lib/studio-2-customer-intent";
 import { getCentralHcWallet, isHcCentralAdapterReady } from "@/server/studio-account/hc-central-adapter";
 import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 import { assertLocalTestDatabase } from "@/server/studio/customer-local-revision";
@@ -30,13 +31,19 @@ export const dynamic = "force-dynamic";
 
 const KINDS = new Set(["character", "image", "video", "audio", "location", "brand", "prop", "world", "preset"]);
 
-type RawRef = { kind?: unknown; id?: unknown; name?: unknown };
+const MEDIA_ROLES = ["edit", "reference", "product", "outfit", "start", "middle", "end"] as const;
+type RawRef = { kind?: unknown; id?: unknown; name?: unknown; role?: unknown; segment?: unknown; variantId?: unknown };
 
 function asReference(ref: RawRef): ProposalReference | null {
+  if (!ref || typeof ref !== "object") return null;
   const kind = typeof ref.kind === "string" ? ref.kind : "";
   const id = typeof ref.id === "string" ? ref.id.trim() : "";
   if (!KINDS.has(kind) || !id) return null;
-  return { kind: kind as ProposalReference["kind"], id, name: typeof ref.name === "string" ? ref.name : undefined };
+  const role = MEDIA_ROLES.find((value) => value === ref.role);
+  const frame = role === "start" || role === "middle" || role === "end";
+  const segment = frame && typeof ref.segment === "number" && Number.isInteger(ref.segment) && ref.segment >= 1 && ref.segment <= 99 ? ref.segment : frame ? 1 : undefined;
+  const variantId = kind === "character" && typeof ref.variantId === "string" ? ref.variantId : undefined;
+  return { kind: kind as ProposalReference["kind"], id, name: typeof ref.name === "string" ? ref.name : undefined, role, segment, variantId };
 }
 
 export async function POST(request: Request) {
@@ -50,6 +57,7 @@ export async function POST(request: Request) {
   let loginRequired = false;
   const user = await requireUser();
   const ownerId = user instanceof NextResponse ? null : user.id;
+  const memoryPromise = ownerId ? loadDirectorMemory(ownerId) : Promise.resolve(null);
   if (parsed.length > 0) {
     if (!ownerId) {
       loginRequired = true;
@@ -57,22 +65,25 @@ export async function POST(request: Request) {
     } else {
       for (const item of parsed) {
         const owned = await customerOwnsLibraryReference(ownerId, item);
-        if (owned) accepted.push(item);
+        const validVariant = !item.variantId || (await memoryPromise)?.identities.some((group) => group.variants.some((variant) => variant.id === item.variantId && variant.characterId === item.id));
+        if (owned && validVariant) accepted.push(item);
         else rejected.push(item);
       }
     }
   }
   const brief = publicConceptBrief(typeof body?.conceptId === "string" ? body.conceptId : "");
+  const thread = brief ? [brief, ...messages] : messages;
+  const intent = readCustomerIntent(thread.join("\n"), locale);
   const library = ownerId ? await matchOwnedEpisodeLibrary(ownerId, messages.join("\n")) : [];
   const merged = [...accepted];
   for (const item of library) {
     if (!merged.some((row) => row.kind === item.kind && row.id === item.id)) merged.push(item);
   }
-  const thread = brief ? [brief, ...messages] : messages;
   const cast = Array.isArray(body?.cast)
     ? body.cast.filter((item: { name?: unknown; kind?: unknown }) => item && typeof item.name === "string" && (item.kind === "woman" || item.kind === "man" || item.kind === "mascot"))
     : undefined;
-  const music = parseSelectedMusic(body?.music ? JSON.stringify(body.music) : null);
+  const musicWish = musicWishFromMessages(thread);
+  const music = intent.parts.includes("remove_music") ? null : parseSelectedMusic(body?.music ? JSON.stringify(body.music) : null);
   const proposal = buildCustomerProposal({
     messages: thread,
     references: merged,
@@ -132,16 +143,27 @@ export async function POST(request: Request) {
   }
   const insight = buildChatPriceInsight({ proposal, availableHc });
   let livePriceHc: number | null = null;
-  if (ownerId && body?.quoteForPublicChat === true && thread.length > 0) {
+  const compoundEdit = intent.workflow === "edit_video" && intent.keepExistingPicture && intent.parts.includes("voice_over");
+  const publicQuoteUnavailable = compoundEdit
+    ? (locale === "en" ? "This combined timeline edit is available as a proposal only. The public production button cannot run it." : "Deze gecombineerde tijdlijnbewerking is alleen beschikbaar als voorstel. De publieke productieknop kan haar niet uitvoeren.")
+    : intent.perfumeCommercial && usesExistingPerfume(intent)
+      ? (locale === "en" ? "The public production button cannot lock the original bottle as a reference. Catalog rates are shown for planning only." : "De publieke productieknop kan de originele flacon niet als vaste referentie gebruiken. De catalogusprijzen zijn alleen bedoeld voor het voorstel.")
+      : intent.perfumeCommercial && proposal.questions.length > 0
+        ? (locale === "en" ? "A required product or character reference is missing." : "De benodigde product- of personagereferentie ontbreekt nog.")
+        : null;
+  if (ownerId && body?.quoteForPublicChat === true && thread.length > 0 && !publicQuoteUnavailable) {
     try {
-      const live = planLiveShots({ messages: thread });
+      const live = planLiveShots({
+        messages: thread,
+        ...(intent.perfumeCommercial ? { characters: merged.flatMap((item) => item.kind === "character" && item.name ? [{ id: item.id, name: item.name }] : []) } : {}),
+      });
       const affiliate = live.shots.some((shot) => shot.id.startsWith("affiliate-"));
       const sfx = live.sfxCues?.length ?? 0;
       const quote = quoteLiveCustomerProduction(live.shots, {
         sfx: affiliate ? Math.min(1, sfx) : sfx,
-        music: musicWishFromMessages(thread) === "GENERATE_NEW_MUSIC",
+        music: musicWish === "GENERATE_NEW_MUSIC",
       });
-      if (live.catalogPriced && quote.priced) livePriceHc = quote.totalHc;
+      if (live.catalogPriced && quote.priced && (!intent.perfumeCommercial || live.shots.every((shot) => shot.seconds <= 16))) livePriceHc = quote.totalHc;
     } catch {
       // The standard proposal stays available if this plan has no supported live price.
     }
@@ -151,11 +173,14 @@ export async function POST(request: Request) {
     earlier: thread.slice(0, -1),
     knownStyle: proposal.style[0] ?? null,
   });
-  const universal = planUniversalDirectorTurn({
+  const universalPlan = planUniversalDirectorTurn({
     message: thread.at(-1) ?? "",
     present: { messages: thread, library: merged },
   });
-  const memory = ownerId ? await loadDirectorMemory(ownerId) : null;
+  const universal = compoundEdit || intent.perfumeCommercial
+    ? { ...universalPlan, capability: null, missing: [], hc: insight.totalHc, requiresApproval: true, ...(publicQuoteUnavailable ? { executionAvailable: false as const } : {}), replyNl: [proposal.summary, publicQuoteUnavailable].filter(Boolean).join(" ") }
+    : universalPlan;
+  const memory = await memoryPromise;
   const memoryNames = memory?.characters.map((item) => item.name) ?? [];
   const requestText = thread.join("\n");
   const convertedPortrait = (canonical: string) => {
@@ -163,13 +188,13 @@ export async function POST(request: Request) {
       ?? { id: "", name: canonical };
     return ownedRealisticVariantReady(findOwnedRealisticVariant(memory?.characters ?? [], original));
   };
-  if (/(designer)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && !convertedPortrait("DESIGNER")) {
+  if (!intent.perfumeCommercial && /(designer)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && !convertedPortrait("DESIGNER")) {
     proposal.questions.push("DESIGNER Realistisch ontbreekt. Ik stel die variant eerst voor. Er start nog geen betaalde generatie.");
   }
   if (/(rasta)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && !convertedPortrait("Rasta")) {
     proposal.questions.push("RASTA Realistisch ontbreekt. Ik stel die variant eerst voor. Er start nog geen betaalde generatie.");
   }
-  if (/(designer)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && convertedPortrait("DESIGNER")) {
+  if (!intent.perfumeCommercial && /(designer)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && convertedPortrait("DESIGNER")) {
     proposal.questions.push("DESIGNER Realistisch staat al in de bibliotheek. Toon dat bestaande portret eerst. Er start geen nieuwe generatie.");
   }
   if (/(rasta)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && convertedPortrait("Rasta")) {
@@ -203,7 +228,8 @@ export async function POST(request: Request) {
     message: findIdentityGroup(memory?.characters ?? [], latestMessage) ? latestMessage : `${variantHistory}\n${latestMessage}`.trim(),
     characters: memory?.characters ?? [],
   });
-  if (variantTurn.replyNl) proposal.questions.push(variantTurn.replyNl);
+  if (variantTurn.replyNl && !(intent.perfumeCommercial && intent.parts.includes("remove_music"))) proposal.questions.push(variantTurn.replyNl);
+  if (publicQuoteUnavailable && body?.quoteForPublicChat === true) proposal.questions.push(publicQuoteUnavailable);
   return NextResponse.json({
     ok: true,
     proposal,
@@ -214,7 +240,7 @@ export async function POST(request: Request) {
     memory,
     variantTurn,
     availableHc,
-    ...(body?.quoteForPublicChat === true ? { livePriceHc } : {}),
+    ...(body?.quoteForPublicChat === true ? { livePriceHc, publicQuoteUnavailable } : {}),
     isolatedWallet,
     filmBudgets,
     musicStoryboard,

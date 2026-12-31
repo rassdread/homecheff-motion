@@ -280,7 +280,9 @@ export async function storageQuotaBlockedResponse(
 export async function reserveUserStorage(
   userId: string,
   bytes: number,
-  ttlMs = RESERVATION_TTL_MS
+  ttlMs = RESERVATION_TTL_MS,
+  /** Optional server-generated ID for an upload namespace bound to this hold. */
+  reservationId?: string
 ): Promise<{ ok: true; reservationId: string } | { ok: false; response: NextResponse }> {
   const requested = Math.max(0, Math.floor(bytes));
   if (requested === 0) return { ok: true, reservationId: "" };
@@ -311,6 +313,7 @@ export async function reserveUserStorage(
     if (!decision.allowed) return { ok: false as const, decision };
     const row = await tx.studioStorageReservation.create({
       data: {
+        id: reservationId,
         userId,
         bytes: BigInt(requested),
         status: "HELD",

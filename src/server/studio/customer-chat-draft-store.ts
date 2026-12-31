@@ -3,6 +3,7 @@
  * Session storage is only a cache.
  */
 
+import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { emptyChatProductionDraft, type ChatProductionDraft } from "@/lib/studio-chat-production-draft";
 
@@ -29,6 +30,12 @@ export async function saveCustomerChatDraft(ownerId: string, projectId: string, 
       select: { studioHandoffJson: true, updatedAt: true },
     });
     if (!project) throw new Error("PROJECT_NOT_FOUND");
+    const stored = asRecord(asRecord(project.studioHandoffJson).chatProductionDraft);
+    if (draft.repliesByTurn && stored.repliesByTurn && Array.isArray(stored.conversation) &&
+      stored.conversation.length >= draft.conversation.length &&
+      draft.conversation.every((message, index) => message === (stored.conversation as unknown[])[index])) {
+      return { ...emptyChatProductionDraft(), ...(stored as ChatProductionDraft), projectId, paidStarted: false };
+    }
     const saved = await prisma.animationProject.updateMany({
       where: { id: projectId, ownerId, updatedAt: project.updatedAt },
       data: {
@@ -55,7 +62,7 @@ export async function readLatestCustomerChatDraft(ownerId: string): Promise<Chat
   return { ...emptyChatProductionDraft(), ...(stored as ChatProductionDraft), projectId: project.id, paidStarted: false };
 }
 
-export async function ensureCustomerChatProject(ownerId: string, title: string, projectId?: string): Promise<string> {
+export async function ensureCustomerChatProject(ownerId: string, title: string, projectId?: string, sessionId?: string): Promise<string> {
   if (projectId) {
     const owned = await prisma.animationProject.findFirst({
       where: { id: projectId, ownerId },
@@ -63,7 +70,17 @@ export async function ensureCustomerChatProject(ownerId: string, title: string, 
     });
     if (owned) return owned.id;
   }
-  void title;
+  if (sessionId && /^[a-f0-9-]{36}$/i.test(sessionId)) {
+    const id = createHash("sha256").update(`studio-chat:${ownerId}:${sessionId}`).digest("hex").slice(0, 25);
+    const project = await prisma.animationProject.upsert({
+      where: { id },
+      create: { id, ownerId, title, status: "draft", studioHandoffJson: { chatProductionDraft: emptyChatProductionDraft() } },
+      update: {},
+      select: { ownerId: true },
+    });
+    if (project.ownerId !== ownerId) throw new Error("PROJECT_NOT_FOUND");
+    return id;
+  }
   const created = await prisma.animationProject.create({
     data: {
       ownerId,

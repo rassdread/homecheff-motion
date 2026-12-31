@@ -42,7 +42,9 @@ export function writeHomePicks(picks: LibraryPick[]) {
 
 function Thumb({ item }: { item: LibraryItem }) {
   if (item.previewUrl && item.kind !== "video" && item.kind !== "audio") {
-    return <span style={{ background: `center / cover no-repeat url(${JSON.stringify(item.previewUrl)})` }} />;
+    // Private previews intentionally keep their existing authenticated URL.
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={item.previewUrl} alt="" loading="lazy" decoding="async" />;
   }
   return <span>{item.kind === "video" ? "▶" : item.kind === "audio" ? "♪" : item.name.slice(0, 1)}</span>;
 }
@@ -304,11 +306,15 @@ export function LibraryPicker({
   locale,
   onClose,
   onUse,
+  acceptItem,
+  selectedIds,
 }: {
   role: StudioAssetRole;
   locale: string;
   onClose: () => void;
   onUse: (item: LibraryItem) => void;
+  acceptItem?: (item: LibraryItem) => boolean;
+  selectedIds?: readonly string[];
 }) {
   const [catalog, setCatalog] = useState<LibraryCatalog | null>(null);
   const [query, setQuery] = useState("");
@@ -331,7 +337,7 @@ export function LibraryPicker({
     return () => window.clearTimeout(handle);
   }, [catalog, query]);
 
-  const items = ((query.trim() && searchFor === query.trim() ? results : null) ?? catalog?.items ?? []).filter((item) => itemFitsRole(item, role));
+  const items = ((query.trim() && searchFor === query.trim() ? results : null) ?? catalog?.items ?? []).filter(acceptItem ?? ((item) => itemFitsRole(item, role)));
 
   return (
     <div className="s2-sheet-back" role="presentation" onClick={onClose}>
@@ -339,7 +345,7 @@ export function LibraryPicker({
         <div className="s2-handle" />
         <div className="s2-lib-head">
           <strong>{text(locale, "Uit mijn bibliotheek", "From my library")}</strong>
-          <button type="button" className="s2-quiet" onClick={onClose}>{text(locale, "Annuleren", "Cancel")}</button>
+          <button type="button" className="s2-quiet" onClick={onClose}>{selectedIds ? text(locale, "Klaar", "Done") : text(locale, "Annuleren", "Cancel")}</button>
         </div>
         <label className="s2-field">
           <span className="s2-muted">{text(locale, "Zoek in je bibliotheek", "Search your library")}</span>
@@ -348,7 +354,7 @@ export function LibraryPicker({
         {items.length === 0 ? <p className="s2-muted">{text(locale, "Niets gevonden voor deze keuze.", "Nothing matches this choice.")}</p> : null}
         <div className="s2-grid">
           {items.slice(0, 40).map((item) => (
-            <button key={item.key} type="button" className="s2-card s2-pick" onClick={() => onUse(item)}>
+            <button key={item.key} type="button" className="s2-card s2-pick" aria-pressed={selectedIds?.includes(item.id)} onClick={() => onUse(item)}>
               <div className="s2-vis s2-thumb"><Thumb item={item} /></div>
               <div className="s2-cap"><strong>{item.name}</strong></div>
             </button>

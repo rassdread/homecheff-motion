@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
-import { draftFromConversation, type ChatProductionDraft, type CreativeModelProposal } from "@/lib/studio-chat-production-draft";
+import { chatRepliesForTurns, draftFromConversation, type ChatProductionDraft, type CreativeModelProposal } from "@/lib/studio-chat-production-draft";
+import { buildCustomerProposal } from "@/lib/studio-2-customer-proposal";
+import { prisma } from "@/lib/prisma";
 import { creativeUserPrompt, liveCreativeChatAllowed } from "@/lib/studio-chat-creative";
 import { quoteMotion1080p, quoteViduLipsync } from "@/lib/studio-2-customer-prices";
 import { activeActionHc } from "@/lib/studio-production-price-catalog";
@@ -34,24 +36,28 @@ export async function POST(request: Request) {
     draft?: ChatProductionDraft;
     live?: boolean;
     title?: string;
+    proposalOnly?: boolean;
+    sessionId?: string;
+    locale?: "nl" | "en";
   } | null;
   const messages = Array.isArray(body?.messages) ? body.messages.filter((item) => typeof item === "string") : [];
   const requestedProjectId = body?.projectId?.trim() || body?.draft?.projectId?.trim() || "";
-  let continuedProjectId = requestedProjectId;
-  if (!continuedProjectId && messages.length > 1) {
-    const latest = await readLatestCustomerChatDraft(user.id);
-    if (latest?.projectId && latest.conversation?.[0] && latest.conversation[0] === messages[0]) {
-      continuedProjectId = latest.projectId;
-    }
-  }
-  const projectId = continuedProjectId || await ensureCustomerChatProject(user.id, body?.title?.trim() || "Studio-chatconcept", requestedProjectId || undefined);
+  const projectId = requestedProjectId || await ensureCustomerChatProject(user.id, body?.title?.trim().slice(0, 100) || "Studio-chatconcept", undefined,
+    body?.proposalOnly && typeof body.sessionId === "string" ? body.sessionId : undefined);
   const previous = body?.draft ?? await readCustomerChatDraft(user.id, projectId);
+  if (body?.proposalOnly && requestedProjectId && !previous) {
+    const owned = await prisma.animationProject.findFirst({ where: { id: projectId, ownerId: user.id }, select: { id: true } });
+    if (!owned) return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
+  }
+  if (body?.proposalOnly && previous?.repliesByTurn && previous.conversation.length >= messages.length
+    && messages.every((message, index) => previous.conversation[index] === message)) {
+    return NextResponse.json({ ok: true, draft: previous, projectId, providerCalls: 0, hcReserved: 0, hcConsumed: 0 });
+  }
   let proposal: CreativeModelProposal | null = null;
   let providerCalls = 0;
   let followUpQuestion: string | null = null;
   if (body?.live === true && liveCreativeChatAllowed(user.email) && messages.length) {
     const { createHash } = await import("node:crypto");
-    const { prisma } = await import("@/lib/prisma");
     const library = await prisma.studioCharacter.findMany({
       where: { ownerId: user.id },
       select: { id: true, name: true, description: true, visualKeywords: true },
@@ -98,7 +104,12 @@ export async function POST(request: Request) {
   const { presentForDirectorPlan } = await import("@/server/studio/director-plan-present");
   const { requestsSemanticVideoAnalysis } = await import("@/lib/studio-semantic-video-analysis");
   let deterministic = "";
-  if (/schort|apron/i.test(lastMessage) && /chef|cheff|plaat|qc|kwaliteit/i.test(lastMessage)) {
+  if (body?.proposalOnly) {
+    if (!proposal?.summary) {
+      deterministic = buildCustomerProposal({ messages, locale: body.locale === "en" ? "en" : "nl" }).summary;
+      draft.summary = deterministic;
+    }
+  } else if (/schort|apron/i.test(lastMessage) && /chef|cheff|plaat|qc|kwaliteit/i.test(lastMessage)) {
     deterministic = brandRepairChatReply({
       plateText: "HomeCheff CHEF",
       authorizedReferenceText: "HomeCheff CHEF",
@@ -120,8 +131,14 @@ export async function POST(request: Request) {
       deterministic = planned.replyNl;
     }
   }
-  const studioReply = [proposal?.summary, followUpQuestion, deterministic].filter(Boolean).join(" ");
-  if (studioReply) {
+  const studioReply = [...new Set([proposal?.summary, followUpQuestion, deterministic].filter(Boolean))].join(" ");
+  if (body?.proposalOnly && messages.length) {
+    const replies = previous ? [...chatRepliesForTurns(previous)] : [];
+    while (replies.length < messages.length) replies.push("");
+    replies[messages.length - 1] = studioReply;
+    draft.studioReplies = replies;
+    draft.repliesByTurn = true;
+  } else if (studioReply) {
     const replies = [...(draft.studioReplies ?? [])];
     if (replies[replies.length - 1] !== studioReply) replies.push(studioReply);
     draft.studioReplies = replies;

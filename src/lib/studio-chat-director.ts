@@ -7,6 +7,8 @@
 import { parseCustomerClothingInstruction } from "@/lib/studio-live-clothing";
 import { parseFlashbackInstruction } from "@/lib/studio-live-flashback";
 import { classifyMusicAdjustment, classifyMusicIntent } from "@/lib/studio-music-intent";
+import { readCustomerIntent } from "@/lib/studio-2-customer-intent";
+import { requestsElectronicMusic, requestsMusicRemoval } from "@/lib/studio-music-request";
 
 export type ChatDirectorIntent =
   | "new_idea"
@@ -104,6 +106,26 @@ export function planChatDirectorTurn(input: {
   const intent = classifyChatDirectorIntent(input.message, input.earlier);
   const clothing = parseCustomerClothingInstruction(input.message);
   const known = conversationText(input.message, input.earlier);
+  const production = readCustomerIntent([...(input.earlier ?? []), input.message].join("\n"));
+  const musicRemoved = requestsMusicRemoval(input.message);
+  const directPlan = musicRemoved || ((intent === "new_idea" || intent === "music_choice" || intent === "other" || intent === "subtitles")
+    && (production.perfumeCommercial || (production.keepExistingPicture && production.parts.includes("voice_over")) || requestsElectronicMusic(input.message)));
+  if (directPlan) {
+    return {
+      intent,
+      summaryNl: musicRemoved ? "Ik haal alleen de muziek uit het voorstel. De andere keuzes blijven staan."
+        : production.keepExistingPicture ? "Ik behoud de beeldmontage en plan de gevraagde ondertiteling en audiolagen apart."
+        : production.perfumeCommercial ? "Ik werk de parfumcommercial uit op basis van je volledige briefing."
+        : "Ik volg je voorkeur voor passende elektronische muziek.",
+      followUpQuestion: null,
+      choices: [],
+      changesPicture: false,
+      changesVoice: !musicRemoved && production.keepExistingPicture && production.parts.includes("voice_over"),
+      changesMusicOnly: musicRemoved && !readCustomerIntent(input.message).parts.some((part) => part === "subtitles" || part === "voice_over"),
+      paidGenerationAllowed: false,
+      prepareTemplate: false,
+    };
+  }
   if (intent === "new_idea") {
     const business = input.knownBusiness
       || (/restaurant/.test(known) ? "je restaurant" : null)

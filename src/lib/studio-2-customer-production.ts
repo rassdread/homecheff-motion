@@ -26,7 +26,7 @@ export type PlannedShot = {
   generate: string[];
   providerActions: string[];
   providerCost: "unpriced" | "local" | "reuse";
-  customerPrice: "missing" | "local" | "reuse";
+  customerPrice: "catalog" | "missing" | "local" | "reuse";
   origin: "existing-still" | "new-generation" | "local-assembly";
 };
 
@@ -124,7 +124,7 @@ export function planCustomerRun(input: { proposal: CustomerProposal; messages: s
   const text = input.messages.join("\n");
   const intent = readCustomerIntent(text);
   const episode = input.proposal.episode;
-  const musicVolume = musicVolumeFrom(text);
+  const musicVolume = intent.parts.includes("remove_music") ? 0 : musicVolumeFrom(text);
   const speaker = speakerOf(text);
   const partial = intent.workflow === "edit_video" && (speaker != null || intent.parts.includes("music_level") || intent.parts.includes("replace_scene"));
   const shots = episode ? episodeShots(episode) : input.proposal.shots.map((shot, index) => ({
@@ -140,10 +140,10 @@ export function planCustomerRun(input: { proposal: CustomerProposal; messages: s
     motion: shot.reuse ? "reuse" as const : "new" as const,
     lipsync: shot.lipsync,
     reuse: shot.reuse ? ["existing-media"] : [],
-    generate: shot.lipsync === "one-face" ? ["motion", "lipsync"] : shot.reuse ? [] : ["picture"],
+    generate: shot.id.startsWith("perfume-") ? ["picture", "motion"] : shot.lipsync === "one-face" ? ["motion", "lipsync"] : shot.reuse ? [] : ["picture"],
     providerActions: shot.lipsync === "one-face" ? ["vidu img2video", "vidu lip-sync"] : [],
     providerCost: shot.reuse ? "reuse" as const : "unpriced" as const,
-    customerPrice: shot.reuse ? "reuse" as const : "missing" as const,
+    customerPrice: shot.reuse ? "reuse" as const : shot.id.startsWith("perfume-") && input.proposal.totalKnown ? "catalog" as const : "missing" as const,
     origin: shot.reuse ? "existing-still" as const : "new-generation" as const,
   }));
   const payloads: SanitizedPayload[] = episode
@@ -180,14 +180,18 @@ export function planCustomerRun(input: { proposal: CustomerProposal; messages: s
     speech: shots.map((shot) => shot.speech),
     musicVolume,
     speaker,
+    costs: input.proposal.costs.map(({ action, hc }) => ({ action, hc })),
   };
+  const audioGenerations = !episode && (intent.perfumeCommercial || intent.keepExistingPicture)
+    ? input.proposal.costs.filter((cost) => cost.action === "voice_generation" || cost.action === "music_generation").map((cost) => cost.action)
+    : [];
   return {
     kind: partial && episode ? "partial" : episode ? "simulation" : "proposal",
     summary: episode?.title ?? input.proposal.summary,
     shots,
     payloads,
-    reused: episode?.reused ?? [],
-    generations: shots.flatMap((shot) => shot.generate),
+    reused: episode?.reused ?? (intent.keepExistingPicture && intent.workflow === "edit_video" ? ["existing-picture"] : []),
+    generations: [...shots.flatMap((shot) => shot.generate), ...audioGenerations],
     questions,
     commercialBlocked: missingPrice || !input.proposal.totalKnown,
     blockReason: missingPrice ? "Nieuwe beweging, lipsync of spraak heeft geen goedgekeurde klantprijs." : "",

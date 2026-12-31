@@ -4,8 +4,9 @@
  */
 
 import { canonicalCharacterName, characterVariantKind } from "@/lib/studio-character-production-lock";
+import { readCustomerIntent } from "@/lib/studio-2-customer-intent";
 
-export type VariantLibraryCharacter = { id: string; name: string };
+export type VariantLibraryCharacter = { id: string; name: string; description?: string | null };
 
 export type RequestedVisualStyle = "realistic" | "original" | "transformation" | "unspecified";
 
@@ -70,6 +71,11 @@ export function proposalCharactersFromLibrary(text: string, characters: VariantL
   const named = namedLibraryCharacters(text, characters);
   if (!named.length) return [];
   const style = requestedVisualStyle(text);
+  if (style === "realistic" && /\bdesigner\b/i.test(text) && readCustomerIntent(text).perfumeCommercial) {
+    return named.filter((character) => canonicalCharacterName(character.name) === "DESIGNER"
+      && characterVariantKind(character.name) === "realistic"
+      && !/wacht op betaalde goedkeuring/i.test(character.description ?? ""));
+  }
   const canonicals = [...new Set(named.map((character) => canonicalCharacterName(character.name)))];
   const selected: VariantLibraryCharacter[] = [];
   for (const canonical of canonicals) {

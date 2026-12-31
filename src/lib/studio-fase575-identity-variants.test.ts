@@ -104,6 +104,31 @@ test("historical naming differences still resolve to the same identity", () => {
   assert.equal(recovered?.id, designerRealistic.id);
 });
 
+test("perfume production offers only solo realistic portraits; named affiliate plates still resolve", () => {
+  const withSmoke = {
+    ...designerRealistic,
+    appearanceMemory: upsertCharacterLook(designerRealistic.appearanceMemory, {
+      id: "affiliate-plate-smoke",
+      name: "Fotorealistische gezamenlijke rookplaat",
+      style: "fotorealistisch",
+      imageUrl: "/api/studio/library/media/smoke",
+      clothing: "", hair: "", accessories: "", isDefault: false, status: "candidate",
+    }),
+  };
+  const message = "Maak een luxe parfumcommercial van 8 seconden met DESIGNER Realistisch. Behoud haar bestaande krullen. Voeg passende elektronische muziek toe.";
+  const proposal = planCharacterVariantTurn({ message, characters: [library[0]!, withSmoke] });
+  assert.equal(proposal.selected?.characterId, designerRealistic.id);
+  assert.equal(proposal.selected?.lookId, null);
+  assert.equal(proposal.reuse, true);
+  assert.equal(proposal.targetedEdit, false);
+  assert.equal(proposal.hc, 0);
+  assert.deepEqual(proposal.change, []);
+  assert.ok(proposal.keep.includes("bestaande krullen"));
+  assert.equal(proposal.variants.some(({ name, lookId }) => /mascot|rookplaat/i.test(name) || lookId === "affiliate-plate-smoke"), false);
+  const affiliate = planCharacterVariantTurn({ message: "Gebruik affiliate-plate-smoke bij de affiliatefilm met CHEFF, DESIGNER en RASTA.", characters: [library[0]!, withSmoke] });
+  assert.equal(affiliate.selected?.lookId, "affiliate-plate-smoke");
+});
+
 test("the latest named character wins when an earlier chat already mentioned another identity", () => {
   const group = findIdentityGroup(
     [

@@ -9,6 +9,7 @@ import { readCustomerIntent } from "@/lib/studio-2-customer-intent";
 import type { ProposalReference } from "@/lib/studio-2-customer-proposal";
 import { HOMECHEFF_SERIES_CHARACTER_IDS, isHomeCheffOwnerEmail } from "@/lib/studio-homecheff-brand-voice";
 import { namedLibraryCharacters, proposalCharactersFromLibrary } from "@/lib/studio-character-variant-selection";
+import { musicWishFromMessages } from "@/lib/studio-music-intent";
 
 export async function matchOwnedEpisodeLibrary(ownerId: string, text: string): Promise<ProposalReference[]> {
   const intent = readCustomerIntent(text);
@@ -21,7 +22,7 @@ export async function matchOwnedEpisodeLibrary(ownerId: string, text: string): P
     ? { OR: [{ ownerId }, { id: { in: [...HOMECHEFF_SERIES_CHARACTER_IDS] } }] }
     : { ownerId };
   const [characters, locations, assets] = await Promise.all([
-    prisma.studioCharacter.findMany({ where: characterWhere, select: { id: true, name: true, slug: true } }),
+    prisma.studioCharacter.findMany({ where: characterWhere, select: { id: true, name: true, slug: true, description: true } }),
     prisma.studioLocation.findMany({ where: { ownerId }, select: { id: true, name: true, slug: true } }),
     prisma.studioLibraryAsset.findMany({
       where: { ownerId, sourceKind: "local_steve_link" },
@@ -29,6 +30,7 @@ export async function matchOwnedEpisodeLibrary(ownerId: string, text: string): P
     }),
   ]);
   const folded = text.toLocaleLowerCase("nl");
+  const musicWish = musicWishFromMessages([text]);
   const named = namedLibraryCharacters(text, characters);
   const selected = proposalCharactersFromLibrary(text, characters);
   const fallback = /^(cheff|designer|rasta|sergio|tuin)$/;
@@ -49,7 +51,10 @@ export async function matchOwnedEpisodeLibrary(ownerId: string, text: string): P
   }
   for (const asset of assets) {
     const title = asset.title.toLocaleLowerCase("nl");
-    if ((asset.family === "music" || title.includes("reggae")) && /muziek|reggae|music/.test(folded)) references.push({ kind: "audio", id: asset.id, name: asset.title });
+    if ((asset.family === "music" || title.includes("reggae"))
+      && !intent.parts.includes("remove_music")
+      && musicWish !== "GENERATE_NEW_MUSIC"
+      && (musicWish === "SELECT_LIBRARY_MUSIC" || (sequel && /muziek|reggae|music/.test(folded)))) references.push({ kind: "audio", id: asset.id, name: asset.title });
     else if (asset.family === "voice" && (/stem|voice/.test(folded) || sequel)) references.push({ kind: "audio", id: asset.id, name: asset.title });
     else if ((asset.family === "brand" || title.includes("logo")) && /logo|huisstijl|merk/.test(folded)) references.push({ kind: "brand", id: asset.id, name: asset.title });
   }

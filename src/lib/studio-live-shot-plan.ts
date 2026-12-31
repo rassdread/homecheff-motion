@@ -197,7 +197,7 @@ export function planLiveShots(input: { messages: string[]; title?: string | null
     }),
     acting: actingForLine({ speaker: shot.speaker, speech: shot.speech, subtitle: shot.subtitle }),
   }));
-  const poseNames = input.identity?.finalPose.enabled
+  const poseNames = input.identity?.finalPose.enabled && !generic.shots.some((shot) => shot.id.startsWith("perfume-"))
     ? input.identity.characters.filter((character) => input.identity!.finalPose.characterIds.includes(character.id)).map((character) => character.name)
     : [];
   if (poseNames.length) {

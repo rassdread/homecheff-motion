@@ -4,6 +4,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { requestsElectronicMusic, requestsFittingMusic, requestsMusicRemoval } from "@/lib/studio-music-request";
 
 export const MUSIC_INTENTS = [
   "KEEP_EXISTING_MUSIC",
@@ -83,7 +84,7 @@ export function isMusicVolumeInstruction(message: string): boolean {
 
 export function classifyMusicAdjustment(message: string): MusicAdjustmentKind {
   const text = folded(message);
-  if (/zonder muziek|muziek (eraf|weg)|verwijder de muziek|geen muziek/.test(text)) return "remove";
+  if (requestsMusicRemoval(text)) return "remove";
   if (/andere muziek|nieuwe muziek|andere stijl|maak (de )?muziek opnieuw|nieuwe variant/.test(text)) return "replace";
   if (/ducking|zachter tijdens het praten|zachter tijdens spraak/.test(text)) return "ducking";
   if (/muziek.{0,24}(zachter|harder)|(zachter|harder).{0,24}muziek|volume/.test(text)) return "volume";
@@ -96,10 +97,10 @@ export function classifyMusicAdjustment(message: string): MusicAdjustmentKind {
 
 export function classifyMusicIntent(message: string): MusicIntent | null {
   const text = folded(message);
-  if (/zonder muziek|muziek (eraf|weg)|verwijder de muziek|geen muziek/.test(text)) return "REMOVE_MUSIC";
+  if (requestsMusicRemoval(text)) return "REMOVE_MUSIC";
   if (/eigen muziek|upload.*muziek|mijn eigen nummer/.test(text)) return "UPLOAD_OWN_MUSIC";
   if (/tiktok/.test(text) && /muziek|nummer|track/.test(text)) return "SELECT_TIKTOK_MUSIC";
-  if (/bibliotheek|bestaande muziek|zelfde muziek als de vorige|nummer dat ik net heb opgeslagen|opgeslagen nummer/.test(text)) return "SELECT_LIBRARY_MUSIC";
+  if (/(?:muziek|music|nummer|track)[^.!?\n]{0,40}(?:bibliotheek|library)|(?:bibliotheek|library)[^.!?\n]{0,40}(?:muziek|music|nummer|track)|bestaande muziek|zelfde muziek als de vorige|nummer dat ik net heb opgeslagen|opgeslagen nummer/.test(text)) return "SELECT_LIBRARY_MUSIC";
   if (/zelfde muziek|houd de muziek|behoud de muziek|gebruik dezelfde muziek/.test(text)) return "KEEP_EXISTING_MUSIC";
   if (/nieuwe muziek|andere muziek|laat (nieuwe )?muziek maken|drie voorbeelden|kerstreggae|caribbean christmas|jamaican christmas/.test(text)) {
     return "GENERATE_NEW_MUSIC";
@@ -168,11 +169,28 @@ export function staleStandaloneMusicMustNotWin(input: {
 }
 
 export function musicWishFromMessages(messages: string[]): MusicIntent {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const intent = classifyMusicIntent(messages[index] ?? "");
+  const turns = messages.flatMap((message) => message.split(/\n+/));
+  for (let index = turns.length - 1; index >= 0; index -= 1) {
+    const text = turns[index] ?? "";
+    const intent = classifyMusicIntent(text);
     if (intent) return intent;
+    if (requestsElectronicMusic(text) || requestsFittingMusic(text)) return "GENERATE_NEW_MUSIC";
   }
   return "KEEP_EXISTING_MUSIC";
+}
+
+export function productionMusicPrompt(messages: string[], selectedTitle?: string | null): string {
+  const musicTurn = messages.flatMap((message) => message.split(/\n+/)).reverse().find((text) =>
+    classifyMusicIntent(text) != null || requestsElectronicMusic(text) || requestsFittingMusic(text));
+  if (musicTurn && requestsElectronicMusic(musicTurn)) {
+    return "Instrumental refined electronic soundtrack, warm restrained synth textures, a precise understated pulse and a clean ending; no vocals, leave room for dialogue.";
+  }
+  if (selectedTitle) return `Instrumental ${selectedTitle}, no vocals, leave room for dialogue`;
+  if (messages.some((text) => /kerst|christmas|reggae/i.test(text))) {
+    return "Instrumental reggae Christmas groove, warm offbeat guitar, light drums, festive and relaxed, no vocals, no cartoon stingers";
+  }
+  return "Instrumental background soundtrack with a clean opening and ending, no vocals, leave room for dialogue. Follow the production brief:\n"
+    + messages.join("\n").slice(0, 1000);
 }
 
 export function carryStandaloneMusic(input: {

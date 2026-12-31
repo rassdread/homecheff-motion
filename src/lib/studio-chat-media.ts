@@ -5,7 +5,8 @@
 
 export const CHAT_ADD_KINDS = [
   { id: "photos", nl: "Foto's", en: "Photos", accept: "image/jpeg,image/png,image/webp,image/gif" },
-  { id: "videos", nl: "Video's", en: "Videos", accept: "video/mp4,video/webm,video/quicktime" },
+  { id: "videos", nl: "Video's om te bewerken", en: "Videos to edit", accept: "video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm" },
+  { id: "video-reference", nl: "Videoreferenties", en: "Video references", accept: "video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm" },
   { id: "audio", nl: "Audio", en: "Audio", accept: "audio/*" },
   { id: "characters", nl: "Personages", en: "Characters", accept: "" },
   { id: "library", nl: "Bibliotheek", en: "Library", accept: "" },
@@ -15,12 +16,30 @@ export const CHAT_ADD_KINDS = [
 export type ChatMediaCard = {
   assetId: string;
   fileName: string;
-  kind: "image" | "video" | "audio" | "character" | "brand";
+  kind: import("@/lib/studio-2-library").LibraryItemKind;
   mimeType: string | null;
   durationSeconds: number | null;
   previewUrl: string | null;
   progress: number;
+  role?: "edit" | "reference" | "product" | "outfit" | "start" | "middle" | "end";
+  segment?: number;
+  variantId?: string;
+  state?: "uploading" | "processing" | "ready" | "error";
+  error?: string;
 };
+
+export function readChatMedia(storage: Pick<Storage, "getItem">, key: string): ChatMediaCard[] {
+  try {
+    const saved: unknown = JSON.parse(storage.getItem(key) ?? "null");
+    return Array.isArray(saved) ? saved.filter((item) => item?.assetId && item.progress === 100) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeChatMedia(storage: Pick<Storage, "setItem">, key: string, cards: ChatMediaCard[]) {
+  storage.setItem(key, JSON.stringify(cards.filter((item) => item.progress === 100)));
+}
 
 export function chatMediaKind(mimeType: string | null | undefined, fileName = ""): ChatMediaCard["kind"] {
   const mime = (mimeType ?? "").toLowerCase();

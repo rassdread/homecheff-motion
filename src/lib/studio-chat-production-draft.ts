@@ -50,6 +50,7 @@ export type ChatProductionDraft = {
   uploads: ChatUpload[];
   conversation: string[];
   studioReplies?: string[];
+  repliesByTurn?: boolean;
   projectId: string | null;
   paidStarted: false;
   source: "customer" | "model" | "simulation";
@@ -266,10 +267,11 @@ export function draftFromConversation(
       studioReplies: [...(previous.studioReplies ?? [])],
     }
     : emptyChatProductionDraft();
-  for (const message of messages) {
-    const text = message.trim();
-    if (!text) continue;
-    if (!draft.conversation.includes(text)) draft.conversation.push(text);
+  const incoming = messages.map((message) => message.trim()).filter(Boolean);
+  const hasSavedPrefix = draft.conversation.every((message, index) => incoming[index] === message);
+  for (const text of hasSavedPrefix ? incoming.slice(draft.conversation.length) : incoming) {
+    if (!hasSavedPrefix && draft.conversation.includes(text)) continue;
+    draft.conversation.push(text);
     if (/akkoord,? zet klaar|zet klaar/i.test(text)) continue;
     if (!draft.idea && text.length > 8) {
       draft.idea = text;
@@ -278,6 +280,9 @@ export function draftFromConversation(
     draft = applyFollowUp(draft, text);
   }
   if (modelProposal) draft = applyCreativeProposal(draft, modelProposal, modelProposal.scenes?.length ? "model" : draft.source);
+  if (/\b(zonder muziek|geen muziek|without music|no (background )?music|muziek (eraf|weg))\b/i.test(incoming.at(-1) ?? "")) {
+    draft.music = "Zonder muziek";
+  }
   const concrete = /(foto|photo|commercial|reclame|aflevering|episode|personages|characters|logo|ondertitel|taalversie|scène|scene|realistische versie)/i.test(draft.idea);
   if (!draft.business && !draft.audience && draft.idea && !concrete) {
     draft.missing = missingFrom({
@@ -310,7 +315,21 @@ export function startFreshProductionSession(): string {
   if (typeof window === "undefined") return "server";
   const created = crypto.randomUUID();
   window.sessionStorage.setItem(SESSION_KEY, created);
+  for (const key of ["hc-chat-director", "hc-studio-chat-replies", "hc-continuity-note", "hc-studio-home-picks", "hc-studio-pending-item"]) {
+    window.sessionStorage.removeItem(key);
+  }
   return created;
+}
+
+export function chatRepliesForTurns(draft: Pick<ChatProductionDraft, "conversation" | "studioReplies" | "repliesByTurn">): string[] {
+  const replies = draft.studioReplies ?? [];
+  if (draft.repliesByTurn || replies.length === draft.conversation.length) return replies;
+  // Old drafts stored only non-empty replies, without the original turn IDs.
+  return replies.length ? [...draft.conversation.slice(1).map(() => ""), replies.at(-1) ?? ""] : [];
+}
+
+export function studioChatSessionKey(name: string, projectId?: string | null): string {
+  return `${name}:${currentStudioOwnerId()}:${ensureProductionSessionId()}:${projectId ?? "chat"}`;
 }
 
 export const STUDIO_OWNER_STORAGE_KEY = "hc-studio-owner-id";

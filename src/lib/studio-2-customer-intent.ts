@@ -6,6 +6,7 @@
 
 import { readActingRemark } from "@/lib/studio-2-acting-profile";
 import { foldCustomerSpelling } from "@/lib/studio-2-intent-layers";
+import { requestsElectronicMusic, requestsMusicRemoval } from "@/lib/studio-music-request";
 
 export const STUDIO_CUSTOMER_THREAD_KEY = "hc-studio-customer-thread";
 
@@ -54,8 +55,8 @@ function domainsOf(text: string): string[] {
   const folded = text.toLocaleLowerCase("nl");
   const domains: string[] = [];
   if (/€\s?\d/.test(folded)) domains.push("price");
-  if (/(muziek|music)/.test(folded)) domains.push("music");
-  if (/(ondertitel|gesproken|vanavond|morgen)/.test(folded)) domains.push("speech");
+  if (/(muziek|music|soundtrack)/.test(folded)) domains.push("music");
+  if (/(ondertitel|subtitle|voice[- ]?over|gesproken|vanavond|morgen)/.test(folded)) domains.push("speech");
   if (/(polo|blouse|schoen|baret|haar|kapsel|outfit|kleding|armen|uitstraling|charman)/.test(folded)) domains.push("look");
   if (/(atelier|tuin|locatie|water geven|hakken)/.test(folded)) domains.push("direction");
   if (domains.length === 0) domains.push("other");
@@ -63,7 +64,10 @@ function domainsOf(text: string): string[] {
 }
 
 function isNewProductionBrief(text: string): boolean {
-  return /^(maak|ik wil|graag)\b/i.test(text.trim()) && /(video|film|commercial|aflevering|reclame)/i.test(text);
+  const request = normalizeCustomerText(text);
+  if (replacesScene(request) || languageVersion(request) || combinesMedia(request)) return false;
+  if (editsExistingPicture(request)) return /\b(?:video|film|filmpje)\b/.test(request) && !requestsMusicRemoval(request);
+  return createsVideo(request) && !/^(?:maak (?:deze|de) video|make (?:this|the) video)\b/.test(request);
 }
 
 /**
@@ -74,25 +78,24 @@ function isNewProductionBrief(text: string): boolean {
  */
 export function currentProposalMessages(messages: string[]): string[] {
   const latest = new Map<string, string>();
-  const briefs: string[] = [];
-  for (const text of messages) {
-    if (!text.trim() || isKeepInstruction(text)) continue;
+  const briefs: Array<{ index: number; text: string }> = [];
+  let brief: { index: number; text: string } | null = null;
+  for (const [index, text] of messages.entries()) {
+    if (!text.trim() || (isKeepInstruction(text) && !requestsMusicRemoval(text))) continue;
+    if (isNewProductionBrief(text)) {
+      brief = { index, text };
+      continue;
+    }
     const domains = domainsOf(text);
     if (domains.length === 1 && domains[0] === "other") {
-      if (isNewProductionBrief(text) && briefs.length > 0) briefs.length = 0;
-      briefs.push(text);
+      briefs.push({ index, text });
       continue;
     }
     for (const domain of domains) latest.set(domain, text);
   }
-  const seen = new Set<string>();
-  const current: string[] = [];
-  for (const text of [...briefs, ...latest.values()]) {
-    if (seen.has(text)) continue;
-    seen.add(text);
-    current.push(text);
-  }
-  return current;
+  const active = new Set([...briefs.map(({ index }) => index), ...[...latest.values()].map((text) => messages.lastIndexOf(text))]);
+  if (brief) active.add(brief.index);
+  return [...new Set(messages.filter((_, index) => active.has(index)))];
 }
 
 export type CustomerWorkflow =
@@ -109,6 +112,7 @@ export type CustomerPart =
   | "voice_over"
   | "speak"
   | "music"
+  | "remove_music"
   | "music_level"
   | "subtitles"
   | "onscreen_text"
@@ -152,6 +156,10 @@ export type CustomerIntent = {
   editorFocus: EditorFocus | null;
   needsExistingMedia: boolean;
   sceneNumber: number | null;
+  musicStyle: "electronic" | null;
+  keepExistingPicture: boolean;
+  perfumeCommercial: boolean;
+  preserveCurlyHair: boolean;
 };
 
 export type ChatDestination =
@@ -213,11 +221,21 @@ function createsVideo(text: string): boolean {
     return false;
   }
   const made =
-    /(promotievideo|reclamevideo|instagramvideo|bedrijfsfilm|bedrijfsvideo|productvideo|promotiefilm|productcommercial|fotorealistische video|realistische video|video vanuit een foto|\bfilmpje\b|\been video\b|\ba video\b|\bnieuwe video\b|\been film\b|\ba film\b|\bfilm\b|affiliatefilm|commercial|\breclame\b|\bpromo\b|\bpromotion\b|\bpromotie\b|\baflevering\b|\bepisode\b|\bgesprek\b|\bconversation\b)/.test(
+    /(promotievideo|reclamevideo|instagramvideo|bedrijfsfilm|bedrijfsvideo|productvideo|promotiefilm|productcommercial|fotorealistische video|realistische video|video vanuit een foto|\bfilmpje\b|\been video\b|\ba video\b|\bnieuwe video\b|\bfilm\b|affiliatefilm|commercial|\breclame\b|\bpromo\b|\bpromotion\b|\bpromotie\b|\baflevering\b|\bepisode\b|\bgesprek\b|\bconversation\b)/.test(
       text,
     );
   const verb = /\b(maak(?:en)?|make|create|produceer|laat|have|let|wil|willen|want)\b/.test(text);
-  return made && verb;
+  return (made && verb) || /\b(?:maak|make|create|produceer)\b[^.!?]{0,40}\bvideo\b/.test(text);
+}
+
+function editsExistingPicture(text: string): boolean {
+  const keepPicture = /\b(?:behoud|bewaar|houd|laat|keep|retain|leave)\b[^.!?\n]{0,32}\b(?:beelden?|videobeeld|beeldmateriaal|picture|visuals?|footage)\b[^.!?\n]{0,30}\b(?:hetzelfde|gelijk|zoals|staan|ongewijzigd|unchanged|same|intact)\b|\b(?:hetzelfde beeld|dezelfde beelden|dezelfde video|same picture|same footage|same visuals)\b/.test(text);
+  const editSource = /\b(?:(?:deze|bestaande|huidige|this|existing|current)\s+(?:video|film|filmpje)|(?:video|film|filmpje)\s+(?:aanpassen|bewerken|edit))\b/.test(text);
+  return keepPicture || (editSource && /\b(?:ondertitel\w*|subtitles?|voice[- ]?over|muziek|music|bewer\w+|pas|edit|adjust|voeg|add)\b/.test(text));
+}
+
+export function preservesExistingCurlyHair(value: string): boolean {
+  return /\b(?:behoud|bewaar|laat|houd|keep|retain|preserve|leave|met behoud van)\b[^.!?\n]{0,80}\b(?:krul\w*|curls?|curly hair)\b|\b(?:bestaande|huidige|existing|current)\s+(?:\w+\s+){0,3}(?:krul\w*|curls?|curly hair)\b|\b(?:krul\w*|curls?|curly hair)\b[^.!?\n]{0,30}\b(?:blijv\w*|behouden|ongewijzigd|unchanged|remain)\b/i.test(value);
 }
 
 function adjustsExistingMusic(text: string): boolean {
@@ -287,7 +305,7 @@ function newImage(text: string): boolean {
 
 function detectLocale(text: string, hint?: "nl" | "en"): "nl" | "en" {
   if (hint) return hint;
-  const dutch = /\b(maak|mijn|een|het|met|van|deze|laat|grappig|stem|foto|personage)\b/.test(text);
+  const dutch = /\b(maak|mijn|een|het|met|van|deze|laat|grappig|stem|foto|personage|zonder|muziek|ondertiteling)\b/.test(text);
   const english = /\b(make|my|the|with|this|let|funny|voice|photo|create|character)\b/.test(text);
   if (dutch && !english) return "nl";
   if (english && !dutch) return "en";
@@ -305,13 +323,22 @@ function walksOrTalks(text: string): boolean {
 export function readCustomerIntent(requestText: string, localeHint?: "nl" | "en"): CustomerIntent {
   const request = foldCustomerSpelling(normalizeCustomerText(requestText));
   const locale = detectLocale(request, localeHint);
+  const turns = requestText.split(/\n+/).map((text) => foldCustomerSpelling(normalizeCustomerText(text)));
+  const musicTurn = turns.reverse().find((text) => requestsMusicRemoval(text) || /(muziek|music|reggae|soundtrack)/.test(text));
+  const removeMusic = Boolean(musicTurn && requestsMusicRemoval(musicTurn));
+  const musicStyle = musicTurn && requestsElectronicMusic(musicTurn) ? "electronic" : null;
+  const keepExistingPicture = editsExistingPicture(request) && !combinesMedia(request) && !replacesScene(request);
+  const perfumeCommercial = /\b(?:parfum(?:commercial|reclame|video)?|perfume)\b/.test(request) && createsVideo(request) && !keepExistingPicture;
   const parts = new Set<CustomerPart>();
   if (has(request, /(personages|characters|cartoonpersonages|mascotte|mascot|mijzelf|myself)/) && !has(request, /(zonder personages|without characters|geen personages)/)) parts.add("characters");
   if (has(request, /(eigen stem|own voice|mijn stem|my voice|dezelfde stem|\bstem\b|\bstemmen\b|\bvoices\b)/)) parts.add("voice");
-  if (has(request, /(voice-over|voice over)/)) parts.add("voice_over");
+  if (has(request, /\bvoice[- ]?over\b/)) parts.add("voice_over");
   if (has(request, /(praten|praat|pratend|spreek|spreken|uitleg|explain|talk|talking|speak|gesprek|conversation)/) || has(request, /(legt|leggen).{0,48}uit/) || changesSpokenLine(request)) parts.add("speak");
-  if (has(request, /(muziek|music|reggae)/) && !adjustsExistingMusic(request)) parts.add("music");
-  if (adjustsExistingMusic(request) || (has(request, /(muziek|music)/) && has(request, /(zachter|softer|harder|louder|quieter|stoppen|pauze)/))) parts.add("music_level");
+  if (removeMusic) parts.add("remove_music");
+  else {
+    if ((musicStyle || (musicTurn && !adjustsExistingMusic(musicTurn))) && musicTurn) parts.add("music");
+    if (adjustsExistingMusic(request) || (has(request, /(muziek|music)/) && has(request, /(zachter|softer|harder|louder|quieter|stoppen|pauze)/))) parts.add("music_level");
+  }
   if (has(request, /(ondertitel|subtitle)/)) parts.add("subtitles");
   if (has(request, /(website|webadres)/)) parts.add("website");
   if (has(request, /(tekst in beeld|on-screen text|title card)/)) parts.add("onscreen_text");
@@ -345,9 +372,9 @@ export function readCustomerIntent(requestText: string, localeHint?: "nl" | "en"
     parts.add("dialogue");
   }
 
-  const secondsMatch = request.match(/(\d{1,3})\s*(seconden|seconds|sec\b)/);
-  const seconds = secondsMatch ? Number(secondsMatch[1]) : null;
-  const aspect = parts.has("vertical") ? "9:16" : has(request, /(liggend|landscape|16:9)/) ? "16:9" : null;
+  const secondsMatch = request.match(/\b(\d{1,3}|acht|eight)(?:\s*[-–]\s*|\s*)(?:seconde(?:n)?|second(?:s)?|sec\b|s\b)/);
+  const seconds = secondsMatch ? (Number(secondsMatch[1]) || NUMBER_WORDS[secondsMatch[1]] || null) : null;
+  const aspect = has(request, /(liggend|landscape|16:9)/) ? "16:9" : parts.has("vertical") || perfumeCommercial ? "9:16" : null;
   const language = has(request, /(engels|english)/) ? "en" : has(request, /(nederlands|dutch)/) ? "nl" : null;
 
   let workflow: CustomerWorkflow = "new_video";
@@ -356,14 +383,16 @@ export function readCustomerIntent(requestText: string, localeHint?: "nl" | "en"
   else if (replacesScene(request) && !createsVideo(request)) workflow = "edit_video";
   else if (languageVersion(request)) workflow = "language_version";
   else if (combinesMedia(request)) workflow = "combine_media";
+  else if (keepExistingPicture || (removeMusic && !createsVideo(request))) workflow = "edit_video";
   else if (newCharacter(request)) workflow = "new_character";
   else if (explainsAfterPhoto(request) || walksOrTalks(request) || createsVideo(request)) workflow = "new_video";
   else if (newImage(request)) workflow = "new_image";
   else if (has(request, /(ondertitel|subtitle|tekst|logo|website|korter|trim|shorter|prijs|eindkaart)/)) workflow = "edit_video";
 
   let editorFocus: EditorFocus | null = null;
-  if (workflow === "edit_video" && !parts.has("replace_scene")) {
-    if (parts.has("music_level") || has(request, /(muziek|music)/)) editorFocus = "music";
+  const compoundAudioEdit = parts.has("voice_over") && (parts.has("subtitles") || parts.has("music"));
+  if (workflow === "edit_video" && !parts.has("replace_scene") && !compoundAudioEdit) {
+    if (parts.has("music_level") || parts.has("remove_music") || has(request, /(muziek|music)/)) editorFocus = "music";
     else if (parts.has("subtitles")) editorFocus = "subtitle";
     else if (has(request, /(korter|trim|shorter|inkort)/)) editorFocus = "trim";
     else if (parts.has("logo")) editorFocus = "logo";
@@ -383,6 +412,10 @@ export function readCustomerIntent(requestText: string, localeHint?: "nl" | "en"
     editorFocus,
     needsExistingMedia,
     sceneNumber: sceneNumberOf(request),
+    musicStyle,
+    keepExistingPicture,
+    perfumeCommercial,
+    preserveCurlyHair: preservesExistingCurlyHair(requestText),
   };
 }
 

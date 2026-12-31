@@ -38,11 +38,12 @@ import { marketplacePromptHint, mayUseMarketplaceItem, type MarketplaceItem } fr
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
 import { planChatDirectorTurn } from "@/lib/studio-chat-director";
 import { runChatCapabilityTurn } from "@/lib/studio-chat-capability-client";
-import { requestsLocalMontage } from "@/lib/studio-chat-media";
+import { chatMediaKind, readChatMedia, requestsLocalMontage, writeChatMedia } from "@/lib/studio-chat-media";
+import { uploadStudioLibraryMedia } from "@/lib/studio-chat-upload";
 import { LocalMontageProgress } from "./local-montage-progress";
 import { studioEditorUrl } from "@/lib/studio-production-editor";
 import type { LocalMontageJobStatus } from "@/lib/studio-local-montage-status";
-import { bindStudioOwnerId, chatDraftStorageKey, currentChatDraftScope, draftFromConversation, ensureProductionSessionId, filledTemplateHref, readActiveChatDraft, rememberActiveChatDraft, startFreshProductionSession } from "@/lib/studio-chat-production-draft";
+import { bindStudioOwnerId, chatDraftStorageKey, currentChatDraftScope, draftFromConversation, ensureProductionSessionId, filledTemplateHref, readActiveChatDraft, rememberActiveChatDraft, startFreshProductionSession, studioChatSessionKey } from "@/lib/studio-chat-production-draft";
 import { resolveRegenFreedom, type RegenFreedomMode } from "@/lib/studio-regen-freedom";
 import { commercialProfileForOwner, customerCommercialProfile, HOMECHEFF_SERIES_COMMERCIAL_PROFILE, type CommercialProfile } from "@/lib/studio-commercial-roles";
 import { STUDIO_PUBLIC_CHAT_PROPOSAL, STUDIO_PUBLIC_CHAT_RETURN_TO, takePublicChatDraft } from "@/lib/studio-public-chat-handoff";
@@ -361,11 +362,7 @@ export default function StudioHomePage() {
   useEffect(() => {
     let active = true;
     const resumesPublicChat = `${window.location.pathname}${window.location.search}` === STUDIO_PUBLIC_CHAT_RETURN_TO;
-    const owner = resumesPublicChat
-      ? fetchAuthSessionJson().then(({ user }) => user?.isActive ? user.id : null)
-      : fetch("/api/me/account", { cache: "no-store" })
-        .then((response) => response.json() as Promise<{ id?: string; user?: { id?: string } }>)
-        .then((body) => body.id ?? body.user?.id ?? null);
+    const owner = fetchAuthSessionJson().then(({ user }) => user?.isActive ? user.id : null);
     void owner
       .then((ownerId) => {
         if (!active) return;
@@ -401,33 +398,24 @@ export default function StudioHomePage() {
   }, [router]);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const resumeProjectId = params.get("projectId") ?? "";
+    if (params.get("newChat") === "1") {
+      startFreshProductionSession();
+      window.sessionStorage.removeItem(STUDIO_SELECTION_KEY);
+      window.sessionStorage.removeItem(STUDIO_FILM_CONCEPT_KEY);
+      publishSelection();
+      for (const event of ["hc-studio-home-picks", "hc-studio-home-prompt", "hc-studio-pending-item"]) {
+        window.dispatchEvent(new Event(event));
+      }
+      queueMicrotask(() => { setSelectedMusic(null); setAttachments([]); setNotice(""); setPendingCapability(null); });
+      router.replace("/studio/app");
+    }
     window.sessionStorage.removeItem(STUDIO_HOME_PROMPT_KEY);
     window.sessionStorage.removeItem("hc-chat-production-draft");
     window.localStorage.removeItem("hc-chat-production-draft");
     window.sessionStorage.removeItem("hc-studio-draft:new:latest");
     window.sessionStorage.removeItem("hc-studio-draft-history:new:latest");
     window.sessionStorage.removeItem("hc-studio-customer-thread:new");
-    const raw = window.localStorage.getItem(chatDraftStorageKey(currentChatDraftScope(resumeProjectId || null)));
-    let storedProjectId = resumeProjectId;
-    try {
-      const stored = raw ? JSON.parse(raw) as { projectId?: string | null; conversation?: string[]; summary?: string } : null;
-      storedProjectId = stored?.projectId ?? resumeProjectId;
-      if (stored?.summary) queueMicrotask(() => setNotice(stored.summary ?? ""));
-    } catch {
-      storedProjectId = resumeProjectId;
-    }
-    if (!storedProjectId) return;
-    const query = `?projectId=${encodeURIComponent(storedProjectId)}`;
-    void fetch(`/api/studio/customer-chat-draft${query}`)
-      .then((response) => response.json())
-      .then((body: { draft?: { summary?: string; conversation?: string[]; projectId?: string | null } }) => {
-        if (!body.draft) return;
-        window.localStorage.setItem(chatDraftStorageKey(currentChatDraftScope(body.draft.projectId)), JSON.stringify(body.draft));
-        if (body.draft.summary) setNotice(body.draft.summary);
-      })
-      .catch(() => undefined);
-  }, []);
+  }, [router]);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const presetId = params.get("preset");
@@ -718,19 +706,31 @@ export default function StudioHomePage() {
   }
 
   function addFiles(files: File[]) {
-    void Promise.all(files.map(async (file) => {
+    const key = studioChatSessionKey("hc-studio-chat-media", selection?.id);
+    for (const file of files) void (async () => {
       const support = fileSupport(file.name);
       const text = support.readable ? await file.text() : null;
-      const item = attachmentFromName(file.name, chatText, text);
-      if (support.upload !== "library") return item;
-      const body = new FormData();
-      body.set("file", file);
-      const response = await fetch("/api/studio/library/media", { method: "POST", body });
-      const payload = await response.json().catch(() => null) as { asset?: { id?: string } } | null;
-      item.libraryId = response.ok ? payload?.asset?.id ?? null : null;
-      if (!response.ok) item.support = "refused";
-      return item;
-    })).then((items) => setAttachments((current) => [...current, ...items]));
+      const item = { ...attachmentFromName(file.name, chatText, text), id: crypto.randomUUID(), progress: support.upload === "library" ? 0 : undefined };
+      setAttachments((current) => [...current, item]);
+      if (support.upload !== "library") return;
+      try {
+        const asset = await uploadStudioLibraryMedia(file, (progress) => {
+          setAttachments((current) => current.map((row) => row.id === item.id ? { ...row, progress: Math.min(99, progress) } : row));
+        }, en);
+        const kind = chatMediaKind(asset.mimeType ?? file.type, file.name);
+        const media = readChatMedia(window.sessionStorage, key);
+        if (!media.some((row) => row.assetId === asset.id)) writeChatMedia(window.sessionStorage, key, [...media, {
+          assetId: asset.id, kind, fileName: asset.title || file.name, role: kind === "video" ? "edit" : item.role === "product" ? "product" : undefined,
+          mimeType: asset.mimeType ?? file.type, previewUrl: asset.previewUrl ?? null, durationSeconds: asset.durationSeconds ?? null,
+          progress: 100, state: "ready",
+        }]);
+        setAttachments((current) => current.map((row) => row.id === item.id ? { ...row, libraryId: asset.id, progress: 100 } : row));
+      } catch (error) {
+        setAttachments((current) => current.map((row) => row.id === item.id ? {
+          ...row, support: "refused", progress: undefined, error: error instanceof Error ? error.message : (en ? "Upload failed." : "Upload mislukt."),
+        } : row));
+      }
+    })();
   }
 
   const chatText = selection ? draft.prompt : prompt;
@@ -922,6 +922,22 @@ export default function StudioHomePage() {
         }}
         onSubmit={(event) => {
           event.preventDefault();
+          const text = chatText.trim();
+          if (!text) return;
+          const wantsTikTokMusic = tiktokAllowed && (
+            /\btik[\s-]?tok\b|\btrending\b|\bviraal\b|\bviral\b/i.test(text) ||
+            (tiktokChatTracks.length > 0 && /^(?:beluister|preview|vorige muziek|eerste|tweede|derde|nummer\s+[123])\b/i.test(text))
+          );
+          if (!selection && !selectedMusic && !wantsTikTokMusic) {
+            const key = customerThreadStorageKey(null, ensureProductionSessionId());
+            const entries = parseCustomerThread(window.sessionStorage.getItem(key));
+            if (!window.sessionStorage.getItem(homePromptStorageKey(ensureProductionSessionId()))?.trim()) return;
+            window.sessionStorage.setItem(key, JSON.stringify(appendCustomerThread(entries, { id: crypto.randomUUID(), text })));
+            setPrompt("");
+            window.dispatchEvent(new Event("hc-studio-customer-thread"));
+            router.push("/studio/app/proposal");
+            return;
+          }
           const active = selection && draft.prompt !== draft.appliedPrompt
             ? { ...applySharedEdit(draft, draft.prompt), appliedPrompt: draft.prompt }
             : draft;
@@ -939,7 +955,7 @@ export default function StudioHomePage() {
             selectedTitle: selection?.title ?? null,
             separateAudio: selection?.separateAudio === true,
           });
-          const tiktokIntent = tiktokAllowed ? readTikTokMusicIntent(chatText) : { matched: false, wantsRestore: false, wantsPreview: false, keepVoiceAndSfx: false, pickIndex: null, style: null, season: null };
+          const tiktokIntent = wantsTikTokMusic ? readTikTokMusicIntent(chatText) : { matched: false, wantsRestore: false, wantsPreview: false, keepVoiceAndSfx: false, pickIndex: null, style: null, season: null };
           const recovered = local.patches.some((patch) => patch.setting === "scenarioVersion") || local.questions.length > 0 || /productieconcept blijft/.test(local.summary);
           void (async () => {
           const soundProjectId = selection?.id || new URLSearchParams(window.location.search).get("edit");
@@ -1085,12 +1101,7 @@ export default function StudioHomePage() {
           const director = planChatDirectorTurn({ message: chatText, earlier });
           window.sessionStorage.setItem("hc-chat-director", JSON.stringify(director));
           setDirectorChoices(director.choices);
-          const startsNewProduction = directorIntent === "new_idea"
-            || directorIntent === "reuse_characters"
-            || directorIntent === "sequel"
-            || directorIntent === "style_conversion";
-          if (startsNewProduction) startFreshProductionSession();
-          const storedDraft = startsNewProduction ? null : (() => {
+          const storedDraft = (() => {
             try {
               return JSON.parse(window.localStorage.getItem(chatDraftStorageKey(currentChatDraftScope())) ?? "null") as ReturnType<typeof draftFromConversation> | null;
             } catch {
@@ -1098,15 +1109,15 @@ export default function StudioHomePage() {
             }
           })();
           const production = storedDraft
-            ? draftFromConversation([chatText], storedDraft)
-            : draftFromConversation(startsNewProduction ? [chatText] : [...earlier, chatText]);
+            ? draftFromConversation([...earlier, chatText], storedDraft)
+            : draftFromConversation([...earlier, chatText]);
           rememberActiveChatDraft({ ...production, projectId: storedDraft?.projectId ?? production.projectId });
           const persistChat = fetch("/api/studio/customer-chat-draft", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               projectId: storedDraft?.projectId ?? undefined,
-              messages: startsNewProduction ? [chatText] : [...earlier, chatText],
+              messages: [...earlier, chatText],
               title: production.summary || "Studio-chatconcept",
               live: true,
             }),
@@ -1217,16 +1228,6 @@ export default function StudioHomePage() {
             } catch {
               // The remembered music still opens the proposal.
             }
-          } else if (tiktokAllowed && chatText.trim()) {
-            try {
-              const trend = await fetch(`/api/studio/tiktok/trending?q=${encodeURIComponent(chatText)}`, { cache: "no-store" });
-              const trendBody = (await trend.json()) as { ok?: boolean; tracks?: Array<{ title: string; artist: string; rankPosition: number }> };
-              if (trendBody.ok && trendBody.tracks?.[0]) {
-                setNotice(`${en ? "Matching music from the measured TikTok list" : "Passende muziek uit de gemeten TikTok-lijst"}: ${trendBody.tracks.slice(0, 3).map((track) => `${track.title} — ${track.artist}`).join(" · ")}.`);
-              }
-            } catch {
-              // Idea-first creation continues without invented trend claims.
-            }
           }
           router.push("/studio/app/proposal");
           })();
@@ -1237,8 +1238,16 @@ export default function StudioHomePage() {
           {attachments.map((file) => (
             <li key={file.id} className="s2-chip">
               <strong title={file.name}>{file.name.length > 22 ? `${file.name.slice(0, 20)}…` : file.name}</strong>
-              <span>{file.support === "refused" ? (en ? "Not readable yet" : "Nog niet uitleesbaar") : customerRoleLabel(file.role, en ? "en" : "nl")}</span>
-              <button type="button" className="s2-quiet" aria-label={en ? `Remove ${file.name}` : `Verwijder ${file.name}`} onClick={() => setAttachments((current) => current.filter((item) => item.id !== file.id))}>×</button>
+              <span role="status">{file.error || (file.progress != null && file.progress < 100
+                ? (file.progress === 99 ? (en ? "Saving and checking…" : "Opslaan en controleren…") : `${Math.round(file.progress)}%`)
+                : customerRoleLabel(file.role, en ? "en" : "nl"))}</span>
+              <button type="button" className="s2-quiet" disabled={file.progress != null && file.progress < 100} aria-label={en ? `Remove ${file.name}` : `Verwijder ${file.name}`} onClick={() => {
+                if (file.libraryId) {
+                  const key = studioChatSessionKey("hc-studio-chat-media", selection?.id);
+                  writeChatMedia(window.sessionStorage, key, readChatMedia(window.sessionStorage, key).filter((row) => row.assetId !== file.libraryId));
+                }
+                setAttachments((current) => current.filter((item) => item.id !== file.id));
+              }}>×</button>
             </li>
           ))}
         </ul>
@@ -1274,7 +1283,7 @@ export default function StudioHomePage() {
                 setMarketplaceNote(en ? "HomeCheff listings could not be loaded." : "HomeCheff-aanbod kon niet worden geladen.");
               });
           }}>{en ? "Use from HomeCheff" : "Gebruik vanuit HomeCheff"}</button>
-          <button className="s2-primary" type="submit">{en ? "Send" : "Stuur"}</button>
+          <button className="s2-primary" type="submit" disabled={attachments.some((file) => file.progress != null && file.progress < 100)}>{en ? "Send" : "Stuur"}</button>
         </div>
       </form>
       {notice ? <p>{notice}</p> : null}
@@ -1800,9 +1809,11 @@ export default function StudioHomePage() {
           locale={locale}
           onClose={() => setPicking(null)}
           onUse={(item) => {
-            replaceHomePick(picking.id, picking.role, item);
-            setPicking(null);
+            const slotId = `${picking.id}:${item.id}`;
+            if (readPicks().some((pick) => pick.slotId === slotId)) clearHomePick(slotId);
+            else replaceHomePick(slotId, picking.role, item);
           }}
+          selectedIds={picks.filter((pick) => pick.role === picking.role).map((pick) => pick.item.id)}
         />
       ) : null}
     </main>

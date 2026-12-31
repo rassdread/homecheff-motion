@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { useLocale } from "@/i18n/client";
 import { currentProposalMessages, customerThreadStorageKey, parseCustomerThread, STUDIO_CUSTOMER_THREAD_KEY } from "@/lib/studio-2-customer-intent";
 import { STUDIO_FILM_CONCEPT_KEY } from "@/lib/studio-film-concept";
@@ -12,7 +12,7 @@ import type { ChatPriceInsight } from "@/lib/studio-chat-price-insight";
 import type { DirectorConversation } from "@/lib/studio-director-conversation";
 import { applyTurnToDraft, interpretationRoute, planCustomerTurn } from "@/lib/studio-2-customer-ai";
 import { planChatDirectorTurn, type ChatDirectorTurn } from "@/lib/studio-chat-director";
-import { christmasLogicAllowed, draftFromConversation, ensureProductionSessionId, filledTemplateHref, readActiveChatDraft, rememberActiveChatDraft } from "@/lib/studio-chat-production-draft";
+import { chatRepliesForTurns, christmasLogicAllowed, draftFromConversation, ensureProductionSessionId, filledTemplateHref, readActiveChatDraft, rememberActiveChatDraft, studioChatSessionKey, type ChatProductionDraft } from "@/lib/studio-chat-production-draft";
 import { episode3ChristmasVisitChoices } from "@/lib/studio-live-clothing";
 import { isEventSoundInstruction } from "@/lib/studio-event-sfx";
 import { isMusicVolumeInstruction } from "@/lib/studio-music-intent";
@@ -37,12 +37,12 @@ import { LIVE_LOOK_ORDER_KEY } from "@/lib/studio-2-look-order";
 import { useRouter } from "next/navigation";
 import { StudioMusicCard } from "@/components/studio-2/studio-music-card";
 import { StudioMusicPreview } from "@/components/studio-2/studio-music-preview";
-import { readRememberedMusic, readRememberedMusicConceptId, rememberMusicConceptId, rememberSelectedMusic, type SelectedMusic } from "@/lib/studio-selected-music";
+import { readRememberedMusic, rememberMusicConceptId, rememberSelectedMusic, type SelectedMusic } from "@/lib/studio-selected-music";
 import type { MusicStoryboard } from "@/lib/studio-music-storyboard";
 import type { MusicConceptRecord } from "@/lib/studio-music-concept";
 import { StudioMusicStoryboardPanel } from "@/components/studio-2/studio-music-storyboard-panel";
 import { StudioChatAddMenu } from "@/components/studio-2/studio-chat-add-menu";
-import { requestsLocalMontage, requestsSemanticVideoAnalysis, type ChatMediaCard } from "@/lib/studio-chat-media";
+import { readChatMedia, requestsLocalMontage, requestsSemanticVideoAnalysis, writeChatMedia, type ChatMediaCard } from "@/lib/studio-chat-media";
 import { runChatCapabilityTurn } from "@/lib/studio-chat-capability-client";
 import { LocalMontageProgress } from "../local-montage-progress";
 import type { LocalMontageJobStatus } from "@/lib/studio-local-montage-status";
@@ -146,6 +146,10 @@ function readPublicChatSource() {
   return `${window.location.pathname}${window.location.search}` === STUDIO_PUBLIC_CHAT_PROPOSAL;
 }
 
+function scopedRepliesKey() {
+  return studioChatSessionKey("hc-studio-chat-replies", readProposalSelection()?.id);
+}
+
 function writeThread(messages: string[]) {
   const projectId = readProposalSelection()?.id ?? null;
   const current = parseCustomerThread(window.sessionStorage.getItem(customerThreadStorageKey(projectId)));
@@ -194,7 +198,7 @@ function subscribeDirector(onStoreChange: () => void) {
 }
 
 function readDirector(): ChatDirectorTurn | null {
-  const stored = window.sessionStorage.getItem("hc-chat-director") ?? "";
+  const stored = readProposalSelection() ? window.sessionStorage.getItem("hc-chat-director") ?? "" : "";
   const first = readThread()[0] ?? "";
   const raw = `${stored}\n${first}`;
   if (raw === directorRaw) return directorCache;
@@ -301,19 +305,27 @@ export default function CustomerProposalPage() {
     readThread,
     () => EMPTY_MESSAGES,
   );
-  const current = currentProposalMessages(messages);
+  const current = useMemo(() => selection ? currentProposalMessages(messages) : messages, [messages, selection]);
   const currentKey = current.join("\n");
   const fromPublicChat = useSyncExternalStore(() => () => undefined, readPublicChatSource, () => false);
   const storedDirector = useSyncExternalStore(subscribeDirector, readDirector, () => null);
   const [followUp, setFollowUp] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
   const [studioReplies, setStudioReplies] = useState<string[]>([]);
+  const [chatSaveError, setChatSaveError] = useState(false);
+  const [retryChatSave, setRetryChatSave] = useState(0);
+  const chatThreadRef = useRef<HTMLElement | null>(null);
   const [productLayout, setProductLayout] = useState<ProductLayout>(() => emptyLayout(LAMP_PRODUCTS));
   const [productNote, setProductNote] = useState("");
   const [chatMedia, setChatMedia] = useState<ChatMediaCard[]>([]);
+  const [mediaStorageKey, setMediaStorageKey] = useState("");
+  const readyMediaKey = JSON.stringify(chatMedia.filter((item) => item.progress === 100));
+  const readyMedia = useMemo(() => JSON.parse(readyMediaKey) as ChatMediaCard[], [readyMediaKey]);
   const [noteHistory, setNoteHistory] = useState<NoteHistory>(emptyNoteHistory);
-  const [plan, setPlan] = useState<PlanResponse | null>(null);
+  const [planResult, setPlan] = useState<PlanResponse | null>(null);
   const [quotedKey, setQuotedKey] = useState("");
+  const planKey = JSON.stringify([current, selection?.id, picks, readyMedia]);
+  const plan = quotedKey === planKey ? planResult : null;
   const [variantEditPreview, setVariantEditPreview] = useState<string | null>(null);
   const [variantEditNote, setVariantEditNote] = useState("");
   const [reviewPlateUrls, setReviewPlateUrls] = useState<string[]>([]);
@@ -358,6 +370,17 @@ export default function CustomerProposalPage() {
   const [activeLine, setActiveLine] = useState("hello");
   const [musicVolume, setMusicVolume] = useState(0.28);
   useEffect(() => {
+    if (readPublicChatSource()) return;
+    const key = studioChatSessionKey("hc-studio-chat-media", readProposalSelection()?.id);
+    queueMicrotask(() => {
+      setChatMedia(readChatMedia(window.sessionStorage, key));
+      setMediaStorageKey(key);
+    });
+  }, []);
+  useEffect(() => {
+    if (mediaStorageKey) writeChatMedia(window.sessionStorage, mediaStorageKey, chatMedia);
+  }, [mediaStorageKey, chatMedia]);
+  useEffect(() => {
     // A resumed public idea is already in its own session-scoped thread.
     // Do not replace it with a previous project or the latest server draft.
     if (readPublicChatSource()) return;
@@ -379,40 +402,43 @@ export default function CustomerProposalPage() {
         })
         .catch(() => undefined);
     }
+    const controller = new AbortController();
+    const initialThread = readThread();
+    const sessionId = ensureProductionSessionId();
+    const stillCurrent = () => !controller.signal.aborted && sessionId === ensureProductionSessionId() && readThread() === initialThread;
     try {
-      const storedReplies = JSON.parse(window.sessionStorage.getItem("hc-studio-chat-replies") ?? "[]") as string[];
+      const storedReplies = JSON.parse(window.sessionStorage.getItem(scopedRepliesKey()) ?? "[]") as string[];
       if (Array.isArray(storedReplies) && storedReplies.length) {
-        queueMicrotask(() => setStudioReplies(storedReplies.filter((item) => typeof item === "string")));
+        queueMicrotask(() => { if (stillCurrent()) setStudioReplies(storedReplies.filter((item) => typeof item === "string")); });
       }
     } catch {
       queueMicrotask(() => setStudioReplies([]));
     }
     try {
-      const stored = readActiveChatDraft<{ summary?: string; missing?: string[]; scenes?: Array<{ title: string; action: string }>; conversation?: string[]; studioReplies?: string[]; projectId?: string | null }>();
-      if (stored?.studioReplies?.length) queueMicrotask(() => setStudioReplies(stored.studioReplies!.filter((item) => typeof item === "string")));
+      const explicitProjectId = new URLSearchParams(window.location.search).get("projectId");
+      const cached = readActiveChatDraft<ChatProductionDraft>();
+      const stored = !explicitProjectId || explicitProjectId === cached?.projectId ? cached : null;
+      if (stored?.studioReplies?.length) queueMicrotask(() => {
+        if (stillCurrent() && !window.sessionStorage.getItem(scopedRepliesKey())) setStudioReplies(chatRepliesForTurns(stored));
+      });
       if (stored?.projectId) queueMicrotask(() => setConceptProjectId(stored.projectId ?? null));
-      if (stored?.summary) {
-        queueMicrotask(() => setProductNote([stored.summary, stored.scenes?.length ? stored.scenes.map((scene) => `${scene.title}: ${scene.action}`).join(" ") : ""].filter(Boolean).join(" ")));
-      }
-      if (stored?.conversation?.length) writeThread(stored.conversation.filter((line) => !stored.studioReplies?.includes(line)));
-      const resumeProjectId = stored?.projectId || new URLSearchParams(window.location.search).get("projectId") || "";
+      if (stored?.conversation?.length && !initialThread.length) queueMicrotask(() => {
+        if (stillCurrent()) writeThread(stored.conversation);
+      });
+      const resumeProjectId = explicitProjectId || stored?.projectId || "";
       if (resumeProjectId) queueMicrotask(() => setConceptProjectId(resumeProjectId));
-      const canResumeLatest = Boolean(stored?.conversation?.length || readThread().length);
-      if (!resumeProjectId && !canResumeLatest) return;
-      const query = resumeProjectId ? `?projectId=${encodeURIComponent(resumeProjectId)}` : "?resume=latest";
-      void fetch(`/api/studio/customer-chat-draft${query}`)
+      if (resumeProjectId && !stored && !initialThread.length) {
+      const query = `?projectId=${encodeURIComponent(resumeProjectId)}`;
+      void fetch(`/api/studio/customer-chat-draft${query}`, { signal: controller.signal, cache: "no-store" })
         .then((response) => response.json())
-        .then((body: { draft?: { summary?: string; missing?: string[]; conversation?: string[]; studioReplies?: string[]; projectId?: string | null } }) => {
-          if (!body.draft) return;
+        .then((body: { draft?: ChatProductionDraft }) => {
+          if (!body.draft || !stillCurrent()) return;
           rememberActiveChatDraft(body.draft);
-          if (body.draft.conversation?.length) writeThread(body.draft.conversation.filter((line) => !body.draft?.studioReplies?.includes(line)));
-          if (body.draft.studioReplies?.length) queueMicrotask(() => setStudioReplies(body.draft!.studioReplies ?? []));
-          if (body.draft.projectId) queueMicrotask(() => setConceptProjectId(body.draft!.projectId ?? null));
-          if (body.draft.summary) {
-            setProductNote(body.draft.summary);
-          }
+          setStudioReplies(chatRepliesForTurns(body.draft));
+          if (body.draft.conversation.length) writeThread(body.draft.conversation);
         })
         .catch(() => undefined);
+      }
     } catch {
       // The proposal stays usable without a stored chat draft.
     }
@@ -429,7 +455,60 @@ export default function CustomerProposalPage() {
         setNoteHistory(noteRemember(emptyNoteHistory(), saved, aligned.at(-1) ?? ""));
       });
     }
+    return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (selection || fromPublicChat || !messages.length) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("musicConcept")) return;
+    const previous = readActiveChatDraft<ChatProductionDraft>();
+    const explicit = params.get("projectId");
+    const scoped = !explicit || explicit === previous?.projectId ? previous : null;
+    if (scoped?.repliesByTurn && JSON.stringify(scoped.conversation) === JSON.stringify(messages)) return;
+    const controller = new AbortController();
+    const sessionId = ensureProductionSessionId();
+    const stillCurrent = () => !controller.signal.aborted && ensureProductionSessionId() === sessionId;
+    queueMicrotask(() => {
+      if (!stillCurrent()) return;
+      setChatBusy(true);
+      setChatSaveError(false);
+      void fetch("/api/studio/customer-chat-draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          messages,
+          projectId: explicit || scoped?.projectId || undefined,
+          sessionId,
+          title: messages[0]?.split("\n")[0]?.slice(0, 100),
+          locale: en ? "en" : "nl",
+          live: true,
+          proposalOnly: true,
+        }),
+      }).then(async (response) => {
+        if (!response.ok) throw new Error("CHAT_SAVE");
+        const { draft } = await response.json() as { draft?: ChatProductionDraft };
+        if (!draft?.projectId) throw new Error("CHAT_SAVE");
+        if (!stillCurrent()) return;
+        const replies = chatRepliesForTurns(draft);
+        rememberActiveChatDraft(draft);
+        window.sessionStorage.setItem(scopedRepliesKey(), JSON.stringify(replies));
+        setStudioReplies(replies);
+        setConceptProjectId(draft.projectId);
+      }).catch(() => {
+        if (stillCurrent()) setChatSaveError(true);
+      }).finally(() => {
+        if (stillCurrent()) setChatBusy(false);
+      });
+    });
+    return () => controller.abort();
+  }, [en, fromPublicChat, messages, retryChatSave, selection]);
+
+  useEffect(() => {
+    const thread = chatThreadRef.current;
+    if (thread) thread.scrollTop = thread.scrollHeight;
+  }, [messages, studioReplies]);
 
   async function confirmPerformance(message: string) {
     if (speechBusy || !selection) return;
@@ -702,7 +781,7 @@ export default function CustomerProposalPage() {
   }
 
   async function startLiveProduction() {
-    if (simulating || (fromPublicChat && (!confirmed || publicQuote !== "ready"))) return;
+    if (simulating || !confirmed || (fromPublicChat && publicQuote !== "ready") || (!fromPublicChat && !savedConcept && !canStartChatProduction)) return;
     setSimulating(true);
     setSimulationNote(en ? "Starting production…" : "Productie wordt gestart…");
     try {
@@ -712,9 +791,9 @@ export default function CustomerProposalPage() {
         body: JSON.stringify({
           live: true,
           confirmed: true,
-          messages: fromPublicChat ? currentKey.split("\n") : messages.length ? messages : [savedConcept?.request || editedStoryboard?.title || "O DENNENBOOM"],
+          messages: fromPublicChat ? current : messages.length ? messages : [savedConcept?.request || editedStoryboard?.title || "O DENNENBOOM"],
           quoteHash: "live",
-          approvedMaxHc: fromPublicChat ? plan?.livePriceHc : undefined,
+          approvedMaxHc: fromPublicChat || !savedConcept ? plan?.livePriceHc : undefined,
           title: fromPublicChat ? null : editedStoryboard?.title ?? savedConcept?.storyboard?.title ?? plan?.musicStoryboard?.title ?? null,
           projectId: fromPublicChat ? undefined : conceptProjectId || new URLSearchParams(window.location.search).get("projectId") || undefined,
           regenMode: window.localStorage.getItem("studio-regen-freedom") || "review_myself",
@@ -798,12 +877,14 @@ export default function CustomerProposalPage() {
   }
 
   useEffect(() => {
-    if (readPublicChatSource()) return;
-    const query = new URLSearchParams({ quote: "1", messages: current.join("\n") });
-    void fetch(`/api/studio/customer-production?${query.toString()}`, { cache: "no-store" })
+    if (readPublicChatSource() || !selection) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ quote: "1", messages: currentKey });
+    void fetch(`/api/studio/customer-production?${query.toString()}`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) return;
         const body = await response.json() as { shieldedQuote?: { totalHc?: number; note?: string } | null };
+        if (controller.signal.aborted) return;
         if (typeof body.shieldedQuote?.totalHc === "number") {
           setShieldedQuoteHc(body.shieldedQuote.totalHc);
           setShieldedQuoteNote(body.shieldedQuote.note ?? "");
@@ -813,18 +894,26 @@ export default function CustomerProposalPage() {
         }
       })
       .catch(() => undefined);
-  }, [currentKey]);
+    return () => controller.abort();
+  }, [currentKey, selection]);
 
   useEffect(() => {
     const publicSource = readPublicChatSource();
-    const conceptId = publicSource ? null : new URLSearchParams(window.location.search).get("musicConcept") || readRememberedMusicConceptId();
-    if (!currentKey && !conceptId) return;
+    const conceptId = publicSource ? null : new URLSearchParams(window.location.search).get("musicConcept");
+    if (!current.length && !conceptId) return;
     const controller = new AbortController();
     const references = [
       ...(selection ? [{ kind: "video" as const, id: selection.id, name: selection.title }] : []),
-      ...picks.map((pick) => ({ kind: pick.item.kind, id: pick.item.id, name: pick.item.name })),
+      ...picks.map((pick) => ({
+        kind: pick.item.kind, id: pick.item.id, name: pick.item.name,
+        role: ({
+          START_FRAME: "start", INTERMEDIATE_FRAME: "middle", END_FRAME: "end", PRODUCT_REFERENCE: "product",
+          CLOTHING_REFERENCE: "outfit", REFERENCE_ONLY: "reference",
+        } as Partial<Record<LibraryPick["role"], ChatMediaCard["role"]>>)[pick.role],
+      })),
+      ...readyMedia.map((item) => ({ kind: item.kind, id: item.assetId, name: item.fileName, role: item.role, segment: item.segment, variantId: item.variantId })),
     ];
-    const music = publicSource ? null : readRememberedMusic();
+    const music = conceptId || selection ? readRememberedMusic() : null;
     queueMicrotask(() => setSelectedMusic(music));
     if (conceptId) {
       rememberMusicConceptId(conceptId);
@@ -833,7 +922,7 @@ export default function CustomerProposalPage() {
         .then(async (response) => {
           if (!response.ok) return;
           const body = (await response.json()) as { project?: { studioHandoffJson?: MusicConceptRecord } };
-          if (body.project?.studioHandoffJson?.kind === "music-concept") {
+          if (!controller.signal.aborted && body.project?.studioHandoffJson?.kind === "music-concept") {
             const concept = body.project.studioHandoffJson;
             setSavedConcept(concept);
             setEditedStoryboard(concept.storyboard);
@@ -848,14 +937,14 @@ export default function CustomerProposalPage() {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        messages: currentKey ? currentKey.split("\n") : [savedConcept?.request || music?.title || "Muziekconcept"],
+        messages: current,
         latestMessage: messages.at(-1) ?? "",
         recentMessages: messages.slice(-8),
         references,
         locale: en ? "en" : "nl",
-        quoteForPublicChat: publicSource,
-        conceptId: publicSource ? null : window.sessionStorage.getItem(STUDIO_FILM_CONCEPT_KEY),
-        memory: publicSource ? null : JSON.parse(window.sessionStorage.getItem(STUDIO_CUSTOMER_MEMORY_KEY) || "null"),
+        quoteForPublicChat: publicSource || !selection,
+        conceptId: publicSource || !selection ? null : window.sessionStorage.getItem(STUDIO_FILM_CONCEPT_KEY),
+        memory: publicSource || !selection ? null : parseCustomerMemory(window.sessionStorage.getItem(STUDIO_CUSTOMER_MEMORY_KEY)),
         music,
         platforms: ["tiktok"],
         cast: selection?.id === "local-episode-onder-de-lampen"
@@ -869,17 +958,17 @@ export default function CustomerProposalPage() {
         const nextPlan = (await response.json()) as PlanResponse;
         if (controller.signal.aborted) return;
         setPlan(nextPlan);
-        setQuotedKey(currentKey);
+        setQuotedKey(planKey);
         setEditedStoryboard((current) => current ?? nextPlan.musicStoryboard ?? null);
         setError("");
         setConfirmed(false);
       })
       .catch((reason: unknown) => {
-        if (reason instanceof DOMException && reason.name === "AbortError") return;
+        if (controller.signal.aborted || (reason instanceof DOMException && reason.name === "AbortError")) return;
         setError(en ? "The proposal could not be made." : "Het voorstel kon niet worden gemaakt.");
       });
     return () => controller.abort();
-  }, [currentKey, picks, en, selection, planRefresh]);
+  }, [current, messages, picks, readyMedia, planKey, en, selection, planRefresh]);
 
   function rememberNote(text: string, message = "") {
     setProductNote(text);
@@ -888,7 +977,7 @@ export default function CustomerProposalPage() {
     if (text.trim()) {
       setStudioReplies((current) => {
         const next = current[current.length - 1] === text ? current : [...current, text];
-        window.sessionStorage.setItem("hc-studio-chat-replies", JSON.stringify(next));
+        window.sessionStorage.setItem(scopedRepliesKey(), JSON.stringify(next));
         return next;
       });
     }
@@ -897,10 +986,13 @@ export default function CustomerProposalPage() {
   function addFollowUp(event: FormEvent) {
     event.preventDefault();
     const next = followUp.trim();
-    if (!next || chatBusy) return;
+    if (!next || chatBusy || chatSaveError || readThread() !== messages) return;
     const earlier = messages;
     writeThread([...messages, next]);
     setFollowUp("");
+    setConfirmed(false);
+    setError("");
+    if (!selection && !savedConcept) return;
     if (parseLiveCaptionEdit(next) || parseLiveTimelineEdit(next)) {
       const projectId = selection?.id || conceptProjectId || new URLSearchParams(window.location.search).get("projectId");
       setPendingCapability(null);
@@ -977,7 +1069,7 @@ export default function CustomerProposalPage() {
           const nextReplies = [...current];
           while (nextReplies.length <= turnIndex) nextReplies.push("");
           nextReplies[turnIndex] = reply;
-          window.sessionStorage.setItem("hc-studio-chat-replies", JSON.stringify(nextReplies));
+          window.sessionStorage.setItem(scopedRepliesKey(), JSON.stringify(nextReplies));
           return nextReplies;
         });
       };
@@ -1117,8 +1209,15 @@ export default function CustomerProposalPage() {
   const correctionReady = Boolean(correction && correction.lineCount === 3 && correction.withinCeiling && correction.takes.some((take) => take.text.startsWith("Mon dieu… laat maar zien")));
   const visuals = selection?.id === "local-episode-onder-de-lampen" ? lampVisualChoice() : null;
   const proposal = plan?.proposal;
+  const canStartChatProduction = Boolean(
+    proposal?.totalKnown && plan?.livePriceHc === proposal.totalHc &&
+    typeof plan?.availableHc === "number" && plan.availableHc >= proposal.totalHc &&
+    !proposal.questions.length && !proposal.referencePlan?.missing.length &&
+    !proposal.referencesReceived.length && !plan.rejected.length && !selection && !picks.length && !chatMedia.length &&
+    !chatBusy && !chatSaveError,
+  );
   const publicQuote = publicChatQuoteState({
-    currentKey,
+    currentKey: planKey,
     quotedKey,
     totalHc: plan?.livePriceHc,
     availableHc: plan?.availableHc,
@@ -1126,13 +1225,13 @@ export default function CustomerProposalPage() {
   const director = plan?.director ?? storedDirector;
 
   if (fromPublicChat) {
-    const price = quotedKey === currentKey ? plan?.livePriceHc : null;
+    const price = plan?.livePriceHc;
     return (
       <main className="s2-home">
         <h1>{en ? "Your Studio proposal" : "Jouw Studio-voorstel"}</h1>
         <section className="s2-note" aria-label={en ? "Your request" : "Jouw opdracht"}>
           {messages.map((message, index) => <p key={index} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{message}</p>)}
-          {proposal?.summary && quotedKey === currentKey ? <p>{proposal.summary}</p> : null}
+          {proposal?.summary ? <p>{proposal.summary}</p> : null}
           <form onSubmit={(event) => {
             event.preventDefault();
             if (!followUp.trim() || simulating) return;
@@ -1152,7 +1251,7 @@ export default function CustomerProposalPage() {
           <h2>{en ? "Production price" : "Productieprijs"}</h2>
           <p>{typeof price === "number"
             ? (en ? `Up to ${price} HC for this production` : `Maximaal ${price} HC voor deze productie`)
-            : error || (quotedKey !== currentKey && currentKey
+            : error || (quotedKey !== planKey && currentKey
               ? (en ? "Calculating the HC price…" : "Prijs in HC wordt berekend…")
               : (en ? "There is no live price for this proposal. Nothing can be started." : "Voor dit voorstel is nog geen live prijs beschikbaar. Er kan niets starten."))}</p>
           {typeof price === "number" && typeof plan?.availableHc === "number"
@@ -1184,7 +1283,7 @@ export default function CustomerProposalPage() {
   return (
     <main className="s2-home">
       <h1>{savedConcept?.storyboard.title || selection?.title || (en ? "Proposal" : "Voorstel")}</h1>
-      {director ? (
+      {director && (selection || savedConcept) ? (
         <section className="s2-note">
           <p>{director.summaryNl}</p>
           {director.followUpQuestion ? <p>{director.followUpQuestion}</p> : null}
@@ -1279,13 +1378,14 @@ export default function CustomerProposalPage() {
         ? "Dit voorstel gaat alleen over de dagelijkse proef."
         : selection?.id === "local-episode-onder-de-lampen"
           ? "Dit voorstel gaat alleen over Onder de lampen."
-          : (en ? "This proposal follows the open project." : "Dit voorstel volgt het geopende project.")}</p>}
+          : selection ? (en ? "This proposal follows the open project." : "Dit voorstel volgt het geopende project.")
+            : (en ? "Discuss your brief and review the plan before anything is ordered." : "Bespreek je opdracht en beoordeel het voorstel voordat er iets wordt besteld.")}</p>}
       {messages.length === 0 && !selection ? <p>{en ? "Describe what you want on the Studio page." : "Beschrijf op de Studio-pagina wat je wilt maken."}</p> : null}
-      {productNote && selection?.id !== "local-episode-onder-de-lampen" && studioReplies.length === 0 ? <p>{productNote}</p> : null}
+      {!selection ? <Link className="s2-quiet" href="/studio/app?newChat=1" prefetch={false}>{en ? "New conversation" : "Nieuw gesprek"}</Link> : null}
       {error ? <p className="s2-note">{error}</p> : null}
-      {proposal && !savedConcept ? (
+      {!savedConcept ? (
         <>
-          <section className="s2-chat-thread" aria-label={en ? "Conversation" : "Gesprek"}>
+          <section ref={chatThreadRef} className="s2-chat-thread" role="log" aria-label={en ? "Conversation" : "Gesprek"}>
             {messages.map((line, index) => (
               <div key={`${index}-${line.slice(0, 24)}`}>
                 <p className="s2-chat-line s2-chat-customer">{line}</p>
@@ -1312,7 +1412,7 @@ export default function CustomerProposalPage() {
                     consentConfirmed: /toestemming|consent/i.test(step.message),
                   }).then((turn) => {
                     if (!turn) return;
-                    setStudioReplies((current) => [...current, turn.reply]);
+                    rememberNote(turn.reply);
                     if (turn.job) {
                       setMontageJob(turn.job);
                       setChatReviewHref(`/studio/app/projects/${turn.job.projectId}/review`);
@@ -1345,26 +1445,35 @@ export default function CustomerProposalPage() {
                 <p><a href={`${previewUrl}${previewUrl.includes("?") ? "&" : "?"}download=1`}>{en ? "Download this clip" : "Download dit fragment"}</a></p>
               </div>
             ))}
-            {productNote && selection?.id !== "local-episode-onder-de-lampen" ? <p className="s2-chat-line s2-chat-studio">{productNote}</p> : null}
+            {productNote && !studioReplies.includes(productNote) && selection?.id !== "local-episode-onder-de-lampen" ? <p className="s2-chat-line s2-chat-studio">{productNote}</p> : null}
             {chatReviewHref ? <p className="s2-chat-line s2-chat-studio"><a href={chatReviewHref}>{en ? "Open the review in this project" : "Open de beoordeling in dit project"}</a></p> : null}
             {plan?.variantTurn?.variants.length ? (
               <div className="s2-chat-line s2-chat-studio">
                 <p>{plan.variantTurn.replyNl}</p>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12 }}>
+                <div className="s2-chat-variants">
                   {plan.variantTurn.variants.map((variant) => (
-                    <button key={variant.id} type="button" className="s2-quiet" onClick={() => {
+                    <button key={variant.id} type="button" className="s2-quiet" aria-pressed={readyMedia.some((item) => item.variantId === variant.id || item.assetId === variant.id)} onClick={() => {
+                      if (readyMedia.some((item) => item.variantId === variant.id || item.assetId === variant.id)) {
+                        setChatMedia((items) => items.filter((item) => item.variantId !== variant.id && item.assetId !== variant.id));
+                        return;
+                      }
                       void fetch("/api/studio/characters/variant-select", {
                         method: "POST",
                         headers: { "content-type": "application/json" },
                         body: JSON.stringify({ variantId: variant.id, message: `Ik kies ${variant.name} als basis.` }),
-                      }).then((response) => response.json()).then((body: { ok?: boolean }) => {
-                        setProductNote(body.ok
-                          ? (en ? `${variant.name} is selected as the base. No generation started.` : `${variant.name} is gekozen als basis. Er is geen generatie gestart.`)
-                          : (en ? "This execution could not be selected." : "Deze uitvoering kon niet worden gekozen."));
-                      });
+                      }).then((response) => response.json()).then((body: { ok?: boolean; selected?: { characterId: string | null; portraitUrl: string } }) => {
+                        const selected = body.selected;
+                        if (!body.ok || !selected?.characterId) throw new Error("VARIANT_UNAVAILABLE");
+                        const id = selected.characterId;
+                        setChatMedia((items) => items.some((item) => item.variantId === variant.id) ? items : [...items, {
+                          assetId: id, variantId: variant.id, fileName: variant.name, kind: "character", mimeType: null,
+                          previewUrl: selected.portraitUrl, durationSeconds: null, progress: 100, state: "ready",
+                        }]);
+                      }).catch(() => setProductNote(en ? "This look could not be selected." : "Deze uitvoering kon niet worden gekozen."));
                     }}>
-                      <img src={variant.portraitUrl} alt={variant.name} style={{ width: "100%", maxHeight: 180, objectFit: "contain" }} />
+                      <img src={variant.portraitUrl} alt="" loading="lazy" decoding="async" />
                       <span>{variant.name}</span>
+                      {readyMedia.some((item) => item.variantId === variant.id || item.assetId === variant.id) ? <span>{en ? "Selected" : "Geselecteerd"}</span> : null}
                     </button>
                   ))}
                 </div>
@@ -1437,6 +1546,11 @@ export default function CustomerProposalPage() {
               </div>
             ) : null}
           </section>
+          {chatSaveError ? <p role="alert">
+            {en ? "The latest message was not confirmed as saved." : "Opslaan van het laatste bericht is niet bevestigd."}{" "}
+            <button type="button" className="s2-quiet" onClick={() => setRetryChatSave((value) => value + 1)}>{en ? "Retry save" : "Probeer opslaan opnieuw"}</button>
+          </p> : null}
+          {proposal ? <>
           <details className="s2-chat-advanced">
             <summary>{en ? "Proposals, checks and costs" : "Voorstellen, controles en kosten"}</summary>
           {plan?.conversation ? (
@@ -1509,11 +1623,11 @@ export default function CustomerProposalPage() {
           ) : null}
           </details>
           <section className="s2-price-card" aria-label={en ? "Price estimate" : "Prijsinschatting"}>
-            <strong>{proposal.summary}</strong>
+            <strong>{studioReplies.includes(proposal.summary) ? (en ? "Production proposal" : "Productievoorstel") : proposal.summary}</strong>
             <p className="s2-muted">
               {en
-                ? `${plan?.insight?.sceneCount ?? proposal.scenes.length} scenes · ${proposal.seconds ?? "—"} s · ${plan?.insight?.resolution ?? "—"} · ${(proposal.style[0] ?? (en ? "style follows the request" : "stijl volgt de opdracht"))}`
-                : `${plan?.insight?.sceneCount ?? proposal.scenes.length} scènes · ${proposal.seconds ?? "—"} s · ${plan?.insight?.resolution ?? "—"} · ${(proposal.style[0] ?? "stijl volgt de opdracht")}`}
+                ? `${proposal.shots.length || proposal.scenes.length} scenes · ${proposal.seconds ?? "—"} s · ${proposal.aspect ?? "—"} · ${plan?.insight?.resolution ?? "—"}`
+                : `${proposal.shots.length || proposal.scenes.length} scènes · ${proposal.seconds ?? "—"} s · ${proposal.aspect ?? "—"} · ${plan?.insight?.resolution ?? "—"}`}
             </p>
             <p className="s2-muted">
               {en
@@ -1548,9 +1662,8 @@ export default function CustomerProposalPage() {
             ) : null}
             <p className="s2-muted">{en ? "A chat message never spends HC. Production starts only after you confirm." : "Een chatbericht verbruikt nooit HC. Productie start pas na jouw bevestiging."}</p>
           </section>
-          <details>
+          <details open={!selection}>
             <summary>{en ? "All changes, costs and technical settings" : "Alle wijzigingen, kosten en technische instellingen"}</summary>
-          <p>{proposal.summary}</p>
           {proposal.interpretation ? <p>{proposal.interpretation.summary}</p> : null}
           <p>{proposal.direction.sentence}</p>
           <p>{proposal.production.sentence}</p>
@@ -1572,6 +1685,7 @@ export default function CustomerProposalPage() {
                 <li key={shot.id}>
                   <strong>{shot.title}</strong>
                   {` · ${shot.seconds}s`}
+                  {shot.camera ? ` · ${shot.camera}` : ""}
                   {shot.speech ? ` · “${shot.speech}”` : ""}
                   {` · ${shot.gaze}`}
                 </li>
@@ -1616,12 +1730,13 @@ export default function CustomerProposalPage() {
             <p>{en ? `Photos stay separate: ${proposal.referencePlan.roles.map((role) => role.role).join(", ")}. A missing photo blocks the request.` : `Foto's blijven apart: ${proposal.referencePlan.roles.map((role) => role.role).join(", ")}. Ontbreekt er een foto, dan gaat de aanvraag niet weg.`}</p>
           ) : null}
           <p className="s2-muted">{en ? "Your request stays here when you come back." : "Je opdracht blijft staan als je terugkomt."}</p>
-          {picks.length > 0 ? (
+          {proposal.referencesReceived.length > 0 ? (
             <ul className="s2-picks">
-              {picks.map((pick) => (
-                <li key={pick.slotId}>
-                  <span className="s2-thumb s2-thumb-sm">{pick.item.previewUrl ? <span style={{ background: `center / cover no-repeat url(${JSON.stringify(pick.item.previewUrl)})` }} /> : null}</span>
-                  <strong>{pick.item.name}</strong>
+              {proposal.referencesReceived.map((ref, index) => (
+                <li key={`${ref.id}:${ref.role ?? ""}:${index}`}>
+                  <strong>{ref.name || ref.kind}</strong>
+                  {ref.segment ? <span> · {en ? "Scene" : "Scène"} {ref.segment} · {ref.role === "start" ? (en ? "start frame" : "startbeeld") : ref.role === "middle" ? (en ? "intermediate frame" : "tussenbeeld") : (en ? "end frame" : "eindbeeld")}</span> : null}
+                  {ref.role === "edit" ? <span> · {en ? "Video to edit" : "Te bewerken video"}</span> : null}
                 </li>
               ))}
             </ul>
@@ -1659,11 +1774,14 @@ export default function CustomerProposalPage() {
             {en ? "Keep this proposal" : "Dit voorstel aanhouden"}
           </button>
           {confirmed ? <p>{en ? "The proposal is kept. Production has not started yet." : "Het voorstel blijft staan. De productie is nog niet gestart."}</p> : null}
-          {confirmed ? (
+          {confirmed && canStartChatProduction ? (
             <button className="s2-primary" type="button" disabled={simulating} onClick={() => void startLiveProduction()}>
               {simulating ? (en ? "Production is running…" : "Productie loopt…") : (en ? "Start production" : "Start productie")}
             </button>
           ) : null}
+          {!selection && !canStartChatProduction ? <p className="s2-muted">{en
+            ? "This is a proposal only. Studio cannot start this exact setup with a verified checkout price from chat."
+            : "Dit is alleen een voorstel. Studio kan deze opzet niet vanuit de chat starten met een bevestigde afrekenprijs."}</p> : null}
           {plan?.runPlan?.simulationReady ? (
             <section>
               <h2>{en ? "Local proof" : "Lokale proef"}</h2>
@@ -1701,6 +1819,7 @@ export default function CustomerProposalPage() {
             </section>
           ) : null}
           </details>
+          </> : null}
         </>
       ) : null}
       {lookOrder && selection?.id === "local-episode-onder-de-lampen" ? (
@@ -1933,6 +2052,7 @@ export default function CustomerProposalPage() {
         <textarea
           value={followUp}
           onChange={(event) => setFollowUp(event.target.value)}
+          aria-label={en ? "Message to Studio" : "Bericht aan Studio"}
           placeholder={en ? "Reply, ask a question, or change the proposal" : "Antwoord, stel een vraag of wijzig het voorstel"}
           style={{ minHeight: 72, border: "1px solid var(--line)", borderRadius: 16, padding: 12, background: "var(--surface)" }}
         />
@@ -1942,7 +2062,7 @@ export default function CustomerProposalPage() {
             ? "Clips follow attachment order. For separate tracks, add a line such as “Audio 1: muziek”. Use only media you have permission to edit and export."
             : "Clips volgen de volgorde van de bijlagen. Geef losse sporen per regel op, bijvoorbeeld ‘Audio 1: muziek’. Gebruik alleen materiaal dat je mag bewerken en exporteren."}</small>
         ) : null}
-        <button className="s2-primary" type="submit" disabled={chatBusy}>{en ? "Send" : "Stuur"}</button>
+        <button className="s2-primary" type="submit" disabled={chatBusy || chatSaveError || !followUp.trim()}>{en ? "Send" : "Stuur"}</button>
       </form>
     </main>
   );

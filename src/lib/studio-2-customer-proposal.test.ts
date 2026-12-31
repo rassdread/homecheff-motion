@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { customerChatDestination, readCustomerIntent, threadText } from "@/lib/studio-2-customer-intent";
+import { currentProposalMessages, customerChatDestination, readCustomerIntent, threadText } from "@/lib/studio-2-customer-intent";
 import { editIntentFromPrompt } from "@/lib/studio-2-media-edit";
 import { planCustomerProduction } from "@/lib/studio-2-customer-plan";
 import { CHARACTER_EDIT_PROPOSAL_HC, buildCustomerProposal } from "@/lib/studio-2-customer-proposal";
@@ -8,6 +8,12 @@ import { buildDialogueTimeline, placeSpeechWindow } from "@/lib/studio-2-dialogu
 import { fiveSecondSpeakerQuotes } from "@/lib/studio-2-speaker-cost";
 import { productionKnowledgeCounts } from "@/lib/studio-2-production-knowledge";
 import { performanceClause, supportingVisuals } from "@/lib/studio-2-customer-direction";
+import { activeActionHc } from "@/lib/studio-production-price-catalog";
+import { planCustomerRun } from "@/lib/studio-2-customer-production";
+import { planChatDirectorTurn } from "@/lib/studio-chat-director";
+import { planLiveShots } from "@/lib/studio-live-shot-plan";
+import { quoteLiveCustomerProduction } from "@/lib/studio-live-customer-quote";
+import { musicWishFromMessages, productionMusicPrompt } from "@/lib/studio-music-intent";
 
 const PROMPTS = {
   promo: "Maak een grappige promotievideo van mijn bedrijf met mijn eigen personages en mijn eigen stem.",
@@ -26,6 +32,91 @@ const PROMPTS = {
   company: "Maak een professionele bedrijfsfilm van 60 seconden met een rustige Nederlandse voice-over.",
   cook: "Maak een foto van mij als kok en laat mij daarna uitleggen hoe je dit gerecht bereidt.",
 };
+
+describe("Phase 5.84 customer planning", () => {
+  const perfume = "Maak een luxe reclamevideo van acht seconden voor mijn originele parfum. Gebruik DESIGNER Realistisch met haar bestaande krullen en passende elektronische muziek. In 16:9.";
+  const designer = { kind: "character" as const, id: "designer-realistic", name: "DESIGNER Realistisch" };
+  const bottle = { kind: "prop" as const, id: "bottle", name: "Originele parfumflacon" };
+  it("plans the complete perfume brief and revises only its music, including the quote", () => {
+    const first = buildCustomerProposal({ messages: [perfume], references: [designer, bottle], locale: "nl" });
+    assert.equal(first.workflow, "new_video");
+    assert.equal(first.seconds, 8);
+    assert.equal(first.aspect, "16:9");
+    assert.deepEqual(first.shots.map(({ seconds }) => seconds), [2, 3, 3]);
+    assert.match(first.scenes[0]!, /^0–2s.*flacon/i);
+    assert.match(first.summary, /DESIGNER Realistisch.*originele flacon.*bestaande krullen.*elektronische achtergrondmuziek/i);
+    assert.equal(first.questions.length, 0);
+    const music = first.costs.find(({ action }) => action === "music_generation");
+    assert.equal(music?.hc, activeActionHc("music_generation"));
+    const motionHc = activeActionHc("motion_render_5s_1080p_turbo");
+    assert.equal(first.costs.find(({ action }) => action === "vidu_q3_turbo_1080p_5s")?.hc, motionHc == null ? null : motionHc * 3);
+    if (motionHc == null) assert.equal(first.totalKnown, false);
+    assert.equal(first.costs.some(({ id }) => /hair|character.edit/.test(id)), false);
+    const update = "Toch liever zonder muziek; laat de rest gewoon zoals het was.";
+    const messages = currentProposalMessages([perfume, update]);
+    assert.deepEqual(messages, [perfume, update]);
+    const second = buildCustomerProposal({ messages, references: [designer, bottle], musicSeconds: 30, locale: "nl" });
+    assert.deepEqual(second.scenes, first.scenes);
+    assert.deepEqual(second.shots, first.shots);
+    assert.deepEqual(second.referencesReceived, first.referencesReceived);
+    assert.equal(second.aspect, first.aspect);
+    assert.equal(second.seconds, 8);
+    assert.equal(second.totalHc, first.totalHc - (music?.hc ?? 0));
+    assert.deepEqual(second.costs, first.costs.filter(({ id }) => id !== "music" && id !== "timeline"));
+    assert.match(second.summary, /zonder muziek/i);
+    assert.equal(musicWishFromMessages(messages), "REMOVE_MUSIC");
+    assert.equal(musicWishFromMessages([...messages, "Voeg toch weer elektronische muziek toe."]), "GENERATE_NEW_MUSIC");
+    assert.match(productionMusicPrompt([perfume]), /refined electronic/);
+    const director = planChatDirectorTurn({ message: perfume });
+    assert.deepEqual(director.choices, []);
+    assert.equal(director.paidGenerationAllowed, false);
+    assert.equal(planChatDirectorTurn({ message: update, earlier: [perfume] }).changesMusicOnly, true);
+  });
+
+  it("quotes and plans only audio and timeline work for an existing picture edit", () => {
+    const message = "Behoud het beeld van deze bestaande video. Voeg Engelse ondertiteling, een nieuwe voice-over en passende muziek toe.";
+    const references = [{ kind: "video" as const, id: "private-source" }];
+    const proposal = buildCustomerProposal({ messages: [message], references, locale: "nl" });
+    assert.deepEqual(customerChatDestination(message, true), { to: "proposal" });
+    assert.equal(proposal.workflow, "edit_video");
+    assert.equal(proposal.method, "edit_only");
+    assert.equal(proposal.language, "en");
+    assert.match(proposal.summary, /bestaande video.*Engelse ondertiteling.*nieuwe voice-over.*achtergrondmuziek/);
+    assert.deepEqual(proposal.shots, []);
+    assert.equal(proposal.dryRun, null);
+    assert.deepEqual(proposal.costs.map(({ action, hc }) => [action, hc]), [
+      ["motion_reuse", 0], ["voice_generation", activeActionHc("voice_generation")],
+      ["music_generation", activeActionHc("music_generation")], ["local_edit", 0],
+    ]);
+    assert.equal(proposal.questions.some((question) => /Welke bestaande video/.test(question)), false);
+    const plan = planCustomerRun({ messages: [message], proposal });
+    assert.deepEqual(plan.reused, ["existing-picture"]);
+    assert.deepEqual(plan.generations, ["voice_generation", "music_generation"]);
+    assert.equal(plan.executable, false);
+    assert.equal(plan.providerCalls + plan.hcReserved + plan.hcConsumed, 0);
+    assert.equal(buildCustomerProposal({ messages: [message], locale: "nl" }).questions.some((question) => /Welke bestaande video/.test(question)), true);
+  });
+
+  it("does not turn soundtrack revisions into spoken or garden shots", () => {
+    const messages = [perfume, "Liever zonder achtergrondmuziek."];
+    const live = planLiveShots({ messages, characters: [designer, { id: "cartoon", name: "DESIGNER" }] });
+    assert.deepEqual(live.shots.map(({ seconds }) => seconds), [2, 3, 3]);
+    assert.deepEqual(live.shots.flatMap(({ characters }) => characters), ["DESIGNER Realistisch"]);
+    assert.ok(live.shots.every(({ speech, subtitle, lipsync, prompt }) => !speech && !subtitle && !lipsync && !/tuin|garden|reggae/i.test(prompt)));
+    assert.equal(musicWishFromMessages(messages), "REMOVE_MUSIC");
+  });
+
+  it("uses the same catalog rates as the live planner when the commercial calls for a new bottle design", () => {
+    const messages = ["Maak een luxe parfumcommercial van 8 seconden met DESIGNER Realistisch. Ontwerp een originele parfumflacon. Voeg elektronische muziek toe."];
+    const proposal = buildCustomerProposal({ messages, references: [designer] });
+    const live = planLiveShots({ messages, characters: [designer] });
+    const quote = quoteLiveCustomerProduction(live.shots, { music: true });
+    assert.equal(proposal.totalKnown, quote.priced);
+    if (quote.priced) assert.equal(proposal.totalHc, quote.totalHc);
+    assert.equal(proposal.costs.find(({ id }) => id === "presenter-plate")?.hc, activeActionHc("image_edit"));
+    assert.equal(proposal.costs.find(({ id }) => id === "scene-plates")?.hc, 2 * (activeActionHc("image_generation") ?? 0));
+  });
+});
 
 describe("customer chat intent", () => {
   it("keeps a promo with a voice as a new video", () => {

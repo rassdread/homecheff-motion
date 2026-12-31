@@ -104,6 +104,8 @@ export type ChatAttachment = {
   support: FileSupport["upload"];
   text: string | null;
   libraryId: string | null;
+  progress?: number;
+  error?: string;
 };
 
 export function attachmentFromName(name: string, message: string, text: string | null = null): ChatAttachment {

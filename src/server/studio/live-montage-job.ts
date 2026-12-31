@@ -28,7 +28,7 @@ import { enterPaidActor } from "@/lib/studio-paid-actor";
 import { whooshFfmpegFilter, whooshSampleFilter, whooshSampleName } from "@/lib/studio-live-whoosh";
 import { footstepFfmpegFilter, footstepSampleFilter, footstepSampleName, shoeFromCueLabel } from "@/lib/studio-live-footstep";
 import { musicRightsFor } from "@/lib/studio-music-rights";
-import { musicReuseDecision, musicWishFromMessages, type MusicIntent } from "@/lib/studio-music-intent";
+import { musicReuseDecision, musicWishFromMessages, productionMusicPrompt, type MusicIntent } from "@/lib/studio-music-intent";
 import { fase511MusicAllows, estimatedMusicUsd, readFase511MusicLedger } from "@/lib/studio-fase511-music-budget";
 import { musicExtendFilter, planStandaloneMusicExtension } from "@/lib/studio-live-music-extend";
 import { parseSilenceDetect, unexpectedSilences } from "@/lib/studio-live-silence";
@@ -785,9 +785,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
       const budget = fase511MusicAllows({ rows: readFase511MusicLedger(), nextUsd: estimatedMusicUsd(Math.max(22, Math.ceil(cursor))) });
       if (!budget.allowed) throw new Error(`MUSIC_BUDGET_BLOCKED:${budget.reason}`);
       const music = await generateElevenLabsMusic({
-        prompt: state.music?.title
-          ? `Instrumental ${state.music.title}, no vocals, leave room for dialogue`
-          : "Instrumental reggae Christmas groove, warm offbeat guitar, light drums, festive and relaxed, no vocals, no cartoon stingers",
+        prompt: productionMusicPrompt(state.messages ?? [], state.music?.title),
         durationSeconds: Math.max(22, Math.ceil(cursor)),
         instrumental: true,
       });
