@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { buildChatPriceInsight } from "@/lib/studio-chat-price-insight";
 import { planChatDirectorTurn } from "@/lib/studio-chat-director";
 import { planUniversalDirectorTurn } from "@/lib/studio-universal-director";
+import { capabilityHc, getStudioCapability } from "@/lib/studio-universal-capability-registry";
 import { buildDirectorConversation } from "@/lib/studio-director-conversation";
 import { loadDirectorMemory } from "@/server/studio/director-memory";
 import { buildCustomerProposal, usesExistingPerfume, type ProposalReference } from "@/lib/studio-2-customer-proposal";
@@ -12,9 +13,10 @@ import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 import { assertLocalTestDatabase } from "@/server/studio/customer-local-revision";
 import { parseCustomerMemory } from "@/lib/studio-2-customer-memory";
 import { planCustomerRun } from "@/lib/studio-2-customer-production";
-import { planLiveShots } from "@/lib/studio-live-shot-plan";
-import { quoteLiveCustomerProduction } from "@/lib/studio-live-customer-quote";
-import { musicWishFromMessages } from "@/lib/studio-music-intent";
+import { chatExecutionUnavailable, legacyChatExecution } from "@/lib/studio-chat-execution";
+import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
+import { chatOwnedMontageRequest, planOwnedMontage, type OwnedMontageRequest } from "@/lib/studio-owned-montage";
+import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
 import { matchOwnedEpisodeLibrary } from "@/server/studio/customer-library-match";
 import { publicConceptBrief } from "@/lib/studio-film-concept";
 import { requireUser } from "@/server/auth/permissions";
@@ -82,7 +84,6 @@ export async function POST(request: Request) {
   const cast = Array.isArray(body?.cast)
     ? body.cast.filter((item: { name?: unknown; kind?: unknown }) => item && typeof item.name === "string" && (item.kind === "woman" || item.kind === "man" || item.kind === "mascot"))
     : undefined;
-  const musicWish = musicWishFromMessages(thread);
   const music = intent.parts.includes("remove_music") ? null : parseSelectedMusic(body?.music ? JSON.stringify(body.music) : null);
   const proposal = buildCustomerProposal({
     messages: thread,
@@ -92,7 +93,8 @@ export async function POST(request: Request) {
     cast,
     musicSeconds: music ? clipSeconds(music) : null,
   });
-  const musicStoryboard = music
+  const basicScope = proposal.deliverable === "music" || proposal.singleScene;
+  const musicStoryboard = music && !basicScope
     ? planMusicStoryboard({
         music,
         request: thread.join("\n") || proposal.requestText,
@@ -143,29 +145,63 @@ export async function POST(request: Request) {
   }
   const insight = buildChatPriceInsight({ proposal, availableHc });
   let livePriceHc: number | null = null;
+  let localMontage: OwnedMontageRequest | null = null;
   const compoundEdit = intent.workflow === "edit_video" && intent.keepExistingPicture && intent.parts.includes("voice_over");
-  const publicQuoteUnavailable = compoundEdit
+  let publicQuoteUnavailable = basicScope && !proposal.basicAction
+    ? (proposal.questions[0] ?? (locale === "en" ? "This one-shot request needs more than a single image-to-video action." : "Deze opdracht vraagt meer dan één image-to-video-actie."))
+    : compoundEdit
     ? (locale === "en" ? "This combined timeline edit is available as a proposal only. The public production button cannot run it." : "Deze gecombineerde tijdlijnbewerking is alleen beschikbaar als voorstel. De publieke productieknop kan haar niet uitvoeren.")
     : intent.perfumeCommercial && usesExistingPerfume(intent)
       ? (locale === "en" ? "The public production button cannot lock the original bottle as a reference. Catalog rates are shown for planning only." : "De publieke productieknop kan de originele flacon niet als vaste referentie gebruiken. De catalogusprijzen zijn alleen bedoeld voor het voorstel.")
       : intent.perfumeCommercial && proposal.questions.length > 0
         ? (locale === "en" ? "A required product or character reference is missing." : "De benodigde product- of personagereferentie ontbreekt nog.")
         : null;
-  if (ownerId && body?.quoteForPublicChat === true && thread.length > 0 && !publicQuoteUnavailable) {
+  if (ownerId && body?.quoteForPublicChat === true && body?.ownedMontage === true && raw.length === accepted.length) {
+    const montage = chatOwnedMontageRequest(thread, accepted);
+    const capability = getStudioCapability("montage_local");
+    if (montage && capability?.availability === "available" && capabilityHc(capability) === 0) {
+      try {
+        const { music: musicId } = planOwnedMontage(montage);
+        const ids = [...montage.videoAssetIds, ...montage.audioAssetIds];
+        const assets = await Promise.all(ids.map((id) => getLibraryAssetForOwner(id, ownerId)));
+        const track = musicId ? assets[ids.indexOf(musicId)] : null;
+        const privateSources = assets.every((asset, index) => {
+          if (!asset || !asset.mimeType?.startsWith(montage.videoAssetIds.includes(ids[index]!) ? "video/" : "audio/")) return false;
+          if (asset.backingStore === "local_media") return !process.env.VERCEL;
+          const url = new URL(asset.downloadUrl || asset.previewUrl || "", request.url);
+          return asset.backingStore === "blob_manifest" && url.protocol === "https:" && !url.port && !url.username && !url.password &&
+            url.hostname.endsWith(".private.blob.vercel-storage.com") &&
+            [`/production/${ownerId}/`, `/studio/${ownerId}/`].some((prefix) => url.pathname.startsWith(prefix));
+        });
+        if (!privateSources) {
+          publicQuoteUnavailable = locale === "en" ? "Select compatible private media from your own library." : "Kies geschikte privébestanden uit je eigen bibliotheek.";
+        } else if (musicId && (track?.origin !== "uploaded" || track.sourceKind !== "customer_upload")) {
+          publicQuoteUnavailable = locale === "en" ? "Select music you uploaded and are licensed to use." : "Kies zelf geüploade muziek waarvoor je de gebruiksrechten hebt.";
+        } else {
+          await assertLiveReleaseCompatible({ localMontageQueue: true });
+          localMontage = montage;
+          publicQuoteUnavailable = null;
+        }
+      } catch {
+        publicQuoteUnavailable = locale === "en" ? "The local editing worker is not available." : "De lokale montageworker is niet beschikbaar.";
+      }
+    }
+  }
+  if (ownerId && body?.quoteForPublicChat === true && thread.length > 0 && !publicQuoteUnavailable && !localMontage) {
     try {
-      const live = planLiveShots({
-        messages: thread,
-        ...(intent.perfumeCommercial ? { characters: merged.flatMap((item) => item.kind === "character" && item.name ? [{ id: item.id, name: item.name }] : []) } : {}),
-      });
-      const affiliate = live.shots.some((shot) => shot.id.startsWith("affiliate-"));
-      const sfx = live.sfxCues?.length ?? 0;
-      const quote = quoteLiveCustomerProduction(live.shots, {
-        sfx: affiliate ? Math.min(1, sfx) : sfx,
-        music: musicWish === "GENERATE_NEW_MUSIC",
-      });
-      if (live.catalogPriced && quote.priced && (!intent.perfumeCommercial || live.shots.every((shot) => shot.seconds <= 16))) livePriceHc = quote.totalHc;
-    } catch {
-      // The standard proposal stays available if this plan has no supported live price.
+      const execution = legacyChatExecution(thread, raw.length + library.length + Number(Boolean(music)));
+      if (execution.blocked) {
+        publicQuoteUnavailable = chatExecutionUnavailable(execution.blocked, locale === "en");
+      } else {
+        await assertLiveReleaseCompatible({ customerPaidQueue: true });
+        if (proposal.totalKnown && proposal.totalHc === execution.quote.totalHc) {
+          livePriceHc = execution.quote.totalHc;
+        } else {
+          publicQuoteUnavailable = chatExecutionUnavailable("PRICE_REQUIRED", locale === "en");
+        }
+      }
+    } catch (error) {
+      publicQuoteUnavailable = chatExecutionUnavailable(error instanceof Error ? error.message : "", locale === "en");
     }
   }
   const director = planChatDirectorTurn({
@@ -177,7 +213,9 @@ export async function POST(request: Request) {
     message: thread.at(-1) ?? "",
     present: { messages: thread, library: merged },
   });
-  const universal = compoundEdit || intent.perfumeCommercial
+  const universal = basicScope
+    ? { ...universalPlan, capability: getStudioCapability(proposal.deliverable === "music" ? "music_generation" : "motion_render"), missing: proposal.questions, hc: proposal.basicAction?.hc ?? null, requiresApproval: true, ...(!proposal.basicAction || publicQuoteUnavailable ? { executionAvailable: false as const } : {}), replyNl: [proposal.summary, publicQuoteUnavailable].filter(Boolean).join(" ") }
+    : compoundEdit || intent.perfumeCommercial
     ? { ...universalPlan, capability: null, missing: [], hc: insight.totalHc, requiresApproval: true, ...(publicQuoteUnavailable ? { executionAvailable: false as const } : {}), replyNl: [proposal.summary, publicQuoteUnavailable].filter(Boolean).join(" ") }
     : universalPlan;
   const memory = await memoryPromise;
@@ -240,7 +278,7 @@ export async function POST(request: Request) {
     memory,
     variantTurn,
     availableHc,
-    ...(body?.quoteForPublicChat === true ? { livePriceHc, publicQuoteUnavailable } : {}),
+    ...(body?.quoteForPublicChat === true ? { livePriceHc, publicQuoteUnavailable, executionUnavailable: publicQuoteUnavailable, localMontage } : {}),
     isolatedWallet,
     filmBudgets,
     musicStoryboard,

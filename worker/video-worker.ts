@@ -4,7 +4,9 @@ import {
   toVideoHealthResponse,
 } from "../src/lib/video-ffmpeg-capability";
 import { getVideoWorkerSecret } from "../src/lib/video-render-mode";
-import { logBlobConfigStatus } from "../src/lib/vercel-blob-config";
+import { isPrivateBlobConfigured, logBlobConfigStatus } from "../src/lib/vercel-blob-config";
+import { paidLiveGenerationAllowed } from "../src/lib/studio-live-paid-gate";
+import { isViduRealCallsEnabled } from "../src/server/video-providers/vidu-config";
 import {
   runInstantPremiumWorkerProcess,
   runInstantPremiumWorkerRetryOverlay,
@@ -121,6 +123,9 @@ app.get("/health/video", async (_req, res) => {
     releaseContract: STUDIO_RELEASE_CONTRACT,
     catalog1080pHc: activeActionHc("motion_render_5s_1080p_turbo"),
     localMontageQueue: process.env.LIVE_PRODUCTION_POLLER !== "0" && !process.env.VERCEL,
+    customerPaidVideoQueue: process.env.LIVE_PRODUCTION_POLLER !== "0" && process.env.LIVE_PRODUCTION_POLLER !== "local" &&
+      !process.env.VERCEL && paidLiveGenerationAllowed("plate", null) && paidLiveGenerationAllowed("motion", null) &&
+      isViduRealCallsEnabled() && Boolean(process.env.VIDU_API_KEY?.trim()) && isPrivateBlobConfigured(),
   };
   res.status(body.ok ? 200 : 503).json(body);
 });

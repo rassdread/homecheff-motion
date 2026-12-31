@@ -20,6 +20,8 @@ import { planLiveShots } from "@/lib/studio-live-shot-plan";
 import { isolatedCertificationPaidAllowed } from "@/lib/studio-fase576d-isolated-certification";
 import { ensureIsolatedCertificationWallet } from "@/server/studio/isolated-cert-wallet";
 import { readLocalMontageJob, retryLocalMontageJob } from "@/server/studio/local-montage-queue";
+import { legacyChatExecution } from "@/lib/studio-chat-execution";
+import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
 
 export const maxDuration = 300;
 
@@ -116,6 +118,7 @@ export async function POST(request: Request) {
     title?: unknown;
     regenMode?: unknown;
     retryMontageJobId?: unknown;
+    chatOrder?: unknown;
   } | null;
   if (typeof body?.retryMontageJobId === "string" && body.retryMontageJobId.trim()) {
     try {
@@ -149,10 +152,22 @@ export async function POST(request: Request) {
     if (approvedMaxHc !== undefined && (typeof approvedMaxHc !== "number" || !Number.isSafeInteger(approvedMaxHc) || approvedMaxHc < 0)) {
       return failure(new Error("PRICE_REQUIRED"));
     }
+    const messages = Array.isArray(body.messages) ? body.messages.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : [];
+    if (body.chatOrder === true) {
+      if (body.confirmed !== true) return failure(new Error("CONFIRMATION_REQUIRED"));
+      if (typeof approvedMaxHc !== "number" || !messages.length) return failure(new Error("PRICE_REQUIRED"));
+      const execution = legacyChatExecution(messages);
+      if (execution.blocked) return failure(new Error(execution.blocked));
+      if (execution.quote.totalHc !== approvedMaxHc) return failure(new Error("QUOTE_CHANGED"));
+      try {
+        await assertLiveReleaseCompatible({ customerPaidQueue: true });
+      } catch (error) {
+        return failure(error);
+      }
+    }
     if (isolatedCertificationPaidAllowed(user.email)) {
       await ensureIsolatedCertificationWallet({ userId: user.id, email: user.email });
     }
-    const messages = Array.isArray(body.messages) ? body.messages.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : [];
     const started = await advanceLiveProduction({
       userId: user.id,
       email: user.email,
@@ -161,8 +176,9 @@ export async function POST(request: Request) {
       quoteHash: typeof body.quoteHash === "string" ? body.quoteHash : "live",
       confirmed: body.confirmed === true,
       approvedMaxHc,
+      requireExactPrice: body.chatOrder === true,
       projectId: typeof body.projectId === "string" ? body.projectId : null,
-      title: typeof body.title === "string" ? body.title : null,
+      title: body.chatOrder === true ? null : typeof body.title === "string" ? body.title : null,
       stopBeforeMotion: true,
       regenFreedom: resolveRegenFreedom({
         mode: body.regenMode === "smart_repair" || body.regenMode === "auto_repair" || body.regenMode === "extended_qc" || body.regenMode === "review_myself"
@@ -176,10 +192,10 @@ export async function POST(request: Request) {
         email: user.email,
         role: user.role,
         projectId: started.projectId,
-        quoteHash: (started.live && "quoteHash" in started.live && typeof started.live.quoteHash === "string" ? started.live.quoteHash : liveQuoteHash(messages, typeof body.title === "string" ? body.title : null)),
+        quoteHash: (started.live && "quoteHash" in started.live && typeof started.live.quoteHash === "string" ? started.live.quoteHash : liveQuoteHash(messages, body.chatOrder !== true && typeof body.title === "string" ? body.title : null)),
         phase: started.status === "animating" ? "animation" : "preproduction",
         messages,
-        title: typeof body.title === "string" ? body.title : null,
+        title: body.chatOrder === true ? null : typeof body.title === "string" ? body.title : null,
       });
     }
     return NextResponse.json({ ...started, queued: true, browserPollingRequired: false }, { status: started.ok ? 200 : started.status });

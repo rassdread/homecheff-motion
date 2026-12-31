@@ -1,12 +1,14 @@
 /**
- * Local customer media files. Originals stay on disk.
+ * Customer media editing. Originals stay in their existing private storage.
  * A derived crop, trim, frame or audio file gets its own asset and parent.
  */
 
 import { spawn } from "node:child_process";
+import { createWriteStream } from "node:fs";
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 import type { Prisma } from "@prisma/client";
 import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 import { prisma } from "@/lib/prisma";
@@ -31,10 +33,12 @@ import {
   type ClassifiedMedia,
 } from "@/lib/studio-2-media";
 import type { StudioLibraryAssetFamily } from "@/lib/studio-library-types";
-import { upsertLibraryAsset, type StudioLibraryAssetRow } from "@/server/studio-library/library-asset-service";
+import { directStudioLibraryMp4Path, matchesDirectStudioLibraryBlobUrl, STUDIO_LIBRARY_DIRECT_MP4_MAX_BYTES } from "@/lib/studio-library-upload-contract";
+import { customerLibraryMediaUrl } from "@/lib/studio-media-classification";
+import { getLibraryAssetForOwner, upsertLibraryAsset, type StudioLibraryAssetRow } from "@/server/studio-library/library-asset-service";
 import { commitUserStorage, releaseUserStorage, reserveUserStorage } from "@/server/studio-account/studio-storage-enforcement";
 import { persistLiveProductionBytes } from "@/server/studio/live-local-media";
-import { isPrivateBlobConfigured } from "@/lib/vercel-blob-config";
+import { downloadStudioMedia, isPrivateBlobConfigured, uploadCustomerMediaBlob } from "@/lib/vercel-blob-config";
 
 const SOURCE_KIND = "customer_upload";
 
@@ -66,6 +70,68 @@ export function resolveStoredMediaFile(storageKey: string, ownerId: string): str
   const fileName = fileNameFromKey(storageKey, ownerId);
   if (!fileName) return null;
   return ownedMediaPath(ownerId, fileName);
+}
+
+function storedEditorBlob(asset: StudioLibraryAssetRow): string | null {
+  const url = asset.downloadUrl?.trim() || asset.previewUrl?.trim() || "";
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" || parsed.port || parsed.username || parsed.password ||
+      !/^[a-z0-9-]+(?:\.(?:private|public))?\.blob\.vercel-storage\.com$/i.test(parsed.hostname)) return null;
+    if (asset.sourceId.startsWith("direct:")) {
+      const expectedPath = directStudioLibraryMp4Path(asset.ownerId, asset.sourceId.slice("direct:".length));
+      return expectedPath && asset.storageKey === expectedPath && matchesDirectStudioLibraryBlobUrl(parsed, expectedPath)
+        ? parsed.href : null;
+    }
+    // A user-owned Library record can have client-entered URLs. Require an
+    // owner-specific object path before making a credentialed Blob read.
+    if (parsed.hostname.endsWith(".private.blob.vercel-storage.com")) {
+      const path = parsed.pathname;
+      if (!/^[a-z0-9_-]+$/i.test(asset.ownerId) || /%2f|%5c|%25/i.test(path) ||
+        ![`/production/${asset.ownerId}/`, `/studio/${asset.ownerId}/`].some((prefix) => path.startsWith(prefix))) return null;
+    }
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+async function ownedEditorAsset(ownerId: string, assetId: string) {
+  const asset = await getLibraryAssetForOwner(assetId, ownerId);
+  if (!asset || !/^(?:image|video|audio)\//.test(asset.mimeType)) return null;
+  const source = asset.backingStore === "local_media" ? resolveStoredMediaFile(asset.storageKey, ownerId) : storedEditorBlob(asset);
+  return source ? asset : null;
+}
+
+/** Call with a row returned by the owner-scoped lookup; URLs never come from the request body. */
+async function stageEditorSource(asset: StudioLibraryAssetRow, dir: string, name: string): Promise<string | null> {
+  if (asset.backingStore === "local_media") return resolveStoredMediaFile(asset.storageKey, asset.ownerId);
+  const url = storedEditorBlob(asset);
+  if (!url) return null;
+  const response = await downloadStudioMedia(url, 30_000);
+  const body = response.body;
+  if (!response.ok || !body || Number(response.headers.get("content-length")) > STUDIO_LIBRARY_DIRECT_MP4_MAX_BYTES) {
+    await body?.cancel().catch(() => undefined);
+    return null;
+  }
+  const target = path.join(dir, name);
+  const reader = body.getReader();
+  async function* boundedBody() {
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return;
+        total += value.byteLength;
+        if (total > STUDIO_LIBRARY_DIRECT_MP4_MAX_BYTES) throw new Error("media_too_large");
+        yield value;
+      }
+    } finally {
+      await reader.cancel().catch(() => undefined);
+    }
+  }
+  await pipeline(boundedBody(), createWriteStream(target, { mode: 0o600 }));
+  return target;
 }
 
 async function runTool(command: string, args: string[], timeoutMs: number): Promise<{ code: number; stdout: string; stderr: string }> {
@@ -341,8 +407,26 @@ async function saveDerived(input: {
   if (prior) return prior;
   const hold = await reserveUserStorage(input.ownerId, input.bytes.length);
   if (!hold.ok) throw new Error("STORAGE_QUOTA_EXCEEDED");
+  let temporary: string | null = null;
   try {
-    const file = await writeOwned(input.ownerId, input.fileName, input.bytes);
+    const privateOutput = isPrivateBlobConfigured();
+    let storageKey = storageKeyFor(input.ownerId, input.fileName);
+    let blobUrl = "";
+    let file: string;
+    if (privateOutput) {
+      temporary = await mkdtemp(path.join(tmpdir(), "hc-library-derived-"));
+      file = path.join(temporary, input.fileName);
+      await writeFile(file, input.bytes, { mode: 0o600 });
+      const saved = await uploadCustomerMediaBlob({
+        pathname: `production/${input.ownerId}/library-${input.fileName}`,
+        body: input.bytes, contentType: input.mimeType, addRandomSuffix: false, allowOverwrite: true,
+        context: { uploadTarget: "library-media", provider: "local" },
+      });
+      storageKey = saved.pathname;
+      blobUrl = saved.url;
+    } else {
+      file = await writeOwned(input.ownerId, input.fileName, input.bytes);
+    }
     const imageSize = input.kind === "image" ? readImageSize(input.bytes) : null;
     const probe = await probeFile(file, input.kind, imageSize);
     const asset = await upsertLibraryAsset({
@@ -351,19 +435,21 @@ async function saveDerived(input: {
       category: input.kind,
       title: input.title,
       origin: "derived",
-      storageKey: storageKeyFor(input.ownerId, input.fileName),
+      storageKey,
       mimeType: input.mimeType,
-      backingStore: "local_media",
+      backingStore: privateOutput ? "blob_manifest" : "local_media",
+      previewUrl: blobUrl,
+      downloadUrl: blobUrl,
       sourceKind: SOURCE_KIND,
       sourceId: hash,
       parentAssetId: input.parent.id,
       width: probe.width,
       height: probe.height,
       durationSeconds: probe.durationSeconds,
-      metadata: { media: { bytes: input.bytes.length, derivedFrom: input.parent.id, technicalStatus: "ready", semanticStatus: "not_offered" } },
+      metadata: { media: { bytes: input.bytes.length, derivedFrom: input.parent.id, hasAudio: probe.hasAudio, shots: probe.shots, shotSource: probe.shotSource, technicalStatus: "ready", semanticStatus: "not_offered" } },
     });
     const delivery = `/api/studio/library/media/${asset.id}`;
-    const saved = await prisma.studioLibraryAsset.update({
+    const saved = privateOutput ? asset : await prisma.studioLibraryAsset.update({
       where: { id: asset.id },
       data: { previewUrl: delivery, downloadUrl: `${delivery}?download=1` },
     });
@@ -371,12 +457,14 @@ async function saveDerived(input: {
       userId: input.ownerId,
       reservationId: hold.reservationId,
       actualBytes: input.bytes.length,
-      storageKey: storageKeyFor(input.ownerId, input.fileName),
+      storageKey,
     });
     return saved;
   } catch (error) {
     await releaseUserStorage(input.ownerId, hold.reservationId);
     throw error;
+  } finally {
+    if (temporary) await rm(temporary, { recursive: true, force: true }).catch(() => undefined);
   }
 }
 
@@ -386,72 +474,74 @@ export async function deriveCustomerMedia(input: {
   op: "crop" | "frame" | "trim" | "audio";
   crop?: { left?: unknown; top?: unknown; width?: unknown; height?: unknown };
 }): Promise<{ ok: true; asset: StudioLibraryAssetRow } | { ok: false; status: number; messageNl: string }> {
-  const parent = await prisma.studioLibraryAsset.findFirst({
-    where: { id: input.assetId, ownerId: input.ownerId, deletedAt: null, backingStore: "local_media" },
-  });
+  const parent = await ownedEditorAsset(input.ownerId, input.assetId);
   if (!parent) return { ok: false, status: 404, messageNl: "Dit bestand is niet gevonden." };
-  const source = resolveStoredMediaFile(parent.storageKey, input.ownerId);
-  if (!source) return { ok: false, status: 404, messageNl: "Het origineel is niet beschikbaar." };
-  const hash = parent.sourceId.slice(0, 64);
-  const bins = await resolveFfmpegBinaries().catch(() => null);
+  const dir = await mkdtemp(path.join(tmpdir(), "hc-library-edit-"));
+  try {
+    const source = await stageEditorSource(parent, dir, "source");
+    if (!source) return { ok: false, status: 404, messageNl: "Het origineel is niet beschikbaar." };
 
-  if (input.op === "crop") {
-    if (!parent.mimeType.startsWith("image/") || !parent.width || !parent.height) {
-      return { ok: false, status: 400, messageNl: "Van deze foto kan geen vierkant worden gemaakt." };
+    if (input.op === "crop") {
+      if (!parent.mimeType.startsWith("image/") || !parent.width || !parent.height) {
+        return { ok: false, status: 400, messageNl: "Van deze foto kan geen vierkant worden gemaakt." };
+      }
+      const chosen = cropRectFrom({
+        left: input.crop?.left,
+        top: input.crop?.top,
+        width: input.crop?.width,
+        height: input.crop?.height,
+        imageWidth: parent.width,
+        imageHeight: parent.height,
+      });
+      const side = Math.min(parent.width, parent.height);
+      const rect = chosen ?? {
+        left: Math.floor((parent.width - side) / 2),
+        top: Math.floor((parent.height - side) / 2),
+        width: side,
+        height: side,
+      };
+      const sharp = (await import("sharp")).default;
+      const bytes = await sharp(source).extract(rect).png().toBuffer();
+      const asset = await saveDerived({
+        ownerId: input.ownerId,
+        parent,
+        bytes,
+        fileName: `${sha256Hex(bytes)}-crop.png`,
+        title: chosen ? `${parent.title} uitsnede` : `${parent.title} vierkant`,
+        family: "image",
+        mimeType: "image/png",
+        kind: "image",
+      });
+      return { ok: true, asset };
     }
-    const chosen = cropRectFrom({
-      left: input.crop?.left,
-      top: input.crop?.top,
-      width: input.crop?.width,
-      height: input.crop?.height,
-      imageWidth: parent.width,
-      imageHeight: parent.height,
-    });
-    const side = Math.min(parent.width, parent.height);
-    const rect = chosen ?? {
-      left: Math.floor((parent.width - side) / 2),
-      top: Math.floor((parent.height - side) / 2),
-      width: side,
-      height: side,
-    };
-    const sharp = (await import("sharp")).default;
-    const bytes = await sharp(source).extract(rect).png().toBuffer();
+
+    const bins = await resolveFfmpegBinaries().catch(() => null);
+    if (!bins?.ffmpegExists) return { ok: false, status: 503, messageNl: "Video bewerken is op deze computer nu niet beschikbaar." };
+    const ext = input.op === "audio" ? "wav" : input.op === "frame" ? "png" : "mp4";
+    const target = path.join(dir, `result.${ext}`);
+    const args =
+      input.op === "frame"
+        ? ["-y", "-ss", "0.4", "-i", source, "-frames:v", "1", target]
+        : input.op === "trim"
+          ? ["-y", "-i", source, "-ss", "0", "-t", "1", "-c", "copy", target]
+          : ["-y", "-i", source, "-vn", "-acodec", "pcm_s16le", target];
+    const ran = await runTool(bins.ffmpegPath, args, 12000);
+    if (ran.code !== 0) return { ok: false, status: 400, messageNl: "Dit bestand kon niet zo worden bewerkt." };
+    const bytes = await readFile(target);
     const asset = await saveDerived({
       ownerId: input.ownerId,
       parent,
       bytes,
-      fileName: `${sha256Hex(bytes)}-crop.png`,
-      title: chosen ? `${parent.title} uitsnede` : `${parent.title} vierkant`,
-      family: "image",
-      mimeType: "image/png",
-      kind: "image",
+      fileName: `${sha256Hex(bytes)}-${input.op}.${ext}`,
+      title: input.op === "frame" ? `${parent.title} beeld` : input.op === "trim" ? `${parent.title} ingekort` : `${parent.title} geluid`,
+      family: input.op === "audio" ? "upload" : input.op === "frame" ? "image" : "video",
+      mimeType: input.op === "audio" ? "audio/wav" : input.op === "frame" ? "image/png" : "video/mp4",
+      kind: input.op === "audio" ? "audio" : input.op === "frame" ? "image" : "video",
     });
     return { ok: true, asset };
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
-
-  if (!bins?.ffmpegExists) return { ok: false, status: 503, messageNl: "Video bewerken is op deze computer nu niet beschikbaar." };
-  const target = ownedMediaPath(input.ownerId, `${hash}-${input.op}.${input.op === "audio" ? "wav" : input.op === "frame" ? "png" : "mp4"}`);
-  if (!target) return { ok: false, status: 400, messageNl: "Het afgeleide bestand kan niet worden geplaatst." };
-  const args =
-    input.op === "frame"
-      ? ["-y", "-ss", "0.4", "-i", source, "-frames:v", "1", target]
-      : input.op === "trim"
-        ? ["-y", "-i", source, "-ss", "0", "-t", "1", "-c", "copy", target]
-        : ["-y", "-i", source, "-vn", "-acodec", "pcm_s16le", target];
-  const ran = await runTool(bins.ffmpegPath, args, 12000);
-  if (ran.code !== 0) return { ok: false, status: 400, messageNl: "Dit bestand kon niet zo worden bewerkt." };
-  const bytes = await readFile(target);
-  const asset = await saveDerived({
-    ownerId: input.ownerId,
-    parent,
-    bytes,
-    fileName: path.basename(target),
-    title: input.op === "frame" ? `${parent.title} beeld` : input.op === "trim" ? `${parent.title} ingekort` : `${parent.title} geluid`,
-    family: input.op === "audio" ? "upload" : input.op === "frame" ? "image" : "video",
-    mimeType: input.op === "audio" ? "audio/wav" : input.op === "frame" ? "image/png" : "video/mp4",
-    kind: input.op === "audio" ? "audio" : input.op === "frame" ? "image" : "video",
-  });
-  return { ok: true, asset };
 }
 
 type MediaBag = Record<string, unknown>;
@@ -474,25 +564,21 @@ function exportRows(media: MediaBag): StudioEditExport[] {
   });
 }
 
-async function ownedLocalAsset(ownerId: string, assetId: string) {
-  return prisma.studioLibraryAsset.findFirst({
-    where: { id: assetId, ownerId, deletedAt: null, backingStore: "local_media" },
-  });
-}
-
-async function writeMedia(assetId: string, metadataJson: unknown, patch: MediaBag) {
+async function writeMedia(asset: StudioLibraryAssetRow, patch: MediaBag): Promise<boolean> {
+  const { metadataJson } = asset;
   const root = metadataJson && typeof metadataJson === "object" && !Array.isArray(metadataJson)
     ? { ...(metadataJson as Record<string, unknown>) }
     : {};
   root.media = { ...mediaBag(root), ...patch };
-  await prisma.studioLibraryAsset.update({
-    where: { id: assetId },
-    data: { metadataJson: root as Prisma.InputJsonValue, creditsSpent: 0 },
+  const saved = await prisma.studioLibraryAsset.updateMany({
+    where: { id: asset.id, ownerId: asset.ownerId, deletedAt: null },
+    data: { metadataJson: root as Prisma.InputJsonValue },
   });
+  return saved.count === 1;
 }
 
 export async function readCustomerMediaEdit(ownerId: string, assetId: string) {
-  const asset = await ownedLocalAsset(ownerId, assetId);
+  const asset = await ownedEditorAsset(ownerId, assetId);
   if (!asset) return null;
   const media = mediaBag(asset.metadataJson);
   return {
@@ -505,7 +591,7 @@ export async function readCustomerMediaEdit(ownerId: string, assetId: string) {
     exportStatus: typeof media.exportStatus === "string" ? media.exportStatus : "idle",
     exportMessage: typeof media.exportMessage === "string" ? media.exportMessage : "",
     exports: exportRows(media),
-    originalUrl: `/api/studio/library/media/${asset.id}`,
+    originalUrl: customerLibraryMediaUrl(asset.id),
     shots: Array.isArray(media.shots)
       ? media.shots.flatMap((shot) => {
           if (!shot || typeof shot !== "object") return [];
@@ -521,10 +607,10 @@ export async function readCustomerMediaEdit(ownerId: string, assetId: string) {
 }
 
 export async function saveCustomerMediaEdit(ownerId: string, assetId: string, value: unknown) {
-  const asset = await ownedLocalAsset(ownerId, assetId);
+  const asset = await ownedEditorAsset(ownerId, assetId);
   if (!asset) return { ok: false as const, status: 404 };
   const edit = parseMediaEdit(value);
-  await writeMedia(asset.id, asset.metadataJson, { customerEdit: edit });
+  if (!await writeMedia(asset, { customerEdit: edit })) return { ok: false as const, status: 404 };
   return { ok: true as const, edit, chargedHc: 0 as const };
 }
 
@@ -549,19 +635,15 @@ async function readableFont(): Promise<string> {
   throw new Error("font");
 }
 
-async function localMediaFile(ownerId: string, assetId: string | null, kind: "audio" | "image"): Promise<string | null> {
+async function editorLayerSource(ownerId: string, assetId: string | null, kind: "audio" | "image", dir: string, name: string): Promise<string | null> {
   if (!assetId) return null;
-  const asset = await ownedLocalAsset(ownerId, assetId);
+  const asset = await ownedEditorAsset(ownerId, assetId);
   if (!asset) return null;
   const allowed = kind === "audio"
     ? asset.mimeType.startsWith("audio/") || asset.mimeType.startsWith("video/")
     : asset.mimeType.startsWith("image/");
   if (!allowed) return null;
-  return resolveStoredMediaFile(asset.storageKey, ownerId);
-}
-
-async function localAudioPath(ownerId: string, assetId: string | null): Promise<string | null> {
-  return localMediaFile(ownerId, assetId, "audio");
+  return stageEditorSource(asset, dir, name);
 }
 
 export async function startCustomerMediaExport(input: {
@@ -574,7 +656,7 @@ export async function startCustomerMediaExport(input: {
   if (!/^[a-zA-Z0-9_-]{8,80}$/.test(key)) {
     return { ok: false as const, status: 400, messageNl: "De exportopdracht is ongeldig." };
   }
-  const asset = await ownedLocalAsset(input.ownerId, input.assetId);
+  const asset = await ownedEditorAsset(input.ownerId, input.assetId);
   if (!asset || !asset.mimeType.startsWith("video/")) {
     return { ok: false as const, status: 404, messageNl: "Deze video is niet gevonden." };
   }
@@ -586,7 +668,15 @@ export async function startCustomerMediaExport(input: {
     return { ok: true as const, status: "rendering" as const, reused: true, chargedHc: 0 as const };
   }
   runningExports.add(flight);
-  await writeMedia(asset.id, asset.metadataJson, { exportStatus: "rendering", exportKey: key, exportMessage: "" });
+  try {
+    if (!await writeMedia(asset, { exportStatus: "rendering", exportKey: key, exportMessage: "" })) {
+      runningExports.delete(flight);
+      return { ok: false as const, status: 404, messageNl: "Deze video is niet gevonden." };
+    }
+  } catch (error) {
+    runningExports.delete(flight);
+    throw error;
+  }
   void finishCustomerExport({ ownerId: input.ownerId, asset, exportKey: key, clean: input.clean, flight }).catch(() => undefined);
   return { ok: true as const, status: "rendering" as const, reused: false, chargedHc: 0 as const };
 }
@@ -598,34 +688,38 @@ async function finishCustomerExport(input: {
   clean: boolean;
   flight: string;
 }) {
+  let dir: string | null = null;
   try {
     if (localCreativeFixtureEnabled()) {
       await new Promise((resolve) => setTimeout(resolve, 8000));
     }
-    const fresh = await ownedLocalAsset(input.ownerId, input.asset.id);
+    const fresh = await ownedEditorAsset(input.ownerId, input.asset.id);
     if (!fresh) throw new Error("missing");
-    const edit = parseMediaEdit(mediaBag(fresh.metadataJson).customerEdit);
-    const source = resolveStoredMediaFile(fresh.storageKey, input.ownerId);
+    const media = mediaBag(fresh.metadataJson);
+    const edit = parseMediaEdit(media.customerEdit);
+    dir = await mkdtemp(path.join(tmpdir(), "hc-library-export-"));
+    const source = await stageEditorSource(fresh, dir, "source");
     const bins = await resolveFfmpegBinaries().catch(() => null);
     if (!source || !bins?.ffmpegExists) throw new Error("ffmpeg");
     const font = await readableFont();
-    const duration = fresh.durationSeconds ?? edit.trimEnd ?? 0;
+    const probe = fresh.durationSeconds && fresh.width && fresh.height && typeof media.hasAudio === "boolean"
+      ? null : await probeFile(source, "video", null);
+    const duration = fresh.durationSeconds ?? probe?.durationSeconds ?? edit.trimEnd ?? 0;
     const window = outputWindow({ trimStart: edit.trimStart, trimEnd: edit.trimEnd, duration });
     if (window.seconds < 0.4) throw new Error("trim");
-    const voice = input.clean ? null : await localAudioPath(input.ownerId, edit.voiceAssetId);
-    const music = input.clean ? null : await localAudioPath(input.ownerId, edit.musicAssetId);
-    const logo = input.clean || !edit.logo ? null : await localMediaFile(input.ownerId, edit.logo.assetId, "image");
+    const voice = input.clean ? null : await editorLayerSource(input.ownerId, edit.voiceAssetId, "audio", dir, "voice");
+    const music = input.clean ? null : await editorLayerSource(input.ownerId, edit.musicAssetId, "audio", dir, "music");
+    const logo = input.clean ? null : await editorLayerSource(input.ownerId, edit.logo?.assetId ?? null, "image", dir, "logo");
     const fileName = `${sha256Hex(Buffer.from(`${fresh.id}:${input.exportKey}`))}-${input.clean ? "clean" : "edit"}.mp4`;
-    const target = ownedMediaPath(input.ownerId, fileName);
-    if (!target) throw new Error("path");
+    const target = path.join(dir, fileName);
     const chain = drawtextChain({
       layers: edit.layers,
       trimStart: window.start,
       trimEnd: window.end,
       fontPath: font,
       clean: input.clean,
-      frameW: fresh.width ?? 1280,
-      frameH: fresh.height ?? 720,
+      frameW: fresh.width ?? probe?.width ?? 1280,
+      frameH: fresh.height ?? probe?.height ?? 720,
       textStyle: edit.textStyle,
       format: edit.format,
       backgroundLuma: edit.backgroundLuma,
@@ -634,7 +728,7 @@ async function finishCustomerExport(input: {
     if (voice) args.push("-i", voice);
     if (music) args.push("-i", music);
     if (logo && edit.logo) args.push("-loop", "1", "-framerate", "1", "-t", window.seconds.toFixed(3), "-i", logo);
-    const hasSourceAudio = mediaBag(fresh.metadataJson).hasAudio !== false;
+    const hasSourceAudio = typeof media.hasAudio === "boolean" ? media.hasAudio : (probe?.hasAudio ?? true);
     const parts = [
       `[0:v]trim=start=${window.start.toFixed(3)}:end=${window.end.toFixed(3)},setpts=PTS-STARTPTS,${chain}[vout]`,
     ];
@@ -664,7 +758,7 @@ async function finishCustomerExport(input: {
       index += 1;
     }
     if (logo && edit.logo) {
-      const size = Math.max(24, Math.round((fresh.width || 320) * edit.logo.scale));
+      const size = Math.max(24, Math.round((fresh.width ?? probe?.width ?? 320) * edit.logo.scale));
       const start = Math.max(0, edit.logo.start - window.start);
       const end = Math.min(window.seconds, edit.logo.end - window.start);
       parts.push(
@@ -693,24 +787,26 @@ async function finishCustomerExport(input: {
       mimeType: "video/mp4",
       kind: "video",
     });
-    const latest = await ownedLocalAsset(input.ownerId, fresh.id);
-    const rows = exportRows(mediaBag(latest?.metadataJson));
+    const latest = await ownedEditorAsset(input.ownerId, fresh.id);
+    if (!latest) return;
+    const rows = exportRows(mediaBag(latest.metadataJson));
     rows.push({ id: saved.id, key: input.exportKey, clean: input.clean, title: saved.title });
-    await writeMedia(fresh.id, latest?.metadataJson, {
+    await writeMedia(latest, {
       exportStatus: "ready",
       exportKey: input.exportKey,
       exportMessage: "",
       exports: rows,
     });
   } catch (error) {
-    const latest = await ownedLocalAsset(input.ownerId, input.asset.id);
-    await writeMedia(input.asset.id, latest?.metadataJson, {
+    const latest = await ownedEditorAsset(input.ownerId, input.asset.id);
+    if (latest) await writeMedia(latest, {
       exportStatus: "failed",
       exportKey: input.exportKey,
       exportMessage: error instanceof Error ? "De export is niet gelukt. Het origineel blijft staan." : "De export is niet gelukt.",
     }).catch(() => undefined);
   } finally {
     runningExports.delete(input.flight);
+    if (dir) await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
 }
 
@@ -730,14 +826,14 @@ export async function readLocalVision(ownerId: string, assetId: string): Promise
       backgroundLuma: number | null;
     }
 > {
-  const asset = await ownedLocalAsset(ownerId, assetId);
+  const asset = await ownedEditorAsset(ownerId, assetId);
   if (!asset) return { ok: false, status: 404 };
   const media = mediaBag(asset.metadataJson);
   const analysisKey = planMediaAnalysis(typeof asset.sourceId === "string" ? asset.sourceId : assetId).reuseKey;
   const cached = media.localVision;
   if (cached && typeof cached === "object" && !Array.isArray(cached)) {
     const row = cached as Record<string, unknown>;
-    const planned = visionSampleTimes(asset.durationSeconds ?? 0, asset.mimeType.startsWith("video/"));
+    const planned = visionSampleTimes(asset.durationSeconds ?? (typeof row.duration === "number" ? row.duration : 0), asset.mimeType.startsWith("video/"));
     const sampled = Array.isArray(row.sampledAt) ? row.sampledAt.length : 0;
     const samePad = row.pad === SUBJECT_PAD;
     const sameTimes = Array.isArray(row.sampledAt) && row.sampledAt.every((value, index) => value === planned[index]);
@@ -757,18 +853,21 @@ export async function readLocalVision(ownerId: string, assetId: string): Promise
       };
     }
   }
-  const source = resolveStoredMediaFile(asset.storageKey, ownerId);
   const bins = await resolveFfmpegBinaries().catch(() => null);
-  if (!source || !bins?.ffmpegExists) {
-    return { ok: true, chargedHc: 0, reused: false, failed: true, source: "none", labels: [], subjects: [], unsupported: ["face", "hand", "logo", "existing_text"], note: "Het beeld kon lokaal niet worden gelezen.", analysisKey, backgroundLuma: null };
-  }
-  const duration = asset.durationSeconds ?? 0;
-  const times = visionSampleTimes(duration, asset.mimeType.startsWith("video/"));
+  const cannotRead = { ok: true as const, chargedHc: 0 as const, reused: false, failed: true, source: "none" as const, labels: [], subjects: [], unsupported: ["face", "hand", "logo", "existing_text"], note: "Het beeld kon lokaal niet worden gelezen.", analysisKey, backgroundLuma: null };
+  if (!bins?.ffmpegExists) return cannotRead;
   const dir = await mkdtemp(path.join(tmpdir(), "hc-vision-"));
   const samples: DetectionSample[] = [];
   let failedNote = "";
   let backgroundLuma: number | null = null;
+  const video = asset.mimeType.startsWith("video/");
+  let duration = asset.durationSeconds ?? 0;
+  let times: number[] = [];
   try {
+    const source = await stageEditorSource(asset, dir, "source").catch(() => null);
+    if (!source) return cannotRead;
+    if (video && !duration) duration = (await probeFile(source, "video", null)).durationSeconds ?? 0;
+    times = visionSampleTimes(duration, video);
     const { detectObjectsForEditor } = await import("@/server/animation-export/local-vision/object-detector");
     const { analyzeSafeZonesFromImage } = await import("@/server/animation-export/safe-zone-placement");
     for (const time of times) {
@@ -811,8 +910,9 @@ export async function readLocalVision(ownerId: string, assetId: string): Promise
   if (failedNote && mapped.subjects.length === 0) {
     return { ok: true, chargedHc: 0, reused: false, failed: true, source: "none", labels: [], subjects: [], unsupported: mapped.unsupported, note: failedNote, analysisKey, backgroundLuma };
   }
-  const fresh = await ownedLocalAsset(ownerId, assetId);
-  await writeMedia(asset.id, fresh?.metadataJson ?? asset.metadataJson, {
+  const fresh = await ownedEditorAsset(ownerId, assetId);
+  if (!fresh) return { ok: false, status: 404 };
+  await writeMedia(fresh, {
     localVision: {
       key: analysisKey,
       model: "rtdetr",
@@ -820,6 +920,7 @@ export async function readLocalVision(ownerId: string, assetId: string): Promise
       labels: mapped.labels,
       subjects: mapped.subjects,
       sampledAt: times,
+      duration,
       backgroundLuma,
     },
   });

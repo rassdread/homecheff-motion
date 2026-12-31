@@ -44,6 +44,7 @@ import { StudioMusicStoryboardPanel } from "@/components/studio-2/studio-music-s
 import { StudioChatAddMenu } from "@/components/studio-2/studio-chat-add-menu";
 import { readChatMedia, requestsLocalMontage, requestsSemanticVideoAnalysis, writeChatMedia, type ChatMediaCard } from "@/lib/studio-chat-media";
 import { runChatCapabilityTurn } from "@/lib/studio-chat-capability-client";
+import { localMontageSupportsRequest, type OwnedMontageRequest } from "@/lib/studio-owned-montage";
 import { LocalMontageProgress } from "../local-montage-progress";
 import type { LocalMontageJobStatus } from "@/lib/studio-local-montage-status";
 import { latestStyleConversionRequest, styleConversionTargets } from "@/lib/studio-character-production-lock";
@@ -78,6 +79,8 @@ const MIX_LABELS: Record<string, string> = {
 
 type PlanResponse = {
   livePriceHc?: number | null;
+  executionUnavailable?: string | null;
+  localMontage?: OwnedMontageRequest | null;
   ok: boolean;
   proposal: CustomerProposal;
   insight?: ChatPriceInsight;
@@ -785,13 +788,15 @@ export default function CustomerProposalPage() {
     setSimulating(true);
     setSimulationNote(en ? "Starting production…" : "Productie wordt gestart…");
     try {
+      const chatOrder = fromPublicChat || !savedConcept;
       const started = await fetch("/api/studio/customer-production", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           live: true,
           confirmed: true,
-          messages: fromPublicChat ? current : messages.length ? messages : [savedConcept?.request || editedStoryboard?.title || "O DENNENBOOM"],
+          chatOrder,
+          messages: chatOrder ? current : messages.length ? messages : [savedConcept?.request || editedStoryboard?.title || "O DENNENBOOM"],
           quoteHash: "live",
           approvedMaxHc: fromPublicChat || !savedConcept ? plan?.livePriceHc : undefined,
           title: fromPublicChat ? null : editedStoryboard?.title ?? savedConcept?.storyboard?.title ?? plan?.musicStoryboard?.title ?? null,
@@ -943,6 +948,7 @@ export default function CustomerProposalPage() {
         references,
         locale: en ? "en" : "nl",
         quoteForPublicChat: publicSource || !selection,
+        ownedMontage: !publicSource && !selection,
         conceptId: publicSource || !selection ? null : window.sessionStorage.getItem(STUDIO_FILM_CONCEPT_KEY),
         memory: publicSource || !selection ? null : parseCustomerMemory(window.sessionStorage.getItem(STUDIO_CUSTOMER_MEMORY_KEY)),
         music,
@@ -991,6 +997,7 @@ export default function CustomerProposalPage() {
     writeThread([...messages, next]);
     setFollowUp("");
     setConfirmed(false);
+    setPendingCapability(null);
     setError("");
     if (!selection && !savedConcept) return;
     if (parseLiveCaptionEdit(next) || parseLiveTimelineEdit(next)) {
@@ -1003,9 +1010,10 @@ export default function CustomerProposalPage() {
       }).finally(() => setChatBusy(false));
       return;
     }
-    const videoIds = chatMedia.filter((item) => item.kind === "video" && item.progress === 100).map((item) => item.assetId);
-    if (videoIds.length && requestsLocalMontage(next) && !requestsSemanticVideoAnalysis(next)) {
-      const audioAssetIds = chatMedia.filter((item) => item.kind === "audio" && item.progress === 100).map((item) => item.assetId);
+    const videoIds = chatMedia.filter((item) => item.kind === "video" && item.role === "edit" && item.progress === 100).map((item) => item.assetId);
+    const audioAssetIds = chatMedia.filter((item) => item.kind === "audio" && item.progress === 100).map((item) => item.assetId);
+    if (videoIds.length && requestsLocalMontage(next) && !requestsSemanticVideoAnalysis(next) &&
+      localMontageSupportsRequest({ videoAssetIds: videoIds, audioAssetIds, message: next }, [...earlier, next].join("\n"))) {
       setPendingCapability(null);
       setChatBusy(true);
       void (async () => {
@@ -1210,7 +1218,7 @@ export default function CustomerProposalPage() {
   const visuals = selection?.id === "local-episode-onder-de-lampen" ? lampVisualChoice() : null;
   const proposal = plan?.proposal;
   const canStartChatProduction = Boolean(
-    proposal?.totalKnown && plan?.livePriceHc === proposal.totalHc &&
+    quotedKey === planKey && !plan?.executionUnavailable && proposal?.totalKnown && plan?.livePriceHc === proposal.totalHc &&
     typeof plan?.availableHc === "number" && plan.availableHc >= proposal.totalHc &&
     !proposal.questions.length && !proposal.referencePlan?.missing.length &&
     !proposal.referencesReceived.length && !plan.rejected.length && !selection && !picks.length && !chatMedia.length &&
@@ -1253,7 +1261,7 @@ export default function CustomerProposalPage() {
             ? (en ? `Up to ${price} HC for this production` : `Maximaal ${price} HC voor deze productie`)
             : error || (quotedKey !== planKey && currentKey
               ? (en ? "Calculating the HC price…" : "Prijs in HC wordt berekend…")
-              : (en ? "There is no live price for this proposal. Nothing can be started." : "Voor dit voorstel is nog geen live prijs beschikbaar. Er kan niets starten."))}</p>
+              : plan?.executionUnavailable ?? (en ? "There is no live price for this proposal. Nothing can be started." : "Voor dit voorstel is nog geen live prijs beschikbaar. Er kan niets starten."))}</p>
           {typeof price === "number" && typeof plan?.availableHc === "number"
             ? <p>{en ? `Balance: ${plan.availableHc} HC` : `Saldo: ${plan.availableHc} HC`}</p>
             : typeof price === "number" ? <p>{en ? "The HC balance could not be verified." : "Het HC-saldo kon niet worden gecontroleerd."}</p> : null}
@@ -1750,12 +1758,14 @@ export default function CustomerProposalPage() {
               ))}
             </ul>
           ) : null}
-          <ul>
+          {!plan?.localMontage ? <><ul>
             {proposal.costs.map((line) => (
               <li key={line.id}>{costLine(line, en)}</li>
             ))}
           </ul>
-          <p>{proposal.totalKnown ? (en ? `Expected use ${proposal.totalHc} HC. Nothing is reserved.` : `Verwacht verbruik ${proposal.totalHc} HC. Er is niets gereserveerd.`) : (en ? "There is no total yet. A necessary part has no customer price, and a missing price is not counted as zero." : "Er is nog geen totaal. Een noodzakelijk onderdeel heeft geen klantprijs, en een ontbrekende prijs telt niet als nul.")}</p>
+          <p>{proposal.totalKnown ? (en ? `Expected use ${proposal.totalHc} HC. Nothing is reserved.` : `Verwacht verbruik ${proposal.totalHc} HC. Er is niets gereserveerd.`) : (en ? "There is no total yet. A necessary part has no customer price, and a missing price is not counted as zero." : "Er is nog geen totaal. Een noodzakelijk onderdeel heeft geen klantprijs, en een ontbrekende prijs telt niet als nul.")}</p></> : (
+            <p>{en ? "Local edit using only your supplied clips and layers: 0 HC. Output: 1080p vertical with Studio branding. Originals are unchanged." : "Lokale montage met alleen je aangeleverde clips en lagen: 0 HC. Uitvoer: verticaal 1080p met Studio-branding. Je originelen blijven ongewijzigd."}</p>
+          )}
           {proposal.dryRun ? <p className="s2-muted">{en ? `Prepared request ${proposal.dryRun.motion.model}, ${proposal.dryRun.motion.resolution}, ${proposal.dryRun.motion.duration}s, audio off, then one lip-sync. Not sent.` : `Voorbereide aanvraag ${proposal.dryRun.motion.model}, ${proposal.dryRun.motion.resolution}, ${proposal.dryRun.motion.duration}s, audio uit, daarna één lipsync. Niet verzonden.`}</p> : null}
           <p className="s2-muted">{lookOrder?.ordered
             ? (en ? "The two pictures are already made. Motion, voice and further pictures are not ordered." : "De twee beelden zijn al gemaakt. Beweging, stem en verdere beelden zijn niet besteld.")
@@ -1770,18 +1780,38 @@ export default function CustomerProposalPage() {
                 : `Twee stilstaande beelden zijn voorbereid en niet gemaakt. Geschat $${two.toFixed(4)}, plafond $0.80. Ze vervangen de personageplaten die al in het afleveringstotaal zitten. Er is niets besteld.`;
             })()}</p>
           ) : null}
+          {plan?.localMontage ? <button className="s2-primary" type="button" disabled={!conceptProjectId || chatBusy || chatSaveError || Boolean(montageJob)} onClick={() => {
+            const montage = plan.localMontage;
+            if (!montage || !conceptProjectId || chatBusy || chatSaveError || quotedKey !== planKey) return;
+            setChatBusy(true);
+            void runChatCapabilityTurn({
+              capabilityId: "montage_local",
+              confirmed: true,
+              projectId: conceptProjectId,
+              message: montage.message,
+              assetIds: montage.videoAssetIds,
+              audioAssetIds: montage.audioAssetIds,
+            }).then((turn) => {
+              if (!turn) return;
+              setSimulationNote(turn.reply);
+              if (turn.job) {
+                setMontageJob(turn.job);
+                setChatReviewHref(`/studio/app/projects/${turn.job.projectId}/review`);
+              }
+            }).finally(() => setChatBusy(false));
+          }}>{en ? "Approve and start local edit (0 HC)" : "Bevestig en start lokale montage (0 HC)"}</button> :
           <button className="s2-primary" type="button" onClick={() => setConfirmed(true)}>
             {en ? "Keep this proposal" : "Dit voorstel aanhouden"}
-          </button>
+          </button>}
           {confirmed ? <p>{en ? "The proposal is kept. Production has not started yet." : "Het voorstel blijft staan. De productie is nog niet gestart."}</p> : null}
           {confirmed && canStartChatProduction ? (
             <button className="s2-primary" type="button" disabled={simulating} onClick={() => void startLiveProduction()}>
               {simulating ? (en ? "Production is running…" : "Productie loopt…") : (en ? "Start production" : "Start productie")}
             </button>
           ) : null}
-          {!selection && !canStartChatProduction ? <p className="s2-muted">{en
+          {!selection && !plan?.localMontage && !canStartChatProduction ? <p className="s2-muted">{plan?.executionUnavailable ?? (en
             ? "This is a proposal only. Studio cannot start this exact setup with a verified checkout price from chat."
-            : "Dit is alleen een voorstel. Studio kan deze opzet niet vanuit de chat starten met een bevestigde afrekenprijs."}</p> : null}
+            : "Dit is alleen een voorstel. Studio kan deze opzet niet vanuit de chat starten met een bevestigde afrekenprijs.")}</p> : null}
           {plan?.runPlan?.simulationReady ? (
             <section>
               <h2>{en ? "Local proof" : "Lokale proef"}</h2>

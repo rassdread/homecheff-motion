@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useLocale } from "@/i18n/client";
 import { StudioAccessNotice } from "@/components/studio-2/studio-access-notice";
-import { studioAccessProblem, studioLoginHref, type StudioAccessProblem } from "@/lib/studio-2-access";
+import { studioAccessProblem, studioLibraryMediaEditorHref, studioLoginHref, type StudioAccessProblem } from "@/lib/studio-2-access";
+import { customerLibraryMediaUrl } from "@/lib/studio-media-classification";
 
 type Recipe = {
   title: string;
@@ -20,17 +21,18 @@ export function MediaWatch({ assetId }: { assetId: string }) {
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [problem, setProblem] = useState<StudioAccessProblem | null>(null);
   const back = "/studio/app/library/media";
+  const mediaUrl = customerLibraryMediaUrl(assetId);
 
   useEffect(() => {
     let gone = false;
-    void fetch(`/api/studio/library/media/${assetId}?edit=1`, { cache: "no-store" }).then(async (response) => {
+    void fetch(`${mediaUrl}?edit=1`, { cache: "no-store" }).then(async (response) => {
       if (gone) return;
       if (response.status === 401) {
         window.location.assign(studioLoginHref(`${window.location.pathname}${window.location.search}`));
         return;
       }
       if (!response.ok) {
-        const file = await fetch(`/api/studio/library/media/${assetId}`, { cache: "no-store" });
+        const file = await fetch(mediaUrl, { method: "HEAD", cache: "no-store" });
         if (gone) return;
         if (file.status === 401) {
           window.location.assign(studioLoginHref(`${window.location.pathname}${window.location.search}`));
@@ -47,7 +49,7 @@ export function MediaWatch({ assetId }: { assetId: string }) {
           setRecipe({
             title: named ? decodeURIComponent(named.replace(/"/g, "")) : assetId,
             mimeType,
-            originalUrl: `/api/studio/library/media/${assetId}`,
+            originalUrl: mediaUrl,
           });
         }
         return;
@@ -60,7 +62,7 @@ export function MediaWatch({ assetId }: { assetId: string }) {
     return () => {
       gone = true;
     };
-  }, [assetId]);
+  }, [assetId, mediaUrl]);
 
   if (problem) {
     return <StudioAccessNotice problem={problem} retryHref={`/studio/app/library/media/${assetId}`} backHref={back} />;
@@ -77,7 +79,7 @@ export function MediaWatch({ assetId }: { assetId: string }) {
     <main className="s2-editor">
       <div className="s2-lib-head">
         <strong>{recipe.title}</strong>
-        <Link className="s2-quiet" href={`/studio/app/library/media/${assetId}/edit`}>{english ? "Edit" : "Bewerken"}</Link>
+        <Link className="s2-quiet" href={studioLibraryMediaEditorHref(assetId)}>{english ? "Edit" : "Bewerken"}</Link>
       </div>
       <div className="s2-media-stage s2-player" style={ratio ? { ["--s2-ar" as string]: String(ratio) } : undefined}>
         {image ? (

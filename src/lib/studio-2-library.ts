@@ -103,7 +103,7 @@ export function categoryForLibraryAsset(input: {
 export function kindForLibraryAsset(input: { family: string; mimeType?: string | null }): LibraryItemKind | null {
   const category = categoryForLibraryAsset(input);
   if (!category) return null;
-  if (input.family === "video") return "video";
+  if (input.family === "video" || (input.family === "upload" && input.mimeType?.startsWith("video/"))) return "video";
   if (category === "audio") return "audio";
   if (input.family === "location") return "location";
   if (input.family === "world") return "world";

@@ -18,7 +18,10 @@ import {
   type StudioAssetRole,
 } from "@/lib/studio-2-library";
 import { loadLibraryCatalog, searchLibrary, type LibraryCatalog, type LibraryCollection } from "@/lib/studio-2-library-client";
+import { studioLibraryMediaEditorHref } from "@/lib/studio-2-access";
 import { mediaUseDestinations } from "@/lib/studio-2-media";
+import { uploadStudioLibraryMedia } from "@/lib/studio-chat-upload";
+import { studioPresetCards } from "@/lib/studio-preset-catalog";
 import { useTikTokInternalAccess } from "@/components/studio-2/use-tiktok-internal-access";
 
 function text(locale: string, nl: string, en: string) {
@@ -119,7 +122,7 @@ function Detail({
     item.kind === "location" ? `/studio/locations/${item.id}` :
     item.kind === "world" ? `/studio/worlds/${item.id}` :
     item.kind === "prop" ? `/studio/props/${item.id}` :
-    item.kind === "preset" ? `/studio/creative?preset=${item.id}` :
+    item.kind === "preset" ? (studioPresetCards().find((card) => card.id === item.id)?.href ?? `/studio/creative?preset=${encodeURIComponent(item.id)}`) :
     null;
 
   return (
@@ -251,7 +254,7 @@ function MediaTools({
         </select>
       </label>
       <div className="s2-actions">
-        {kind !== "audio" ? <Link className="s2-primary" href={`/studio/app/library/media/${item.id}/edit`}>{text(locale, "Bewerken", "Edit")}</Link> : null}
+        {kind !== "audio" ? <Link className="s2-primary" href={studioLibraryMediaEditorHref(item.id)}>{text(locale, "Bewerken", "Edit")}</Link> : null}
         {kind === "image" ? <button type="button" className="s2-quiet" disabled={busy} onClick={() => void run({ op: "crop" }, text(locale, "Vierkant opgeslagen. Het origineel blijft.", "Square saved. The original remains."))}>{text(locale, "Vierkant", "Square")}</button> : null}
         {kind === "video" ? <button type="button" className="s2-quiet" disabled={busy} onClick={() => void run({ op: "frame" }, text(locale, "Beeld opgeslagen.", "Frame saved."))}>{text(locale, "Beeld pakken", "Grab a frame")}</button> : null}
         {kind === "video" ? <button type="button" className="s2-quiet" disabled={busy} onClick={() => void run({ op: "trim" }, text(locale, "Eerste seconde opgeslagen.", "First second saved."))}>{text(locale, "Eerste seconde", "First second")}</button> : null}
@@ -273,12 +276,12 @@ function MediaUpload({ locale, onUploaded }: { locale: string; onUploaded: () =>
     let saved = 0;
     let note = "";
     for (const file of files) {
-      const body = new FormData();
-      body.set("file", file);
-      const response = await fetch("/api/studio/library/media", { method: "POST", body });
-      const payload = (await response.json().catch(() => null)) as { messageNl?: string; reused?: boolean } | null;
-      if (response.ok) saved += 1;
-      else note = payload?.messageNl || text(locale, "Een bestand is geweigerd.", "One file was refused.");
+      try {
+        await uploadStudioLibraryMedia(file, () => undefined, locale === "en");
+        saved += 1;
+      } catch (error) {
+        note = error instanceof Error ? error.message : text(locale, "Een bestand is geweigerd.", "One file was refused.");
+      }
     }
     setMessage(note || text(locale, `${saved} opgeslagen.`, `${saved} saved.`));
     if (saved > 0) onUploaded();

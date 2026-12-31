@@ -216,6 +216,22 @@ export function perfumeCommercialShots(intent: CustomerIntent): DirectionShot[] 
 
 export function customerShots(intent: CustomerIntent, lines: SpokenLine[]): DirectionShot[] {
   if (intent.workflow === "edit_video" && intent.keepExistingPicture) return [];
+  if (intent.singleScene) {
+    const speaks = intent.parts.includes("speak") || intent.parts.includes("dialogue") || intent.parts.includes("voice");
+    const camera = intent.creativeFocus === "sport" ? "wide" : intent.creativeFocus === "product" ? "detail_shot" : speaks ? "close_up" : "medium";
+    return [{
+      id: "continuous-shot",
+      title: say(intent, "Eén doorlopend shot", "One continuous shot"),
+      seconds: intent.seconds ?? 5,
+      camera,
+      gaze: intent.creativeFocus === "sport"
+        ? say(intent, "Houd de sporter, het speelobject en het verloop van de actie in beeld.", "Keep the athlete, the equipment and the action in frame.")
+        : say(intent, "Behoud de compositie en identiteit van de bron terwijl de beweging doorloopt.", "Keep the source framing and identity while the motion plays out."),
+      speech: speaks ? lines[0]?.text ?? null : null,
+      lipsync: speaks ? "one-face" : "none",
+      reuse: false,
+    }];
+  }
   if (intent.perfumeCommercial && !intent.parts.includes("dialogue") && !intent.parts.includes("speak")) return perfumeCommercialShots(intent);
   const directed = dialogueShots(intent, lines);
   if (directed.length > 0) return directed;
@@ -245,6 +261,31 @@ export function customerShots(intent: CustomerIntent, lines: SpokenLine[]): Dire
     return shots;
   }
   if (intent.workflow !== "new_video") return [];
+  if (intent.creativeFocus === "sport" || intent.creativeFocus === "product") {
+    const sport = intent.creativeFocus === "sport";
+    const beats = sport ? [
+      [say(intent, "Aanloop", "Setup"), "wide", say(intent, "Toon de sporter, het speelveld en het startpunt van de actie.", "Establish the athlete, playing area and starting position.")],
+      [say(intent, "Sportactie", "Sports action"), "wide", say(intent, "Houd lichaam en speelobject in beeld; laat de actie in dezelfde richting doorlopen.", "Keep the body and equipment in frame; carry the action through in the same direction.")],
+      [say(intent, "Uitkomst", "Outcome"), "medium", say(intent, "Volg de natuurlijke afloop van de actie.", "Follow through to the natural outcome of the action.")],
+    ] : [
+      [say(intent, "Product in beeld", "Product reveal"), "detail_shot", say(intent, "Maak vorm en materiaal leesbaar.", "Establish readable shape and material.")],
+      [say(intent, "Productdetail", "Product detail"), "close_up", say(intent, "Laat hetzelfde product en bestaande details herkenbaar.", "Keep the same product and its existing details recognizable.")],
+      [say(intent, "Eindbeeld product", "Product end frame"), "detail_shot", say(intent, "Houd hetzelfde product in het eindbeeld.", "Hold on the same product in the closing frame.")],
+    ];
+    const duration = intent.seconds ?? 11;
+    const count = Math.max(1, Math.min(beats.length, Math.floor(duration)));
+    const selected = count === 1 ? [beats[1]!] : count === 2 ? beats.slice(0, 2) : beats;
+    return selected.map(([title, camera, gaze], index) => ({
+      id: `${sport ? "sport" : "product"}-${index + 1}`,
+      title: title!,
+      seconds: (Math.round(duration * 100 * (index + 1) / count) - Math.round(duration * 100 * index / count)) / 100,
+      camera: camera!,
+      gaze: gaze!,
+      speech: null,
+      lipsync: "none",
+      reuse: false,
+    }));
+  }
   const speaks = intent.parts.includes("voice") || intent.parts.includes("speak");
   return [
     {
@@ -283,6 +324,14 @@ export function customerShots(intent: CustomerIntent, lines: SpokenLine[]): Dire
 export type CustomerProductionChoice = "single_speaker" | "cinematic_dialogue" | "multi_character_compositing";
 
 export function chooseCustomerProduction(intent: CustomerIntent): { choice: CustomerProductionChoice; experimental: boolean; sentence: string } {
+  if (intent.deliverable === "music" || intent.exclusions.includes("speech") || intent.singleScene || intent.creativeFocus === "sport" || intent.creativeFocus === "product") {
+    const sentence = intent.deliverable === "music" ? say(intent, "Alleen een audiotrack; geen beeldmontage.", "An audio track only; no picture edit.")
+      : intent.singleScene ? say(intent, "Eén doorlopend shot, zonder knippen.", "One continuous shot, without cuts.")
+        : intent.creativeFocus === "sport" ? say(intent, "Actieregie met leesbare beweging en een herkenbare afloop.", "Action direction with readable movement and follow-through.")
+          : intent.creativeFocus === "product" ? say(intent, "Productregie met herkenbare vorm, materiaal en details.", "Product direction with recognizable shape, material and details.")
+            : say(intent, "Beeldregie zonder gesproken tekst.", "Visual direction without speech.");
+    if (!intent.perfumeCommercial && !intent.keepExistingPicture && !intent.parts.includes("dialogue")) return { choice: "single_speaker", experimental: false, sentence };
+  }
   if (intent.workflow === "edit_video" && intent.keepExistingPicture) {
     return { choice: "single_speaker", experimental: false, sentence: say(intent, "Montage op de bestaande beeldtijdlijn; geen nieuwe beelden of lipsync.", "Editing on the existing picture timeline; no new picture or lip sync.") };
   }

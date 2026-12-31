@@ -7,6 +7,7 @@ import { LibraryPicker, clearHomePick, replaceHomePick } from "@/components/stud
 import { setActiveLocale } from "@/i18n";
 import { useLocale } from "@/i18n/client";
 import { fetchAuthSessionJson } from "@/lib/auth-session-client";
+import { studioLibraryMediaEditorHref } from "@/lib/studio-2-access";
 import {
   itemFitsRole,
   STUDIO_HOME_PICKS_KEY,
@@ -36,6 +37,7 @@ import { StudioMusicCard } from "@/components/studio-2/studio-music-card";
 import { musicCardPrompt, readRememberedMusic, rememberMusicConceptId, rememberSelectedMusic, selectedMusicFromLibrary, selectedMusicFromTikTok, type SelectedMusic } from "@/lib/studio-selected-music";
 import { marketplacePromptHint, mayUseMarketplaceItem, type MarketplaceItem } from "@/lib/studio-homecheff-marketplace";
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
+import { studioPresetProposalHref } from "@/lib/studio-preset-chat-handoff";
 import { planChatDirectorTurn } from "@/lib/studio-chat-director";
 import { runChatCapabilityTurn } from "@/lib/studio-chat-capability-client";
 import { chatMediaKind, readChatMedia, requestsLocalMontage, writeChatMedia } from "@/lib/studio-chat-media";
@@ -262,6 +264,18 @@ function publishSelection() {
   window.dispatchEvent(new Event("hc-studio-selection"));
 }
 
+function resetStudioHomeChat() {
+  const sessionId = startFreshProductionSession();
+  window.sessionStorage.removeItem(STUDIO_SELECTION_KEY);
+  window.sessionStorage.removeItem(STUDIO_FILM_CONCEPT_KEY);
+  window.sessionStorage.removeItem(STUDIO_FEED_SCROLL_KEY);
+  publishSelection();
+  for (const event of ["hc-studio-home-picks", "hc-studio-home-prompt", "hc-studio-pending-item"]) {
+    window.dispatchEvent(new Event(event));
+  }
+  return sessionId;
+}
+
 const EMPTY_PICKS: LibraryPick[] = [];
 let picksRaw = "";
 let picksCache: LibraryPick[] = EMPTY_PICKS;
@@ -321,6 +335,8 @@ export default function StudioHomePage() {
   const [draftKeySeen, setDraftKeySeen] = useState("none");
   const [draft, setDraft] = useState<CustomerDraft>(emptyDraft());
   const draftRef = useRef(draft);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const freshHomeSession = useRef<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const voiceRef = useRef<HTMLAudioElement>(null);
   const musicRef = useRef<HTMLAudioElement>(null);
@@ -361,6 +377,7 @@ export default function StudioHomePage() {
   }, [draft]);
   useEffect(() => {
     let active = true;
+    const openingSession = ensureProductionSessionId();
     const resumesPublicChat = `${window.location.pathname}${window.location.search}` === STUDIO_PUBLIC_CHAT_RETURN_TO;
     const owner = fetchAuthSessionJson().then(({ user }) => user?.isActive ? user.id : null);
     void owner
@@ -389,6 +406,7 @@ export default function StudioHomePage() {
             return;
           }
         }
+        if (ensureProductionSessionId() !== openingSession) return;
         const params = new URLSearchParams(window.location.search);
         const projectId = params.get("edit") || params.get("projectId") || readActiveChatDraft<{ projectId?: string | null }>()?.projectId;
         if (projectId) setMontageProjectId((current) => current ?? projectId);
@@ -399,15 +417,9 @@ export default function StudioHomePage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("newChat") === "1") {
-      startFreshProductionSession();
-      window.sessionStorage.removeItem(STUDIO_SELECTION_KEY);
-      window.sessionStorage.removeItem(STUDIO_FILM_CONCEPT_KEY);
-      publishSelection();
-      for (const event of ["hc-studio-home-picks", "hc-studio-home-prompt", "hc-studio-pending-item"]) {
-        window.dispatchEvent(new Event(event));
-      }
-      queueMicrotask(() => { setSelectedMusic(null); setAttachments([]); setNotice(""); setPendingCapability(null); });
-      router.replace("/studio/app");
+      freshHomeSession.current = resetStudioHomeChat();
+      queueMicrotask(() => composerRef.current?.focus());
+      router.replace("/studio/app", { scroll: false });
     }
     window.sessionStorage.removeItem(STUDIO_HOME_PROMPT_KEY);
     window.sessionStorage.removeItem("hc-chat-production-draft");
@@ -418,6 +430,8 @@ export default function StudioHomePage() {
   }, [router]);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    if (params.get("newChat") === "1") return;
+    const musicSession = ensureProductionSessionId();
     const presetId = params.get("preset");
     if (presetId) {
       const card = studioPresetCards().find((item) => item.id === presetId);
@@ -439,18 +453,18 @@ export default function StudioHomePage() {
         .then(async (response) => {
           if (!response.ok) return;
           const body = (await response.json()) as { project?: { studioHandoffJson?: { music?: SelectedMusic } } };
-          if (body.project?.studioHandoffJson?.music) {
+          if (ensureProductionSessionId() === musicSession && body.project?.studioHandoffJson?.music) {
             rememberSelectedMusic(body.project.studioHandoffJson.music);
             setSelectedMusic(body.project.studioHandoffJson.music);
           }
         })
         .catch(() => undefined);
-    } else if (tiktokAllowed) {
+    } else if (tiktokAllowed && freshHomeSession.current !== musicSession) {
       void fetch("/api/studio/tiktok/choice?projectId=default", { cache: "no-store" })
         .then(async (response) => {
           if (!response.ok) return;
           const body = (await response.json()) as { choice?: { title?: string; artist?: string; previewUrl?: string | null; songClipId?: string; commercialMusicId?: string; thumbnailUrl?: string | null; durationSeconds?: number | null; clipDurationSeconds?: number | null; rankPosition?: number | null; countryCode?: string | null; genre?: string | null; dateRange?: string | null; clipKind?: "trending" | "full" } | null };
-          if (!body.choice?.title) return;
+          if (ensureProductionSessionId() !== musicSession || !body.choice?.title) return;
           const music = selectedMusicFromTikTok({
             title: body.choice.title,
             artist: body.choice.artist || "",
@@ -515,6 +529,7 @@ export default function StudioHomePage() {
   );
 
   useEffect(() => {
+    const openingSession = ensureProductionSessionId();
     void fetch("/api/studio/creative-production", { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) {
@@ -524,6 +539,7 @@ export default function StudioHomePage() {
         const body = (await response.json()) as { projects?: Project[] };
         const list = body.projects ?? [];
         setProjects(list);
+        if (ensureProductionSessionId() !== openingSession) return;
         const edit = new URLSearchParams(window.location.search).get("edit");
         const project = edit ? list.find((item) => item.id === edit) : undefined;
         if (!project) return;
@@ -706,10 +722,12 @@ export default function StudioHomePage() {
   }
 
   function addFiles(files: File[]) {
+    const sessionId = ensureProductionSessionId();
     const key = studioChatSessionKey("hc-studio-chat-media", selection?.id);
     for (const file of files) void (async () => {
       const support = fileSupport(file.name);
       const text = support.readable ? await file.text() : null;
+      if (ensureProductionSessionId() !== sessionId) return;
       const item = { ...attachmentFromName(file.name, chatText, text), id: crypto.randomUUID(), progress: support.upload === "library" ? 0 : undefined };
       setAttachments((current) => [...current, item]);
       if (support.upload !== "library") return;
@@ -733,13 +751,41 @@ export default function StudioHomePage() {
     })();
   }
 
+  function startNewChat() {
+    freshHomeSession.current = resetStudioHomeChat();
+    const next = emptyDraft();
+    draftRef.current = next;
+    setDraft(next);
+    setSelectedMusic(null);
+    setAttachments([]);
+    setNotice("");
+    setPendingCapability(null);
+    setChatPreviewUrl("");
+    setMontageJob(null);
+    setMontageProjectId(null);
+    setPausedAt(null);
+    setPlayhead(0);
+    setDirectorChoices([]);
+    setTiktokChatTracks([]);
+    setTiktokChatPlaying(null);
+    setTrendNote("");
+    setPicking(null);
+    setRoleMenu(false);
+    setRoleNote("");
+    composerRef.current?.focus();
+    if (window.location.search || window.location.hash) router.replace("/studio/app", { scroll: false });
+  }
+
   const chatText = selection ? draft.prompt : prompt;
   const manualFields = NOTE_FIELDS.filter((field) => selection || field.when === "always");
 
   return (
     <main className={selection?.videoUrl ? "s2-home s2-split" : "s2-home"}>
       <div className="s2-desk" id="studio-chat">
-      <h1>{selection ? (en ? "What do you want to change?" : "Wat wil je aanpassen?") : (en ? "What do you want to make?" : "Wat wil je maken?")}</h1>
+      <div className="s2-lib-head">
+        <h1>{selection ? (en ? "What do you want to change?" : "Wat wil je aanpassen?") : (en ? "What do you want to make?" : "Wat wil je maken?")}</h1>
+        <button type="button" className="s2-quiet" onClick={startNewChat}>{en ? "New chat" : "Nieuwe chat"}</button>
+      </div>
       <p className="s2-lead s2-muted">
         {en
           ? "Describe your idea. A chat message never starts a paid production."
@@ -935,7 +981,7 @@ export default function StudioHomePage() {
             window.sessionStorage.setItem(key, JSON.stringify(appendCustomerThread(entries, { id: crypto.randomUUID(), text })));
             setPrompt("");
             window.dispatchEvent(new Event("hc-studio-customer-thread"));
-            router.push("/studio/app/proposal");
+            router.push(studioPresetProposalHref());
             return;
           }
           const active = selection && draft.prompt !== draft.appliedPrompt
@@ -1199,7 +1245,7 @@ export default function StudioHomePage() {
             return;
           }
           if (!selection && destination.to === "editor" && media) {
-            router.push(`/studio/app/library/media/${media.item.id}/edit?focus=${destination.focus}`);
+            router.push(studioLibraryMediaEditorHref(media.item.id, destination.focus));
             return;
           }
           const musicLine = selectedMusic
@@ -1253,7 +1299,9 @@ export default function StudioHomePage() {
         </ul>
       ) : null}
         <textarea
+          ref={composerRef}
           name="q"
+          aria-label={selection ? (en ? "What do you want to change?" : "Wat wil je aanpassen?") : (en ? "Describe your idea" : "Beschrijf je idee")}
           value={chatText}
           onChange={(event) => {
             const value = event.target.value;

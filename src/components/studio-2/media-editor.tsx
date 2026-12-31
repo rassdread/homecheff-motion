@@ -5,7 +5,8 @@ import { useLocale } from "@/i18n/client";
 import { loadLibraryCatalog } from "@/lib/studio-2-library-client";
 import { StudioAccessNotice } from "@/components/studio-2/studio-access-notice";
 import { applyEditCommand, applyOwnLines, protectArea, safeMargin } from "@/lib/studio-2-direction";
-import { studioAccessProblem, studioLoginHref, type StudioAccessProblem } from "@/lib/studio-2-access";
+import { studioAccessProblem, studioLibraryMediaEditorHref, studioLoginHref, type StudioAccessProblem } from "@/lib/studio-2-access";
+import { customerLibraryMediaUrl } from "@/lib/studio-media-classification";
 import { containedAnchor, CUSTOMER_TEXT_LOOKS, customerTextLook, fontPixels, frameForFormat, measureCustomerText } from "@/lib/studio-2-text-measure";
 import {
   emptyMediaEdit,
@@ -64,6 +65,7 @@ export function MediaEditor({ assetId }: { assetId: string }) {
     return "trim";
   });
   const [time, setTime] = useState(0);
+  const [videoMetadata, setVideoMetadata] = useState<{ duration: number; width: number; height: number } | null>(null);
   const [saveState, setSaveState] = useState("Klaar");
   const [plain, setPlain] = useState(false);
   const [audioChoices, setAudioChoices] = useState<Array<{ id: string; name: string }>>([]);
@@ -81,10 +83,12 @@ export function MediaEditor({ assetId }: { assetId: string }) {
   const [reading, setReading] = useState(false);
   const [access, setAccess] = useState<StudioAccessProblem | "loading" | "ready">("loading");
   const exportKey = useRef("");
+  const savedEdit = useRef<string | null>(null);
+  const mediaUrl = customerLibraryMediaUrl(assetId);
 
   useEffect(() => {
     let gone = false;
-    void fetch(`/api/studio/library/media/${assetId}?edit=1`, { cache: "no-store" }).then(async (response) => {
+    void fetch(`${mediaUrl}?edit=1`, { cache: "no-store" }).then(async (response) => {
       if (gone) return;
       if (response.status === 401) {
         window.location.assign(studioLoginHref(`${window.location.pathname}${window.location.search}`));
@@ -97,7 +101,9 @@ export function MediaEditor({ assetId }: { assetId: string }) {
       const body = (await response.json()) as Recipe;
       if (gone) return;
       setRecipe(body);
-      setEdit(parseMediaEdit(body.edit));
+      const loadedEdit = parseMediaEdit(body.edit);
+      savedEdit.current = JSON.stringify(loadedEdit);
+      setEdit(loadedEdit);
       setAccess("ready");
       if (body.mimeType.startsWith("image/")) setPanel("crop");
       if (body.width && body.height) {
@@ -110,29 +116,34 @@ export function MediaEditor({ assetId }: { assetId: string }) {
       if (gone || !catalog) return;
       setAudioChoices(catalog.items.filter((item) => item.kind === "audio").map((item) => ({ id: item.id, name: item.name })));
       setImageChoices(catalog.items.filter((item) => item.kind === "image").map((item) => ({ id: item.id, name: item.name })));
-    });
+    }).catch(() => undefined);
     return () => {
       gone = true;
     };
-  }, [assetId]);
+  }, [mediaUrl]);
 
   useEffect(() => {
-    if (!recipe) return;
+    if (access !== "ready") return;
+    const snapshot = JSON.stringify(edit);
+    if (savedEdit.current === snapshot) return;
     const handle = window.setTimeout(() => {
       setSaveState("Opslaan…");
-      void fetch(`/api/studio/library/media/${assetId}`, {
+      void fetch(mediaUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ edit }),
-      }).then((response) => setSaveState(response.ok ? "Opgeslagen" : "Niet opgeslagen"));
+      }).then((response) => {
+        if (response.ok) savedEdit.current = snapshot;
+        setSaveState(response.ok ? "Opgeslagen" : "Niet opgeslagen");
+      }).catch(() => setSaveState("Niet opgeslagen"));
     }, 700);
     return () => window.clearTimeout(handle);
-  }, [assetId, edit, recipe]);
+  }, [access, edit, mediaUrl]);
 
   useEffect(() => {
     if (recipe?.exportStatus !== "rendering") return;
     const handle = window.setInterval(() => {
-      void fetch(`/api/studio/library/media/${assetId}?edit=1`, { cache: "no-store" }).then(async (response) => {
+      void fetch(`${mediaUrl}?edit=1`, { cache: "no-store" }).then(async (response) => {
         if (!response.ok) return;
         const body = (await response.json()) as Recipe;
         setRecipe(body);
@@ -141,9 +152,9 @@ export function MediaEditor({ assetId }: { assetId: string }) {
       });
     }, 1500);
     return () => window.clearInterval(handle);
-  }, [assetId, recipe?.exportStatus]);
+  }, [mediaUrl, recipe?.exportStatus]);
 
-  const duration = recipe?.durationSeconds ?? 0;
+  const duration = recipe?.durationSeconds ?? videoMetadata?.duration ?? 0;
   const visible = useMemo(
     () => (plain ? [] : edit.layers.filter((layer) => layerVisibleAt(layer, time))),
     [edit.layers, plain, time]
@@ -178,18 +189,23 @@ export function MediaEditor({ assetId }: { assetId: string }) {
       exportKey.current = `edit-${Date.now().toString(36)}${clean ? "c" : "v"}`;
     }
     setNotice(clean ? "Schone export loopt op de server." : "Export loopt op de server. Je kunt dit scherm sluiten.");
-    await fetch(`/api/studio/library/media/${assetId}`, {
+    const saved = await fetch(mediaUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ edit }),
-    });
-    const response = await fetch(`/api/studio/library/media/${assetId}`, {
+    }).catch(() => null);
+    if (!saved?.ok) {
+      setNotice("Wijzigingen zijn niet opgeslagen. De export is niet gestart.");
+      return;
+    }
+    savedEdit.current = JSON.stringify(edit);
+    const response = await fetch(mediaUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ op: "export", exportKey: exportKey.current, clean }),
-    });
-    const body = (await response.json().catch(() => null)) as { status?: string; messageNl?: string } | null;
-    if (!response.ok) setNotice(body?.messageNl || "De export is niet gestart.");
+    }).catch(() => null);
+    const body = (await response?.json().catch(() => null)) as { status?: string; messageNl?: string } | null;
+    if (!response?.ok) setNotice(body?.messageNl || "De export is niet gestart.");
     else setRecipe((current) => (current ? { ...current, exportStatus: body?.status || "rendering" } : current));
   }
 
@@ -327,11 +343,11 @@ export function MediaEditor({ assetId }: { assetId: string }) {
 
   if (access !== "ready" || !recipe) {
     if (access === "loading" || access === "ready") return <p>Editor laden…</p>;
-    return <StudioAccessNotice problem={access} retryHref={`/studio/app/library/media/${assetId}/edit`} backHref="/studio/app/library/media" />;
+    return <StudioAccessNotice problem={access} retryHref={studioLibraryMediaEditorHref(assetId)} backHref="/studio/app/library/media" />;
   }
   const image = recipe.mimeType.startsWith("image/");
   const latest = recipe.exports[recipe.exports.length - 1];
-  const frame = frameForFormat(edit.format, recipe.width ?? 1280, recipe.height ?? 720);
+  const frame = frameForFormat(edit.format, recipe.width ?? videoMetadata?.width ?? 1280, recipe.height ?? videoMetadata?.height ?? 720);
 
   return (
     <main className="s2-editor">
@@ -352,6 +368,12 @@ export function MediaEditor({ assetId }: { assetId: string }) {
             src={recipe.originalUrl}
             controls
             playsInline
+            onLoadedMetadata={(event) => {
+              const { duration, videoWidth, videoHeight } = event.currentTarget;
+              if (Number.isFinite(duration) && duration > 0 && videoWidth > 0 && videoHeight > 0) {
+                setVideoMetadata({ duration, width: videoWidth, height: videoHeight });
+              }
+            }}
             onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
           />
         )}
@@ -619,7 +641,7 @@ export function MediaEditor({ assetId }: { assetId: string }) {
           <h2>Versies</h2>
           <div className="s2-actions">
             {recipe.exports.map((item) => (
-              <a key={`${item.key}-${item.id}`} className="s2-quiet" href={`/studio/app/library/media/${item.id}/edit`}>{item.title}</a>
+              <a key={`${item.key}-${item.id}`} className="s2-quiet" href={studioLibraryMediaEditorHref(item.id)}>{item.title}</a>
             ))}
             <a className="s2-quiet" href={recipe.originalUrl}>Originele video</a>
           </div>

@@ -1,16 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { LibraryPicker } from "@/components/studio-2/library-view";
+import { useLocale } from "@/i18n/client";
+import { fetchAuthSessionJson } from "@/lib/auth-session-client";
+import { bindStudioOwnerId } from "@/lib/studio-chat-production-draft";
+import { uploadStudioLibraryMedia } from "@/lib/studio-chat-upload";
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
+import { presetChatHandoff, presetUploadFieldKinds, startPresetChat, type PresetChatAsset, type PresetUpload } from "@/lib/studio-preset-chat-handoff";
 import { activePresetHc } from "@/lib/studio-production-price-catalog";
 
 type StoredTemplate = {
   title?: string;
   businessName?: string;
   files?: string[];
-  uploads?: Array<{ field: string; assetId: string; fileName: string }>;
+  uploads?: PresetUpload[];
 };
 
 function isTextField(label: string): boolean {
@@ -19,16 +25,26 @@ function isTextField(label: string): boolean {
 
 export default function PresetTemplatePage() {
   const params = useParams<{ id: string }>();
-  const preset = studioPresetCards().find((item) => item.id === params.id);
-  const storageKey = `hc-preset-template:${params.id}`;
+  return <PresetTemplate key={params.id} id={params.id} />;
+}
+
+function PresetTemplate({ id }: { id: string }) {
+  const router = useRouter();
+  const [locale] = useLocale();
+  const en = locale === "en";
+  const preset = studioPresetCards().find((item) => item.id === id);
+  const storageKey = `hc-preset-template:${id}`;
   const [title, setTitle] = useState(preset?.title ?? "");
   const [businessName, setBusinessName] = useState("");
   const [files, setFiles] = useState<string[]>([]);
-  const [uploads, setUploads] = useState<Array<{ field: string; assetId: string; fileName: string }>>([]);
+  const [uploads, setUploads] = useState<PresetUpload[]>([]);
   const [saved, setSaved] = useState(false);
   const [note, setNote] = useState("");
-  const presetHc = activePresetHc(params.id);
-  const guestBlocked = params.id === "business-series-guest";
+  const [picking, setPicking] = useState<string | null>(null);
+  const [pendingUploads, setPendingUploads] = useState(0);
+  const [continuing, setContinuing] = useState(false);
+  const presetHc = activePresetHc(id);
+  const guestBlocked = id === "business-series-guest";
   const [balance, setBalance] = useState<number | null>(null);
 
   useEffect(() => {
@@ -57,20 +73,60 @@ export default function PresetTemplatePage() {
     }
   }, [storageKey]);
 
-  async function upload(field: string, file: File | undefined) {
-    if (!file) return;
-    const form = new FormData();
-    form.set("file", file);
-    const response = await fetch("/api/studio/library/media", { method: "POST", body: form });
-    const body = await response.json().catch(() => null) as { asset?: { id?: string; fileName?: string } } | null;
-    if (!response.ok || !body?.asset?.id) {
-      setNote("Upload is niet opgeslagen. Log in om bestanden te bewaren.");
-      setFiles((current) => [...current, file.name]);
-      return;
+  async function upload(field: string, selected: File[]) {
+    if (!selected.length) return;
+    setPendingUploads((current) => current + 1);
+    setNote(en ? "Saving selected files…" : "Geselecteerde bestanden opslaan…");
+    const errors: string[] = [];
+    for (const file of selected) {
+      try {
+        const asset = await uploadStudioLibraryMedia(file, () => undefined, en);
+        const item = { field, assetId: asset.id, fileName: file.name };
+        setUploads((current) => current.some((row) => row.assetId === item.assetId && row.field === field) ? current : [...current, item]);
+      } catch {
+        errors.push(file.name);
+      }
     }
-    setUploads((current) => [...current.filter((item) => item.field !== field), { field, assetId: body.asset!.id!, fileName: body.asset!.fileName ?? file.name }]);
-    setFiles((current) => [...current.filter((item) => item !== file.name), body.asset!.fileName ?? file.name]);
-    setNote(`${field} is opgeslagen.`);
+    setPendingUploads((current) => current - 1);
+    setNote(errors.length ? `${en ? "Could not save" : "Opslaan is niet gelukt voor"}: ${errors.join(", ")}.` : en ? "Files saved." : "Bestanden opgeslagen.");
+  }
+
+  async function continueInChat() {
+    if (!preset || continuing || pendingUploads) return;
+    setContinuing(true);
+    try {
+      const { user } = await fetchAuthSessionJson({ force: true });
+      if (!user?.isActive) throw new Error(en ? "Sign in to continue in Studio chat." : "Log in om verder te gaan in de Studio-chat.");
+      const assets = await Promise.all([...new Set(uploads.map((item) => item.assetId))].map(async (assetId) => {
+        const response = await fetch(`/api/studio/library/assets/${encodeURIComponent(assetId)}`, { cache: "no-store" });
+        if (!response.ok) return null;
+        const { asset } = await response.json() as { asset?: PresetChatAsset & { ownerId?: string } };
+        return asset?.id === assetId && asset.ownerId === user.id ? asset : null;
+      }));
+      const handoff = presetChatHandoff({ preset, title, businessName, uploads, assets: assets.filter((asset) => asset !== null), en });
+      if (!handoff) throw new Error(en ? "A selected file is no longer available or does not match the field. Remove or replace it to continue." : "Een geselecteerd bestand is niet meer beschikbaar of past niet bij het veld. Verwijder of vervang het om verder te gaan.");
+      bindStudioOwnerId(user.id);
+      router.push(startPresetChat(handoff));
+    } catch (error) {
+      setContinuing(false);
+      setNote(error instanceof Error ? error.message : en ? "Studio chat could not be opened." : "De Studio-chat kon niet worden geopend.");
+    }
+  }
+
+  function uploadField(field: string) {
+    const kinds = presetUploadFieldKinds(field);
+    return (
+      <div key={field} className="s2-stack">
+        <label className="s2-upload">{field}<input type="file" accept={kinds.map((kind) => `${kind}/*`).join(",")} multiple disabled={continuing} onChange={(event) => {
+          const selected = Array.from(event.currentTarget.files ?? []);
+          event.currentTarget.value = "";
+          void upload(field, selected);
+        }} /></label>
+        <button type="button" className="s2-quiet" disabled={continuing} onClick={() => setPicking(field)}>
+          {en ? `Choose from library: ${field}` : `Kies uit bibliotheek: ${field}`}
+        </button>
+      </div>
+    );
   }
 
   if (!preset) {
@@ -95,18 +151,22 @@ export default function PresetTemplatePage() {
       {preset.requiredUploads.length === 0 ? <p>Geen verplichte upload voor deze template.</p> : preset.requiredUploads.map((item) => (
         isTextField(item)
           ? <label key={item} className="s2-upload">{item}<input value={businessName} onChange={(event) => setBusinessName(event.target.value)} /></label>
-          : <label key={item} className="s2-upload">{item}<input type="file" accept="image/*,video/*" multiple onChange={(event) => void upload(item, event.target.files?.[0])} /></label>
+          : uploadField(item)
       ))}
       <details className="s2-more">
         <summary>Optionele uploads</summary>
-        {preset.optionalUploads.length === 0 ? <p>Geen optionele upload.</p> : preset.optionalUploads.map((item) => (
-          <label key={item} className="s2-upload">{item}<input type="file" accept="image/*,video/*,audio/*" onChange={(event) => void upload(item, event.target.files?.[0])} /></label>
-        ))}
+        {preset.optionalUploads.length === 0 ? <p>Geen optionele upload.</p> : preset.optionalUploads.map(uploadField)}
       </details>
       {uploads.length || files.length ? (
         <ul>
-          {(uploads.length ? uploads.map((item) => item.fileName) : files).map((file) => (
-            <li key={file}>{file} <button type="button" className="s2-quiet" onClick={() => { setFiles((current) => current.filter((item) => item !== file)); setUploads((current) => current.filter((item) => item.fileName !== file)); }}>Verwijderen</button></li>
+          {uploads.map((item) => (
+            <li key={`${item.field}:${item.assetId}`}>{item.field}: {item.fileName} <button type="button" className="s2-quiet" disabled={continuing} onClick={() => {
+              setUploads((current) => current.filter((row) => row.assetId !== item.assetId || row.field !== item.field));
+              setFiles((current) => current.filter((name) => name !== item.fileName));
+            }}>Verwijderen</button></li>
+          ))}
+          {files.filter((name) => !uploads.some((item) => item.fileName === name)).map((file) => (
+            <li key={file}>{file} (niet gekoppeld) <button type="button" className="s2-quiet" onClick={() => setFiles((current) => current.filter((name) => name !== file))}>Verwijderen</button></li>
           ))}
         </ul>
       ) : null}
@@ -118,11 +178,23 @@ export default function PresetTemplatePage() {
       </div>
       <p className="s2-muted">Lokale tekst, volgorde en bestaande muziek zijn inbegrepen. Nieuwe AI-onderdelen kosten HC. Productie start pas na een zichtbare kostenbevestiging in de chat.</p>
       <div className="s2-actions">
-        <button className="s2-quiet" type="button" onClick={() => { window.localStorage.setItem(storageKey, JSON.stringify({ title, businessName, files, uploads })); setSaved(true); }}>Opslaan</button>
-        <Link className="s2-primary" href={`/studio/app?preset=${encodeURIComponent(preset.id)}`}>Verder in de Studio-chat</Link>
+        <button className="s2-quiet" type="button" disabled={pendingUploads > 0 || continuing} onClick={() => { window.localStorage.setItem(storageKey, JSON.stringify({ title, businessName, files, uploads })); setSaved(true); }}>Opslaan</button>
+        <button className="s2-primary" type="button" disabled={pendingUploads > 0 || continuing} onClick={() => void continueInChat()}>{en ? "Continue in Studio chat" : "Verder in de Studio-chat"}</button>
       </div>
       {saved ? <p>Template is lokaal opgeslagen en kan opnieuw worden geopend.</p> : null}
-      {note ? <p>{note}</p> : null}
+      {note ? <p role="status">{note}</p> : null}
+      {picking ? (
+        <LibraryPicker role="REFERENCE_ONLY" locale={locale}
+          selectedIds={uploads.filter((item) => item.field === picking).map((item) => item.assetId)}
+          acceptItem={(item) => (item.kind === "image" || item.kind === "video" || item.kind === "audio")
+            && presetUploadFieldKinds(picking).includes(item.kind)
+            && Boolean(item.previewUrl?.startsWith("/api/studio/library/media/"))}
+          onClose={() => setPicking(null)}
+          onUse={(item) => setUploads((current) => current.some((row) => row.field === picking && row.assetId === item.id)
+            ? current.filter((row) => row.field !== picking || row.assetId !== item.id)
+            : [...current, { field: picking, assetId: item.id, fileName: item.name }])}
+        />
+      ) : null}
     </main>
   );
 }

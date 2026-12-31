@@ -13,6 +13,11 @@ import {
 
 export type StudioAccessProblem = "auth" | "forbidden" | "missing" | "failed";
 
+export function studioLibraryMediaEditorHref(assetId: string, focus?: string): string {
+  const path = `/studio/app/library/media/${encodeURIComponent(assetId)}/edit`;
+  return focus ? `${path}?${new URLSearchParams({ focus })}` : path;
+}
+
 export function studioPageNeedsSession(pathname: string, search = ""): boolean {
   const path = pathname.split("?")[0] || "/";
   if (!isStudioWorkspacePath(path, search)) return false;

@@ -1,5 +1,6 @@
 import type { LiveProductionState, LiveShotState } from "@/server/studio/live-montage-job";
 import type { LiveSubtitleCue } from "@/lib/studio-live-subtitles";
+import { readCustomerIntent } from "@/lib/studio-2-customer-intent";
 
 export type OwnedMontageRequest = {
   videoAssetIds: string[];
@@ -100,6 +101,40 @@ export function ownedMontageCaptionCues(shots: readonly LiveShotState[]): LiveSu
     offset += shot.seconds;
     return (shot.captionCues ?? []).map((cue) => ({ ...cue, start: cue.start + start, end: cue.end + start }));
   });
+}
+
+/** A free montage must not silently omit requested audio or caption layers. */
+export function localMontageSupportsRequest(input: OwnedMontageRequest, brief = input.message): boolean {
+  try {
+    const intent = readCustomerIntent(brief);
+    if (intent.workflow !== "edit_video" && intent.workflow !== "combine_media") return false;
+    const { scenes, music } = planOwnedMontage(input);
+    if (intent.parts.some((part) => ["voice_over", "voice", "dialogue"].includes(part)) &&
+        !scenes.some((scene) => scene.dialogue)) return false;
+    if (intent.parts.includes("subtitles") && !scenes.some((scene) => scene.subtitles.length)) return false;
+    if (intent.parts.includes("music") && !music) return false;
+    return !intent.parts.some((part) => ["remove_music", "onscreen_text", "logo", "website"].includes(part)) &&
+      intent.seconds == null && !intent.exclusions.some((part) => ["music", "speech", "sound_effects", "onscreen_text", "branding"].includes(part));
+  } catch {
+    return false;
+  }
+}
+
+/** A chat order can reuse supplied layers, but cannot create or translate them. */
+export function chatOwnedMontageRequest(messages: string[], references: readonly { kind: string; id: string; role?: string }[]): OwnedMontageRequest | null {
+  if (references.some((ref) => ref.kind !== "audio" && (ref.kind !== "video" || ref.role !== "edit"))) return null;
+  const ids = (kind: string) => [...new Set(references.filter((ref) => ref.kind === kind).map((ref) => ref.id))];
+  const message = messages.join("\n");
+  const input = { videoAssetIds: ids("video"), audioAssetIds: ids("audio"), message };
+  if (!input.videoAssetIds.length || !localMontageSupportsRequest(input)) return null;
+  const intent = readCustomerIntent(message);
+  if (intent.aspect === "16:9" || intent.editorFocus === "trim" || intent.language ||
+      intent.parts.some((part) => ["music_level", "replace_scene", "voice_clone", "shorter_intro"].includes(part))) return null;
+  const { scenes, music } = planOwnedMontage(input);
+  const hasDialogue = scenes.some((scene) => scene.dialogue);
+  if (hasDialogue && !intent.parts.some((part) => ["voice_over", "voice", "dialogue", "speak"].includes(part)) &&
+      !/^audio\s+\d+\s*:\s*dialoog\b/im.test(message)) return null;
+  return scenes.length > 1 || music || hasDialogue || scenes.some((scene) => scene.effects.length || scene.subtitles.length) ? input : null;
 }
 
 export function withOwnedMontageCaptionCorrection(shots: LiveShotState[], cues: LiveSubtitleCue[]): LiveShotState[] {

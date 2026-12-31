@@ -920,6 +920,7 @@ export async function advanceLiveProduction(input: {
   quoteHash: string;
   confirmed: boolean;
   approvedMaxHc?: number;
+  requireExactPrice?: boolean;
   projectId?: string | null;
   title?: string | null;
   stopBeforeMotion?: boolean;
@@ -985,14 +986,15 @@ export async function advanceLiveProduction(input: {
   const quoteChanged = () => ({ ok: false as const, status: 409, code: "QUOTE_CHANGED",
     reason: "De actuele productieprijs past niet binnen je bevestigde HC-bedrag. Er is niets gereserveerd of besteld.",
     providerCalls: 0, hcReserved: 0, hcConsumed: 0 });
-  if (gate.chargeHc && input.approvedMaxHc !== undefined && !input.projectId) {
+  if (gate.chargeHc && input.approvedMaxHc !== undefined && (!input.projectId || input.requireExactPrice)) {
     const affiliate = plan.shots.some((shot) => shot.id.startsWith("affiliate-"));
     const sfx = plan.sfxCues?.length ?? 0;
     const quote = quoteLiveCustomerProduction(plan.shots, {
       sfx: affiliate ? Math.min(1, sfx) : sfx,
       music: musicWishFromMessages(input.messages) === "GENERATE_NEW_MUSIC",
     });
-    if (!liveQuoteWithinApprovedMax(quote, input.approvedMaxHc)) return quoteChanged();
+    if (!liveQuoteWithinApprovedMax(quote, input.approvedMaxHc) ||
+      (input.requireExactPrice && quote.totalHc !== input.approvedMaxHc)) return quoteChanged();
   }
   try {
     await assertLiveReleaseCompatible();
@@ -1004,6 +1006,9 @@ export async function advanceLiveProduction(input: {
   let project = input.projectId
     ? await prisma.animationProject.findFirst({ where: { id: input.projectId, ownerId: input.userId } })
     : await prisma.animationProject.findFirst({ where: { ownerId: input.userId, bundleKey: `live-${expected}` } });
+  if (input.projectId && !project) {
+    return { ok: false as const, status: 404, code: "PROJECT_NOT_FOUND", reason: "Dit project is niet beschikbaar in je account. Er is niets besteld.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
+  }
   let state = project ? readState(project.studioHandoffJson) : null;
   const finishedForFollowUp = state?.status === "completed" || state?.status === "awaiting_final_approval";
   if (finishedForFollowUp && project && state && state.quoteHash === expected) {
@@ -1183,7 +1188,8 @@ export async function advanceLiveProduction(input: {
       return { ok: false as const, status: 409, code: "PRICE_REQUIRED", reason: "Een noodzakelijk onderdeel heeft nog geen klantprijs. De productie is niet gratis gestart.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
     }
     const approvedMaxHc = input.approvedMaxHc ?? state.approvedMaxHc;
-    if (approvedMaxHc !== undefined && !liveQuoteWithinApprovedMax(quote, approvedMaxHc)) return quoteChanged();
+    if (approvedMaxHc !== undefined && (!liveQuoteWithinApprovedMax(quote, approvedMaxHc) ||
+      (input.requireExactPrice && quote.totalHc !== approvedMaxHc))) return quoteChanged();
     if (approvedMaxHc !== undefined) state.approvedMaxHc = approvedMaxHc;
     if (!(quote.totalHc > 0)) {
       state.hcReservationId = `local-reuse:${project.id}:${state.quoteHash}`;

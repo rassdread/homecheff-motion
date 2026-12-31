@@ -8,7 +8,9 @@ import { buildDialogueTimeline, placeSpeechWindow } from "@/lib/studio-2-dialogu
 import { fiveSecondSpeakerQuotes } from "@/lib/studio-2-speaker-cost";
 import { productionKnowledgeCounts } from "@/lib/studio-2-production-knowledge";
 import { performanceClause, supportingVisuals } from "@/lib/studio-2-customer-direction";
-import { activeActionHc } from "@/lib/studio-production-price-catalog";
+import { activeActionHc, quoteMotionProjectHc } from "@/lib/studio-production-price-catalog";
+import { INTRO_PRICING_FLAG } from "@/lib/studio-intro-pricing-catalog";
+import { buildChatPriceInsight } from "@/lib/studio-chat-price-insight";
 import { planCustomerRun } from "@/lib/studio-2-customer-production";
 import { planChatDirectorTurn } from "@/lib/studio-chat-director";
 import { planLiveShots } from "@/lib/studio-live-shot-plan";
@@ -115,6 +117,125 @@ describe("Phase 5.84 customer planning", () => {
     if (quote.priced) assert.equal(proposal.totalHc, quote.totalHc);
     assert.equal(proposal.costs.find(({ id }) => id === "presenter-plate")?.hc, activeActionHc("image_edit"));
     assert.equal(proposal.costs.find(({ id }) => id === "scene-plates")?.hc, 2 * (activeActionHc("image_generation") ?? 0));
+  });
+});
+
+describe("Phase 5.85 generic customer planning", () => {
+  const image = { kind: "image" as const, id: "owned-image" };
+
+  it("keeps eight seconds and one continuous shot even with music metadata", () => {
+    const messages = ["Animeer deze foto acht seconden. Geen muziek, stem, ondertitels, tekst in beeld of logo."];
+    const previous = process.env[INTRO_PRICING_FLAG];
+    process.env[INTRO_PRICING_FLAG] = "on";
+    try {
+      const proposal = buildCustomerProposal({ messages, references: [image], musicSeconds: 30 });
+      assert.equal(proposal.deliverable, "video");
+      assert.equal(proposal.seconds, 8);
+      assert.equal(proposal.singleScene, true);
+      assert.deepEqual(proposal.exclusions, ["music", "speech", "subtitles", "onscreen_text", "branding"]);
+      assert.deepEqual(proposal.shots.map(({ seconds, lipsync }) => [seconds, lipsync]), [[8, "none"]]);
+      assert.equal(proposal.scenes.length, 1);
+      assert.equal(proposal.method, "img2video");
+      assert.deepEqual(proposal.costs.map(({ action }) => action), ["motion_render_5s_1080p_turbo"]);
+      assert.equal(proposal.totalHc, quoteMotionProjectHc({ resolution: "1080p", durationSeconds: 8 }));
+      const action = proposal.basicAction;
+      assert.equal(action?.kind, "image_to_video");
+      if (action?.kind !== "image_to_video") assert.fail("Expected a single-image action");
+      assert.equal(action.imageId, image.id);
+      assert.equal(action.durationSeconds, 8);
+      assert.equal(action.hc, proposal.totalHc);
+      assert.match(action.prompt, /identity.*wardrobe[\s\S]*location geometry[\s\S]*no cuts/i);
+      assert.match(action.prompt, /do not add: subtitles, onscreen text, branding/i);
+      assert.equal(buildChatPriceInsight({ proposal }).imagesNeeded, 0);
+      assert.deepEqual(planCustomerRun({ proposal, messages }).generations, ["motion"]);
+      assert.equal(proposal.providerCalls + proposal.hcReserved + proposal.hcConsumed, 0);
+      assert.equal(proposal.executable, false);
+    } finally {
+      if (previous == null) delete process.env[INTRO_PRICING_FLAG];
+      else process.env[INTRO_PRICING_FLAG] = previous;
+    }
+  });
+
+  it("offers no paid image action for a missing/ambiguous source, layered request, or unsupported duration", () => {
+    const single = "Animate this photo for eight seconds. No voice-over, subtitles, or music.";
+    const missing = buildCustomerProposal({ messages: [single] });
+    assert.equal(missing.basicAction, null);
+    assert.equal(missing.method, "blocked");
+    assert.match(missing.questions[0]!, /source image/);
+    const multiple = buildCustomerProposal({ messages: [single], references: [image, { ...image, id: "second" }] });
+    assert.equal(multiple.basicAction, null);
+    assert.equal(multiple.confirmable, false);
+    const layered = buildCustomerProposal({ messages: ["Animate this photo for eight seconds with subtitles."], references: [image] });
+    assert.equal(layered.basicAction, null);
+    assert.equal(layered.confirmable, false);
+    const tooLong = buildCustomerProposal({ messages: ["Animate this photo for 20 seconds."], references: [image] });
+    assert.equal(tooLong.seconds, 20);
+    assert.deepEqual(tooLong.shots.map(({ seconds }) => seconds), [20]);
+    assert.equal(tooLong.basicAction, null);
+    assert.match(tooLong.questions[0]!, /1 and 16/);
+    const many = buildCustomerProposal({ messages: ["Animate this photo in two shots."], references: [image] });
+    assert.equal(many.singleScene, false);
+    assert.equal(many.basicAction, null);
+  });
+
+  it("quotes only audio for music-only work and does not mistake a music video for a track", () => {
+    const messages = ["Maak een instrumentale track van dertig seconden voor mijn video, zonder zang of beelden."];
+    const proposal = buildCustomerProposal({ messages });
+    assert.equal(proposal.deliverable, "music");
+    assert.equal(proposal.seconds, 30);
+    assert.equal(proposal.aspect, null);
+    assert.deepEqual(proposal.shots, []);
+    assert.deepEqual(proposal.scenes, []);
+    assert.deepEqual(proposal.costs.map(({ action }) => action), ["music_generation"]);
+    assert.deepEqual(proposal.basicAction, {
+      kind: "music_generation", prompt: messages[0], durationSeconds: 30,
+      instrumental: true, hc: activeActionHc("music_generation"),
+    });
+    assert.deepEqual(planCustomerRun({ proposal, messages }).generations, ["music_generation"]);
+    const unpriced = buildCustomerProposal({ messages: ["Compose a 60-second music track."] });
+    assert.equal(unpriced.totalKnown, false);
+    assert.equal(unpriced.basicAction, null);
+    const sourceBased = buildCustomerProposal({ messages, references: [{ kind: "audio", id: "owned-audio" }] });
+    assert.equal(sourceBased.basicAction, null);
+    assert.equal(sourceBased.confirmable, false);
+    const musicVideo = readCustomerIntent("Make a music video, no subtitles.");
+    assert.equal(musicVideo.deliverable, "video");
+    assert.equal(musicVideo.workflow, "new_video");
+    assert.equal(readCustomerIntent("Maak een muziekclip met een logo.").workflow, "new_video");
+    assert.equal(readCustomerIntent("Generate a song and create a video.").deliverable, "video");
+  });
+
+  it("uses sport action coverage, distinct from product framing, with continuity and exclusions", () => {
+    const sport = buildCustomerProposal({ messages: [
+      "Maak een video van twaalf seconden waarin een voetbalster een penalty neemt. Zonder voice-over, logo, ondertiteling en geluidseffecten.",
+    ] });
+    assert.equal(sport.creativeFocus, "sport");
+    assert.equal(sport.direction.shot, "wide");
+    assert.equal(sport.direction.movement, "tracking");
+    assert.equal(sport.seconds, 12);
+    assert.equal(sport.shots.reduce((sum, shot) => sum + shot.seconds, 0), 12);
+    assert.match(sport.continuity.join(" "), /same athlete, kit, equipment, venue and screen direction/);
+    assert.equal(sport.dryRun, null);
+    assert.equal(sport.costs.some(({ action }) => /voice|lipsync|sfx|local_edit/.test(action)), false);
+    assert.ok(sport.shots.every(({ speech, lipsync, id }) => speech == null && lipsync === "none" && id.startsWith("sport-")));
+    const product = buildCustomerProposal({ messages: ["Create an eight-second product video of these soccer boots. Show the product."], references: [image] });
+    assert.equal(product.creativeFocus, "product");
+    assert.equal(product.direction.shot, "detail_shot");
+    assert.equal(product.shots.every(({ id }) => id.startsWith("product-")), true);
+    assert.match(product.continuity.join(" "), /shape, dimensions, materials/);
+    assert.doesNotMatch(product.continuity.join(" "), /athlete/);
+  });
+
+  it("keeps video duration and scope through soundtrack and exclusion follow-ups", () => {
+    const first = "Create a 12-second video with 30 seconds of music.";
+    const revised = buildCustomerProposal({ messages: currentProposalMessages([first, "Make it 8 seconds.", "No music, please."]) });
+    assert.equal(revised.deliverable, "video");
+    assert.equal(revised.seconds, 8);
+    assert.equal(revised.parts.includes("music"), false);
+    assert.equal(revised.exclusions.includes("music"), true);
+    const restored = readCustomerIntent([first, "No music, please.", "Add music again."].join("\n"));
+    assert.equal(restored.parts.includes("music"), true);
+    assert.equal(restored.exclusions.includes("music"), false);
   });
 });
 

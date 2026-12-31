@@ -126,6 +126,9 @@ export function planCustomerRun(input: { proposal: CustomerProposal; messages: s
   const episode = input.proposal.episode;
   const musicVolume = intent.parts.includes("remove_music") ? 0 : musicVolumeFrom(text);
   const speaker = speakerOf(text);
+  const basic = input.proposal.basicAction;
+  const directMotion = input.proposal.singleScene && input.proposal.method === "img2video" &&
+    input.proposal.costs.some(({ action }) => action === "motion_render_5s_1080p_turbo");
   const partial = intent.workflow === "edit_video" && (speaker != null || intent.parts.includes("music_level") || intent.parts.includes("replace_scene"));
   const shots = episode ? episodeShots(episode) : input.proposal.shots.map((shot, index) => ({
     id: shot.id || `scene-${index + 1}`,
@@ -136,14 +139,14 @@ export function planCustomerRun(input: { proposal: CustomerProposal; messages: s
     speech: shot.speech,
     location: intent.parts.includes("location") ? "requested-location" : "unspecified",
     camera: shot.camera,
-    sources: [],
+    sources: basic?.kind === "image_to_video" ? [basic.imageId] : [],
     motion: shot.reuse ? "reuse" as const : "new" as const,
     lipsync: shot.lipsync,
     reuse: shot.reuse ? ["existing-media"] : [],
-    generate: shot.id.startsWith("perfume-") ? ["picture", "motion"] : shot.lipsync === "one-face" ? ["motion", "lipsync"] : shot.reuse ? [] : ["picture"],
+    generate: directMotion ? ["motion"] : shot.id.startsWith("perfume-") ? ["picture", "motion"] : shot.lipsync === "one-face" ? ["motion", "lipsync"] : shot.reuse ? [] : ["picture"],
     providerActions: shot.lipsync === "one-face" ? ["vidu img2video", "vidu lip-sync"] : [],
     providerCost: shot.reuse ? "reuse" as const : "unpriced" as const,
-    customerPrice: shot.reuse ? "reuse" as const : shot.id.startsWith("perfume-") && input.proposal.totalKnown ? "catalog" as const : "missing" as const,
+    customerPrice: shot.reuse ? "reuse" as const : (directMotion || shot.id.startsWith("perfume-")) && input.proposal.totalKnown ? "catalog" as const : "missing" as const,
     origin: shot.reuse ? "existing-still" as const : "new-generation" as const,
   }));
   const payloads: SanitizedPayload[] = episode
@@ -180,9 +183,10 @@ export function planCustomerRun(input: { proposal: CustomerProposal; messages: s
     speech: shots.map((shot) => shot.speech),
     musicVolume,
     speaker,
+    ...(input.proposal.deliverable === "music" || input.proposal.singleScene ? { basic } : {}),
     costs: input.proposal.costs.map(({ action, hc }) => ({ action, hc })),
   };
-  const audioGenerations = !episode && (intent.perfumeCommercial || intent.keepExistingPicture)
+  const audioGenerations = !episode && (intent.deliverable === "music" || intent.perfumeCommercial || intent.keepExistingPicture)
     ? input.proposal.costs.filter((cost) => cost.action === "voice_generation" || cost.action === "music_generation").map((cost) => cost.action)
     : [];
   return {
@@ -193,8 +197,8 @@ export function planCustomerRun(input: { proposal: CustomerProposal; messages: s
     reused: episode?.reused ?? (intent.keepExistingPicture && intent.workflow === "edit_video" ? ["existing-picture"] : []),
     generations: [...shots.flatMap((shot) => shot.generate), ...audioGenerations],
     questions,
-    commercialBlocked: missingPrice || !input.proposal.totalKnown,
-    blockReason: missingPrice ? "Nieuwe beweging, lipsync of spraak heeft geen goedgekeurde klantprijs." : "",
+    commercialBlocked: missingPrice || !input.proposal.totalKnown || !input.proposal.confirmable,
+    blockReason: !input.proposal.confirmable ? input.proposal.questions[0] ?? "" : missingPrice ? "Nieuwe beweging, lipsync of spraak heeft geen goedgekeurde klantprijs." : "",
     simulationReady,
     executable: false,
     providerCalls: 0,

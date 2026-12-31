@@ -54,6 +54,10 @@ export function isKeepInstruction(text: string): boolean {
 function domainsOf(text: string): string[] {
   const folded = text.toLocaleLowerCase("nl");
   const domains: string[] = [];
+  if (requestedDuration(folded) != null && !SONG_WORD.test(folded)) domains.push("duration");
+  for (const excluded of excludedElements([folded])) {
+    if (excluded !== "music") domains.push(`exclude:${excluded}`);
+  }
   if (/€\s?\d/.test(folded)) domains.push("price");
   if (/(muziek|music|soundtrack)/.test(folded)) domains.push("music");
   if (/(ondertitel|subtitle|voice[- ]?over|gesproken|vanavond|morgen)/.test(folded)) domains.push("speech");
@@ -67,7 +71,8 @@ function isNewProductionBrief(text: string): boolean {
   const request = normalizeCustomerText(text);
   if (replacesScene(request) || languageVersion(request) || combinesMedia(request)) return false;
   if (editsExistingPicture(request)) return /\b(?:video|film|filmpje)\b/.test(request) && !requestsMusicRemoval(request);
-  return createsVideo(request) && !/^(?:maak (?:deze|de) video|make (?:this|the) video)\b/.test(request);
+  return ((createsVideo(request) && !createsStandaloneMusic(request)) || imageMotionRequest(request)) &&
+    !/^(?:maak (?:deze|de) video|make (?:this|the) video)\b/.test(request);
 }
 
 /**
@@ -81,7 +86,7 @@ export function currentProposalMessages(messages: string[]): string[] {
   const briefs: Array<{ index: number; text: string }> = [];
   let brief: { index: number; text: string } | null = null;
   for (const [index, text] of messages.entries()) {
-    if (!text.trim() || (isKeepInstruction(text) && !requestsMusicRemoval(text))) continue;
+    if (!text.trim() || (isKeepInstruction(text) && excludedElements([normalizeCustomerText(text)]).length === 0)) continue;
     if (isNewProductionBrief(text)) {
       brief = { index, text };
       continue;
@@ -104,7 +109,12 @@ export type CustomerWorkflow =
   | "combine_media"
   | "new_image"
   | "new_character"
+  | "new_music"
   | "language_version";
+
+export type CustomerDeliverable = "video" | "image" | "character" | "music";
+export type CustomerCreativeFocus = "general" | "sport" | "product";
+export type CustomerExclusion = "speech" | "music" | "sound_effects" | "subtitles" | "onscreen_text" | "branding" | "characters" | "cuts" | "video";
 
 export type CustomerPart =
   | "characters"
@@ -147,6 +157,11 @@ export type EditorFocus = "text" | "subtitle" | "trim" | "logo" | "music";
 
 export type CustomerIntent = {
   workflow: CustomerWorkflow;
+  deliverable: CustomerDeliverable;
+  creativeFocus: CustomerCreativeFocus;
+  exclusions: CustomerExclusion[];
+  imageToVideo: boolean;
+  singleScene: boolean;
   parts: CustomerPart[];
   requestText: string;
   locale: "nl" | "en";
@@ -188,10 +203,20 @@ const NUMBER_WORDS: Record<string, number> = {
   nine: 9,
   tien: 10,
   ten: 10,
+  twaalf: 12,
+  twelve: 12,
+  vijftien: 15,
+  fifteen: 15,
+  twintig: 20,
+  twenty: 20,
+  dertig: 30,
+  thirty: 30,
+  zestig: 60,
+  sixty: 60,
 };
 
 export function normalizeCustomerText(value: string): string {
-  return value.toLocaleLowerCase("nl").replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
+  return value.toLocaleLowerCase("nl").replace(/[’‘]/g, "'").replace(/\béén\b/g, "een").replace(/\s+/g, " ").trim();
 }
 
 function has(text: string, pattern: RegExp): boolean {
@@ -211,8 +236,96 @@ function photoWord(text: string): boolean {
   return has(text, /\b(foto|foto's|fotos|photo|photos)\b/);
 }
 
+const SONG_WORD = /\b(?:muziek|achtergrondmuziek|music|soundtrack|lied(?:je)?|track|song|instrumental|instrumentaal|beat|muziekstuk|deuntje|jingle)\b/;
+const IMAGE_WORD = /\b(?:foto|afbeelding|plaatje|still|photo|picture|image|portrait|portret|startbeeld|start frame)\b/;
+const EXCLUSION_TERMS: Record<CustomerExclusion, string> = {
+  speech: "voice[- ]?overs?|vocals?|voice|voices|narration|spraak|stem(?:men)?|vertelstem|dialogue|dialo(?:og|gen)|gesproken tekst|speech|praten|spreken|talking|speaking|zang|zingen|lyrics|songtekst",
+  music: "achtergrond[- ]?muziek|background music|muziek|music|soundtrack",
+  sound_effects: "geluidseffecten?|sound effects?|sfx|omgevingsgeluid|ambient sound",
+  subtitles: "ondertitels?|ondertiteling|subtitles?|captions?",
+  onscreen_text: "tekst(?: in beeld)?|on[- ]?screen text|text(?: overlays?| on screen)?|eindkaart|title cards?",
+  branding: "logo(?:'s|s)?|branding|brand marks?|merknamen?|website(?:adres)?|webadres",
+  characters: "personages?|mensen|personen|characters?|people",
+  cuts: "cuts?|scene changes?|sc[eè]newissels?|shot changes?|montagecuts",
+  video: "video['’]?s?|film(?:pje)?|beelden?|visuals?",
+};
+const EXCLUSION_LIST = new RegExp(
+  `\\b(?:geen|zonder|without|no|omit|skip|remove|vermijd|verwijder|laat weg|do not (?:add|use|include)|don't (?:add|use|include)|niet toevoegen)\\s+(?:(?:the|de|any|alle|all)\\s+)?((?:${Object.values(EXCLUSION_TERMS).join("|")}|audio|geluid)(?:\\b|$)(?:(?:\\s*[,/]\\s*(?:(?:en|of|and|or|nor)\\s+)?|\\s+(?:en|of|and|or|nor)\\s+)(?:(?:the|de|any|alle|all)\\s+)?(?:${Object.values(EXCLUSION_TERMS).join("|")}|audio|geluid)(?:\\b|$))*)`,
+  "g",
+);
+const EXCLUSION_WORDS = Object.entries(EXCLUSION_TERMS).map(([key, terms]) =>
+  [key as CustomerExclusion, new RegExp(`^(?:${terms})$`)] as const);
+
+function excludedElements(turns: string[]): CustomerExclusion[] {
+  const excluded = new Set<CustomerExclusion>();
+  for (const turn of turns) {
+    const text = turn.replace(/["“][^"”]*["”]/g, "");
+    const positive = text.replace(EXCLUSION_LIST, " ");
+    for (const [kind, terms] of Object.entries(EXCLUSION_TERMS)) {
+      if (new RegExp(`\\b(?:voeg|add|include|with|met|gebruik|use)\\s+(?:(?:een|de|a|the|toch|wel|now|again|passende|nieuwe|new)\\s+){0,4}(?:${terms})\\b`).test(positive)) {
+        excluded.delete(kind as CustomerExclusion);
+      }
+    }
+    for (const match of text.matchAll(EXCLUSION_LIST)) {
+      for (const item of match[1]!.split(/\s*[,/]\s*(?:(?:en|of|and|or|nor)\s+)?|\s+(?:en|of|and|or|nor)\s+/)) {
+        const label = item.replace(/^(?:the|de|any|alle|all)\s+/, "");
+        if (label === "audio" || label === "geluid") {
+          excluded.add("speech"); excluded.add("music"); excluded.add("sound_effects");
+        }
+        for (const [kind, pattern] of EXCLUSION_WORDS) if (pattern.test(label)) excluded.add(kind);
+      }
+    }
+    if (requestsMusicRemoval(text)) excluded.add("music");
+    if (/\b(?:silent (?:video|clip|film)|stille (?:video|clip|film)|muted (?:video|clip)|volledig stil|completely silent)\b/.test(text)) {
+      excluded.add("speech"); excluded.add("music"); excluded.add("sound_effects");
+    }
+  }
+  return [...excluded];
+}
+
+const DURATION = new RegExp(
+  `\\b(\\d{1,4}(?:[.,]\\d+)?|${Object.keys(NUMBER_WORDS).join("|")})\\s*[-–]?\\s*(seconden?|seconds?|secs?|s|minuten?|minutes?|mins?|m)\\b`, "g",
+);
+function requestedDuration(text: string, deliverable?: CustomerDeliverable): number | null {
+  const matches = [...text.matchAll(DURATION)];
+  for (const match of matches.reverse()) {
+    const prefix = text.slice(0, match.index).split(/[;.!?]|\b(?:met|with|voeg|add)\b/).at(-1) ?? "";
+    const suffix = text.slice(match.index + match[0].length);
+    if (deliverable === "video" && (SONG_WORD.test(prefix) || /^\s*(?:(?:aan|of|instrumentale?|instrumental|achtergrond)\s+)?(?:muziek|music|soundtrack|track)\b/.test(suffix))) continue;
+    const amount = NUMBER_WORDS[match[1]!] ?? Number(match[1]!.replace(",", "."));
+    if (Number.isFinite(amount)) return amount * (match[2]!.startsWith("m") ? 60 : 1);
+  }
+  return null;
+}
+
+function imageMotionRequest(text: string): boolean {
+  if (/\b(?:image[- ]to[- ]video|photo[- ]to[- ]video|foto[- ]naar[- ]video)\b/.test(text)) return true;
+  if (!IMAGE_WORD.test(text)) return false;
+  return /\b(?:animeer|animate|beweeg|bring)\b|\b(?:tot leven|to life|in beweging|make it move|laten bewegen|laat .{0,35} bewegen)\b/.test(text) ||
+    /\b(?:video|filmpje|clip|animation|animatie)\b.{0,30}\b(?:van|vanuit|uit|from|out of|using)\b/.test(text) ||
+    /\b(?:maak|make|turn|convert|transform)\b.{0,55}\b(?:naar|tot|into|to)\s+(?:een |a )?(?:video|filmpje|clip|animation|animatie)\b/.test(text);
+}
+
+function createsStandaloneMusic(text: string): boolean {
+  if (!SONG_WORD.test(text)) return false;
+  if (/\b(?:en|and|ook|also|daarna|then)\s+(?:(?:maak|create|make|generate|genereer)\s+)?(?:(?:een|a|the|de|new|nieuwe)\s+){0,2}(?:video|film|filmpje|visuals?|afbeelding|image)\b/.test(text.replace(EXCLUSION_LIST, " "))) return false;
+  const match = text.match(/\b(?:maak|genereer|componeer|schrijf|make|create|generate|compose|write|wil|want)\b\s+([^.!?;]{0,130})/);
+  if (!match) return /^\s*(?:alleen|uitsluitend|only|just)\s+(?:instrumentale? |instrumental )?(?:muziek|music|een track|a track|audio)\b/.test(text);
+  const head = match[1]!.split(/\b(?:voor|for|bij|onder|under|zonder|without|met beeld|with visuals?)\b/)[0]!;
+  const song = head.search(SONG_WORD);
+  const visual = head.search(/\b(?:muziekvideo|music video|video|reclamevideo|promo(?:tievideo)?|filmpje|film|commercial|scene|scène|clip|foto|afbeelding|image|photo|characters?|personages?)\b/);
+  return song >= 0 && (visual < 0 || song < visual) && !/\b(?:music video|music clip|muziekclip)\b/.test(head);
+}
+
+function creativeFocusOf(text: string): CustomerCreativeFocus {
+  const product = /\b(?:product(?:en|foto|video|commercial)?|parfum(?:reclame|commercial|video)?|perfume|flacon|gerecht|dish|packshot|bottle label)\b/.test(text);
+  const sport = /\b(?:voetbal\w*|football|soccer|basketbal\w*|tennis\w*|hockey\w*|rugby|padel|sport(?:actie|video|clip|er|ers)?|athletes?|penalty(?:kick)?|vrije trap|free kick|scores? (?:a )?goal|scoor\w* (?:een )?(?:doelpunt|goal)|(?:schiet|trapt|kick)\w* (?:de |the )?(?:bal|ball)|(?:dribbel|dribbl)\w*|sprinter|sprint|skateboard\w*|snowboard\w*)\b/.test(text);
+  const explicitProduct = /\b(?:product(?:foto|video|commercial)|packshot|parfumcommercial|toon (?:het |dit )?product|show(?:case)? (?:the |this )?product|focus op het product|focus on the product)\b/.test(text);
+  return sport && !explicitProduct ? "sport" : product ? "product" : "general";
+}
+
 function filmWord(text: string): boolean {
-  return has(text, /(promotievideo|reclamevideo|instagramvideo|bedrijfsfilm|bedrijfsvideo|productvideo|promotiefilm|productcommercial|fotorealistische video|realistische video|video vanuit|\bfilmpje\b|een video|a video|een film|a film|\bfilm\b|affiliatefilm|commercial|nieuwe aflevering|new episode)/);
+  return has(text, /(promotievideo|reclamevideo|instagramvideo|bedrijfsfilm|bedrijfsvideo|productvideo|muziekclip|muziekvideo|music video|promotiefilm|productcommercial|fotorealistische video|realistische video|video vanuit|\bfilmpje\b|een video|a video|een film|a film|\bfilm\b|affiliatefilm|commercial|nieuwe aflevering|new episode)/);
 }
 
 function createsVideo(text: string): boolean {
@@ -221,7 +334,7 @@ function createsVideo(text: string): boolean {
     return false;
   }
   const made =
-    /(promotievideo|reclamevideo|instagramvideo|bedrijfsfilm|bedrijfsvideo|productvideo|promotiefilm|productcommercial|fotorealistische video|realistische video|video vanuit een foto|\bfilmpje\b|\been video\b|\ba video\b|\bnieuwe video\b|\bfilm\b|affiliatefilm|commercial|\breclame\b|\bpromo\b|\bpromotion\b|\bpromotie\b|\baflevering\b|\bepisode\b|\bgesprek\b|\bconversation\b)/.test(
+    /(promotievideo|reclamevideo|instagramvideo|bedrijfsfilm|bedrijfsvideo|productvideo|muziekclip|muziekvideo|music video|promotiefilm|productcommercial|fotorealistische video|realistische video|video vanuit een foto|\bfilmpje\b|\been video\b|\ba video\b|\bnieuwe video\b|\bfilm\b|affiliatefilm|commercial|\breclame\b|\bpromo\b|\bpromotion\b|\bpromotie\b|\baflevering\b|\bepisode\b|\bgesprek\b|\bconversation\b)/.test(
       text,
     );
   const verb = /\b(maak(?:en)?|make|create|produceer|laat|have|let|wil|willen|want)\b/.test(text);
@@ -324,11 +437,16 @@ export function readCustomerIntent(requestText: string, localeHint?: "nl" | "en"
   const request = foldCustomerSpelling(normalizeCustomerText(requestText));
   const locale = detectLocale(request, localeHint);
   const turns = requestText.split(/\n+/).map((text) => foldCustomerSpelling(normalizeCustomerText(text)));
-  const musicTurn = turns.reverse().find((text) => requestsMusicRemoval(text) || /(muziek|music|reggae|soundtrack)/.test(text));
-  const removeMusic = Boolean(musicTurn && requestsMusicRemoval(musicTurn));
+  const exclusions = excludedElements(turns);
+  const musicTurn = turns.slice().reverse().find((text) => requestsMusicRemoval(text) || /(muziek|music|reggae|soundtrack)/.test(text));
+  const removeMusic = exclusions.includes("music");
   const musicStyle = musicTurn && requestsElectronicMusic(musicTurn) ? "electronic" : null;
   const keepExistingPicture = editsExistingPicture(request) && !combinesMedia(request) && !replacesScene(request);
   const perfumeCommercial = /\b(?:parfum(?:commercial|reclame|video)?|perfume)\b/.test(request) && createsVideo(request) && !keepExistingPicture;
+  const imageMotion = imageMotionRequest(request);
+  const newMusic = !imageMotion && turns.some(createsStandaloneMusic) &&
+    !turns.some((turn) => createsVideo(turn) && !createsStandaloneMusic(turn)) &&
+    !/\b(?:nieuw beeld|nieuwe beelden|new visuals?|new footage)\s+(?:maken|create|generate)\b/.test(request);
   const parts = new Set<CustomerPart>();
   if (has(request, /(personages|characters|cartoonpersonages|mascotte|mascot|mijzelf|myself)/) && !has(request, /(zonder personages|without characters|geen personages)/)) parts.add("characters");
   if (has(request, /(eigen stem|own voice|mijn stem|my voice|dezelfde stem|\bstem\b|\bstemmen\b|\bvoices\b)/)) parts.add("voice");
@@ -341,7 +459,7 @@ export function readCustomerIntent(requestText: string, localeHint?: "nl" | "en"
   }
   if (has(request, /(ondertitel|subtitle)/)) parts.add("subtitles");
   if (has(request, /(website|webadres)/)) parts.add("website");
-  if (has(request, /(tekst in beeld|on-screen text|title card)/)) parts.add("onscreen_text");
+  if (has(request, /\b(?:tekst in beeld|on[- ]?screen text|text overlays?|title cards?|eindkaart)\b/)) parts.add("onscreen_text");
   if (has(request, /\blogo\b/)) parts.add("logo");
   if (has(request, /(\btuin\b|\blocatie\b|\brestaurant\b|\bwinkel\b|\blocation\b|\bgarden\b)/)) parts.add("location");
   if (has(request, /(kleding|outfit|koksmuts|\bclothes\b|\bclothing\b)/)) parts.add("outfit");
@@ -371,9 +489,20 @@ export function readCustomerIntent(requestText: string, localeHint?: "nl" | "en"
     parts.add("speak");
     parts.add("dialogue");
   }
+  if (exclusions.includes("speech")) {
+    for (const part of ["voice", "voice_over", "speak", "dialogue", "voice_clone", "image_then_speak", "reveal"] as const) parts.delete(part);
+  }
+  if (exclusions.includes("subtitles")) parts.delete("subtitles");
+  if (exclusions.includes("onscreen_text")) {
+    parts.delete("onscreen_text");
+    parts.delete("website");
+  }
+  if (exclusions.includes("branding")) {
+    parts.delete("logo");
+    parts.delete("website");
+  }
+  if (exclusions.includes("characters")) parts.delete("characters");
 
-  const secondsMatch = request.match(/\b(\d{1,3}|acht|eight)(?:\s*[-–]\s*|\s*)(?:seconde(?:n)?|second(?:s)?|sec\b|s\b)/);
-  const seconds = secondsMatch ? (Number(secondsMatch[1]) || NUMBER_WORDS[secondsMatch[1]] || null) : null;
   const aspect = has(request, /(liggend|landscape|16:9)/) ? "16:9" : parts.has("vertical") || perfumeCommercial ? "9:16" : null;
   const language = has(request, /(engels|english)/) ? "en" : has(request, /(nederlands|dutch)/) ? "nl" : null;
 
@@ -383,11 +512,21 @@ export function readCustomerIntent(requestText: string, localeHint?: "nl" | "en"
   else if (replacesScene(request) && !createsVideo(request)) workflow = "edit_video";
   else if (languageVersion(request)) workflow = "language_version";
   else if (combinesMedia(request)) workflow = "combine_media";
-  else if (keepExistingPicture || (removeMusic && !createsVideo(request))) workflow = "edit_video";
+  else if (keepExistingPicture || (removeMusic && !createsVideo(request) && !imageMotion && !newMusic) ||
+    (/\b(?:bewerk|monteer|edit|trim|recut)\b.{0,48}\b(?:bestaande|existing|uploaded|geüploade)\b.{0,24}\b(?:video|clip|montage)\b/.test(request) && !createsVideo(request))) workflow = "edit_video";
+  else if (newMusic) workflow = "new_music";
+  else if (imageMotion) workflow = "new_video";
   else if (newCharacter(request)) workflow = "new_character";
   else if (explainsAfterPhoto(request) || walksOrTalks(request) || createsVideo(request)) workflow = "new_video";
   else if (newImage(request)) workflow = "new_image";
-  else if (has(request, /(ondertitel|subtitle|tekst|logo|website|korter|trim|shorter|prijs|eindkaart)/)) workflow = "edit_video";
+  else if (parts.has("subtitles") || parts.has("onscreen_text") || parts.has("logo") || parts.has("website") || has(request, /(korter|trim|shorter|prijs|eindkaart)/)) workflow = "edit_video";
+
+  const deliverable: CustomerDeliverable = workflow === "new_music" ? "music" : workflow === "new_image" ? "image" : workflow === "new_character" ? "character" : "video";
+  const imageToVideo = workflow === "new_video" && imageMotion;
+  const explicitSingle = /\b(?:(?:een|1|one|single)\s+(?:doorlopend[e]? |continuous )?(?:sc[eè]ne|shot|take|opname)|one[- ]take|single[- ]take|one[- ]shot|long take)\b/.test(request);
+  const explicitMultiple = /\b(?:(?:meerdere|verschillende|several|multiple|different|two|three|twee|drie|[2-9])\s+(?:sc[eè]nes?|shots?|takes?)|montage van|montage of|cut to|knip naar|wissel naar)\b/.test(request);
+  const singleScene = workflow === "new_video" && (exclusions.includes("cuts") || explicitSingle || (imageToVideo && !explicitMultiple));
+  const seconds = turns.slice().reverse().find((turn) => requestedDuration(turn, deliverable) != null);
 
   let editorFocus: EditorFocus | null = null;
   const compoundAudioEdit = parts.has("voice_over") && (parts.has("subtitles") || parts.has("music"));
@@ -403,11 +542,16 @@ export function readCustomerIntent(requestText: string, localeHint?: "nl" | "en"
 
   return {
     workflow,
+    deliverable,
+    creativeFocus: creativeFocusOf(request.replace(EXCLUSION_LIST, " ")),
+    exclusions,
+    imageToVideo,
+    singleScene,
     parts: [...parts],
     requestText: requestText.trim(),
     locale,
-    seconds,
-    aspect,
+    seconds: seconds == null ? null : requestedDuration(seconds, deliverable),
+    aspect: deliverable === "music" ? null : aspect,
     language,
     editorFocus,
     needsExistingMedia,
