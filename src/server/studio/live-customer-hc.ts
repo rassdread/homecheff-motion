@@ -29,6 +29,24 @@ function isolatedLedgerId(reservationId: string): string {
   return reservationId.slice("isolated-cert:".length).split(":")[0] ?? reservationId;
 }
 
+export function liveCentralHcReservationId(response: unknown, totalHc: number): string {
+  const result = response as {
+    billed?: unknown;
+    reservationId?: unknown;
+    reservation?: { id?: unknown; amountHc?: unknown; status?: unknown; expiresAt?: string | null } | null;
+  } | null;
+  if (!result || result.billed === "LEGACY_STUDIO_CREDITS") throw new Error("RESERVATION_ID_MISSING");
+  // Growth returns the same nested hold for an initial reservation and an idempotent replay.
+  const reservation = result.reservation;
+  if (reservation && (reservation.amountHc !== totalHc || reservation.status !== "PENDING" ||
+    (reservation.expiresAt != null && !(Date.parse(reservation.expiresAt) > Date.now())))) {
+    throw new Error("RESERVATION_NOT_PAYABLE");
+  }
+  const id = reservation?.id ?? result.reservationId;
+  if (typeof id !== "string" || !id.trim()) throw new Error("RESERVATION_ID_MISSING");
+  return id.trim();
+}
+
 export async function reserveLiveCustomerHc(input: {
   userId: string;
   projectId: string;
@@ -64,7 +82,7 @@ export async function reserveLiveCustomerHc(input: {
   });
   const centralUserId = user?.centralUserId?.trim() ?? "";
   if (!centralUserId) throw new Error("CENTRAL_USER_REQUIRED");
-  const reserved = (await reserveCentralHc({
+  const reserved = await reserveCentralHc({
     centralUserId,
     action: "studio_live_production",
     operation: "STUDIO_ACTION",
@@ -73,9 +91,8 @@ export async function reserveLiveCustomerHc(input: {
     idempotencyKey: `live:${input.projectId}:${input.quoteHash}`,
     overrideHc: input.totalHc,
     ttlMs: LIVE_HC_TTL_MS,
-  })) as { reservationId?: string };
-  if (!reserved.reservationId) throw new Error("RESERVATION_ID_MISSING");
-  return { reservationId: reserved.reservationId, hcReserved: input.totalHc };
+  });
+  return { reservationId: liveCentralHcReservationId(reserved, input.totalHc), hcReserved: input.totalHc };
 }
 
 export async function extendLiveCustomerHc(input: {

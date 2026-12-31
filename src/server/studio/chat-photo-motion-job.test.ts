@@ -4,6 +4,7 @@ import type { PrismaClient, StudioGenerationJob } from "@prisma/client";
 import sharp from "sharp";
 import { boundedMedia, chatPhotoReference, quoteChatPhotoMotion } from "@/server/studio/chat-photo-motion-quote";
 import { runChatPhotoMotionJob } from "@/server/studio/chat-photo-motion-job";
+import { liveCentralHcReservationId } from "@/server/studio/live-customer-hc";
 import { ViduVideoProvider } from "@/server/video-providers/vidu";
 
 test("photo references reject URLs and roles the single-shot renderer cannot fulfill", () => {
@@ -29,6 +30,17 @@ test("streamed media cannot exceed the executor byte limit, even without a lengt
   });
   await assert.rejects(boundedMedia(new Response(stream), 3), /MEDIA_TOO_LARGE/);
   assert.deepEqual(await boundedMedia(new Response(new Uint8Array([1, 2])), 2), Buffer.from([1, 2]));
+});
+
+test("the live worker can use Growth's nested hold on both the initial reserve and its replay", () => {
+  const reservation = { id: "central-hold", amountHc: 82, status: "PENDING", expiresAt: new Date(Date.now() + 60_000).toISOString() };
+  for (const duplicate of [false, true]) {
+    assert.equal(liveCentralHcReservationId({ ok: true, billed: "CENTRAL_HC", duplicate, reservation }, 82), "central-hold");
+  }
+  assert.throws(() => liveCentralHcReservationId({ reservation }, 81), /RESERVATION_NOT_PAYABLE/);
+  assert.throws(() => liveCentralHcReservationId({ reservation: { ...reservation, status: "RELEASED" } }, 82), /RESERVATION_NOT_PAYABLE/);
+  assert.throws(() => liveCentralHcReservationId({ reservation: { ...reservation, expiresAt: new Date(0).toISOString() } }, 82), /RESERVATION_NOT_PAYABLE/);
+  assert.throws(() => liveCentralHcReservationId({ billed: "LEGACY_STUDIO_CREDITS", reservation: null }, 82), /RESERVATION_ID_MISSING/);
 });
 
 test("worker reserves before submitting, delivers privately, and never retries an ambiguous submission", async (t) => {
