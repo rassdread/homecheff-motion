@@ -205,6 +205,18 @@ describe("Phase 5.85 generic customer planning", () => {
     assert.equal(readCustomerIntent("Generate a song and create a video.").deliverable, "video");
   });
 
+  it("applies every exclusion in a coordinated list beginning with a singular visual noun", () => {
+    for (const excluded of ["beeld", "beelden"]) {
+      const request = `Maak 15 seconden instrumentale elektronische muziek. Geen ${excluded}, personages, zang of voice-over.`;
+      const intent = readCustomerIntent(request);
+      assert.deepEqual(intent.exclusions, ["video", "characters", "speech"]);
+      const proposal = buildCustomerProposal({ messages: [request] });
+      assert.equal(proposal.seconds, 15);
+      assert.deepEqual(proposal.costs.map(({ action }) => action), ["music_generation"]);
+      assert.equal(proposal.totalHc, activeActionHc("music_generation"));
+    }
+  });
+
   it("uses sport action coverage, distinct from product framing, with continuity and exclusions", () => {
     const sport = buildCustomerProposal({ messages: [
       "Maak een video van twaalf seconden waarin een voetbalster een penalty neemt. Zonder voice-over, logo, ondertiteling en geluidseffecten.",

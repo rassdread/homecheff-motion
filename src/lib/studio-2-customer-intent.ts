@@ -247,7 +247,7 @@ const EXCLUSION_TERMS: Record<CustomerExclusion, string> = {
   branding: "logo(?:'s|s)?|branding|brand marks?|merknamen?|website(?:adres)?|webadres",
   characters: "personages?|mensen|personen|characters?|people",
   cuts: "cuts?|scene changes?|sc[eè]newissels?|shot changes?|montagecuts",
-  video: "video['’]?s?|film(?:pje)?|beelden?|visuals?",
+  video: "video['’]?s?|film(?:pje)?|beeld(?:en)?|visuals?",
 };
 const EXCLUSION_LIST = new RegExp(
   `\\b(?:geen|zonder|without|no|omit|skip|remove|vermijd|verwijder|laat weg|do not (?:add|use|include)|don't (?:add|use|include)|niet toevoegen)\\s+(?:(?:the|de|any|alle|all)\\s+)?((?:${Object.values(EXCLUSION_TERMS).join("|")}|audio|geluid)(?:\\b|$)(?:(?:\\s*[,/]\\s*(?:(?:en|of|and|or|nor)\\s+)?|\\s+(?:en|of|and|or|nor)\\s+)(?:(?:the|de|any|alle|all)\\s+)?(?:${Object.values(EXCLUSION_TERMS).join("|")}|audio|geluid)(?:\\b|$))*)`,
