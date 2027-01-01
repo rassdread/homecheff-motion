@@ -47,7 +47,10 @@ export function planStudioChatTurn(input: {
   if (/^(hey|hallo|hoi|hi|hello|goedemorgen|goedemiddag|goedenavond|yo)\b/.test(text) && text.length < 40) {
     return { kind: "greeting", readyForProposal: false, reply: en ? "Hello! What would you like to make today?" : "Hallo! Wat zou je vandaag willen maken?" };
   }
-  if (preset && /personaliseer|personalisatievragen|personalisation questions|personalise/.test(text) && input.hasPhoto) {
+  if (preset && /personaliseer|personalisatievragen|personalisation questions|personalise/.test(text)) {
+    if (!input.hasPhoto) {
+      return { kind: "clarification", readyForProposal: false, reply: en ? "Choose one private photo of the person for this preset." : "Kies één privéfoto van de persoon voor deze preset." };
+    }
     return {
       kind: "personalization",
       readyForProposal: true,

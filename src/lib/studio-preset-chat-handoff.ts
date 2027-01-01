@@ -67,7 +67,7 @@ export function presetChatHandoff(input: {
   const recipe = studioPresetRecipe(preset.id);
   const defaults = recipe && !input.personalize ? presetDefaultMessage(recipe, en) : "";
   const ask = recipe && input.personalize
-    ? (en ? "Ask me the short personalisation questions for this preset before the final price." : "Stel eerst de korte personalisatievragen van deze preset, vóór de definitieve prijs.")
+    ? (en ? "Ask me the short personalisation questions for this preset." : "Stel eerst de korte personalisatievragen van deze preset.")
     : "";
   const message = [idea, defaults, ask, title ? `${en ? "Title" : "Titel"}: ${title}` : "", business ? `${en ? "Business" : "Bedrijf"}: ${business}` : ""].filter(Boolean).join("\n");
   return { presetId: preset.id, message, media };

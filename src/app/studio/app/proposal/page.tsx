@@ -1360,7 +1360,7 @@ export default function CustomerProposalPage() {
   return (
     <main className="s2-home">
       <h1>{savedConcept?.storyboard.title || selection?.title || (en ? "Proposal" : "Voorstel")}</h1>
-      {director && (selection || savedConcept) ? (
+      {director && !presetId && (selection || savedConcept) ? (
         <section className="s2-note">
           <p>{director.summaryNl}</p>
           {director.followUpQuestion ? <p>{director.followUpQuestion}</p> : null}
@@ -1682,7 +1682,7 @@ export default function CustomerProposalPage() {
           {proposal && plan?.chatTurn?.readyForProposal !== false ? <>
           <details className="s2-chat-advanced">
             <summary>{en ? "Proposals, checks and costs" : "Voorstellen, controles en kosten"}</summary>
-          {plan?.conversation ? (
+          {plan?.conversation && !plan?.preset ? (
             <section className="s2-director-cards" aria-label={en ? "Director proposals" : "Voorstellen van de regisseur"}>
               {plan.conversation.cards.map((item) => (
                 <article className="s2-director-card" key={item.id}>

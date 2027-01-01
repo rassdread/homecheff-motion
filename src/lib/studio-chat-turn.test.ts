@@ -11,7 +11,7 @@ test("greetings and incomplete orders stay conversational", () => {
   assert.equal(planStudioChatTurn({ messages: ["Kleding: Eigen shirtreferentie"], presetId: "goal_celebration" }).reply, "Voeg een foto van jouw shirt toe.");
   assert.equal(planStudioChatTurn({ messages: ["Wat kost een fotoanimatie?"] }).kind, "price");
   assert.equal(planStudioChatTurn({
-    messages: ["Stel eerst de korte personalisatievragen van deze preset, vóór de definitieve prijs."],
+    messages: ["Stel eerst de korte personalisatievragen van deze preset."],
     hasPhoto: true,
     presetId: "goal_celebration",
   }).reply, "Kies hieronder de opties voor deze preset. Je foto blijft gekoppeld.");

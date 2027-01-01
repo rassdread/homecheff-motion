@@ -199,6 +199,8 @@ export async function POST(request: Request) {
     proposal.seconds = preset.seconds;
     proposal.scenes = [`${preset.title}: 1 scène, ${preset.seconds} seconden, 1080p`];
     proposal.shots = [];
+    proposal.direction = { ...proposal.direction, sentence: locale === "en" ? `One continuous ${preset.seconds}-second shot.` : `Eén doorlopend shot van ${preset.seconds} seconden.` };
+    proposal.production = { ...proposal.production, sentence: locale === "en" ? `${preset.seconds} seconds, 1080p.` : `${preset.seconds} seconden, 1080p.` };
     const estimated = quoteStudioPresetRecipe(presetId, thread);
     if (preset.orderable && estimated) {
       proposal.totalKnown = true;
@@ -212,6 +214,7 @@ export async function POST(request: Request) {
         id: line.id, action: line.action, status: "priced" as const, hc: line.hc, proposalHc: null, executed: false,
       }));
     }
+    if (proposal.interpretation) proposal.interpretation = { ...proposal.interpretation, summary: proposal.summary };
   }
   if (ownerId && body?.quoteForPublicChat === true && thread.length > 0 && !publicQuoteUnavailable && !localMontage) {
     try {
@@ -363,7 +366,8 @@ export async function POST(request: Request) {
     conversation.followUpQuestion = chatTurn.reply;
   } else if (preset) {
     conversation.qc = [];
-    conversation.cards = conversation.cards.filter((item) => item.kind !== "qc" && item.kind !== "storyboard" && item.kind !== "voices");
+    conversation.cards = [];
+    proposal.questions = proposal.questions.filter((item) => !/5 seconden|5 seconds|79 HC/.test(item));
   }
   const recentMessages = Array.isArray(body?.recentMessages)
     ? body.recentMessages.filter((item: unknown): item is string => typeof item === "string" && item.trim().length > 0)
