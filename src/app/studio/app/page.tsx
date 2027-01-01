@@ -39,6 +39,7 @@ import { marketplacePromptHint, mayUseMarketplaceItem, type MarketplaceItem } fr
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
 import { studioPresetProposalHref } from "@/lib/studio-preset-chat-handoff";
 import { studioPresetIsComingSoon } from "@/lib/studio-preset-proposal";
+import { studioLibraryThumbUrl } from "@/lib/studio-library-thumb";
 import { planChatDirectorTurn } from "@/lib/studio-chat-director";
 import { runChatCapabilityTurn } from "@/lib/studio-chat-capability-client";
 import { chatMediaKind, readChatMedia, requestsLocalMontage, writeChatMedia } from "@/lib/studio-chat-media";
@@ -1619,7 +1620,7 @@ export default function StudioHomePage() {
         <ul className="s2-picks">
           {picks.map((pick) => (
             <li key={pick.slotId}>
-              <span className="s2-thumb s2-thumb-sm">{pick.item.previewUrl ? <span style={{ background: `center / cover no-repeat url(${JSON.stringify(pick.item.previewUrl)})` }} /> : null}</span>
+              <span className="s2-thumb s2-thumb-sm">{pick.item.previewUrl ? <span style={{ background: `center / contain no-repeat url(${JSON.stringify(studioLibraryThumbUrl(pick.item.previewUrl) ?? pick.item.previewUrl)})` }} /> : null}</span>
               <span>{ROLES.find((role) => role.id === pick.slotId)?.[en ? "en" : "nl"] ?? pick.role}</span>
               <strong>{pick.item.name}</strong>
               <button type="button" className="s2-quiet" onClick={() => setPicking(ROLES.find((role) => role.id === pick.slotId) ?? null)}>{en ? "Replace" : "Vervangen"}</button>

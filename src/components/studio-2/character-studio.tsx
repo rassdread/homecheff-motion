@@ -23,6 +23,7 @@ import { studioAccessProblem, studioLoginHref, type StudioAccessProblem } from "
 import { createStudioCharacterApi, fetchStudioCharacter, fetchStudioCharacters, updateStudioCharacterApi } from "@/lib/studio-characters-client";
 import { customerSpeechStyle } from "@/lib/studio-character-speech-style";
 import { collectIdentityVariants } from "@/lib/studio-character-identity-variants";
+import { studioLibraryThumbUrl } from "@/lib/studio-library-thumb";
 import type { StudioCharacterRole } from "@/lib/studio-character-roles";
 import type { StudioCharacterDetail, StudioCharacterListItem } from "@/types/studio-api";
 
@@ -47,7 +48,8 @@ const TRAITS = ["Grappig", "Serieus", "Vriendelijk", "Zakelijk"];
 
 function Portrait({ url, name }: { url: string; name: string }) {
   if (!url) return <span className="s2-thumb">{name.slice(0, 1)}</span>;
-  return <span className="s2-thumb" role="img" aria-label={name} style={{ height: 148, background: `center top / contain no-repeat url(${JSON.stringify(url)})` }} />;
+  const src = studioLibraryThumbUrl(url) ?? url;
+  return <span className="s2-thumb" role="img" aria-label={name} style={{ height: 148, background: `center top / contain no-repeat url(${JSON.stringify(src)})` }} />;
 }
 
 export function CharacterOverview() {

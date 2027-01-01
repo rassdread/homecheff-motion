@@ -30,6 +30,7 @@ test("download names and private thumbs stay recognizable and authenticated", ()
   assert.equal(studioProductionDownloadName({ title: "Doelpunt vieren", action: "Knieslide", version: 1 }), "Doelpunt-vieren-Knieslide-v1.mp4");
   assert.equal(studioProductionDownloadName({ title: "Skate Trick", action: "Ollie", version: 1 }), "Skate-Trick-Ollie-v1.mp4");
   assert.equal(studioLibraryThumbUrl("/api/studio/library/media/abc"), "/api/studio/library/media/abc?variant=thumb");
+  assert.equal(studioLibraryThumbUrl("/api/studio/characters/char1/media?kind=portrait"), "/api/studio/characters/char1/media?kind=portrait&variant=thumb");
 });
 
 test("sound choices change HC without adding ambience to music-only or silent orders", () => {

@@ -57,6 +57,10 @@ test("all 65 active presets share one executable recipe contract", () => {
     assert.ok(presetActionsFor("moonwalk").some((item) => item.id === "shuffle"));
     assert.equal(studioPresetRecipe("basketball_dunk_celebration")?.title, "Basketbal vieren");
     assert.equal(studioPresetRecipe("moonwalk")?.title, "Podiumdans");
+    assert.doesNotMatch(studioPresetCards().find((card) => card.id === "basketball_dunk_celebration")?.description ?? "", /dunk/i);
+    assert.doesNotMatch(studioPresetCards().find((card) => card.id === "moonwalk")?.description ?? "", /moonwalk/i);
+    assert.doesNotMatch(studioPresetRecipe("skateboard_trick")?.outcomeNl ?? "", /flip|kickflip/i);
+    assert.doesNotMatch(presetRecipeMotionPrompt(studioPresetRecipe("skateboard_trick")!, readPresetChoices(studioPresetRecipe("skateboard_trick")!, ["Actie: Ollie"])) ?? "", /flips the board/i);
     assert.match(slideMotion, /stays on the knees|celebrating toward the crowd/i);
     assert.doesNotMatch(slideMotion, /the player rises and lifts both arms/);
     assert.equal(quoteStudioPresetRecipe("goal_celebration", ["Geluid: Geen muziek en geen geluid"])?.totalHc, 87);

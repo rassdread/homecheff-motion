@@ -11,6 +11,7 @@ import { uploadStudioLibraryMedia } from "@/lib/studio-chat-upload";
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
 import { presetChatHandoff, presetUploadFieldKinds, startPresetChat, type PresetChatAsset, type PresetUpload } from "@/lib/studio-preset-chat-handoff";
 import { presetOrderSummary, studioPresetIsComingSoon, studioPresetProposal } from "@/lib/studio-preset-proposal";
+import { studioLibraryThumbUrl } from "@/lib/studio-library-thumb";
 
 type StoredTemplate = {
   title?: string;
@@ -147,7 +148,7 @@ function PresetTemplate({ id }: { id: string }) {
         {uploads.filter((item) => item.field === field).map((item) => (
           <p key={`${item.field}:${item.assetId}`} className="s2-muted">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={item.kind === "character" ? `/api/studio/characters/${encodeURIComponent(item.assetId)}/media?kind=portrait` : `/api/studio/library/media/${encodeURIComponent(item.assetId)}`} alt="" width={72} height={72} style={{ objectFit: "contain", background: "#eef6ef" }} />
+            <img src={studioLibraryThumbUrl(item.kind === "character" ? `/api/studio/characters/${encodeURIComponent(item.assetId)}/media?kind=portrait` : `/api/studio/library/media/${encodeURIComponent(item.assetId)}`) ?? ""} alt="" width={72} height={72} style={{ objectFit: "contain", background: "#eef6ef" }} />
             {item.fileName}{" "}
             <button type="button" className="s2-quiet" disabled={continuing} onClick={() => {
               setUploads((current) => current.filter((row) => row.assetId !== item.assetId || row.field !== item.field));
