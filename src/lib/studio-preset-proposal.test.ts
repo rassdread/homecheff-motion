@@ -16,7 +16,11 @@ test("prepared presets keep their recipe, and only reliable one-photo presets ar
     ]);
     const goal = studioPresetProposal("goal_celebration");
     assert.equal(goal?.seconds, 8);
-    assert.equal(goal?.checkoutHc, 164);
+    assert.equal(goal?.checkoutHc, 79);
+    const introOffCheckout = process.env.STUDIO_INTRO_PRICING_V567C;
+    delete process.env.STUDIO_INTRO_PRICING_V567C;
+    assert.equal(studioPresetProposal("goal_celebration")?.checkoutHc, 99);
+    process.env.STUDIO_INTRO_PRICING_V567C = introOffCheckout;
     assert.equal(goal?.catalogHc, 264);
     assert.equal(goal?.delivery, "complete");
     assert.equal(plans.filter((plan) => plan?.delivery === "complete").length, 65);

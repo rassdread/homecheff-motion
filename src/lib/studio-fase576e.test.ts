@@ -142,13 +142,13 @@ test("affiliate smoke brief plans two start-end fragments, dialogue, Eva and smo
       revealUrl: "https://example.test/reveal.png",
     }).map((shot) => shot.id === "affiliate-smoke-reveal" ? { ...shot, motionUrl: "https://example.test/reveal.mp4" } : shot);
     const continuedQuote = quoteLiveCustomerProduction(continued, { sfx: 0, music: false });
-    assert.equal(continuedQuote.totalHc, 432);
+    assert.equal(continuedQuote.totalHc, 372);
     assert.equal(continuedQuote.totalHc <= 519, true);
     const resumedQuote = quoteLiveCustomerProduction(continued.map((shot) => shot.id === "affiliate-pre-dialogue"
       ? { ...shot, plateUrl: "https://example.test/pre.png", speechTurnUrls: ["https://example.test/a.mp3", "https://example.test/b.mp3", "https://example.test/c.mp3"] }
       : shot), { sfx: 0, music: false });
     assert.equal(resumedQuote.lines.some((line) => line.action === "voice_reuse"), true);
-    assert.equal(resumedQuote.totalHc, 394);
+    assert.equal(resumedQuote.totalHc, 334);
     const finishedQuote = quoteLiveCustomerProduction(continued.map((shot) => {
       if (shot.id === "affiliate-pre-dialogue") {
         return { ...shot, plateUrl: "https://example.test/pre.png", speechUrl: "https://example.test/pre.wav", speechTurnUrls: ["https://example.test/a.mp3", "https://example.test/b.mp3", "https://example.test/c.mp3"], motionUrl: "https://example.test/pre.mp4", lipsyncUrl: "https://example.test/pre-lip.mp4" };

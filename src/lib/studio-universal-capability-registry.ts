@@ -1127,6 +1127,7 @@ export const STUDIO_CAPABILITY_PRICE_ALIASES: Record<string, string> = {
   motion_render_10s_1080p_turbo: "motion_render",
   motion_render_10s_720p_turbo: "motion_render",
   motion_render_5s_1080p_turbo: "motion_render",
+  motion_render_8s_1080p_turbo: "motion_render",
   motion_render_5s_720p_turbo: "motion_render",
   photo_to_video_5s_1080p: "motion_render",
   scene_repair_motion_5s_1080p: "scene_replacement",

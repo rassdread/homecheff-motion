@@ -91,12 +91,12 @@ test("scene replacement quotes every required part before approval", () => {
     assert.equal(quote.needsImage, true);
     assert.equal(quote.needsMotion, true);
     assert.equal(quote.reuseOtherScenes, true);
-    assert.equal(quote.hc, 90);
-    assert.match(quote.replyNl, /90 HC/);
+    assert.equal(quote.hc, 70);
+    assert.match(quote.replyNl, /70 HC/);
     assert.match(quote.replyNl, /opnieuw toestemming/);
     const plan = planUniversalDirectorTurn({ message: "Vervang alleen scène 3" });
     assert.equal(plan.capability?.id, "scene_replacement");
-    assert.equal(plan.hc, 90);
+    assert.equal(plan.hc, 70);
     assert.equal(plan.paidGenerationAllowed, false);
     const audioOnly = quoteSceneReplacement("Vervang alleen scène 2, alleen de audio");
     assert.equal(audioOnly.needsImage, false);

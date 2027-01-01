@@ -48,7 +48,7 @@ test("public customer LLM stays closed and the 5.75 test opens only for Steve", 
 test("the 5.75 paid test stays scoped and public prices stay unpriced", () => {
   assert.equal(paidLiveGenerationAllowed("plate"), false);
   assert.equal(paidLiveGenerationAllowed("motion"), false);
-  assert.equal(quoteMotion1080p(5).catalogHc, null);
+  assert.equal(quoteMotion1080p(5).catalogHc, 82);
   assert.equal(quoteViduLipsync(5).catalogHc, null);
   const blocked = liveProductionGate({ email: FASE_575_TEST_EMAIL, role: "user", confirmed: true, catalogPriced: false });
   assert.equal(blocked.allowed, false);

@@ -87,9 +87,10 @@ test("every reachable customer action has an explicit price class", () => {
 
 test("motion and bulk quotes keep the catalog total instead of one flattened unit", () => {
   withIntro(() => {
-    assert.equal(quoteMotionProjectHc({ resolution: "720p", durationSeconds: 5, transitions: 1 }), 75);
-    assert.equal(quoteMotionProjectHc({ resolution: "1080p", durationSeconds: 5, transitions: 1 }), 82);
-    assert.equal(quoteMotionProjectHc({ resolution: "1080p", durationSeconds: 5, transitions: 2 }), 164);
+    assert.equal(quoteMotionProjectHc({ resolution: "720p", durationSeconds: 5, transitions: 1 }), 55);
+    assert.equal(quoteMotionProjectHc({ resolution: "1080p", durationSeconds: 5, transitions: 1 }), 62);
+    assert.equal(quoteMotionProjectHc({ resolution: "1080p", durationSeconds: 8, transitions: 1 }), 79);
+    assert.equal(quoteMotionProjectHc({ resolution: "1080p", durationSeconds: 5, transitions: 2 }), 124);
   });
   const auth = readFileSync(join(ROOT, "src/server/studio-account/studio-credit-authorization.ts"), "utf8");
   assert.match(auth, /input\.overrideCredits >= 0/);

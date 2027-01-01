@@ -27,7 +27,7 @@ test("public paid flags stay closed and 1080p stays unpriced", () => {
   assert.equal(paidLiveGenerationAllowed("plate"), false);
   assert.equal(paidLiveGenerationAllowed("motion"), false);
   assert.equal(paidLiveGenerationAllowed("lipsync"), false);
-  assert.equal(quoteMotion1080p(5).catalogHc, null);
+  assert.equal(quoteMotion1080p(5).catalogHc, 82);
   assert.equal(quoteViduLipsync(5).catalogHc, null);
   assert.equal(liveCatalogStillActive({}), true);
   assert.equal(introPricingIsActive({}), false);
@@ -79,7 +79,7 @@ test("the shielded 1080p quote uses existing catalog and technical HC without ch
   assert.equal(quote.expectedProviderUsd, 1.341);
   assert.equal(quote.lines.some((line) => line.action === "motion_render_5s_1080p_turbo" && line.source === "technical_unpriced"), true);
   assert.equal(quote.lines.some((line) => line.action === "lipsync_5s"), true);
-  assert.equal(quoteMotion1080p(5).catalogHc, null);
+  assert.equal(quoteMotion1080p(5).catalogHc, 82);
 });
 
 test("CHEFF Realistisch keeps the production parent id and does not replace the original", () => {

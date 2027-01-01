@@ -52,7 +52,7 @@ test("worker reserves before submitting, delivers privately, and never retries a
     else process.env.STUDIO_INTRO_PRICING_V567C = intro;
   });
   const events: string[] = [];
-  const quote = { imageId: "photo", hash: "quote", sourceHash: "source", durationSeconds: 5, priceHc: 82, prompt: "Slow push-in, no cuts." };
+  const quote = { imageId: "photo", hash: "quote", sourceHash: "source", durationSeconds: 5, priceHc: 62, prompt: "Slow push-in, no cuts." };
   const makeJob = () => ({
     id: "job", ownerId: "owner", inputSnapshotJson: quote, createdAt: new Date(), status: "generating",
     attempt: 0, metadataJson: null, creditReservationId: null, providerJobId: null,
@@ -97,7 +97,7 @@ test("worker reserves before submitting, delivers privately, and never retries a
     ready: () => true,
     photo: async () => ({ image: image.clone(), ratio: 16 / 9, sourceHash: "source", asset: {} as never }),
     balance: async () => ({ ok: true, credits: 65, checkedAt: new Date().toISOString() }),
-    reserve: async () => { events.push("reserve"); return { reservationId: "hold", hcReserved: 82 }; },
+    reserve: async () => { events.push("reserve"); return { reservationId: "hold", hcReserved: 62 }; },
     settle: async ({ capture }: { capture: boolean }) => { events.push(capture ? "capture" : "release"); },
     provider: () => provider,
     inspect: async () => ({ width: 1920, height: 1080, duration: 5 }),
@@ -113,7 +113,7 @@ test("worker reserves before submitting, delivers privately, and never retries a
   assert.deepEqual(events, ["reserve", "submit"]);
   await runChatPhotoMotionJob({ ...current, status: "generating", attempt: 1 }, services);
   assert.deepEqual(events, ["reserve", "submit", "store", "capture", "publish"]);
-  assert.equal(current.creditsCharged, 82);
+  assert.equal(current.creditsCharged, 62);
   assert.equal(current.status, "succeeded");
 
   current = { ...makeJob(), creditReservationId: "hold", metadataJson: { submitStarted: true } };

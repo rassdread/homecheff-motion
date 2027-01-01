@@ -22,9 +22,11 @@ test("one price source keeps live debit rates while intro stays inactive", () =>
   assert.equal(activeActionHc("image_generation", {}), 12);
   assert.equal(activeActionHc("motion_render_5s_720p_turbo", {}), 80);
   assert.equal(activeActionHc("lipsync_talking_avatar", {}), 100);
-  assert.equal(activeActionHc("motion_render_5s_1080p_turbo", {}), null);
+  assert.equal(activeActionHc("motion_render_5s_1080p_turbo", {}), 82);
+  assert.equal(activeActionHc("motion_render_8s_1080p_turbo", {}), 99);
   assert.equal(activeActionHc("image_generation", { STUDIO_INTRO_PRICING_V567C: "on" }), 8);
-  assert.equal(activeActionHc("motion_render_5s_1080p_turbo", { STUDIO_INTRO_PRICING_V567C: "on" }), 82);
+  assert.equal(activeActionHc("motion_render_5s_1080p_turbo", { STUDIO_INTRO_PRICING_V567C: "on" }), 62);
+  assert.equal(activeActionHc("motion_render_8s_1080p_turbo", { STUDIO_INTRO_PRICING_V567C: "on" }), 79);
   assert.equal(activePresetHc("street_interview", {}), null);
   assert.equal(activePresetHc("street_interview", { STUDIO_INTRO_PRICING_V567C: "on" }), 287);
   assert.equal(activePresetHc("business-series-guest", { STUDIO_INTRO_PRICING_V567C: "on" }), null);

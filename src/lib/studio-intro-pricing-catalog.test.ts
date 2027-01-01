@@ -27,7 +27,8 @@ test("live catalog stays unchanged while intro pricing is inactive", () => {
   assert.equal(liveActionCatalogUnchanged(), true);
   assert.equal(STUDIO_NL_HC_ACTION_TARGETS.image_generation, 12);
   assert.equal(STUDIO_NL_HC_ACTION_TARGETS.motion_render_5s_720p_turbo, 80);
-  assert.equal(quoteMotion1080p(5).catalogHc, null);
+  assert.equal(quoteMotion1080p(5).catalogHc, 82);
+  assert.equal(quoteMotion1080p(8).catalogHc, 99);
 });
 
 test("proposed intro rates stay recorded separately from the annual-safe catalog", () => {
@@ -36,8 +37,9 @@ test("proposed intro rates stay recorded separately from the annual-safe catalog
   assert.equal(STUDIO_PROPOSED_INTRO_HC.motion_render_5s_1080p_turbo, 62);
   assert.equal(STUDIO_PROPOSED_INTRO_HC.lipsync_5s, 20);
   assert.equal(STUDIO_PROPOSED_INTRO_HC.lipsync_talking_avatar, 100);
-  assert.equal(STUDIO_INTRO_HC_CATALOG.motion_render_5s_720p_turbo, 75);
-  assert.equal(STUDIO_INTRO_HC_CATALOG.motion_render_5s_1080p_turbo, 82);
+  assert.equal(STUDIO_INTRO_HC_CATALOG.motion_render_5s_720p_turbo, 55);
+  assert.equal(STUDIO_INTRO_HC_CATALOG.motion_render_5s_1080p_turbo, 62);
+  assert.equal(STUDIO_INTRO_HC_CATALOG.motion_render_8s_1080p_turbo, 79);
   assert.equal(STUDIO_INTRO_HC_CATALOG.lipsync_talking_avatar, 118);
   assert.equal(STUDIO_INTRO_HC_CATALOG.storyboard_generation, 4);
   assert.equal(STUDIO_INTRO_HC_CATALOG.image_edit, 14);
@@ -51,7 +53,7 @@ test("proposed intro rates stay recorded separately from the annual-safe catalog
   assert.equal(STUDIO_INTRO_HC_CATALOG.transformation_session, 6);
   assert.equal(STUDIO_INTRO_HC_CATALOG.assistant_interpret, 0);
   assert.equal(STUDIO_INTRO_HC_CATALOG.ocr_scan, 3);
-  assert.equal(talkingAvatarBundleHc(), 118);
+  assert.equal(talkingAvatarBundleHc(), 98);
 });
 
 test("all 70 presets have one bundle price and guest stays unpriced", () => {
@@ -95,7 +97,7 @@ test("custom production charges only new work and reuse is free", () => {
     montage: true,
     languageVersion: true,
   });
-  assert.equal(quote.totalHc, 8 + 82);
+  assert.equal(quote.totalHc, 8 + 62);
   assert.equal(quote.lines.find((line) => line.action === "image_reuse")?.hc, 0);
   assert.equal(quote.lines.find((line) => line.action === "lipsync_reuse")?.hc, 0);
 });
@@ -106,7 +108,7 @@ test("repair is charged separately and talking avatar is one bundle", () => {
     reusedMotionBlocks: 1,
     repairs: { motionBlocks5s1080: 1 },
   });
-  assert.equal(repair.totalHc, 82);
+  assert.equal(repair.totalHc, 62);
   const avatar = quoteIntroProduction({ talkingAvatar: true, images: 1, voices: 1, motionBlocks5s1080: 1, lipsyncBlocks5s: 1 });
   assert.equal(avatar.totalHc, 118);
   assert.equal(avatar.lines.filter((line) => line.action === "lipsync_talking_avatar").length, 1);
@@ -121,8 +123,8 @@ test("efficient O Dennenboom customer flow charges unique approved shots only", 
     voices: 4,
     montage: true,
   });
-  assert.equal(quote.totalHc, 14 * 8 + 16 * 82 + 7 * 20 + 4 * 8);
-  assert.equal(quote.totalHc, 1596);
+  assert.equal(quote.totalHc, 14 * 8 + 16 * 62 + 7 * 20 + 4 * 8);
+  assert.equal(quote.totalHc, 1276);
   const followUp = quoteIntroProduction({
     images: 14,
     reusedImages: 14,
@@ -136,8 +138,8 @@ test("efficient O Dennenboom customer flow charges unique approved shots only", 
     languageVersion: true,
   });
   assert.equal(followUp.totalHc, 0);
-  assert.equal(nominalHcFaceEur(quote.totalHc), 15.96);
-  assert.equal(customerPackEur(quote.totalHc), 31.9);
+  assert.equal(nominalHcFaceEur(quote.totalHc), 12.76);
+  assert.equal(customerPackEur(quote.totalHc), 25.51);
 });
 
 test("central HC face stays €0.01 and sale price splits into face plus platform fee", () => {

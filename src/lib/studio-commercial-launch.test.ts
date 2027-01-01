@@ -15,14 +15,15 @@ import { studioActionToCentralHcAction } from "@/server/studio-account/studio-ce
 const introEnv = { STUDIO_INTRO_PRICING_V567C: "on" };
 
 test("intro activation prices 1080p, lipsync, voice and sfx for the customer quote", () => {
-  assert.equal(quoteMotion1080p(5).catalogHc, null);
+  assert.equal(quoteMotion1080p(5).catalogHc, 82);
   assert.equal(quoteViduLipsync(5).catalogHc, null);
   const previous = process.env.STUDIO_INTRO_PRICING_V567C;
   process.env.STUDIO_INTRO_PRICING_V567C = "on";
   try {
     assert.equal(activeActionHc("image_generation"), 8);
-    assert.equal(activeActionHc("motion_render_5s_720p_turbo"), 75);
-    assert.equal(activeActionHc("motion_render_5s_1080p_turbo"), 82);
+    assert.equal(activeActionHc("motion_render_5s_720p_turbo"), 55);
+    assert.equal(activeActionHc("motion_render_5s_1080p_turbo"), 62);
+    assert.equal(activeActionHc("motion_render_8s_1080p_turbo"), 79);
     assert.equal(activeActionHc("lipsync_5s"), 20);
     assert.equal(activeActionHc("lipsync_talking_avatar"), 118);
     assert.equal(activeActionHc("voice_generation"), 8);
@@ -42,8 +43,9 @@ test("intro activation prices 1080p, lipsync, voice and sfx for the customer quo
     assert.equal(activeActionHc("ocr_scan"), 3);
     assert.equal(studioActionToCentralHcAction("scene_generation"), "image_generation");
     assert.equal(studioActionToCentralHcAction("character_generation"), "image_generation");
-    assert.equal(quoteMotion1080p(5).catalogHc, 82);
-    assert.equal(quoteMotion1080p(10).catalogHc, 164);
+    assert.equal(quoteMotion1080p(5).catalogHc, 62);
+    assert.equal(quoteMotion1080p(8).catalogHc, 79);
+    assert.equal(quoteMotion1080p(10).catalogHc, 124);
     assert.equal(quoteViduLipsync(5).catalogHc, 20);
     assert.equal(activePresetHc("street_interview"), 287);
     assert.equal(activePresetHc("business-series-guest"), null);
@@ -64,7 +66,7 @@ test("a confirmed customer production quote includes 1080p, voice, lipsync and s
       { sfx: 2, music: true },
     );
     assert.equal(quote.priced, true);
-    assert.equal(quote.totalHc, 8 + 8 + 82 + 20 + 8 + 22 + 22);
+    assert.equal(quote.totalHc, 8 + 8 + 62 + 20 + 8 + 22 + 22);
     const reused = quoteLiveCustomerProduction([
       { seconds: 5, speech: "Hallo", lipsync: true, plateUrl: "plate", speechUrl: "voice", motionUrl: "clip", lipsyncUrl: "lips" },
     ]);

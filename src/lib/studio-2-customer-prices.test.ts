@@ -8,7 +8,7 @@ describe("technical customer prices", () => {
     const lipsync = quoteViduLipsync(5);
     assert.ok(motion.technicalHc > 0);
     assert.ok(lipsync.technicalHc > 0);
-    assert.equal(motion.catalogHc, null);
+    assert.equal(motion.catalogHc, 82);
     assert.equal(motion.freeBecauseUnpriced, false);
     assert.equal(lipsync.freeBecauseUnpriced, false);
     assert.equal(BRANDING_DISCOUNT_ACTIVATED, false);

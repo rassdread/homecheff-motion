@@ -3,7 +3,7 @@
  * Missing catalog prices stay unpriced. Reuse of an existing plate, voice or clip is 0 HC.
  */
 
-import { activeActionHc } from "@/lib/studio-production-price-catalog";
+import { activeActionHc, quoteMotionProjectHc } from "@/lib/studio-production-price-catalog";
 
 export type LiveCustomerQuoteShot = {
   seconds: number;
@@ -39,10 +39,6 @@ export function liveQuoteWithinApprovedMax(quote: LiveCustomerQuote, approvedMax
   return quote.priced && Number.isSafeInteger(approvedMaxHc) && approvedMaxHc >= 0 && quote.totalHc <= approvedMaxHc;
 }
 
-function blocks5s(seconds: number): number {
-  return Math.max(1, Math.ceil(Math.max(1, seconds) / 5));
-}
-
 function pricedHc(action: string, env?: NodeJS.ProcessEnv): number | null {
   return activeActionHc(action, env);
 }
@@ -57,7 +53,6 @@ export function quoteLiveCustomerProduction(
   const imageHc = pricedHc("image_generation", env);
   const imageEditHc = pricedHc("image_edit", env);
   const voiceHc = pricedHc("voice_generation", env);
-  const motionHc = pricedHc("motion_render_5s_1080p_turbo", env);
   const lipsyncHc = pricedHc("lipsync_5s", env);
   const visionHc = pricedHc("premium_vision_analysis", env);
   const sfxHc = pricedHc("sfx_generation", env);
@@ -99,15 +94,15 @@ export function quoteLiveCustomerProduction(
       }
     }
 
-    const motionBlocks = blocks5s(shot.seconds);
+    const motionQuoteHc = quoteMotionProjectHc({ resolution: "1080p", durationSeconds: shot.seconds, env });
     if (shot.localPicture) {
       lines.push({ id: `motion-${n}`, action: "montage_local", hc: 0, reused: false });
     } else if (shot.motionUrl) {
       lines.push({ id: `motion-${n}`, action: "motion_reuse", hc: 0, reused: true });
-    } else if (motionHc == null) {
+    } else if (motionQuoteHc == null) {
       priced = false;
     } else {
-      lines.push({ id: `motion-${n}`, action: "motion_render_5s_1080p_turbo", hc: motionBlocks * motionHc, reused: false });
+      lines.push({ id: `motion-${n}`, action: "motion_render_5s_1080p_turbo", hc: motionQuoteHc, reused: false });
     }
 
     if (shot.lipsync) {

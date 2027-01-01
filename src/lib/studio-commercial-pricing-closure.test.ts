@@ -76,14 +76,14 @@ test("orchestrator quote sums already priced steps and adds no wrapper fee", () 
       sceneCount: 4,
       estimatedVideoSeconds: 30,
     });
-    assert.equal(quote, 8 + 4 * 8 + 6 * 82);
+    assert.equal(quote, 8 + 4 * 8 + 6 * 62);
     const reused = quoteOrchestratorProductionHc({
       intent: "photo_story",
       requiredAnalyses: [{ type: "image_analysis", labelKey: "learning", credits: 0, cached: true }],
       sceneCount: 4,
       estimatedVideoSeconds: 30,
     });
-    assert.equal(reused, 6 * 82);
+    assert.equal(reused, 6 * 62);
     assert.equal(
       quoteOrchestratorProductionHc(
         {

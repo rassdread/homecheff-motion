@@ -374,7 +374,8 @@ describe("customer production proposal", () => {
     assert.equal(proposal.imageEditBookedAsGeneration, false);
     assert.equal(proposal.costs.some((line) => line.action === "image_generation"), false);
     assert.equal(proposal.costs.find((line) => line.action === "image_edit")?.hc, null);
-    assert.equal(proposal.costs.find((line) => line.action === "vidu_q3_turbo_1080p_5s")?.status, "unpriced");
+    assert.equal(proposal.costs.find((line) => line.action === "vidu_q3_turbo_1080p_5s")?.status, "priced");
+    assert.equal(proposal.costs.find((line) => line.action === "vidu_q3_turbo_1080p_5s")?.hc, 82);
     assert.ok((proposal.costs.find((line) => line.action === "vidu_q3_turbo_1080p_5s")?.proposalHc ?? 0) > 0);
     assert.equal(proposal.costs.some((line) => line.action === "motion_render_5s_720p_turbo"), false);
     assert.equal(proposal.totalKnown, false);
@@ -453,7 +454,7 @@ describe("customer production proposal", () => {
       requestText: PROMPTS.promo,
       characterIds: ["cheff"],
     });
-    assert.equal(plan.totalHc, 0);
+    assert.equal(plan.totalHc, 82);
     assert.equal(plan.operations.some((row) => row.action === "motion_render_5s_720p_turbo"), false);
     assert.equal(plan.operations.some((row) => row.action === "image"), false);
     assert.equal(plan.operations.some((row) => row.action === "image_generation"), false);

@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import type { Prisma, StudioGenerationJob } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { LIVE_PRODUCTION_CAPABILITY } from "@/lib/studio-live-queue";
-import { activeActionHc, quoteMotionProjectHc } from "@/lib/studio-production-price-catalog";
+import { activeActionHc, quoteCompletePresetHc, quoteMotionProjectHc } from "@/lib/studio-production-price-catalog";
 import { q3Turbo1080Quote } from "@/lib/studio-2-vidu-quote";
 import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { paidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
@@ -127,7 +127,10 @@ export async function runChatPhotoMotionJob(job: StudioGenerationJob, services =
   const provider = services.provider();
   if (!job.providerJobId) {
     if (state.submitStarted) return fail("VIDU_SUBMISSION_UNCONFIRMED");
-    if (quoteMotionProjectHc({ resolution: "1080p", durationSeconds: quote.durationSeconds }) !== quote.priceHc) return fail("QUOTE_CHANGED");
+    const expectedHc = quote.presetId
+      ? quoteCompletePresetHc()
+      : quoteMotionProjectHc({ resolution: "1080p", durationSeconds: quote.durationSeconds });
+    if (expectedHc !== quote.priceHc) return fail("QUOTE_CHANGED");
     const source = await services.photo(ownerId, quote.imageId).catch(() => null);
     if (!source || quote.sourceHash !== source.sourceHash) return fail("MOTION_PHOTO_CHANGED");
     const jpeg = await source.image.rotate().jpeg({ quality: 90 }).toBuffer().catch(() => null);

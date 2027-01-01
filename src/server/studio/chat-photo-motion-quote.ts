@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { downloadStudioMedia, isPrivateBlobConfigured, isPrivateBlobUrl } from "@/lib/vercel-blob-config";
 import { buildCustomerProposal, type ProposalReference } from "@/lib/studio-2-customer-proposal";
-import { quoteMotionProjectHc } from "@/lib/studio-production-price-catalog";
+import { quoteCompletePresetHc, quoteMotionProjectHc } from "@/lib/studio-production-price-catalog";
 import { detectMotionActionPresetFromMessage } from "@/lib/motion-action-presets";
 import { presetFollowUpBlocked, presetMotionPrompt, studioPresetProposal } from "@/lib/studio-preset-proposal";
 import type { PresetSoundtrack } from "@/lib/studio-preset-soundtrack";
@@ -121,7 +121,7 @@ async function quoteChatPresetMotion(input: {
   if (presetFollowUpBlocked(input.messages, input.locale)) throw new Error("EXACT_OUTPUT_UNAVAILABLE");
   const prompt = [recipe, ...input.messages.map((message) => message.trim()).filter(Boolean)].join("\n");
   if (input.messages.join("\n").length > 15_000 || prompt.length > 20_000) throw new Error("EXACT_OUTPUT_UNAVAILABLE");
-  const priceHc = quoteMotionProjectHc({ resolution: "1080p", durationSeconds: preset.seconds });
+  const priceHc = quoteCompletePresetHc();
   if (!priceHc || priceHc !== preset.checkoutHc) throw new Error("PRICE_REQUIRED");
   const source = await privateChatPhoto(input.ownerId, input.reference.id);
   const soundtrack = preset.delivery === "complete" ? preset.soundtrack : null;

@@ -1,7 +1,7 @@
 import { getMotionActionPreset, isMotionActionPresetId } from "@/lib/motion-action-presets";
 import { motionPresetStoryboardPromptBlock, resolveMotionPresetStoryboard } from "@/lib/motion-preset-storyboards";
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
-import { activePresetHc, quoteMotionProjectHc } from "@/lib/studio-production-price-catalog";
+import { activePresetHc, quoteCompletePresetHc } from "@/lib/studio-production-price-catalog";
 import { readCustomerIntent } from "@/lib/studio-2-customer-intent";
 import { selectPresetSoundtrack, type PresetSoundtrack } from "@/lib/studio-preset-soundtrack";
 import type { ProposalReference } from "@/lib/studio-2-customer-proposal";
@@ -17,7 +17,7 @@ export function studioPresetProposal(id: unknown, env = process.env) {
   const preset = isMotionActionPresetId(id) ? getMotionActionPreset(id) : null;
   const storyboard = preset ? resolveMotionPresetStoryboard(preset.id) : null;
   const seconds = preset?.recommendedDurationSeconds ?? null;
-  const checkoutHc = seconds ? quoteMotionProjectHc({ resolution: "1080p", durationSeconds: seconds, env }) : null;
+  const checkoutHc = seconds ? quoteCompletePresetHc(env) : null;
   const soundtrack = recipeSoundtrack(id);
   const recipeReady = Boolean(
     preset &&

@@ -39,6 +39,8 @@ export const STUDIO_NL_TARGET_CATALOG: Record<StudioNlTargetPlanKey, StudioNlTar
 };
 
 export const STUDIO_NL_HC_ACTION_TARGETS = {
+  motion_render_5s_1080p_turbo: 82,
+  motion_render_8s_1080p_turbo: 99,
   motion_render_5s_720p_turbo: 80,
   premium_vision_analysis: 8,
   /** Existing Growth catalog rows. Not new prices. image_edit stays in STUDIO_NL_HC_PENDING_ACTIONS. */

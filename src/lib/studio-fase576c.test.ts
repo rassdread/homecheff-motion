@@ -50,7 +50,7 @@ test("customer chat quotes every 5 second 1080p block before approval", () => {
       .filter((line) => line.action === "motion_render_5s_1080p_turbo" || line.action === "vidu_q3_turbo_1080p_5s")
       .reduce((sum, line) => sum + (line.hc ?? 0), 0);
     assert.equal(proposal.workflow, "new_video");
-    assert.equal(motionHc, 246);
+    assert.equal(motionHc, 186);
     assert.equal((proposal.totalHc ?? 0) > 0, true);
     assert.equal((proposal.totalHc ?? 0) <= 519, true);
     assert.equal(proposal.hcConsumed, 0);
