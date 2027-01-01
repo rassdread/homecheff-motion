@@ -146,7 +146,7 @@ export async function POST(request: Request) {
       availableHc = null;
     }
   }
-  const insight = buildChatPriceInsight({ proposal, availableHc });
+  let insight = buildChatPriceInsight({ proposal, availableHc });
   let livePriceHc: number | null = null;
   let photoMotionQuote: { hash: string; reference: ProposalReference } | null = null;
   let localMontage: OwnedMontageRequest | null = null;
@@ -197,6 +197,19 @@ export async function POST(request: Request) {
     proposal.summary = presetOrderSummary(preset, locale === "en");
     proposal.seconds = preset.seconds;
     if (preset.prompt) proposal.scenes = preset.beats.map((beat) => `${beat.title}: ${beat.motion}`);
+    const estimated = quoteStudioPresetRecipe(presetId, thread);
+    if (preset.orderable && estimated) {
+      proposal.totalKnown = true;
+      proposal.totalHc = estimated.totalHc;
+      proposal.summary = presetOrderSummary({
+        ...preset,
+        checkoutHc: estimated.totalHc,
+        recipe: { ...estimated.recipe, generatedAmbience: estimated.ambience },
+      }, locale === "en");
+      proposal.costs = estimated.lines.map((line) => ({
+        id: line.id, action: line.action, status: "priced" as const, hc: line.hc, proposalHc: null, executed: false,
+      }));
+    }
   }
   if (ownerId && body?.quoteForPublicChat === true && thread.length > 0 && !publicQuoteUnavailable && !localMontage) {
     try {
@@ -325,6 +338,7 @@ export async function POST(request: Request) {
   if (filmBudgets) {
     proposal.questions.push("Upload een schermopname of screenshot van de echte affiliatewebsite als die nog niet in de bibliotheek staat. Montage daarvan is 0 HC.");
   }
+  insight = buildChatPriceInsight({ proposal, availableHc });
   const conversation = buildDirectorConversation({
     proposal,
     insight,
