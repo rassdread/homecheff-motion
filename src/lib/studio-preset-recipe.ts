@@ -236,17 +236,23 @@ export function presetChoicePrompt(recipe: PresetRecipe, choices: Record<string,
 }
 
 export function presetPlatePrompt(recipe: PresetRecipe, choices: Record<string, string>, en = false): string {
-  const clothing = choices.clothing === "own" || choices.clothing === "casual"
+  const clothingQuestion = recipe.questions.find((item) => item.id === "clothing");
+  const picked = clothingQuestion?.choices.find((item) => item.id === (choices.clothing ?? recipe.defaults.clothing));
+  const keepOwnClothes = picked?.id === "casual" || (picked?.id === "own" && /keep the clothing|eigen kleding behouden/i.test(`${picked.en} ${picked.nl}`));
+  const clothing = keepOwnClothes
     ? (en ? "Keep the clothing from the source photo." : "Behoud de kleding van de bronfoto.")
-    : (en ? recipe.clothingEn : recipe.clothingNl);
+    : picked
+      ? `${en ? picked.en : picked.nl}. ${picked.prompt}`
+      : (en ? recipe.clothingEn : recipe.clothingNl);
   return [
     `Prepare one photoreal start frame for ${recipe.title}.`,
     "Keep the same recognizable person, face, age and body.",
     `Clothing: ${clothing}.`,
     `Environment: ${recipe.environment}.`,
     presetChoicePrompt(recipe, choices),
-    "Natural transition from the original photo into this scene. No text, logos or extra people in front.",
-  ].join(" ");
+    picked?.id === "own" && !keepOwnClothes ? "Use the attached clothing reference for the kit, colours and visible logos." : "",
+    "Natural transition from the original photo into this scene. No extra people in front.",
+  ].filter(Boolean).join(" ");
 }
 
 export function presetRecipeMotionPrompt(recipe: PresetRecipe, choices: Record<string, string>): string | null {

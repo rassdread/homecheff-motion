@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
 import { studioPresetProposal } from "@/lib/studio-preset-proposal";
-import { quoteStudioPresetRecipe, readPresetChoices, studioPresetRecipe } from "@/lib/studio-preset-recipe";
+import { presetPlatePrompt, quoteStudioPresetRecipe, readPresetChoices, studioPresetRecipe } from "@/lib/studio-preset-recipe";
 
 test("all 65 active presets share one executable recipe contract", () => {
   const intro = process.env.STUDIO_INTRO_PRICING_V567C;
@@ -31,6 +31,9 @@ test("all 65 active presets share one executable recipe contract", () => {
     assert.equal(choices.sound, "both");
     assert.equal(choices.camera, "follow");
     assert.equal(quoteStudioPresetRecipe("goal_celebration", ["Geluid: Muziek"])?.totalHc, 87);
+    const ownShirt = presetPlatePrompt(goal!, readPresetChoices(goal!, ["Kleding: Eigen shirtreferentie"]));
+    assert.match(ownShirt, /shirt reference|shirtreferentie/i);
+    assert.doesNotMatch(ownShirt, /Behoud de kleding van de bronfoto/);
   } finally {
     if (intro === undefined) delete process.env.STUDIO_INTRO_PRICING_V567C;
     else process.env.STUDIO_INTRO_PRICING_V567C = intro;

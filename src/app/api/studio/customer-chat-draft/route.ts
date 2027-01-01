@@ -56,7 +56,9 @@ export async function POST(request: Request) {
   let proposal: CreativeModelProposal | null = null;
   let providerCalls = 0;
   let followUpQuestion: string | null = null;
-  if (body?.live === true && liveCreativeChatAllowed(user.email) && messages.length) {
+  const { planStudioChatTurn } = await import("@/lib/studio-chat-turn");
+  const chatTurn = planStudioChatTurn({ messages, locale: body?.locale === "en" ? "en" : "nl" });
+  if (body?.live === true && liveCreativeChatAllowed(user.email) && messages.length && chatTurn.readyForProposal) {
     const { createHash } = await import("node:crypto");
     const library = await prisma.studioCharacter.findMany({
       where: { ownerId: user.id },
@@ -105,8 +107,11 @@ export async function POST(request: Request) {
   const { requestsSemanticVideoAnalysis } = await import("@/lib/studio-semantic-video-analysis");
   let deterministic = "";
   if (body?.proposalOnly) {
-    if (!proposal?.summary) {
-      deterministic = buildCustomerProposal({ messages, locale: body.locale === "en" ? "en" : "nl" }).summary;
+    if (!chatTurn.readyForProposal) {
+      deterministic = chatTurn.reply;
+      draft.summary = deterministic;
+    } else if (!proposal?.summary) {
+      deterministic = chatTurn.reply || buildCustomerProposal({ messages, locale: body.locale === "en" ? "en" : "nl" }).summary;
       draft.summary = deterministic;
     }
   } else if (/schort|apron/i.test(lastMessage) && /chef|cheff|plaat|qc|kwaliteit/i.test(lastMessage)) {

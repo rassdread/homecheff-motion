@@ -47,6 +47,7 @@ function PresetTemplate({ id }: { id: string }) {
   const comingSoon = studioPresetIsComingSoon(id);
   const [balance, setBalance] = useState<number | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [uploadMeta, setUploadMeta] = useState<{ name: string; size: number; state: "uploading" | "processing" | "ready" | "failed" } | null>(null);
 
   useEffect(() => {
     void fetch("/api/me/hc-wallet", { cache: "no-store" })
@@ -80,12 +81,22 @@ function PresetTemplate({ id }: { id: string }) {
     setNote(en ? "Saving selected files…" : "Geselecteerde bestanden opslaan…");
     const errors: string[] = [];
     for (const file of selected) {
+      setUploadMeta({ name: file.name, size: file.size, state: "uploading" });
       try {
-        const asset = await uploadStudioLibraryMedia(file, (percentage) => setUploadProgress(Math.round(percentage)), en);
+        const asset = await uploadStudioLibraryMedia(file, (percentage) => {
+          setUploadProgress(Math.round(percentage));
+          setUploadMeta({ name: file.name, size: file.size, state: percentage >= 100 ? "processing" : "uploading" });
+        }, en);
         const item = { field, assetId: asset.id, fileName: file.name };
-        setUploads((current) => current.some((row) => row.assetId === item.assetId && row.field === field) ? current : [...current, item]);
+        setUploads((current) => {
+          const next = current.some((row) => row.assetId === item.assetId && row.field === field) ? current : [...current, item];
+          window.localStorage.setItem(storageKey, JSON.stringify({ title, businessName, files, uploads: next }));
+          return next;
+        });
+        setUploadMeta({ name: file.name, size: file.size, state: "ready" });
       } catch {
         errors.push(file.name);
+        setUploadMeta({ name: file.name, size: file.size, state: "failed" });
       }
     }
     setPendingUploads((current) => current - 1);
@@ -168,25 +179,9 @@ function PresetTemplate({ id }: { id: string }) {
       ))}
       <details className="s2-more">
         <summary>Optionele uploads</summary>
-        {preset.optionalUploads.length === 0 ? <p>Geen optionele upload.</p> : preset.optionalUploads.map(uploadField)}
+        {preset.optionalUploads.filter((field) => !preset.requiredUploads.includes(field)).length === 0 ? <p>Geen optionele upload.</p> : preset.optionalUploads.filter((field) => !preset.requiredUploads.includes(field)).map(uploadField)}
       </details>
-      {uploadProgress != null ? <p role="status">{en ? `Uploading ${uploadProgress}%` : `Uploaden ${uploadProgress}%`}</p> : null}
-      {uploads.length || files.length ? (
-        <ul>
-          {uploads.map((item) => (
-            <li key={`${item.field}:${item.assetId}`}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/api/studio/library/media/${encodeURIComponent(item.assetId)}`} alt="" width={72} height={72} style={{ objectFit: "contain", background: "#eef6ef" }} />
-              {item.field}: {item.fileName} <button type="button" className="s2-quiet" disabled={continuing} onClick={() => {
-              setUploads((current) => current.filter((row) => row.assetId !== item.assetId || row.field !== item.field));
-              setFiles((current) => current.filter((name) => name !== item.fileName));
-            }}>Verwijderen</button></li>
-          ))}
-          {files.filter((name) => !uploads.some((item) => item.fileName === name)).map((file) => (
-            <li key={file}>{file} (niet gekoppeld) <button type="button" className="s2-quiet" onClick={() => setFiles((current) => current.filter((name) => name !== file))}>Verwijderen</button></li>
-          ))}
-        </ul>
-      ) : null}
+      {uploadMeta ? <p role="status">{uploadMeta.name} · {(uploadMeta.size / 1024).toFixed(0)} KB · {uploadMeta.state === "uploading" ? `${en ? "Uploading" : "Uploaden"} ${uploadProgress ?? 0}%` : uploadMeta.state === "processing" ? (en ? "Processing" : "Verwerken") : uploadMeta.state === "ready" ? (en ? "Ready" : "Gereed") : (en ? "Failed" : "Mislukt")}</p> : null}
       <div className="s2-quote">
         <strong>Prijsvoorstel</strong>
         <p>{comingSoon ? (en ? "Coming soon. This preset cannot be ordered yet." : "Binnenkort beschikbaar. Deze preset kan nog niet besteld worden.") : presetPlan ? presetOrderSummary(presetPlan, en) : null}</p>
@@ -203,13 +198,20 @@ function PresetTemplate({ id }: { id: string }) {
       {picking ? (
         <LibraryPicker role="REFERENCE_ONLY" locale={locale}
           selectedIds={uploads.filter((item) => item.field === picking).map((item) => item.assetId)}
-          acceptItem={(item) => (item.kind === "image" || item.kind === "video" || item.kind === "audio")
-            && presetUploadFieldKinds(picking).includes(item.kind)
-            && Boolean(item.previewUrl?.startsWith("/api/studio/library/media/"))}
+          acceptItem={(item) => {
+            const kinds = presetUploadFieldKinds(picking);
+            if (item.kind === "character" && kinds.includes("image") && /foto|personage/i.test(picking)) return Boolean(item.previewUrl);
+            return (item.kind === "image" || item.kind === "video" || item.kind === "audio") && kinds.includes(item.kind);
+          }}
           onClose={() => setPicking(null)}
-          onUse={(item) => setUploads((current) => current.some((row) => row.field === picking && row.assetId === item.id)
-            ? current.filter((row) => row.field !== picking || row.assetId !== item.id)
-            : [...current, { field: picking, assetId: item.id, fileName: item.name }])}
+          onUse={(item) => {
+            const mediaId = item.kind === "character"
+              ? item.previewUrl?.match(/\/api\/studio\/library\/media\/([^/?]+)/)?.[1] ?? item.id
+              : item.id;
+            setUploads((current) => current.some((row) => row.field === picking && row.assetId === mediaId)
+              ? current.filter((row) => row.field !== picking || row.assetId !== mediaId)
+              : [...current, { field: picking, assetId: mediaId, fileName: item.name }]);
+          }}
         />
       ) : null}
     </main>

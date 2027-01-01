@@ -8,7 +8,8 @@ import { prisma } from "@/lib/prisma";
 import { LIVE_PRODUCTION_CAPABILITY } from "@/lib/studio-live-queue";
 import { activeActionHc, quoteMotionProjectHc } from "@/lib/studio-production-price-catalog";
 import { generateElevenLabsSfx } from "@/lib/elevenlabs-music-sfx";
-import { preparePresetScenePlate } from "@/server/studio/chat-preset-plate";
+import { fitPlateToSourceRatio, preparePresetScenePlate } from "@/server/studio/chat-preset-plate";
+import sharp from "sharp";
 import { q3Turbo1080Quote } from "@/lib/studio-2-vidu-quote";
 import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { paidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
@@ -101,6 +102,20 @@ type Checkpoint = {
   plateHash?: string;
 };
 
+async function motionDurationShortfall(bytes: Buffer, durationSeconds: number): Promise<number> {
+  const bins = await resolveFfmpegBinaries();
+  const dir = await mkdtemp(join(tmpdir(), "studio-motion-duration-"));
+  try {
+    const file = join(dir, "clip.mp4");
+    await writeFile(file, bytes);
+    const { stdout } = await exec(bins.ffprobePath, ["-v", "error", "-show_entries", "format=duration", "-of", "json", file], { timeout: 15_000 });
+    const duration = Number((JSON.parse(stdout) as { format?: { duration?: string } }).format?.duration);
+    return Number.isFinite(duration) ? durationSeconds - duration : durationSeconds;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 async function padMotionDuration(bytes: Buffer, durationSeconds: number): Promise<Buffer> {
   const bins = await resolveFfmpegBinaries();
   const dir = await mkdtemp(join(tmpdir(), "studio-motion-pad-"));
@@ -183,14 +198,16 @@ export async function runChatPhotoMotionJob(job: StudioGenerationJob, services =
         ownerId, imageId: quote.imageId, prompt: quote.platePrompt, extraImageIds: quote.extraImageIds,
       }).catch(() => null);
       if (!plate) return fail("PRESET_PLATE_UNAVAILABLE");
+      jpeg = await fitPlateToSourceRatio(plate, source.ratio).catch(() => plate);
       const storedPlate = await services.upload({
-        pathname: `production/${ownerId}/${id}/plate.jpg`, body: plate, contentType: "image/jpeg",
+        pathname: `production/${ownerId}/${id}/plate.jpg`, body: jpeg, contentType: "image/jpeg",
         addRandomSuffix: false, allowOverwrite: true, context: { uploadTarget: "studio-chat-motion", provider: "vercel_blob" },
       });
-      jpeg = plate;
       await save({}, { ...state, phase: "video", plateUrl: storedPlate.url });
     }
     if (!jpeg || jpeg.length >= 10 * 1024 * 1024) return fail("MOTION_PHOTO_REQUIRED");
+    const startMeta = await sharp(jpeg).metadata().catch(() => null);
+    const startRatio = startMeta?.width && startMeta.height ? startMeta.width / startMeta.height : source.ratio;
     const balance = await services.balance({ bypassCache: true });
     if (!balance.ok || balance.credits == null || balance.credits < q3Turbo1080Quote(quote.durationSeconds).credits) return fail("MOTION_CAPACITY_UNAVAILABLE");
     const account = await db.user.findUnique({ where: { id: ownerId }, select: { centralUserId: true, isActive: true } });
@@ -206,7 +223,7 @@ export async function runChatPhotoMotionJob(job: StudioGenerationJob, services =
       reservationId = reserved.reservationId;
       await save({ creditReservationId: reservationId, creditsReserved: quote.priceHc });
     }
-    await save({}, { ...state, submitStarted: true, ratio: source.ratio });
+    await save({}, { ...state, submitStarted: true, ratio: startRatio });
     const providerJobId = await provider.createImageToVideoJob({
       imageUrl: `data:image/jpeg;base64,${jpeg.toString("base64")}`, prompt: quote.prompt, duration: quote.durationSeconds,
     }).catch(() => null);
@@ -225,6 +242,8 @@ export async function runChatPhotoMotionJob(job: StudioGenerationJob, services =
     let bytes = await boundedMedia(await fetch(remote, { redirect: "error", signal: AbortSignal.timeout(45_000) }), 80 * 1024 * 1024);
     let measured = await services.inspect(bytes, quote, state.ratio).catch(() => null);
     if (!measured) {
+      const shortfall = await motionDurationShortfall(bytes, quote.durationSeconds).catch(() => null);
+      if (shortfall != null && shortfall > 0.75) return fail("MOTION_DURATION_SHORT");
       const padded = await padMotionDuration(bytes, quote.durationSeconds).catch(() => null);
       measured = padded ? await services.inspect(padded, quote, state.ratio).catch(() => null) : null;
       if (!padded || !measured) return fail("MOTION_RESULT_UNREADABLE");

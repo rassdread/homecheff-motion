@@ -48,6 +48,10 @@ import { localMontageSupportsRequest, type OwnedMontageRequest } from "@/lib/stu
 import { LocalMontageProgress } from "../local-montage-progress";
 import type { LocalMontageJobStatus } from "@/lib/studio-local-montage-status";
 import { latestStyleConversionRequest, styleConversionTargets } from "@/lib/studio-character-production-lock";
+import { studioChatFailureCopy } from "@/lib/studio-chat-turn";
+import { uploadStudioLibraryMedia } from "@/lib/studio-chat-upload";
+import { customerLibraryMediaUrl } from "@/lib/studio-media-classification";
+import { readPresetChoices, studioPresetRecipe } from "@/lib/studio-preset-recipe";
 import { readPresetChatId } from "@/lib/studio-preset-chat-handoff";
 
 const MIX_LABELS: Record<string, string> = {
@@ -81,7 +85,8 @@ const MIX_LABELS: Record<string, string> = {
 type PlanResponse = {
   livePriceHc?: number | null;
   photoMotionQuote?: { hash: string; reference: { kind: "image"; id: string; role?: string; segment?: number } } | null;
-  preset?: { id: string; title: string; orderable: boolean; comingSoon: boolean; checkoutHc: number | null; recipe?: { questions: Array<{ id: string; nl: string; en: string; choices: Array<{ id: string; nl: string; en: string }> }> } | null } | null;
+  preset?: { id: string; title: string; orderable: boolean; comingSoon: boolean; checkoutHc: number | null; seconds?: number | null; recipe?: { questions: Array<{ id: string; nl: string; en: string; choices: Array<{ id: string; nl: string; en: string }> }> } | null } | null;
+  chatTurn?: { kind: string; reply: string; readyForProposal: boolean } | null;
   executionUnavailable?: string | null;
   localMontage?: OwnedMontageRequest | null;
   ok: boolean;
@@ -864,6 +869,8 @@ export default function CustomerProposalPage() {
         return;
       }
       const projectId = body.projectId;
+      window.sessionStorage.setItem("hc-studio-motion-job", projectId);
+      setSimulationNote(en ? "Order received." : "Bestelling ontvangen.");
       if (photoMotion) setConfirmed(false);
       for (let attempt = 0; attempt < 400; attempt += 1) {
         if (body.videoUrl) break;
@@ -890,7 +897,7 @@ export default function CustomerProposalPage() {
           setSimulationNote(photoMotion
             ? next.code === "INSUFFICIENT_HC"
               ? (en ? "Insufficient HC. The photo was not sent." : "Onvoldoende HC. De foto is niet verstuurd.")
-              : (en ? "The animation could not be delivered. No HC was charged." : "De animatie kon niet worden geleverd. Er is geen HC afgeschreven.")
+              : studioChatFailureCopy(next.code, en)
             : next.code || (en ? "Production stopped. Completed shots stay saved." : "De productie is gestopt. Afgeronde shots blijven bewaard."));
           setSimulating(false);
           return;
@@ -1430,7 +1437,8 @@ export default function CustomerProposalPage() {
               <button className="s2-primary" type="button" onClick={() => setConfirmed(true)}>
                 {en ? "Keep this proposal" : "Dit voorstel aanhouden"}
               </button>
-              {confirmed ? <p>{en ? "The proposal is kept. Production has not started yet." : "Het voorstel blijft staan. De productie is nog niet gestart."}</p> : null}
+              {confirmed && !simulating ? <p>{en ? "The proposal is kept. Confirm the order to start production." : "Het voorstel blijft staan. Bevestig de bestelling om de productie te starten."}</p> : null}
+          {simulationNote ? <p role="status">{simulationNote}</p> : null}
               {confirmed ? (
                 <button className="s2-primary" type="button" disabled={simulating} onClick={() => void startLiveProduction()}>
                   {simulating ? (en ? "Production is running…" : "Productie loopt…") : (en ? "Start production" : "Start productie")}
@@ -1617,7 +1625,7 @@ export default function CustomerProposalPage() {
             {en ? "The latest message was not confirmed as saved." : "Opslaan van het laatste bericht is niet bevestigd."}{" "}
             <button type="button" className="s2-quiet" onClick={() => setRetryChatSave((value) => value + 1)}>{en ? "Retry save" : "Probeer opslaan opnieuw"}</button>
           </p> : null}
-          {proposal ? <>
+          {proposal && plan?.chatTurn?.readyForProposal !== false ? <>
           <details className="s2-chat-advanced">
             <summary>{en ? "Proposals, checks and costs" : "Voorstellen, controles en kosten"}</summary>
           {plan?.conversation ? (
@@ -1694,7 +1702,7 @@ export default function CustomerProposalPage() {
             <p className="s2-muted">
               {en
                 ? `${proposal.shots.length || proposal.scenes.length} scenes · ${proposal.seconds ?? "—"} s · ${proposal.aspect ?? "—"} · ${plan?.insight?.resolution ?? "—"}`
-                : `${proposal.shots.length || proposal.scenes.length} scènes · ${proposal.seconds ?? "—"} s · ${proposal.aspect ?? "—"} · ${plan?.insight?.resolution ?? "—"}`}
+                : `${plan?.preset ? 1 : (proposal.shots.length || proposal.scenes.length)} ${plan?.preset ? "scène" : "scènes"} · ${plan?.preset?.seconds ?? proposal.seconds ?? "—"} s · ${proposal.aspect ?? "—"} · ${plan?.insight?.resolution ?? "1080p"}`}
             </p>
             <p className="s2-muted">
               {en
@@ -1820,17 +1828,37 @@ export default function CustomerProposalPage() {
           {plan?.preset?.recipe?.questions?.length ? (
             <section className="s2-stack" aria-label={en ? "Personalise this preset" : "Personaliseer deze preset"}>
               <p>{en ? "Choose only what matters for this preset, or let Studio decide." : "Kies alleen wat voor deze preset telt, of laat Studio kiezen."}</p>
-              {plan.preset.recipe.questions.map((question) => (
+              {plan.preset.recipe.questions.map((question) => {
+                const recipe = studioPresetRecipe(plan.preset!.id);
+                const selected = recipe ? readPresetChoices(recipe, messages)[question.id] : "";
+                return (
                 <div key={question.id} className="s2-chips">
                   <strong>{en ? question.en : question.nl}</strong>
                   {question.choices.map((choice) => (
-                    <button key={choice.id} type="button" className="s2-quiet" onClick={() => {
+                    <button key={choice.id} type="button" className="s2-quiet" aria-pressed={selected === choice.id} onClick={() => {
+                      const line = `${en ? question.en : question.nl}: ${en ? choice.en : choice.nl}`;
+                      if (messages.at(-1) === line) return;
                       setConfirmed(false);
-                      writeThread([...messages, `${en ? question.en : question.nl}: ${en ? choice.en : choice.nl}`]);
+                      writeThread([...messages.filter((item) => !new RegExp(`^(?:${question.nl}|${question.en}|${question.id})\\s*:`, "i").test(item)), line]);
                     }}>{en ? choice.en : choice.nl}</button>
                   ))}
+                  {selected === "own" && question.id === "clothing" ? (
+                    <label className="s2-upload">{en ? "Upload shirt photo" : "Upload shirtfoto"}<input type="file" accept="image/*" onChange={(event) => {
+                      const file = event.currentTarget.files?.[0];
+                      event.currentTarget.value = "";
+                      if (!file) return;
+                      void uploadStudioLibraryMedia(file, () => undefined, en).then((asset) => {
+                        setChatMedia((current) => current.some((item) => item.assetId === asset.id && item.role === "outfit") ? current : [...current, {
+                          assetId: asset.id, role: "outfit", fileName: asset.title || file.name, kind: "image",
+                          mimeType: asset.mimeType ?? file.type, durationSeconds: null,
+                          previewUrl: customerLibraryMediaUrl(asset.id), progress: 100, state: "ready",
+                        }]);
+                      }).catch(() => setProductNote(en ? "The shirt photo was not saved." : "De shirtfoto is niet opgeslagen."));
+                    }} /></label>
+                  ) : null}
                 </div>
-              ))}
+                );
+              })}
             </section>
           ) : null}
           {!plan?.localMontage ? <><ul>
@@ -1880,7 +1908,8 @@ export default function CustomerProposalPage() {
           <button className="s2-primary" type="button" onClick={() => setConfirmed(true)}>
             {en ? "Keep this proposal" : "Dit voorstel aanhouden"}
           </button>}
-          {confirmed ? <p>{en ? "The proposal is kept. Production has not started yet." : "Het voorstel blijft staan. De productie is nog niet gestart."}</p> : null}
+          {confirmed && !simulating ? <p>{en ? "The proposal is kept. Confirm the order to start production." : "Het voorstel blijft staan. Bevestig de bestelling om de productie te starten."}</p> : null}
+          {simulationNote ? <p role="status">{simulationNote}</p> : null}
           {confirmed && canStartChatProduction && plan?.photoMotionQuote ? <p className="s2-muted">{en
             ? "By ordering you confirm you have permission to animate this photo. Vidu receives the photo privately and may review the input and result. The video is saved in your account."
             : "Met je bestelling bevestig je dat je deze foto mag animeren. Vidu ontvangt de foto privé en kan de invoer en het resultaat beoordelen. De video wordt opgeslagen in jouw account."}</p> : null}

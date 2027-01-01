@@ -90,7 +90,7 @@ function fromAsset(row: AssetRow): LibraryItem | null {
     kind,
     id: row.id,
     name: row.title || "Bestand",
-    previewUrl: row.previewUrl,
+    previewUrl: row.previewUrl || (kind === "image" || kind === "video" ? `/api/studio/library/media/${encodeURIComponent(row.id)}` : null),
     downloadUrl: row.downloadUrl,
     categoryId,
     mimeType: row.mimeType,

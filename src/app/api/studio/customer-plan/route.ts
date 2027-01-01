@@ -18,6 +18,7 @@ import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
 import { chatPhotoReference, quoteChatPhotoMotion } from "@/server/studio/chat-photo-motion-quote";
 import { presetFollowUpBlocked, presetOrderSummary, presetOrderUnavailable, presetStartImage, studioPresetProposal } from "@/lib/studio-preset-proposal";
 import { quoteStudioPresetRecipe } from "@/lib/studio-preset-recipe";
+import { planStudioChatTurn } from "@/lib/studio-chat-turn";
 import { chatOwnedMontageRequest, planOwnedMontage, type OwnedMontageRequest } from "@/lib/studio-owned-montage";
 import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
 import { matchOwnedEpisodeLibrary } from "@/server/studio/customer-library-match";
@@ -196,7 +197,8 @@ export async function POST(request: Request) {
   if (preset) {
     proposal.summary = presetOrderSummary(preset, locale === "en");
     proposal.seconds = preset.seconds;
-    if (preset.prompt) proposal.scenes = preset.beats.map((beat) => `${beat.title}: ${beat.motion}`);
+    proposal.scenes = [`${preset.title}: 1 scène, ${preset.seconds} seconden, 1080p`];
+    proposal.shots = [];
     const estimated = quoteStudioPresetRecipe(presetId, thread);
     if (preset.orderable && estimated) {
       proposal.totalKnown = true;
@@ -230,7 +232,8 @@ export async function POST(request: Request) {
         proposal.totalHc = quote.priceHc;
         proposal.seconds = preset?.seconds ?? proposal.seconds;
         proposal.summary = preset ? presetOrderSummary({ ...preset, checkoutHc: quote.priceHc, recipe: quoted?.recipe ? { ...quoted.recipe, generatedAmbience: quoted.ambience } : preset.recipe }, locale === "en") : proposal.summary;
-        proposal.scenes = preset?.beats.map((beat) => `${beat.title}: ${beat.motion}`) ?? proposal.scenes;
+        proposal.scenes = preset ? [`${preset.title}: 1 scène, ${preset.seconds} seconden, 1080p`] : proposal.scenes;
+        proposal.shots = [];
         proposal.questions = [];
         proposal.referencePlan = null;
         proposal.costs = (quoted?.lines ?? []).map((line) => ({
@@ -347,6 +350,21 @@ export async function POST(request: Request) {
     memoryNames,
     allowProtectedVariant: Boolean(ownerId),
   });
+  const chatTurn = planStudioChatTurn({
+    messages: thread,
+    locale,
+    presetId: presetId || null,
+    hasPhoto: accepted.some((item) => item.kind === "image"),
+  });
+  if (!chatTurn.readyForProposal) {
+    conversation.summary = chatTurn.reply;
+    conversation.cards = [];
+    conversation.qc = [];
+    conversation.followUpQuestion = chatTurn.reply;
+  } else if (preset) {
+    conversation.qc = [];
+    conversation.cards = conversation.cards.filter((item) => item.kind !== "qc" && item.kind !== "storyboard" && item.kind !== "voices");
+  }
   const recentMessages = Array.isArray(body?.recentMessages)
     ? body.recentMessages.filter((item: unknown): item is string => typeof item === "string" && item.trim().length > 0)
     : [];
@@ -369,6 +387,7 @@ export async function POST(request: Request) {
     universal,
     memory,
     variantTurn,
+    chatTurn,
     availableHc,
     ...(body?.quoteForPublicChat === true ? { livePriceHc, publicQuoteUnavailable, executionUnavailable: publicQuoteUnavailable, localMontage, photoMotionQuote, preset } : {}),
     isolatedWallet,
