@@ -259,7 +259,7 @@
   background: var(--surface); border: 1px solid var(--line); text-decoration: none;
 }
 .s2-cat-preview, .s2-thumb {
-  width: 100%; height: 64px; border-radius: 12px; overflow: hidden; background: var(--green-soft);
+  width: 100%; height: 120px; min-height: 0; border-radius: 12px; overflow: hidden; background: var(--green-soft);
   display: grid; place-items: center; color: var(--green); font-weight: 650;
 }
 .s2-cat-preview span, .s2-thumb span, .s2-detail-preview video { width: 100%; height: 100%; display: block; }
@@ -430,7 +430,9 @@
 .s2-chat-media-list select, .s2-chat-media-list input { max-width: 100%; }
 .s2-chat-media-kind { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 8px; background: var(--green-soft, #e5f4ef); font-size: 11px; }
 .s2-chat-advanced { margin: 8px 0 12px; }
-.s2-chat-advanced > summary { cursor: pointer; color: var(--muted, #3e4c55); }
+.s2-chat-advanced > summary { cursor: pointer; color: var(--muted, #3e4c55); list-style: disclosure-closed; }
+.s2-chat-advanced[open] > summary { list-style: disclosure-open; }
+.s2-order-bar { position: sticky; bottom: 12px; z-index: 3; display: grid; gap: 8px; padding: 12px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
 .s2-director-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
 .s2-director-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line, #ddd); border-radius: 14px; background: var(--surface, #fff); }
 .s2-director-card strong { font-size: 14px; }

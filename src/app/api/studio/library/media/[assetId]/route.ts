@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { contentDispositionHeader } from "@/lib/content-disposition";
 import { mediaDocumentWatchPath } from "@/lib/studio-2-access";
 import { requireActiveUser } from "@/server/auth/permissions";
+import { privateImageThumb, wantsPrivateThumb } from "@/server/studio/private-thumb";
 import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
 import { serializeLibraryAsset } from "@/server/studio-library/serialize";
 import {
@@ -51,6 +52,20 @@ export async function GET(request: Request, context: Ctx) {
       return NextResponse.json({ error: "Not found.", code: "not_found" }, { status: 404 });
     }
     const download = new URL(request.url).searchParams.get("download") === "1";
+    if (wantsPrivateThumb(request) && (asset.mimeType || "").startsWith("image/")) {
+      const upstream = await fetchStudioBlob(stored);
+      if (!upstream.ok || !upstream.body) {
+        return NextResponse.json({ error: "Not found.", code: "not_found" }, { status: 404 });
+      }
+      const thumb = await privateImageThumb(Buffer.from(await upstream.arrayBuffer()));
+      return new NextResponse(new Uint8Array(thumb), {
+        headers: {
+          "Content-Type": "image/jpeg",
+          "Cache-Control": "private, max-age=3600",
+          "Content-Disposition": contentDispositionHeader("inline", asset.title),
+        },
+      });
+    }
     const upstream = await fetchStudioBlob(stored, request.headers.get("range"));
     if ((!upstream.ok && upstream.status !== 206) || !upstream.body) {
       return NextResponse.json({ error: "Not found.", code: "not_found" }, { status: 404 });
@@ -70,6 +85,16 @@ export async function GET(request: Request, context: Ctx) {
   const file = resolveStoredMediaFile(asset.storageKey, user.id);
   if (!file) return NextResponse.json({ error: "Not found.", code: "not_found" }, { status: 404 });
   const bytes = await readFile(file);
+  if (wantsPrivateThumb(request) && (asset.mimeType || "").startsWith("image/")) {
+    const thumb = await privateImageThumb(bytes);
+    return new NextResponse(new Uint8Array(thumb), {
+      headers: {
+        "Content-Type": "image/jpeg",
+        "Cache-Control": "private, max-age=3600",
+        "Content-Disposition": contentDispositionHeader("inline", asset.title),
+      },
+    });
+  }
   const download = new URL(request.url).searchParams.get("download") === "1";
   const headers = new Headers({
     "Content-Type": asset.mimeType || "application/octet-stream",

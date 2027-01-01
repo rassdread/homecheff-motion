@@ -11,6 +11,7 @@ import { listUserAudioLibraryAssets } from "@/server/studio/studio-user-audio-li
 import { listUserGeneratedReferences } from "@/server/studio/list-user-generated-references";
 import { voicePreviewBlobPathname } from "@/lib/studio-voice-preview-cache-key";
 import type { SessionUser } from "@/server/auth/session";
+import { privateImageThumb } from "@/server/studio/private-thumb";
 
 function https(value: string | null | undefined): string | null {
   const trimmed = value?.trim() ?? "";
@@ -108,6 +109,7 @@ export async function streamCharacterMedia(input: {
   refId?: string | null;
   range?: string | null;
   download?: boolean;
+  thumb?: boolean;
 }): Promise<Response> {
   const row = await prisma.studioCharacter.findUnique({
     where: { id: input.characterId },
@@ -128,11 +130,21 @@ export async function streamCharacterMedia(input: {
   if (!row || !studioCharacterViewerCanView(input.viewer, row)) {
     return Response.json({ error: "Dit bestand is niet beschikbaar." }, { status: 404 });
   }
-  return streamStoredCustomerMedia({
+  const streamed = await streamStoredCustomerMedia({
     stored: characterStoredUrl(row, input.kind || "portrait", input.lang ?? null, input.refId),
-    range: input.range,
+    range: input.thumb ? null : input.range,
     download: input.download,
     filename: row.name,
+  });
+  if (!input.thumb || !streamed.ok) return streamed;
+  const bytes = Buffer.from(await streamed.arrayBuffer());
+  const thumb = await privateImageThumb(bytes);
+  return new Response(new Uint8Array(thumb), {
+    headers: {
+      "Content-Type": "image/jpeg",
+      "Cache-Control": "private, max-age=3600",
+      "Content-Disposition": contentDispositionHeader("inline", row.name),
+    },
   });
 }
 

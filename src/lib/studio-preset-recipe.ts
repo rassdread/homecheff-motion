@@ -66,21 +66,26 @@ const CAMERA = question("camera", "Camera", "Camera", [
   choice("tv", "Televisieperspectief", "Broadcast view", "television sports broadcast camera"),
 ]);
 
+const SOUND_NONE = choice("none", "Geen muziek en geen geluid", "No music and no sound", "silent picture, no music and no generated ambience");
+
 const SOUND_SPORT = question("sound", "Geluid", "Sound", [
   choice("crowd", "Juichend publiek", "Cheering crowd", "audible cheering stadium crowd"),
   choice("music", "Muziek", "Music", "catalog music bed"),
   choice("both", "Beide", "Both", "catalog music and audible cheering crowd"),
+  SOUND_NONE,
 ]);
 
 const SOUND_ACTION = question("sound", "Geluid", "Sound", [
   choice("ambient", "Omgevingsgeluid", "Ambience", "activity-matched ambience"),
   choice("music", "Muziek", "Music", "catalog music bed"),
   choice("both", "Beide", "Both", "catalog music and activity-matched ambience"),
+  SOUND_NONE,
 ]);
 
 const SOUND_DANCE = question("sound", "Geluid", "Sound", [
   choice("music", "Muziek", "Music", "dance music matching the movement rhythm"),
   choice("both", "Muziek en zaalgeluid", "Music and room tone", "dance music with light room ambience"),
+  SOUND_NONE,
 ]);
 
 function actionQuestion(presetId: string): PresetQuestion | null {
@@ -140,13 +145,29 @@ function sportQuestions(presetId: string): PresetQuestion[] {
   const football = presetId === "goal_celebration" || presetId === "championship_celebration" ||
     presetId === "stadium_entrance" || presetId === "penalty_kick" || presetId === "goalkeeper_save" ||
     presetId === "team_celebration";
+  const clothing = presetId === "skateboard_trick"
+    ? question("clothing", "Kleding", "Clothing", [
+      choice("kit", "Passende skatewear", "Matching skatewear", "skate shoes, loose skate clothing and a visible skateboard"),
+      choice("own", "Eigen outfitreferentie", "Own outfit reference", "use the customer's outfit reference"),
+    ])
+    : presetId === "snowboard_jump"
+      ? question("clothing", "Kleding", "Clothing", [
+        choice("kit", "Snowboardkleding", "Snowboard clothing", "snowboard jacket, pants, boots and bindings"),
+        choice("own", "Eigen outfitreferentie", "Own outfit reference", "use the customer's outfit reference"),
+      ])
+      : presetId === "basketball_dunk_celebration"
+        ? question("clothing", "Kleding", "Clothing", [
+          choice("kit", "Basketbaltenue", "Basketball kit", "basketball jersey, shorts and sneakers"),
+          choice("own", "Eigen shirtreferentie", "Own shirt reference", "use the customer's shirt reference"),
+        ])
+        : question("clothing", "Kleding", "Clothing", [
+          choice("kit", football ? "Passend tenue" : "Passende sportkleding", football ? "Matching kit" : "Matching sportswear", "matching sport kit and sport shoes"),
+          choice("colors", "Teamkleuren", "Team colours", "sport kit in clear team colours"),
+          choice("own", "Eigen shirtreferentie", "Own shirt reference", "use the customer's shirt reference"),
+        ]);
   return [
     ...(action ? [action] : []),
-    question("clothing", "Kleding", "Clothing", [
-      choice("kit", "Passend tenue", "Matching kit", "matching sport kit and sport shoes"),
-      choice("colors", "Teamkleuren", "Team colours", "sport kit in clear team colours"),
-      choice("own", "Eigen shirtreferentie", "Own shirt reference", "use the customer's shirt reference"),
-    ]),
+    clothing,
     venueQuestion(presetId),
     CAMERA,
     football ? SOUND_SPORT : SOUND_ACTION,
@@ -186,6 +207,7 @@ function questionsFor(category: string, id: string): PresetQuestion[] {
         choice("crowd", "Publiek en camera's", "Crowd and cameras", "crowd murmur and camera shutters"),
         choice("music", "Muziek", "Music", "catalog music bed"),
         choice("both", "Beide", "Both", "catalog music with crowd and camera ambience"),
+        SOUND_NONE,
       ]),
     ];
   }
@@ -202,6 +224,7 @@ function questionsFor(category: string, id: string): PresetQuestion[] {
         choice("ambient", "Omgevingsgeluid", "Ambience", "location ambience"),
         choice("music", "Muziek", "Music", "catalog music bed"),
         choice("both", "Beide", "Both", "catalog music and location ambience"),
+        SOUND_NONE,
       ]),
     ];
   }
@@ -215,6 +238,7 @@ function questionsFor(category: string, id: string): PresetQuestion[] {
     question("sound", "Geluid", "Sound", [
       choice("music", "Muziek", "Music", "catalog music bed"),
       choice("both", "Muziek en passende effecten", "Music and matching effects", "catalog music and action-matched effects"),
+      SOUND_NONE,
     ]),
   ];
 }
@@ -224,6 +248,9 @@ function defaultsFor(questions: PresetQuestion[]): Record<string, string> {
 }
 
 function clothingFor(category: string, id: string): { nl: string; en: string } {
+  if (id === "skateboard_trick") return { nl: "passende skatewear en skateschoenen", en: "matching skatewear and skate shoes" };
+  if (id === "snowboard_jump") return { nl: "snowboardkleding, boots en bindingen", en: "snowboard clothing, boots and bindings" };
+  if (id === "basketball_dunk_celebration") return { nl: "basketbaltenue en sneakers", en: "basketball kit and sneakers" };
   if (category === "sports") return { nl: "passend sporttenue en sportschoenen", en: "matching sport kit and sport shoes" };
   if (category === "dance") return { nl: "podiumkleding die bij de dans past", en: "stage clothing that fits the dance" };
   if (id === "red_carpet_moment" || id === "fashion_runway") return { nl: "formele gelegenheidskleding", en: "formal event clothing" };
@@ -231,7 +258,7 @@ function clothingFor(category: string, id: string): { nl: string; en: string } {
 }
 
 function ambienceFor(category: string, environment: string, sound: string | undefined, presetId = ""): PresetRecipe["generatedAmbience"] {
-  if (sound === "music") return null;
+  if (sound === "music" || sound === "none") return null;
   if (presetId === "skateboard_trick") return { prompt: "Skateboard wheels on concrete and light outdoor street ambience, no music, no speech", durationSeconds: 8 };
   if (presetId === "snowboard_jump") return { prompt: "Snowboard carving through snow with mountain wind, no music, no speech", durationSeconds: 8 };
   if (presetId === "basketball_dunk_celebration") return { prompt: "Indoor basketball arena crowd and sneaker squeaks, no music, no speech", durationSeconds: 8 };
@@ -288,7 +315,7 @@ export function unmatchedPresetChoice(recipe: PresetRecipe, messages: string[]):
   return null;
 }
 
-export function readPresetChoices(recipe: PresetRecipe, messages: string[]): Record<string, string> {
+export function readPresetChoiceAnswers(recipe: PresetRecipe, messages: string[]): Record<string, string> {
   const lines = messages.join("\n").split("\n");
   const selected = { ...recipe.defaults };
   for (const item of recipe.questions) {
@@ -300,9 +327,14 @@ export function readPresetChoices(recipe: PresetRecipe, messages: string[]): Rec
     if (!answer) continue;
     const picked = item.choices.find((choiceItem) =>
       answer === choiceItem.id || answer === choiceItem.nl.toLowerCase() || answer === choiceItem.en.toLowerCase());
-    if (picked) selected[item.id] = picked.id === "studio" ? recipe.defaults[item.id]! : picked.id;
+    if (picked) selected[item.id] = picked.id;
   }
   return selected;
+}
+
+export function readPresetChoices(recipe: PresetRecipe, messages: string[]): Record<string, string> {
+  const answers = readPresetChoiceAnswers(recipe, messages);
+  return Object.fromEntries(Object.entries(answers).map(([id, value]) => [id, value === "studio" ? recipe.defaults[id]! : value]));
 }
 
 export function presetFreeText(recipe: PresetRecipe, messages: string[]): string[] {
@@ -335,6 +367,7 @@ export function presetPlatePrompt(recipe: PresetRecipe, choices: Record<string, 
   return [
     `Prepare one photoreal start frame for ${recipe.title}.`,
     "Keep the same recognizable person, face, age and body.",
+    "Preserve the original skin tone, facial features, hair structure, age appearance, body build and recognizability. Clothing and setting may change. Identity must not.",
     `Clothing: ${clothing}.`,
     `Environment: ${recipe.environment}.`,
     action ? presetActionPlatePrompt(action) : "",
@@ -350,24 +383,37 @@ export function presetRecipeMotionPrompt(recipe: PresetRecipe, choices: Record<s
   const storyboard = resolveMotionPresetStoryboard(recipe.id);
   if (!preset || !storyboard) return null;
   const action = selectedPresetAction(recipe.id, choices);
+  const cameraQuestion = recipe.questions.find((item) => item.id === "camera");
+  const camera = cameraQuestion?.choices.find((item) => item.id === (choices.camera ?? recipe.defaults.camera));
   return [
     action ? presetActionPrompt(action) : [
       preset.promptTemplate.trim(),
       "Show preparation, the planned action and a natural finish.",
       "Keep the full body visible throughout the movement.",
     ].join(" "),
+    camera ? `Customer camera choice leads: ${camera.prompt}.` : "",
+    "Keep the head, full body and props visible for the entire clip. Do not tilt down or crop the head.",
     `Environment: ${preset.sceneSettings.environment}.`,
     preset.sceneSettings.backgroundPrompt.trim(),
     presetChoicePrompt(recipe, choices),
     `Duration exactly ${recipe.seconds} seconds.`,
-    "Keep the prepared start frame and the person recognizable. No added speech, logos or on-screen text.",
+    "Keep the prepared start frame and the person recognizable.",
+    "Preserve the original skin tone, facial features, hair structure, age appearance, body build and recognizability throughout the clip.",
+    "No added speech, logos or on-screen text.",
     preset.negativePrompt.trim(),
   ].filter(Boolean).join("\n");
 }
 
-export function presetChoiceSummary(recipe: PresetRecipe, choices: Record<string, string>, en: boolean): string {
+export function presetChoiceSummary(recipe: PresetRecipe, choices: Record<string, string>, en: boolean, answers?: Record<string, string>): string {
   return recipe.questions.map((item) => {
-    const picked = item.choices.find((choiceItem) => choiceItem.id === (choices[item.id] ?? recipe.defaults[item.id])) ?? item.choices[0]!;
+    const answered = answers?.[item.id];
+    const resolvedId = choices[item.id] ?? recipe.defaults[item.id];
+    const picked = item.choices.find((choiceItem) => choiceItem.id === resolvedId) ?? item.choices[0]!;
+    if (answered === "studio") {
+      return en
+        ? `${item.en}: Let Studio choose → ${picked.en}`
+        : `${item.nl}: Laat Studio kiezen → ${picked.nl}`;
+    }
     return `${en ? item.en : item.nl}: ${en ? picked.en : picked.nl}`;
   }).join(" · ");
 }
@@ -378,12 +424,14 @@ export function quoteStudioPresetRecipe(id: string, messages: string[] = [], env
   if (!recipe || motionHc == null) return null;
   const choices = readPresetChoices(recipe, messages);
   if (unmatchedPresetChoice(recipe, messages)) return null;
+  const action = selectedPresetAction(recipe.id, choices);
   const ambience = ambienceFor(
     getMotionActionPreset(recipe.id)?.category ?? "",
     recipe.environment,
     choices.sound,
     recipe.id,
   );
+  const wantsMusic = choices.sound !== "crowd" && choices.sound !== "ambient" && choices.sound !== "none";
   const lines: PresetQuoteLine[] = [{ id: "preset-motion", action: "motion_render_8s_1080p_turbo", hc: motionHc }];
   if (recipe.preparePlate) {
     const plateHc = activeActionHc("image_generation", env);
@@ -402,7 +450,7 @@ export function quoteStudioPresetRecipe(id: string, messages: string[] = [], env
     ambience,
     lines,
     totalHc: lines.reduce((sum, line) => sum + line.hc, 0),
-    soundtrack: choices.sound === "crowd" || choices.sound === "ambient" ? null : recipe.soundtrack,
+    soundtrack: wantsMusic ? selectPresetSoundtrack(recipe.id, action?.id) : null,
   };
 }
 

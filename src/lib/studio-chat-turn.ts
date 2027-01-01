@@ -57,7 +57,8 @@ export function planStudioChatTurn(input: {
       reply: en ? "Choose the options for this preset below. Your photo stays attached." : "Kies hieronder de opties voor deze preset. Je foto blijft gekoppeld.",
     };
   }
-  if (/wat kost|hoeveel hc|prijs|kosten|abonnement|credit/.test(text)) {
+  const productionBrief = /(commercial|promotievideo|productfoto|voice-over|scène|scene|preset|animatie|ondernemers|webshop)/.test(text) && text.length > 60;
+  if (!productionBrief && !/kostenvoorstel|cost proposal/.test(text) && /wat kost|hoeveel hc|hoeveel kost|wat is de prijs|\bprijs\b|\bkosten\b|abonnement|\bcredit/.test(text)) {
     return {
       kind: "price",
       readyForProposal: false,
@@ -80,7 +81,7 @@ export function planStudioChatTurn(input: {
     if (/eigen locatie|own venue|own location|locatiereferentie/.test(text)) {
       return { kind: "personalization", readyForProposal: Boolean(input.hasPhoto), reply: en ? "Add a photo of your location, or choose one from your library." : "Voeg een foto van jouw locatie toe, of kies er een uit je bibliotheek." };
     }
-    if (/arabier|arabian|\bsalto\b|\bflip\b|\b360\b|\b180\b|breakdance|dunkviering/.test(text)) {
+    if (/arabier|arabian|\bsalto\b|\bflip\b|\b360\b|\b180\b|breakdance|dunkviering|\bmoonwalk\b|sprongshot|jump shot|jumpshot|\bdunk\b/.test(text)) {
       return { kind: "personalization", readyForProposal: false, reply: en ? "That trick is not available right now. Choose one of the listed actions. Studio will not silently replace it." : "Die trick is nu niet beschikbaar. Kies een van de getoonde acties. Studio vervangt haar niet stilzwijgend." };
     }
     return {

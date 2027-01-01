@@ -12,6 +12,8 @@ import { prisma } from "@/lib/prisma";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { customerMayDownloadClean, readStoredBrandingChoice } from "@/lib/studio-2-branding-choice";
 import { authenticatedDownloadUrl, authenticatedProjectMediaUrl, officialEpisodeNumber } from "@/lib/studio-customer-project-view";
+import { contentDispositionHeader } from "@/lib/content-disposition";
+import { studioProductionDownloadName } from "@/lib/studio-production-download-name";
 import { createSession, hashPassword } from "@/server/auth/session";
 import {
   confirmCreativeCustomerProduction,
@@ -704,7 +706,7 @@ export async function mediaResponse(request: Request, projectId: string, version
           "Cache-Control": "private, no-store",
           "Accept-Ranges": "bytes",
           "Content-Length": String(media.bytes.length),
-          "Content-Disposition": `${url.searchParams.get("download") === "1" ? "attachment" : "inline"}; filename="versie-${version}.mp4"`,
+          "Content-Disposition": contentDispositionHeader(url.searchParams.get("download") === "1" ? "attachment" : "inline", studioProductionDownloadName({ title: project?.title, version })),
         },
       });
     }
@@ -717,7 +719,7 @@ export async function mediaResponse(request: Request, projectId: string, version
       "Content-Type": "video/mp4",
       "Cache-Control": "private, no-store",
       "Accept-Ranges": "bytes",
-      "Content-Disposition": `${url.searchParams.get("download") === "1" ? "attachment" : "inline"}; filename="versie-${version}.mp4"`,
+      "Content-Disposition": contentDispositionHeader(url.searchParams.get("download") === "1" ? "attachment" : "inline", studioProductionDownloadName({ title: project?.title, version })),
     });
     const length = upstream.headers.get("content-length");
     const contentRange = upstream.headers.get("content-range");
@@ -740,7 +742,7 @@ export async function mediaResponse(request: Request, projectId: string, version
     "Content-Type": "video/mp4",
     "Cache-Control": "private, no-store",
     "Accept-Ranges": "bytes",
-    "Content-Disposition": `${download ? "attachment" : "inline"}; filename="versie-${version}${clean ? "-zonder-vermelding" : ""}.mp4"`,
+    "Content-Disposition": contentDispositionHeader(download ? "attachment" : "inline", studioProductionDownloadName({ title: project?.title, version, variant: clean ? "zonder-vermelding" : credit ? "credit" : null })),
   });
   const range = byteRange(request.headers.get("range"), info.size);
   if (range === "unsatisfiable") {

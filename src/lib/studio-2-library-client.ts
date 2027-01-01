@@ -104,7 +104,7 @@ function fromAsset(row: AssetRow): LibraryItem | null {
 }
 
 export async function loadLibraryCatalog(): Promise<LibraryCatalog> {
-  const [characters, locations, worlds, props, brands, assets, favorites, collections, presets] = await Promise.all([
+  const [characters, locations, worlds, props, brands, assets, favorites, collections, presets, productions] = await Promise.all([
     readJson("/api/studio/characters?scope=usable"),
     readJson("/api/studio/locations"),
     readJson("/api/studio/worlds"),
@@ -114,6 +114,7 @@ export async function loadLibraryCatalog(): Promise<LibraryCatalog> {
     readJson("/api/studio/library/favorites"),
     readJson("/api/studio/library/collections"),
     readJson("/api/studio/library/prompt-presets"),
+    readJson("/api/studio/creative-production"),
   ]);
 
   if (characters.status === 401) {
@@ -202,6 +203,21 @@ export async function loadLibraryCatalog(): Promise<LibraryCatalog> {
       subtitle: "Mijn preset",
     }));
   }
+  for (const row of rows(productions.body?.projects)) {
+    const poster = asText(row.posterUrl) || asText(row.previewUrl);
+    const video = asText(row.videoUrl);
+    if (!video) continue;
+    items.push({
+      key: libraryItemKey("video", asText(row.id)),
+      kind: "video",
+      id: asText(row.id),
+      name: asText(row.title) || "Productie",
+      previewUrl: poster || video,
+      downloadUrl: asText(row.downloadUrl) || video,
+      categoryId: "media",
+      subtitle: "Afgeronde productie",
+    });
+  }
 
   const familyTotals = await Promise.all(
     ["image", "video", "upload", "music", "voice", "sfx", "location", "prop", "world", "brand"].map(async (family) => {
@@ -212,7 +228,7 @@ export async function loadLibraryCatalog(): Promise<LibraryCatalog> {
   const totalOf = (family: string) => familyTotals.find((row) => row[0] === family)?.[1] ?? 0;
   const counts = { ...EMPTY_COUNTS };
   counts.personages = items.filter((item) => item.categoryId === "personages").length;
-  counts.media = totalOf("image") + totalOf("video") + totalOf("upload");
+  counts.media = totalOf("image") + totalOf("video") + totalOf("upload") + items.filter((item) => item.subtitle === "Afgeronde productie").length;
   counts.audio = totalOf("music") + totalOf("voice") + totalOf("sfx");
   counts.plaatsen =
     items.filter((item) => item.kind === "location" || item.kind === "world" || item.kind === "prop").length +

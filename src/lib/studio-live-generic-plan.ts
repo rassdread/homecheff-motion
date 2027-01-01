@@ -59,15 +59,34 @@ function requestedSceneCount(text: string): number | null {
     zes: 6, six: 6, zeven: 7, seven: 7, acht: 8, eight: 8,
   };
   const match = text.match(/\b(\d+|twee|drie|vier|vijf|zes|zeven|acht|two|three|four|five|six|seven|eight)\b.{0,40}\bsc[eè]nes?\b/i);
-  if (!match) return null;
-  const count = words[match[1]!.toLowerCase()] ?? Number(match[1]);
+  if (match) {
+    const count = words[match[1]!.toLowerCase()] ?? Number(match[1]);
+    return Number.isInteger(count) && count >= 2 && count <= MAX_LIVE_SHOTS ? count : null;
+  }
+  const products = text.match(/\b(\d+|twee|drie|vier|two|three|four)\b.{0,48}\bproduct/i);
+  if (!products) return null;
+  const count = words[products[1]!.toLowerCase()] ?? Number(products[1]);
   return Number.isInteger(count) && count >= 2 && count <= MAX_LIVE_SHOTS ? count : null;
 }
 
 function commercialSceneLines(text: string, characters: GenericPlanCharacter[], count: number): string[] {
-  const lead = selectVisualCharacter({ text, library: characters })?.name
-    ?? characters[0]?.name
-    ?? null;
+  const named = selectVisualCharacter({ text, library: characters });
+  const garden = /groenten|tuin|vegetable/i.test(text);
+  const product = /product|productfoto|webshop|ondernemer|sneaker|burger|parfum|vaas/i.test(text) && !garden;
+  if (product) {
+    const lines = [
+      "Eerste product: onthulling met herkenbare vorm, kleur en materiaal. Geen extra personage tenzij genoemd.",
+      "Tweede product: eigen filmische detailshots. Houd het product herkenbaar.",
+      "Derde product: eigen presentatie. Verander vorm, kleur of materiaal niet.",
+      "Vierde product: eigen ambachtelijke onthulling.",
+      /eindkaart|logo|homecheff studio/i.test(text)
+        ? "Eindkaart op een effen achtergrond. Teken geen logo en geen merktekst. Het officiële HomeCheff-logo komt later als grafische laag."
+        : "Afsluitend productbeeld zonder verzonnen merktekst.",
+    ];
+    while (lines.length < count) lines.push("Volgend product in een eigen herkenbare presentatie.");
+    return lines.slice(0, count);
+  }
+  const lead = named?.name ?? (garden ? characters[0]?.name ?? null : null);
   const wantsSpeech = /stem|lipsync|praat|zegt/i.test(text);
   const lines = [
     lead && wantsSpeech ? `${lead}: Dit komt vers uit eigen tuin.` : `${lead ?? "Het personage"} toont verse groenten uit eigen tuin.`,

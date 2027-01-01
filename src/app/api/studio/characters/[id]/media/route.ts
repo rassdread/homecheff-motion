@@ -19,6 +19,7 @@ async function handle(request: Request, context: Ctx): Promise<Response> {
     refId: url.searchParams.get("refId"),
     range: request.headers.get("range"),
     download: url.searchParams.get("download") === "1",
+    thumb: url.searchParams.get("variant") === "thumb",
   });
 }
 

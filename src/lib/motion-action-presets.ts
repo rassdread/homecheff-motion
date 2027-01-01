@@ -163,10 +163,10 @@ const PRESETS: MotionActionPreset[] = [
   {
     id: "basketball_dunk_celebration",
     category: "sports",
-    title: "Dunk vieren",
-    shortDescription: "Basketbal dunk of viering na score",
+    title: "Basketbal vieren",
+    shortDescription: "Basketbalviering na een score",
     userFacingDescription:
-      "Een basketbalmoment: dunk viering of energiek score-moment op het parket.",
+      "Een basketbalmoment: energiek vieren op het parket. Een dunk of sprongshot wordt niet als betrouwbare actie aangeboden.",
     difficulty: "medium",
     reliability: "medium",
     recommendedDurationSeconds: 8,
@@ -362,10 +362,10 @@ const PRESETS: MotionActionPreset[] = [
   {
     id: "moonwalk",
     category: "dance",
-    title: "Moonwalk",
-    shortDescription: "Smooth moonwalk dans op het podium",
+    title: "Podiumdans",
+    shortDescription: "Korte podiumdans met podiumverlichting",
     userFacingDescription:
-      "Doe een moonwalk met podiumverlichting — smooth, iconisch dansmoment.",
+      "Een korte dans op het podium. De moonwalk zelf wordt niet als betrouwbare actie aangeboden.",
     difficulty: "medium",
     reliability: "medium",
     recommendedDurationSeconds: 8,

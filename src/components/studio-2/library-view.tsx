@@ -22,6 +22,7 @@ import { studioLibraryMediaEditorHref } from "@/lib/studio-2-access";
 import { mediaUseDestinations } from "@/lib/studio-2-media";
 import { uploadStudioLibraryMedia } from "@/lib/studio-chat-upload";
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
+import { studioLibraryThumbUrl } from "@/lib/studio-library-thumb";
 import { useTikTokInternalAccess } from "@/components/studio-2/use-tiktok-internal-access";
 
 function text(locale: string, nl: string, en: string) {
@@ -46,11 +47,15 @@ export function writeHomePicks(picks: LibraryPick[]) {
 function Thumb({ item }: { item: LibraryItem }) {
   if (item.previewUrl && item.kind !== "audio") {
     if (item.kind === "video") {
-      return <video src={item.previewUrl} muted playsInline preload="metadata" />;
+      const poster = item.previewUrl.includes("poster=1") ? item.previewUrl : `${item.previewUrl}${item.previewUrl.includes("?") ? "&" : "?"}poster=1`;
+      return item.previewUrl.includes("/api/studio/creative-production/")
+        ? <img src={poster} alt="" loading="lazy" decoding="async" />
+        : <video src={item.previewUrl} muted playsInline preload="metadata" />;
     }
-    // Private previews intentionally keep their existing authenticated URL.
+    const src = studioLibraryThumbUrl(item.previewUrl) ?? item.previewUrl;
+    // Private previews stay on authenticated routes. Thumbs are derived, not public.
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={item.previewUrl} alt="" loading="lazy" decoding="async" className={item.kind === "character" ? "s2-character-thumb" : undefined} />;
+    return <img src={src} alt="" loading="lazy" decoding="async" className={item.kind === "character" ? "s2-character-thumb" : undefined} />;
   }
   return <span>{item.kind === "video" ? "▶" : item.kind === "audio" ? "♪" : item.name.slice(0, 1)}</span>;
 }
@@ -416,7 +421,7 @@ export function LibraryExperience({ category }: { category?: LibraryCategoryId }
   const visible = useMemo(() => {
     const source = (query.trim() && searchFor === query.trim() ? results : null) ?? catalog?.items ?? [];
     const scoped = category
-      ? source.filter((item) => item.categoryId === category || (category === "media" && item.previewUrl?.startsWith("/api/studio/library/media/")))
+      ? source.filter((item) => item.categoryId === category || (category === "media" && (item.previewUrl?.startsWith("/api/studio/library/media/") || item.previewUrl?.includes("/api/studio/creative-production/"))))
       : source;
     if (filter === "all") return scoped;
     const collection = catalog?.collections.find((row) => row.id === filter);
@@ -473,7 +478,7 @@ export function LibraryExperience({ category }: { category?: LibraryCategoryId }
             const preview = catalog.items.find((item) => item.categoryId === row.id && item.previewUrl && item.kind !== "video" && item.kind !== "audio");
             return (
               <Link key={row.id} className={`s2-cat s2-cat-${row.id}`} href={`/studio/app/library/${row.id}`}>
-                <span className="s2-cat-preview">{preview?.previewUrl ? <span style={{ background: `center / cover no-repeat url(${JSON.stringify(preview.previewUrl)})` }} /> : row.nl.slice(0, 1)}</span>
+                <span className="s2-cat-preview">{preview?.previewUrl ? <span style={{ background: `center / contain no-repeat url(${JSON.stringify(studioLibraryThumbUrl(preview.previewUrl) ?? preview.previewUrl)})` }} /> : row.nl.slice(0, 1)}</span>
                 <strong>{text(locale, row.nl, row.en)}</strong>
                 <span className="s2-muted">{catalog.counts[row.id]}</span>
               </Link>
@@ -560,18 +565,26 @@ function kindLabel(value: string, locale: string) {
 }
 
 function ItemGrid({ items, locale, onOpen }: { items: LibraryItem[]; locale: string; onOpen: (item: LibraryItem) => void }) {
+  const [visibleCount, setVisibleCount] = useState(24);
   return (
-    <div className="s2-grid">
-      {items.slice(0, 40).map((item) => (
-        <button key={item.key} type="button" className="s2-card s2-pick" onClick={() => onOpen(item)}>
-          <div className="s2-vis s2-thumb"><Thumb item={item} /></div>
-          <div className="s2-cap">
-            <strong>{item.name}</strong>
-            {item.subtitle ? <div className="s2-muted">{kindLabel(item.subtitle, locale)}</div> : null}
-          </div>
+    <>
+      <div className="s2-grid">
+        {items.slice(0, visibleCount).map((item) => (
+          <button key={item.key} type="button" className="s2-card s2-pick" onClick={() => onOpen(item)}>
+            <div className="s2-vis s2-thumb"><Thumb item={item} /></div>
+            <div className="s2-cap">
+              <strong>{item.name}</strong>
+              {item.subtitle ? <div className="s2-muted">{kindLabel(item.subtitle, locale)}</div> : null}
+            </div>
+          </button>
+        ))}
+      </div>
+      {items.length > visibleCount ? (
+        <button type="button" className="s2-quiet" onClick={() => setVisibleCount((count) => count + 24)}>
+          {text(locale, "Meer laden", "Load more")}
         </button>
-      ))}
-    </div>
+      ) : null}
+    </>
   );
 }
 

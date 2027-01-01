@@ -16,6 +16,10 @@ test("reliable person presets receive a cleared catalog soundtrack", () => {
     assert.equal(goal?.musicTrackId, "fm_oga_battle_theme_a");
     assert.equal(goal?.ambientTrackId, null);
     assert.equal(goal?.sfx[0]?.file, "impact.wav");
+    const skate = selectPresetSoundtrack("skateboard_trick", "ollie");
+    const snow = selectPresetSoundtrack("snowboard_jump", "air");
+    assert.notEqual(skate?.musicTrackId, snow?.musicTrackId);
+    assert.equal(skate?.ambientTrackId, null);
     const summit = selectPresetSoundtrack("mountain_summit");
     assert.equal(summit?.ambientTrackId, "fm_oga_forest_ambience");
     assert.equal(selectPresetSoundtrack("score_goal")?.musicTrackId, "fm_oga_battle_theme_a");

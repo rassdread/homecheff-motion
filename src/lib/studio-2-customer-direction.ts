@@ -214,6 +214,20 @@ export function perfumeCommercialShots(intent: CustomerIntent): DirectionShot[] 
   }));
 }
 
+function requestedProductCount(text: string): number {
+  const match = text.match(/\b(vier|4|three|drie|3|twee|2)\b.{0,48}\bproduct/i) ?? text.match(/\bproduct(?:foto'?s|s)?\b.{0,24}\b(vier|4|drie|3|twee|2)\b/i);
+  if (!match) return 0;
+  const raw = match[1]!.toLowerCase();
+  if (raw === "vier" || raw === "4") return 4;
+  if (raw === "drie" || raw === "three" || raw === "3") return 3;
+  if (raw === "twee" || raw === "2") return 2;
+  return 0;
+}
+
+function fourProductCommercial(text: string): boolean {
+  return /sneaker/i.test(text) && /burger/i.test(text) && /(parfum|perfume)/i.test(text) && /(vaas|vase|keramiek|ceramic)/i.test(text);
+}
+
 export function customerShots(intent: CustomerIntent, lines: SpokenLine[]): DirectionShot[] {
   if (intent.workflow === "edit_video" && intent.keepExistingPicture) return [];
   if (intent.singleScene) {
@@ -267,6 +281,16 @@ export function customerShots(intent: CustomerIntent, lines: SpokenLine[]): Dire
       [say(intent, "Aanloop", "Setup"), "wide", say(intent, "Toon de sporter, het speelveld en het startpunt van de actie.", "Establish the athlete, playing area and starting position.")],
       [say(intent, "Sportactie", "Sports action"), "wide", say(intent, "Houd lichaam en speelobject in beeld; laat de actie in dezelfde richting doorlopen.", "Keep the body and equipment in frame; carry the action through in the same direction.")],
       [say(intent, "Uitkomst", "Outcome"), "medium", say(intent, "Volg de natuurlijke afloop van de actie.", "Follow through to the natural outcome of the action.")],
+    ] : fourProductCommercial(intent.requestText) ? [
+      [say(intent, "Fashion: sneaker", "Fashion: sneaker"), "wide", say(intent, "Dynamische fashioncommercial en productonthulling van de sneaker. Houd vorm, kleur en materiaal.", "Dynamic fashion commercial and product reveal of the sneaker. Keep shape, colour and material.")],
+      [say(intent, "Food: burger", "Food: burger"), "close_up", say(intent, "Filmische macro-foodshots van de burger. Verander het product niet.", "Cinematic macro food shots of the burger. Do not change the product.")],
+      [say(intent, "Beauty: parfum", "Beauty: perfume"), "detail_shot", say(intent, "Elegante luxepresentatie van het parfum. Houd de flacon herkenbaar.", "Elegant luxury presentation of the perfume. Keep the bottle recognizable.")],
+      [say(intent, "Design: vaas", "Design: vase"), "wide", say(intent, "Ambachtelijke productonthulling van de keramieken vaas in een passend atelier.", "Craft product reveal of the ceramic vase in a fitting studio.")],
+    ] : requestedProductCount(intent.requestText) >= 4 ? [
+      [say(intent, "Product 1", "Product 1"), "wide", say(intent, "Eerste product: onthulling met herkenbare vorm, kleur en materiaal.", "First product: reveal with recognizable shape, colour and material.")],
+      [say(intent, "Product 2", "Product 2"), "close_up", say(intent, "Tweede product: eigen detailshots, niet het eerste product.", "Second product: its own detail shots, not the first product.")],
+      [say(intent, "Product 3", "Product 3"), "detail_shot", say(intent, "Derde product: eigen presentatie, herkenbaar gehouden.", "Third product: its own presentation, kept recognizable.")],
+      [say(intent, "Product 4", "Product 4"), "wide", say(intent, "Vierde product: eigen onthulling en afsluiting.", "Fourth product: its own reveal and close.")],
     ] : [
       [say(intent, "Product in beeld", "Product reveal"), "detail_shot", say(intent, "Maak vorm en materiaal leesbaar.", "Establish readable shape and material.")],
       [say(intent, "Productdetail", "Product detail"), "close_up", say(intent, "Laat hetzelfde product en bestaande details herkenbaar.", "Keep the same product and its existing details recognizable.")],

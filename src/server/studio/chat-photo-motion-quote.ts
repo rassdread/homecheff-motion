@@ -165,7 +165,7 @@ async function quoteChatPresetMotion(input: {
     .map((item) => item.id);
   for (const id of extraImageIds) await privateChatPhoto(input.ownerId, id);
   const soundtrack = quoted.soundtrack;
-  if (preset.delivery === "complete" && !soundtrack && !quoted.ambience) throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
+  if (preset.delivery === "complete" && !soundtrack && !quoted.ambience && quoted.choices.sound !== "none") throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
   const contract = {
     imageId: input.reference.id,
     sourceHash: source.sourceHash,
