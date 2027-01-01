@@ -50,8 +50,12 @@ async function photoFromBuffer(file: Buffer) {
 }
 
 async function privateCharacterPortrait(ownerId: string, characterId: string) {
+  const { customerOwnsLibraryReference } = await import("@/server/studio-library/library-selection-guard");
+  if (!(await customerOwnsLibraryReference(ownerId, { kind: "character", id: characterId }))) {
+    throw new Error("MOTION_PHOTO_REQUIRED");
+  }
   const row = await prisma.studioCharacter.findFirst({
-    where: { id: characterId, ownerId },
+    where: { id: characterId },
     select: { id: true, referenceImageUrl: true },
   });
   if (!row?.referenceImageUrl) throw new Error("MOTION_PHOTO_REQUIRED");
@@ -60,7 +64,8 @@ async function privateCharacterPortrait(ownerId: string, characterId: string) {
   if (!encoded) throw new Error("MOTION_PHOTO_REQUIRED");
   const file = Buffer.from(encoded, "base64");
   if (!file.length || file.length > IMAGE_LIMIT) throw new Error("MOTION_PHOTO_REQUIRED");
-  return { asset: { id: row.id }, ...(await photoFromBuffer(file)) };
+  const jpeg = await sharp(file, { limitInputPixels: 40_000_000 }).rotate().jpeg({ quality: 90 }).toBuffer();
+  return { asset: { id: row.id }, ...(await photoFromBuffer(jpeg)) };
 }
 
 export async function privateChatPhoto(ownerId: string, imageId: string) {
@@ -147,7 +152,8 @@ async function quoteChatPresetMotion(input: {
   const quoted = quoteStudioPresetRecipe(input.presetId, input.messages);
   const recipe = quoted?.recipe;
   const promptBody = recipe && quoted ? presetRecipeMotionPrompt(recipe, quoted.choices) : null;
-  if (!preset?.orderable || !recipe || !promptBody || !preset.seconds || preset.checkoutHc == null || !quoted) throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
+  if (!preset?.orderable || !recipe || !promptBody || !preset.seconds || preset.checkoutHc == null) throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
+  if (!quoted) throw new Error("EXACT_OUTPUT_UNAVAILABLE");
   if (presetFollowUpBlocked(input.messages, input.locale)) throw new Error("EXACT_OUTPUT_UNAVAILABLE");
   const prompt = [promptBody, ...presetFreeText(recipe, input.messages)].join("\n");
   if (input.messages.join("\n").length > 15_000 || prompt.length > 20_000) throw new Error("EXACT_OUTPUT_UNAVAILABLE");

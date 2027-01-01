@@ -11,13 +11,14 @@ import type {
 import type { StudioCharacterCreateInput } from "@/lib/studio-character-validation";
 import { customerFacingCharacter } from "@/lib/studio-customer-facing-media";
 
-export async function GET() {
+export async function GET(request: Request) {
   const user = await requireActiveUser();
   if (user instanceof NextResponse) {
     return user;
   }
 
-  const characters = (await listStudioCharacters(user)).map(customerFacingCharacter);
+  const usableOnly = new URL(request.url).searchParams.get("scope") === "usable";
+  const characters = (await listStudioCharacters(user, { usableOnly })).map(customerFacingCharacter);
   const body: StudioCharacterListResponse = { characters };
   return NextResponse.json(body, { status: 200 });
 }

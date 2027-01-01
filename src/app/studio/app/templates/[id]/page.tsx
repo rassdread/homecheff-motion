@@ -118,7 +118,7 @@ function PresetTemplate({ id }: { id: string }) {
         }
         const character = await fetch(`/api/studio/characters/${encodeURIComponent(assetId)}`, { cache: "no-store" });
         if (!character.ok) return null;
-        const body = await character.json() as { character?: { id?: string; name?: string }; id?: string; name?: string };
+        const body = await character.json() as { character?: { id?: string; name?: string; ownerId?: string }; id?: string; name?: string; ownerId?: string };
         const row = body.character ?? body;
         return row.id === assetId ? { id: assetId, title: row.name || assetId, mimeType: "image/png", kind: "character" as const } : null;
       }));
@@ -207,6 +207,7 @@ function PresetTemplate({ id }: { id: string }) {
           acceptItem={(item) => {
             const kinds = presetUploadFieldKinds(picking);
             if (item.kind === "character" && kinds.includes("image") && /foto|personage/i.test(picking)) return Boolean(item.previewUrl);
+            if (/foto|personage/i.test(picking)) return item.kind === "image" && item.categoryId !== "merk";
             return (item.kind === "image" || item.kind === "video" || item.kind === "audio") && kinds.includes(item.kind);
           }}
           onClose={() => setPicking(null)}

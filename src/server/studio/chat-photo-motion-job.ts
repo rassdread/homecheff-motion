@@ -289,6 +289,7 @@ export async function runChatPhotoMotionJob(job: StudioGenerationJob, services =
           customerPhotoMotion: true, importedMasterUrl: output.url, presetId: quote.presetId ?? null,
           sourceAssetId: quote.imageId, plateUrl: state.plateUrl ?? null, soundtrack: quote.soundtrack ?? null,
           ambiencePrompt: quote.ambiencePrompt ?? null,
+          qc: { technicalMedia: true, creativeActionVerified: false },
         },
         renderVersions: { create: {
           renderVersionNumber: 1, kind: "initial", status: "completed", isDefault: true,

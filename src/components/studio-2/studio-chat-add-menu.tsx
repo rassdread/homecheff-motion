@@ -11,11 +11,13 @@ export function StudioChatAddMenu({
   items,
   onItems,
   onNote,
+  preferredImageRole,
 }: {
   en: boolean;
   items: ChatMediaCard[];
   onItems: Dispatch<SetStateAction<ChatMediaCard[]>>;
   onNote: (note: string) => void;
+  preferredImageRole?: ChatMediaCard["role"];
 }) {
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState<"characters" | "all" | "edit" | "reference" | null>(null);
@@ -50,7 +52,7 @@ export function StudioChatAddMenu({
   }
 
   function addLibraryItem(item: LibraryItem) {
-    const role = item.kind === "video" ? (picking === "edit" ? "edit" : "reference") : undefined;
+    const role = item.kind === "video" ? (picking === "edit" ? "edit" : "reference") : item.kind === "image" ? preferredImageRole : undefined;
     onItems((current) => current.some((row) => row.assetId === item.id && row.role === role)
       ? current.filter((row) => row.assetId !== item.id || row.role !== role)
       : [...current, {
@@ -174,7 +176,7 @@ export function StudioChatAddMenu({
           locale={en ? "en" : "nl"}
           onClose={() => setPicking(null)}
           onUse={addLibraryItem}
-          acceptItem={(item) => picking === "characters" ? item.kind === "character" : picking === "edit" ? item.kind === "video" : item.kind !== "preset"}
+          acceptItem={(item) => picking === "characters" ? item.kind === "character" && Boolean(item.previewUrl) : picking === "edit" ? item.kind === "video" : item.kind !== "preset" && item.kind !== "character"}
           selectedIds={items.filter((item) => item.kind !== "video" || item.role === (picking === "edit" ? "edit" : "reference")).map((item) => item.assetId)}
         />
       ) : null}

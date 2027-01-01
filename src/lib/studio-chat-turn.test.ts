@@ -7,8 +7,9 @@ test("greetings and incomplete orders stay conversational", () => {
   assert.equal(planStudioChatTurn({ messages: ["Hey"] }).readyForProposal, false);
   assert.equal(planStudioChatTurn({ messages: ["Ik wil een video maken"] }).reply, "Wat voor video heb je in gedachten?");
   assert.equal(planStudioChatTurn({ messages: ["Ik wil een commercial"] }).reply, "Voor welk product of bedrijf?");
-  assert.equal(planStudioChatTurn({ messages: ["Viering: Arabier-salto"], hasPhoto: true, presetId: "goal_celebration" }).reply, "Leuk! Ik neem de arabier-salto mee. Welk tenue wil je dragen?");
-  assert.equal(planStudioChatTurn({ messages: ["Kleding: Eigen shirtreferentie"], presetId: "goal_celebration" }).reply, "Voeg een foto van jouw shirt toe.");
+  assert.equal(planStudioChatTurn({ messages: ["Viering: Arabier-salto"], hasPhoto: true, presetId: "goal_celebration" }).reply, "Die trick is nu niet beschikbaar. Kies een van de getoonde acties. Studio vervangt haar niet stilzwijgend.");
+  assert.equal(planStudioChatTurn({ messages: ["Kleding: Eigen shirtreferentie"], presetId: "goal_celebration" }).reply, "Voeg een foto van jouw shirt toe, of kies er een uit je bibliotheek.");
+  assert.equal(planStudioChatTurn({ messages: ["Locatie: Eigen locatiereferentie"], presetId: "goal_celebration" }).reply, "Voeg een foto van jouw locatie toe, of kies er een uit je bibliotheek.");
   assert.equal(planStudioChatTurn({ messages: ["Wat kost een fotoanimatie?"] }).kind, "price");
   assert.equal(planStudioChatTurn({
     messages: ["Stel eerst de korte personalisatievragen van deze preset."],

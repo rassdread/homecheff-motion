@@ -105,7 +105,7 @@ function fromAsset(row: AssetRow): LibraryItem | null {
 
 export async function loadLibraryCatalog(): Promise<LibraryCatalog> {
   const [characters, locations, worlds, props, brands, assets, favorites, collections, presets] = await Promise.all([
-    readJson("/api/studio/characters"),
+    readJson("/api/studio/characters?scope=usable"),
     readJson("/api/studio/locations"),
     readJson("/api/studio/worlds"),
     readJson("/api/studio/props"),
@@ -131,7 +131,12 @@ export async function loadLibraryCatalog(): Promise<LibraryCatalog> {
       name: asText(row.name) || "Personage",
       previewUrl: asText(row.id) ? customerCharacterMediaUrl({ characterId: asText(row.id), kind: "portrait" }) : asText(row.referenceImageUrl),
       categoryId: "personages",
-      subtitle: datedSubtitle([asText(row.role) || "Personage", asText(row.name).includes("Realistisch") ? "Realistische uitvoering" : "", shortDate(row.updatedAt)]),
+      subtitle: datedSubtitle([
+        asText(row.role) || "Personage",
+        asText(row.name).includes("Realistisch") ? "Goedgekeurde realistische uitvoering" : "",
+        asText(row.referenceImageUrl) ? "" : "Portret ontbreekt",
+        shortDate(row.updatedAt),
+      ]),
     }));
   }
   for (const row of rows(locations.body?.locations)) {

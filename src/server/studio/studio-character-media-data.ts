@@ -34,8 +34,10 @@ export async function storedImageDataUrl(ownerId: string, stored: string | null 
   const portraitMatch = value.match(/\/api\/studio\/characters\/([^/?#]+)\/media\?kind=portrait/);
   if (portraitMatch) {
     const characterId = decodeURIComponent(portraitMatch[1] ?? "");
+    const { customerOwnsLibraryReference } = await import("@/server/studio-library/library-selection-guard");
+    if (!(await customerOwnsLibraryReference(ownerId, { kind: "character", id: characterId }))) return null;
     const row = await prisma.studioCharacter.findFirst({
-      where: { id: characterId, ownerId },
+      where: { id: characterId },
       select: { referenceImageUrl: true },
     });
     return storedImageDataUrl(ownerId, row?.referenceImageUrl, seen);
@@ -75,8 +77,10 @@ export async function storedImageUrl(ownerId: string, stored: string | null | un
   const portraitMatch = value.match(/\/api\/studio\/characters\/([^/?#]+)\/media\?kind=portrait/);
   if (portraitMatch) {
     const characterId = decodeURIComponent(portraitMatch[1] ?? "");
+    const { customerOwnsLibraryReference } = await import("@/server/studio-library/library-selection-guard");
+    if (!(await customerOwnsLibraryReference(ownerId, { kind: "character", id: characterId }))) return null;
     const row = await prisma.studioCharacter.findFirst({
-      where: { id: characterId, ownerId },
+      where: { id: characterId },
       select: { referenceImageUrl: true },
     });
     return storedImageUrl(ownerId, row?.referenceImageUrl, seen);

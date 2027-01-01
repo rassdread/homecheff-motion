@@ -27,7 +27,7 @@ export async function fitPlateToSourceRatio(plate: Buffer, ratio: number): Promi
   }
   width -= width % 2;
   height -= height % 2;
-  return image.resize(width, height, { fit: "cover", position: "centre" }).jpeg({ quality: 90 }).toBuffer();
+  return image.resize(width, height, { fit: "contain", background: { r: 18, g: 28, b: 24 } }).jpeg({ quality: 90 }).toBuffer();
 }
 
 export async function preparePresetScenePlate(input: {

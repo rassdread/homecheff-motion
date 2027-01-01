@@ -6,7 +6,7 @@ import { useLocale } from "@/i18n/client";
 import { currentProposalMessages, customerThreadStorageKey, parseCustomerThread, STUDIO_CUSTOMER_THREAD_KEY } from "@/lib/studio-2-customer-intent";
 import { STUDIO_FILM_CONCEPT_KEY } from "@/lib/studio-film-concept";
 import { publicChatQuoteState, STUDIO_PUBLIC_CHAT_PROPOSAL } from "@/lib/studio-public-chat-handoff";
-import { STUDIO_HOME_PICKS_KEY, type LibraryPick } from "@/lib/studio-2-library";
+import { STUDIO_HOME_PICKS_KEY, type LibraryItem, type LibraryPick } from "@/lib/studio-2-library";
 import type { CustomerProposal, ProposalCost, ProposalReference } from "@/lib/studio-2-customer-proposal";
 import type { ChatPriceInsight } from "@/lib/studio-chat-price-insight";
 import type { DirectorConversation } from "@/lib/studio-director-conversation";
@@ -42,6 +42,7 @@ import type { MusicStoryboard } from "@/lib/studio-music-storyboard";
 import type { MusicConceptRecord } from "@/lib/studio-music-concept";
 import { StudioMusicStoryboardPanel } from "@/components/studio-2/studio-music-storyboard-panel";
 import { StudioChatAddMenu } from "@/components/studio-2/studio-chat-add-menu";
+import { LibraryPicker } from "@/components/studio-2/library-view";
 import { readChatMedia, requestsLocalMontage, requestsSemanticVideoAnalysis, writeChatMedia, type ChatMediaCard } from "@/lib/studio-chat-media";
 import { runChatCapabilityTurn } from "@/lib/studio-chat-capability-client";
 import { localMontageSupportsRequest, type OwnedMontageRequest } from "@/lib/studio-owned-montage";
@@ -51,7 +52,7 @@ import { latestStyleConversionRequest, styleConversionTargets } from "@/lib/stud
 import { studioChatFailureCopy } from "@/lib/studio-chat-turn";
 import { uploadStudioLibraryMedia } from "@/lib/studio-chat-upload";
 import { customerLibraryMediaUrl } from "@/lib/studio-media-classification";
-import { presetChoiceSummary, readPresetChoices, studioPresetRecipe } from "@/lib/studio-preset-recipe";
+import { presetChoiceSummary, readPresetChoices, studioPresetRecipe, unmatchedPresetChoice } from "@/lib/studio-preset-recipe";
 import { presetActionReliabilityNote, selectedPresetAction } from "@/lib/studio-preset-actions";
 import { readPresetChatId } from "@/lib/studio-preset-chat-handoff";
 
@@ -342,6 +343,8 @@ export default function CustomerProposalPage() {
   const [productLayout, setProductLayout] = useState<ProductLayout>(() => emptyLayout(LAMP_PRODUCTS));
   const [productNote, setProductNote] = useState("");
   const [chatMedia, setChatMedia] = useState<ChatMediaCard[]>([]);
+  const [presetPick, setPresetPick] = useState<"clothing" | "venue" | null>(null);
+  const [presetUploadNote, setPresetUploadNote] = useState("");
   const [mediaStorageKey, setMediaStorageKey] = useState("");
   const readyMediaKey = JSON.stringify(chatMedia.filter((item) => item.progress === 100));
   const readyMedia = useMemo(() => JSON.parse(readyMediaKey) as ChatMediaCard[], [readyMediaKey]);
@@ -1479,6 +1482,11 @@ export default function CustomerProposalPage() {
                   : /\.(mp3|wav|m4a)(\?|$)/i.test(previewUrl) || previewUrl.includes("voice-library")
                     ? <audio controls src={previewUrl} />
                     : <video controls playsInline src={previewUrl} style={{ width: "100%", maxWidth: 360 }} />}
+                {plan?.preset && chatVideoUrl && previewUrl === chatVideoUrl ? (
+                  <p className="s2-muted">{en
+                    ? "Technically delivered: duration, picture and sound were checked. The exact action is not automatically proven."
+                    : "Technisch geleverd: duur, beeld en geluid zijn gecontroleerd. De exacte actie is niet automatisch bewezen."}</p>
+                ) : null}
                 <p>
                   <a href={`${previewUrl}${previewUrl.includes("?") ? "&" : "?"}download=1`}>{en ? "Download" : "Downloaden"}</a>
                   {chatReviewHref ? <> · <a href={chatReviewHref}>{en ? "Open production" : "Productie openen"}</a></> : null}
@@ -1645,7 +1653,7 @@ export default function CustomerProposalPage() {
                 <div key={question.id} className="s2-chips">
                   <strong>{en ? question.en : question.nl}</strong>
                   {question.choices.map((choice) => (
-                    <button key={choice.id} type="button" className="s2-quiet" aria-pressed={selected === choice.id} onClick={() => {
+                    <button key={choice.id} type="button" className="s2-quiet s2-choice" aria-pressed={selected === choice.id} onClick={() => {
                       const line = `${en ? question.en : question.nl}: ${en ? choice.en : choice.nl}`;
                       if (messages.at(-1) === line) return;
                       setConfirmed(false);
@@ -1653,30 +1661,70 @@ export default function CustomerProposalPage() {
                     }}>{selected === choice.id ? "✓ " : ""}{en ? choice.en : choice.nl}</button>
                   ))}
                   {selected === "own" && (question.id === "clothing" || question.id === "venue") ? (
-                    <label className="s2-upload">{question.id === "clothing" ? (en ? "Upload shirt photo" : "Upload shirtfoto") : (en ? "Upload location photo" : "Upload locatiefoto")}<input type="file" accept="image/*" onChange={(event) => {
-                      const file = event.currentTarget.files?.[0];
-                      event.currentTarget.value = "";
-                      if (!file) return;
-                      const role = question.id === "clothing" ? "outfit" : "reference";
-                      void uploadStudioLibraryMedia(file, () => undefined, en).then((asset) => {
-                        setChatMedia((current) => current.some((item) => item.assetId === asset.id && item.role === role) ? current : [...current, {
-                          assetId: asset.id, role, fileName: asset.title || file.name, kind: "image",
-                          mimeType: asset.mimeType ?? file.type, durationSeconds: null,
-                          previewUrl: customerLibraryMediaUrl(asset.id), progress: 100, state: "ready",
-                        }]);
-                      }).catch(() => setProductNote(en ? "The photo was not saved." : "De foto is niet opgeslagen."));
-                    }} /></label>
+                    <div className="s2-ref-actions">
+                      <label className="s2-upload">{question.id === "clothing" ? (en ? "Upload shirt photo" : "Upload shirtfoto") : (en ? "Upload location photo" : "Upload locatiefoto")}<input type="file" accept="image/*" onChange={(event) => {
+                        const file = event.currentTarget.files?.[0];
+                        event.currentTarget.value = "";
+                        if (!file) return;
+                        const role = question.id === "clothing" ? "outfit" : "reference";
+                        setPresetUploadNote(`${file.name} · ${(file.size / 1024).toFixed(0)} KB · ${en ? "Uploading" : "Uploaden"} 0%`);
+                        void uploadStudioLibraryMedia(file, (progress) => {
+                          setPresetUploadNote(`${file.name} · ${(file.size / 1024).toFixed(0)} KB · ${progress >= 100 ? (en ? "Processing" : "Verwerken") : `${en ? "Uploading" : "Uploaden"} ${progress}%`}`);
+                        }, en).then((asset) => {
+                          setChatMedia((current) => current.some((item) => item.assetId === asset.id && item.role === role) ? current : [...current, {
+                            assetId: asset.id, role, fileName: asset.title || file.name, kind: "image",
+                            mimeType: asset.mimeType ?? file.type, durationSeconds: null,
+                            previewUrl: customerLibraryMediaUrl(asset.id), progress: 100, state: "ready",
+                          }]);
+                          setPresetUploadNote(`${asset.title || file.name} · ${en ? "Ready" : "Gereed"}`);
+                        }).catch(() => {
+                          setPresetUploadNote(en ? "The photo was not saved." : "De foto is niet opgeslagen.");
+                          setProductNote(en ? "The photo was not saved." : "De foto is niet opgeslagen.");
+                        });
+                      }} /></label>
+                      <button type="button" className="s2-quiet" onClick={() => setPresetPick(question.id === "clothing" ? "clothing" : "venue")}>
+                        {en ? "Choose from library" : "Kies uit bibliotheek"}
+                      </button>
+                    </div>
                   ) : null}
                 </div>
                 );
               })}
+              {presetUploadNote ? <p role="status">{presetUploadNote}</p> : null}
               {(() => {
                 const recipe = studioPresetRecipe(plan.preset!.id);
                 if (!recipe) return null;
+                const unmatched = unmatchedPresetChoice(recipe, messages);
                 const choices = readPresetChoices(recipe, messages);
                 const action = selectedPresetAction(recipe.id, choices);
-                return <p className="s2-muted">{presetChoiceSummary(recipe, choices, en)}{action ? ` · ${presetActionReliabilityNote(action, en)}` : ""}</p>;
+                const refs = chatMedia.filter((item) => item.progress === 100).map((item) => `${item.fileName}${item.role === "outfit" ? (en ? " · outfit" : " · outfit") : item.kind === "character" ? (en ? " · character" : " · personage") : ""}`);
+                return (
+                  <div className="s2-order-summary">
+                    <strong>{en ? "Your choices" : "Jouw keuzes"}</strong>
+                    {unmatched ? <p>{en ? `“${unmatched}” is not available. Choose a listed action. Studio will not silently replace it.` : `“${unmatched}” is niet beschikbaar. Kies een getoonde actie. Studio vervangt haar niet stilzwijgend.`}</p> : <p>{presetChoiceSummary(recipe, choices, en)}</p>}
+                    {action && !unmatched ? <p>{presetActionReliabilityNote(action, en)}</p> : null}
+                    <p>{en ? "References" : "Referenties"}: {refs.length ? refs.join(" · ") : (en ? "none yet" : "nog geen")}</p>
+                    <p>{en ? "Price" : "Prijs"}: {plan.livePriceHc ?? plan.preset.checkoutHc ?? "—"} HC · 1 {en ? "scene" : "scène"} · {plan.preset.seconds} s · 1080p</p>
+                  </div>
+                );
               })()}
+              {presetPick ? (
+                <LibraryPicker
+                  role={presetPick === "clothing" ? "CLOTHING_REFERENCE" : "ENVIRONMENT_REFERENCE"}
+                  locale={locale}
+                  onClose={() => setPresetPick(null)}
+                  acceptItem={(item) => item.kind === "image"}
+                  onUse={(item: LibraryItem) => {
+                    const role = presetPick === "clothing" ? "outfit" : "reference";
+                    setChatMedia((current) => current.some((row) => row.assetId === item.id && row.role === role) ? current : [...current, {
+                      assetId: item.id, role, fileName: item.name, kind: "image",
+                      mimeType: item.mimeType ?? "image/jpeg", durationSeconds: null,
+                      previewUrl: item.previewUrl, progress: 100, state: "ready",
+                    }]);
+                    setPresetPick(null);
+                  }}
+                />
+              ) : null}
             </section>
           ) : null}
           {proposal && plan?.chatTurn?.readyForProposal !== false ? <>
@@ -1756,7 +1804,7 @@ export default function CustomerProposalPage() {
             <p className="s2-muted">
               {en
                 ? `${proposal.shots.length || proposal.scenes.length} scenes · ${proposal.seconds ?? "—"} s · ${proposal.aspect ?? "—"} · ${plan?.insight?.resolution ?? "—"}`
-                : `${plan?.preset ? 1 : (proposal.shots.length || proposal.scenes.length)} ${plan?.preset ? "scène" : "scènes"} · ${plan?.preset?.seconds ?? proposal.seconds ?? "—"} s · ${proposal.aspect ?? "—"} · ${plan?.insight?.resolution ?? "1080p"}`}
+                : `${plan?.preset ? 1 : (proposal.shots.length || proposal.scenes.length)} ${plan?.preset ? "scène" : "scènes"} · ${plan?.preset?.seconds ?? proposal.seconds ?? "—"} s · ${proposal.aspect ?? (plan?.preset ? (en ? "source photo" : "bronfoto") : "—")} · ${plan?.insight?.resolution ?? "1080p"}`}
             </p>
             <p className="s2-muted">
               {en
@@ -2215,7 +2263,20 @@ export default function CustomerProposalPage() {
           placeholder={en ? "Reply, ask a question, or change the proposal" : "Antwoord, stel een vraag of wijzig het voorstel"}
           style={{ minHeight: 72, border: "1px solid var(--line)", borderRadius: 16, padding: 12, background: "var(--surface)" }}
         />
-        <StudioChatAddMenu en={en} items={chatMedia} onItems={setChatMedia} onNote={setProductNote} />
+        <StudioChatAddMenu
+          en={en}
+          items={chatMedia}
+          onItems={setChatMedia}
+          onNote={setProductNote}
+          preferredImageRole={(() => {
+            const recipe = plan?.preset?.id ? studioPresetRecipe(plan.preset.id) : null;
+            if (!recipe) return undefined;
+            const choices = readPresetChoices(recipe, messages);
+            if (choices.clothing === "own") return "outfit";
+            if (choices.venue === "own") return "reference";
+            return undefined;
+          })()}
+        />
         {chatMedia.some((item) => item.kind === "video") ? (
           <small>{en
             ? "Clips follow attachment order. For separate tracks, add a line such as “Audio 1: muziek”. Use only media you have permission to edit and export."

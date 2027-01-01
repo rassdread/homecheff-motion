@@ -14,6 +14,7 @@ import {
   presetActionQuestionId,
   presetActionsFor,
   selectedPresetAction,
+  withdrawnPresetActionRequest,
 } from "@/lib/studio-preset-actions";
 
 export type PresetChoice = { id: string; nl: string; en: string; prompt: string };
@@ -61,7 +62,7 @@ function question(id: string, nl: string, en: string, choices: PresetChoice[]): 
 const CAMERA = question("camera", "Camera", "Camera", [
   choice("follow", "Meelopend", "Tracking", "tracking camera that follows the action"),
   choice("slow", "Slow motion", "Slow motion", "slow-motion sports camera"),
-  choice("close", "Close-up", "Close-up", "close-up camera on face and celebration"),
+  choice("wide", "Wijd actiebeeld", "Wide action", "wide camera that keeps the full body and the whole action in frame"),
   choice("tv", "Televisieperspectief", "Broadcast view", "television sports broadcast camera"),
 ]);
 
@@ -69,6 +70,12 @@ const SOUND_SPORT = question("sound", "Geluid", "Sound", [
   choice("crowd", "Juichend publiek", "Cheering crowd", "audible cheering stadium crowd"),
   choice("music", "Muziek", "Music", "catalog music bed"),
   choice("both", "Beide", "Both", "catalog music and audible cheering crowd"),
+]);
+
+const SOUND_ACTION = question("sound", "Geluid", "Sound", [
+  choice("ambient", "Omgevingsgeluid", "Ambience", "activity-matched ambience"),
+  choice("music", "Muziek", "Music", "catalog music bed"),
+  choice("both", "Beide", "Both", "catalog music and activity-matched ambience"),
 ]);
 
 const SOUND_DANCE = question("sound", "Geluid", "Sound", [
@@ -88,8 +95,51 @@ function actionQuestion(presetId: string): PresetQuestion | null {
   );
 }
 
+function venueQuestion(presetId: string): PresetQuestion {
+  if (presetId === "skateboard_trick") {
+    return question("venue", "Locatie", "Venue", [
+      choice("park", "Skatepark", "Skate park", "outdoor skate park with ramps and open concrete"),
+      choice("street", "Straat", "Street", "urban street with pavement and open riding space"),
+      choice("plaza", "Plein", "Plaza", "open city plaza with smooth ground"),
+      choice("own", "Eigen locatiereferentie", "Own venue reference", "use the customer's venue reference"),
+    ]);
+  }
+  if (presetId === "snowboard_jump") {
+    return question("venue", "Locatie", "Venue", [
+      choice("piste", "Skipiste", "Ski piste", "groomed snowy ski piste"),
+      choice("mountain", "Berghelling", "Mountain slope", "open snowy mountain slope"),
+      choice("snowpark", "Snowpark", "Snow park", "snow park with a small kicker"),
+      choice("own", "Eigen locatiereferentie", "Own venue reference", "use the customer's venue reference"),
+    ]);
+  }
+  if (presetId === "basketball_dunk_celebration") {
+    return question("venue", "Locatie", "Venue", [
+      choice("indoor", "Sporthal", "Indoor court", "indoor basketball court"),
+      choice("outdoor", "Buitenveld", "Outdoor court", "outdoor basketball court"),
+      choice("arena", "Arena", "Arena", "packed basketball arena"),
+      choice("own", "Eigen locatiereferentie", "Own venue reference", "use the customer's venue reference"),
+    ]);
+  }
+  if (presetId === "cycling_finish") {
+    return question("venue", "Locatie", "Venue", [
+      choice("road", "Finishweg", "Finish straight", "road cycling finish straight"),
+      choice("city", "Stadsfinish", "City finish", "city road finish with barriers"),
+      choice("own", "Eigen locatiereferentie", "Own venue reference", "use the customer's venue reference"),
+    ]);
+  }
+  return question("venue", "Locatie", "Venue", [
+    choice("day", "Dagwedstrijd", "Day match", "daylight match in a stadium"),
+    choice("night", "Avondwedstrijd", "Night match", "night match under stadium floodlights"),
+    choice("big", "Groot stadion", "Large stadium", "large packed stadium"),
+    choice("own", "Eigen locatiereferentie", "Own venue reference", "use the customer's venue reference"),
+  ]);
+}
+
 function sportQuestions(presetId: string): PresetQuestion[] {
   const action = actionQuestion(presetId);
+  const football = presetId === "goal_celebration" || presetId === "championship_celebration" ||
+    presetId === "stadium_entrance" || presetId === "penalty_kick" || presetId === "goalkeeper_save" ||
+    presetId === "team_celebration";
   return [
     ...(action ? [action] : []),
     question("clothing", "Kleding", "Clothing", [
@@ -97,14 +147,9 @@ function sportQuestions(presetId: string): PresetQuestion[] {
       choice("colors", "Teamkleuren", "Team colours", "sport kit in clear team colours"),
       choice("own", "Eigen shirtreferentie", "Own shirt reference", "use the customer's shirt reference"),
     ]),
-    question("venue", "Locatie", "Venue", [
-      choice("day", "Dagwedstrijd", "Day match", "daylight match in a stadium"),
-      choice("night", "Avondwedstrijd", "Night match", "night match under stadium floodlights"),
-      choice("big", "Groot stadion", "Large stadium", "large packed stadium"),
-      choice("own", "Eigen locatiereferentie", "Own venue reference", "use the customer's venue reference"),
-    ]),
+    venueQuestion(presetId),
     CAMERA,
-    SOUND_SPORT,
+    football ? SOUND_SPORT : SOUND_ACTION,
   ];
 }
 
@@ -185,8 +230,12 @@ function clothingFor(category: string, id: string): { nl: string; en: string } {
   return { nl: "kleding die bij de scène past, met behoud van identiteit", en: "scene-appropriate clothing while keeping identity" };
 }
 
-function ambienceFor(category: string, environment: string, sound: string | undefined): PresetRecipe["generatedAmbience"] {
+function ambienceFor(category: string, environment: string, sound: string | undefined, presetId = ""): PresetRecipe["generatedAmbience"] {
   if (sound === "music") return null;
+  if (presetId === "skateboard_trick") return { prompt: "Skateboard wheels on concrete and light outdoor street ambience, no music, no speech", durationSeconds: 8 };
+  if (presetId === "snowboard_jump") return { prompt: "Snowboard carving through snow with mountain wind, no music, no speech", durationSeconds: 8 };
+  if (presetId === "basketball_dunk_celebration") return { prompt: "Indoor basketball arena crowd and sneaker squeaks, no music, no speech", durationSeconds: 8 };
+  if (presetId === "cycling_finish") return { prompt: "Road cycling finish crowd and freewheel whir, no music, no speech", durationSeconds: 8 };
   if (category === "sports" || /stadium|stadion|football|voetbal/i.test(environment)) {
     return { prompt: "Loud cheering football stadium crowd roar, no music, no speech", durationSeconds: 8 };
   }
@@ -217,8 +266,26 @@ export function studioPresetRecipe(id: string): PresetRecipe | null {
     questions,
     defaults: defaultsFor(questions),
     soundtrack: selectPresetSoundtrack(preset.id),
-    generatedAmbience: ambienceFor(preset.category, preset.sceneSettings.environment, defaultsFor(questions).sound),
+    generatedAmbience: ambienceFor(preset.category, preset.sceneSettings.environment, defaultsFor(questions).sound, preset.id),
   };
+}
+
+export function unmatchedPresetChoice(recipe: PresetRecipe, messages: string[]): string | null {
+  const withdrawn = withdrawnPresetActionRequest(messages);
+  if (withdrawn) return withdrawn;
+  const lines = messages.join("\n").split("\n");
+  for (const item of recipe.questions) {
+    let answer = "";
+    for (const line of lines) {
+      const match = line.match(new RegExp(`^\\s*(?:${item.nl}|${item.en}|${item.id})\\s*:\\s*(.+)`, "i"));
+      if (match?.[1]) answer = match[1].trim();
+    }
+    if (!answer) continue;
+    const picked = item.choices.find((choiceItem) =>
+      answer.toLowerCase() === choiceItem.id || answer.toLowerCase() === choiceItem.nl.toLowerCase() || answer.toLowerCase() === choiceItem.en.toLowerCase());
+    if (!picked) return answer;
+  }
+  return null;
 }
 
 export function readPresetChoices(recipe: PresetRecipe, messages: string[]): Record<string, string> {
@@ -273,6 +340,7 @@ export function presetPlatePrompt(recipe: PresetRecipe, choices: Record<string, 
     action ? presetActionPlatePrompt(action) : "",
     presetChoicePrompt(recipe, choices),
     picked?.id === "own" && !keepOwnClothes ? "Use the attached clothing reference for the kit, colours and visible logos." : "",
+    choices.venue === "own" ? "Use the attached location reference for the setting." : "",
     "Natural transition from the original photo into this scene. No extra people in front.",
   ].filter(Boolean).join(" ");
 }
@@ -283,7 +351,11 @@ export function presetRecipeMotionPrompt(recipe: PresetRecipe, choices: Record<s
   if (!preset || !storyboard) return null;
   const action = selectedPresetAction(recipe.id, choices);
   return [
-    action ? presetActionPrompt(action) : preset.promptTemplate.trim(),
+    action ? presetActionPrompt(action) : [
+      preset.promptTemplate.trim(),
+      "Show preparation, the planned action and a natural finish.",
+      "Keep the full body visible throughout the movement.",
+    ].join(" "),
     `Environment: ${preset.sceneSettings.environment}.`,
     preset.sceneSettings.backgroundPrompt.trim(),
     presetChoicePrompt(recipe, choices),
@@ -305,10 +377,12 @@ export function quoteStudioPresetRecipe(id: string, messages: string[] = [], env
   const motionHc = quoteCompletePresetHc(env);
   if (!recipe || motionHc == null) return null;
   const choices = readPresetChoices(recipe, messages);
+  if (unmatchedPresetChoice(recipe, messages)) return null;
   const ambience = ambienceFor(
     getMotionActionPreset(recipe.id)?.category ?? "",
     recipe.environment,
     choices.sound,
+    recipe.id,
   );
   const lines: PresetQuoteLine[] = [{ id: "preset-motion", action: "motion_render_8s_1080p_turbo", hc: motionHc }];
   if (recipe.preparePlate) {

@@ -17,7 +17,7 @@ import { chatExecutionUnavailable, legacyChatExecution } from "@/lib/studio-chat
 import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
 import { chatPhotoReference, quoteChatPhotoMotion } from "@/server/studio/chat-photo-motion-quote";
 import { presetFollowUpBlocked, presetOrderSummary, presetOrderUnavailable, presetStartImage, studioPresetProposal } from "@/lib/studio-preset-proposal";
-import { quoteStudioPresetRecipe } from "@/lib/studio-preset-recipe";
+import { quoteStudioPresetRecipe, studioPresetRecipe, unmatchedPresetChoice } from "@/lib/studio-preset-recipe";
 import { planStudioChatTurn } from "@/lib/studio-chat-turn";
 import { chatOwnedMontageRequest, planOwnedMontage, type OwnedMontageRequest } from "@/lib/studio-owned-montage";
 import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
@@ -220,10 +220,21 @@ export async function POST(request: Request) {
     try {
       if (presetId) {
         const followUp = preset ? presetFollowUpBlocked(thread, locale) : null;
+        const recipe = presetId ? studioPresetRecipe(presetId) : null;
+        const unmatched = recipe ? unmatchedPresetChoice(recipe, thread) : null;
         const reference = presetStartImage(accepted);
-        if (!preset?.orderable || followUp || !reference || music || brief || user instanceof NextResponse || !user.isActive ||
+        if (!preset?.orderable || followUp || unmatched || !reference || music || brief || user instanceof NextResponse || !user.isActive ||
             isolatedWallet || availableHc == null || !isHcCentralAdapterReady() || rejected.length) {
-          publicQuoteUnavailable = followUp ?? presetOrderUnavailable(preset ?? studioPresetProposal("business-series-guest")!, locale === "en");
+          publicQuoteUnavailable = followUp
+            ?? (unmatched
+              ? (locale === "en"
+                ? `“${unmatched}” is not available. Choose a listed action. Studio will not silently replace it.`
+                : `“${unmatched}” is niet beschikbaar. Kies een getoonde actie. Studio vervangt haar niet stilzwijgend.`)
+              : null)
+            ?? (!reference
+              ? (locale === "en" ? "Choose one private photo or usable character portrait for this preset." : "Kies één privéfoto of bruikbaar personageportret voor deze preset.")
+              : null)
+            ?? presetOrderUnavailable(preset ?? studioPresetProposal("business-series-guest")!, locale === "en");
           throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
         }
         await assertLiveReleaseCompatible({ chatPhotoMotionQueue: true });

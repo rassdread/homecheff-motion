@@ -75,10 +75,13 @@ export function planStudioChatTurn(input: {
   }
   if (/^(viering|celebration|actie|action|beweging|kleding|clothing|locatie|venue|omgeving|setting|camera|geluid|sound)\s*:/.test(text)) {
     if (/eigen shirt|own shirt|shirtreferentie/.test(text)) {
-      return { kind: "personalization", readyForProposal: Boolean(input.hasPhoto), reply: en ? "Add a photo of your shirt." : "Voeg een foto van jouw shirt toe." };
+      return { kind: "personalization", readyForProposal: Boolean(input.hasPhoto), reply: en ? "Add a photo of your shirt, or choose one from your library." : "Voeg een foto van jouw shirt toe, of kies er een uit je bibliotheek." };
     }
-    if (/arabier|arabian/.test(text)) {
-      return { kind: "personalization", readyForProposal: Boolean(input.hasPhoto), reply: en ? "Nice! I will use the Arabian flip. Which kit do you want to wear?" : "Leuk! Ik neem de arabier-salto mee. Welk tenue wil je dragen?" };
+    if (/eigen locatie|own venue|own location|locatiereferentie/.test(text)) {
+      return { kind: "personalization", readyForProposal: Boolean(input.hasPhoto), reply: en ? "Add a photo of your location, or choose one from your library." : "Voeg een foto van jouw locatie toe, of kies er een uit je bibliotheek." };
+    }
+    if (/arabier|arabian|\bsalto\b|\bflip\b|\b360\b|\b180\b|breakdance|dunkviering/.test(text)) {
+      return { kind: "personalization", readyForProposal: false, reply: en ? "That trick is not available right now. Choose one of the listed actions. Studio will not silently replace it." : "Die trick is nu niet beschikbaar. Kies een van de getoonde acties. Studio vervangt haar niet stilzwijgend." };
     }
     return {
       kind: "personalization",

@@ -326,6 +326,7 @@ export function LibraryPicker({
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<LibraryItem[] | null>(null);
   const [searchFor, setSearchFor] = useState("");
+  const [visibleCount, setVisibleCount] = useState(24);
 
   useEffect(() => {
     void loadLibraryCatalog().then(setCatalog);
@@ -359,13 +360,18 @@ export function LibraryPicker({
         </label>
         {items.length === 0 ? <p className="s2-muted">{text(locale, "Niets gevonden voor deze keuze.", "Nothing matches this choice.")}</p> : null}
         <div className="s2-grid">
-          {items.slice(0, 40).map((item) => (
+          {items.slice(0, visibleCount).map((item) => (
             <button key={item.key} type="button" className="s2-card s2-pick" aria-pressed={selectedIds?.includes(item.id)} onClick={() => onUse(item)}>
               <div className="s2-vis s2-thumb"><Thumb item={item} /></div>
-              <div className="s2-cap"><strong>{item.name}</strong>{item.subtitle ? <span className="s2-muted">{item.subtitle}</span> : null}</div>
+              <div className="s2-cap"><strong>{item.name}</strong>{item.subtitle ? <span className="s2-muted">{item.subtitle}</span> : null}{item.previewUrl ? null : <span className="s2-muted">{text(locale, "Voorbeeld ontbreekt", "Preview missing")}</span>}</div>
             </button>
           ))}
         </div>
+        {items.length > visibleCount ? (
+          <button type="button" className="s2-quiet" onClick={() => setVisibleCount((count) => count + 24)}>
+            {text(locale, "Meer laden", "Load more")}
+          </button>
+        ) : null}
       </div>
     </div>
   );

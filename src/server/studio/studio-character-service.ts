@@ -182,14 +182,18 @@ async function resolveUniqueSlug(ownerId: string, name: string): Promise<string>
 }
 
 export async function listStudioCharacters(
-  viewer: Pick<SessionUser, "id" | "role"> & { email?: string }
+  viewer: Pick<SessionUser, "id" | "role"> & { email?: string },
+  options?: { usableOnly?: boolean },
 ): Promise<StudioCharacterListItem[]> {
+  const usableWhere = isHomeCheffOwnerEmail(viewer.email)
+    ? { OR: [{ ownerId: viewer.id }, { id: { in: [...HOMECHEFF_SERIES_CHARACTER_IDS] } }] }
+    : { ownerId: viewer.id };
   const rows = await prisma.studioCharacter.findMany({
-    where: canAccessAdmin(viewer)
-      ? undefined
-      : isHomeCheffOwnerEmail(viewer.email)
-        ? { OR: [{ ownerId: viewer.id }, { id: { in: [...HOMECHEFF_SERIES_CHARACTER_IDS] } }] }
-        : { ownerId: viewer.id },
+    where: options?.usableOnly
+      ? usableWhere
+      : canAccessAdmin(viewer)
+        ? undefined
+        : usableWhere,
     orderBy: { createdAt: "desc" },
     include: {
       ...CHARACTER_INCLUDE,
