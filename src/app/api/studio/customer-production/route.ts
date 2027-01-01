@@ -1,4 +1,4 @@
-import { assertProductBudget, quoteProducts } from "@/server/studio/product-commercial-handoff";
+import { quoteProducts } from "@/server/studio/product-commercial-handoff";
 import type { ProposalReference } from "@/lib/studio-2-customer-proposal";
 import { productCommercialRequest } from "@/lib/studio-product-commercial";
 import { NextResponse } from "next/server";
@@ -186,7 +186,6 @@ export async function POST(request: Request) {
               !(await customerOwnsLibraryReference(user.id, { kind: "image", id: r.id }))) throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
           products.push({ kind: "image", id: r.id, name: typeof r.name === "string" ? r.name : undefined, role: r.role, segment: r.segment });
         }
-        assertProductBudget();
         await assertLiveReleaseCompatible({ customerPaidQueue: true, productScenes: true });
         productOrder = await quoteProducts(user.id, messages, products, body.locale === "en");
         if (body.quoteHash !== productOrder.hash || approvedMaxHc !== productOrder.quote.totalHc) return failure(new Error("QUOTE_CHANGED"));

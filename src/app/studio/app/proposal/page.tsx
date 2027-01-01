@@ -257,6 +257,8 @@ function photoMotionPhaseLabel(phase: string | undefined, en: boolean): string {
 }
 
 function costLine(line: ProposalCost, en: boolean): string {
+  if (line.action === "product_commercial_24s") return en ? `Four scenes including photo preparation, quality checks and editing · ${line.hc} HC` : `Vier scènes inclusief fotovoorbereiding, beeldcontrole en montage · ${line.hc} HC`;
+  if (line.action === "product_commercial_music") return en ? `Instrumental music · ${line.hc} HC` : `Instrumentale muziek · ${line.hc} HC`;
   if (line.action === "image_edit") {
     return en ? "Picture edit. No approved customer price yet." : "Beeldbewerking. Nog geen goedgekeurde klantprijs.";
   }
@@ -354,7 +356,7 @@ export default function CustomerProposalPage() {
   const [planResult, setPlan] = useState<PlanResponse | null>(null);
   const [quotedKey, setQuotedKey] = useState("");
   const presetId = useSyncExternalStore(() => () => undefined, () => new URLSearchParams(window.location.search).get("preset") || readPresetChatId(), () => null);
-  const planKey = JSON.stringify([current, selection?.id, picks, readyMedia, presetId]);
+  const planKey = JSON.stringify([current, selection?.id, picks, readyMedia, presetId, en]);
   const plan = quotedKey === planKey ? planResult : null;
   const [variantEditPreview, setVariantEditPreview] = useState<string | null>(null);
   const [variantEditNote, setVariantEditNote] = useState("");
@@ -865,14 +867,14 @@ export default function CustomerProposalPage() {
           quoteHash: plan?.productQuoteHash ?? photoMotion?.hash ?? "live",
           ...(plan?.productQuoteHash ? { locale } : {}),
           ...(photoMotion ? { photoMotion: { reference: photoMotion.reference, locale, consent: true } } : {}),
-          ...(presetId ? { presetId } : {}),
+          ...(presetId && !plan?.productQuoteHash ? { presetId } : {}),
           references: plan?.productQuoteHash ? plan.proposal.referencesReceived : [
             ...picks.map((pick) => ({ kind: pick.item.kind, id: pick.item.id, name: pick.item.name })),
             ...readyMedia.map((item) => ({ kind: item.kind, id: item.assetId, name: item.fileName, role: item.role, segment: item.segment })),
           ],
           approvedMaxHc: fromPublicChat || !savedConcept ? plan?.livePriceHc : undefined,
           title: fromPublicChat ? null : editedStoryboard?.title ?? savedConcept?.storyboard?.title ?? plan?.musicStoryboard?.title ?? null,
-          projectId: fromPublicChat ? undefined : conceptProjectId || new URLSearchParams(window.location.search).get("projectId") || undefined,
+          projectId: fromPublicChat || plan?.productQuoteHash ? undefined : conceptProjectId || new URLSearchParams(window.location.search).get("projectId") || undefined,
           regenMode: window.localStorage.getItem("studio-regen-freedom") || "review_myself",
         }),
       });
@@ -1327,6 +1329,41 @@ export default function CustomerProposalPage() {
   });
   const director = plan?.director ?? storedDirector;
 
+  function updateProductChoice(text: string) {
+    setConfirmed(false);
+    setSimulationNote("");
+    writeThread([...messages, text]);
+  }
+  const styles = [
+    ["wide", en ? "Dynamic" : "Dynamisch"],
+    ["close_up", "Macro"],
+    ["detail_shot", en ? "Luxury" : "Luxe"],
+    ["medium", en ? "Artisanal" : "Ambachtelijk"],
+  ] as const;
+  const productChoices = proposal?.productMusic != null && !chatVideoUrl ? (
+    <fieldset disabled={simulating || quotedKey !== planKey} style={{ border: 0, padding: 0, minWidth: 0 }}>
+      <legend><strong>{en ? "Choose a presentation for each photo" : "Kies per foto een presentatie"}</strong></legend>
+      {proposal.shots.map((shot, i) => (
+        <div key={shot.id} style={{ marginBlock: "1rem", overflowWrap: "anywhere" }}>
+          <label>
+            <strong>{i + 1}. {shot.title} · 6 s</strong>
+            <select style={{ display: "block", width: "100%", marginTop: 6, padding: 8 }} value={shot.camera}
+              onChange={event => updateProductChoice(`Product ${i + 1} · ${event.target.selectedOptions[0]!.text}`)}>
+              {styles.map(([camera, label]) => <option key={camera} value={camera}>{label}</option>)}
+            </select>
+          </label>
+          <p>{shot.gaze}</p>
+        </div>
+      ))}
+      <label>
+        <input type="checkbox" checked={proposal.productMusic}
+          onChange={event => updateProductChoice(event.target.checked ? (en ? "New music" : "Nieuwe muziek") : (en ? "Without music" : "Zonder muziek"))} />
+        {en ? " Instrumental music (+15 HC)" : " Instrumentale muziek (+15 HC)"}
+      </label>
+      <p className="s2-muted">{en ? "Changes update the proposal. You confirm the final price separately." : "Elke wijziging werkt het voorstel bij. Je bevestigt de definitieve prijs apart."}</p>
+    </fieldset>
+  ) : null;
+
   if (fromPublicChat) {
     const price = plan?.livePriceHc;
     return (
@@ -1335,6 +1372,7 @@ export default function CustomerProposalPage() {
         <section className="s2-note" aria-label={en ? "Your request" : "Jouw opdracht"}>
           {messages.map((message, index) => <p key={index} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{message}</p>)}
           {proposal?.summary ? <p>{proposal.summary}</p> : null}
+          {productChoices}
           <form onSubmit={(event) => {
             event.preventDefault();
             if (!followUp.trim() || simulating) return;
@@ -1353,7 +1391,7 @@ export default function CustomerProposalPage() {
         <section className="s2-price-card" aria-label={en ? "Price estimate" : "Prijsinschatting"}>
           <h2>{en ? "Production price" : "Productieprijs"}</h2>
           <p>{typeof price === "number"
-            ? (en ? `Up to ${price} HC for this production` : `Maximaal ${price} HC voor deze productie`)
+            ? plan?.productQuoteHash ? `${price} HC` : (en ? `Up to ${price} HC for this production` : `Maximaal ${price} HC voor deze productie`)
             : error || (quotedKey !== planKey && currentKey
               ? (en ? "Calculating the HC price…" : "Prijs in HC wordt berekend…")
               : plan?.executionUnavailable ?? (en ? "There is no live price for this proposal. Nothing can be started." : "Voor dit voorstel is nog geen live prijs beschikbaar. Er kan niets starten."))}</p>
@@ -1375,7 +1413,7 @@ export default function CustomerProposalPage() {
               {plan?.photoMotionQuote ? <p>{en ? "By ordering you confirm you have permission to animate the photo. HomeCheff Studio processes the photo privately."
                 : "Met je bestelling bevestig je dat je de foto mag animeren. HomeCheff Studio verwerkt de foto privé."}</p> : null}
               <button className="s2-primary" type="button" disabled={simulating} onClick={() => void startLiveProduction()}>
-                {plan?.photoMotionQuote ? (en ? `Order for ${price} HC` : `Bestel voor ${price} HC`) : (en ? "Start production" : "Start productie")}
+                {(plan?.photoMotionQuote || plan?.productQuoteHash) ? (en ? `Order for ${price} HC` : `Bestel voor ${price} HC`) : (en ? "Start production" : "Start productie")}
               </button>
             </>
           ) : null}
@@ -1497,7 +1535,9 @@ export default function CustomerProposalPage() {
             {messages.map((line, index) => (
               <div key={`${index}-${line.slice(0, 24)}`}>
                 <p className="s2-chat-line s2-chat-customer">{line}</p>
-                {studioReplies[index] ? <p className="s2-chat-line s2-chat-studio">{studioReplies[index]}</p> : null}
+                {proposal?.productMusic != null
+                  ? index === messages.length - 1 && <p className="s2-chat-line s2-chat-studio" style={{ whiteSpace: "pre-line" }}>{plan?.chatTurn?.reply}</p>
+                  : studioReplies[index] ? <p className="s2-chat-line s2-chat-studio">{studioReplies[index]}</p> : null}
               </div>
             ))}
             {chatBusy ? <p className="s2-chat-line s2-chat-studio">{en ? "Studio is thinking…" : "Studio denkt mee…"}</p> : null}
@@ -1840,6 +1880,7 @@ export default function CustomerProposalPage() {
             <p className="s2-muted">{en ? "Available characters" : "Beschikbare personages"}: {plan.memory.characters.map((item) => item.name).join(", ")}</p>
           ) : null}
           </details>
+          {productChoices}
           {!chatVideoUrl ? <section className="s2-price-card" aria-label={en ? "Price estimate" : "Prijsinschatting"}>
             <strong>{studioReplies.includes(proposal.summary) ? (en ? "Production proposal" : "Productievoorstel") : proposal.summary}</strong>
             <p className="s2-muted">
@@ -2085,7 +2126,7 @@ export default function CustomerProposalPage() {
                 </button>
               ) : (
                 <button className="s2-primary" type="button" disabled={simulating} onClick={() => void startLiveProduction()}>
-                  {simulating ? (en ? "Production is running…" : "Productie loopt…") : plan?.photoMotionQuote
+                  {simulating ? (en ? "Production is running…" : "Productie loopt…") : (plan?.photoMotionQuote || plan?.productQuoteHash)
                     ? (en ? `Order for ${plan.livePriceHc} HC` : `Bestel voor ${plan.livePriceHc} HC`)
                     : (en ? "Start production" : "Start productie")}
                 </button>

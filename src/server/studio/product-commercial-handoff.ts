@@ -1,12 +1,12 @@
-import { LIVE_PRODUCTION_MAXIMUM_USD } from "@/lib/studio-certification-573b";
+import { localQcProductionCost, PRODUCTION_INFRA_USD_PER_MINUTE, ORCHESTRATION_USD_PER_STEP } from "@/lib/studio-live-cost-ledger";
+import { estimatedMusicUsd } from "@/lib/studio-fase511-music-quote";
 import { LIVE_IMAGE_EDIT_MAX_USD, OPENAI_VISION_BASE_USD } from "@/lib/studio-cost-estimates";
 import { VIDU_CREDIT_USD, VIDU_Q3_TURBO_1080_CREDITS_PER_SECOND } from "@/lib/studio-2-vidu-quote";
 import { createHash } from "node:crypto";
 import { privateChatPhoto } from "./chat-photo-motion-quote";
 import { buildCustomerProposal, type ProposalReference } from "@/lib/studio-2-customer-proposal";
-import { productPreview } from "@/lib/studio-product-commercial";
-import { liveProductionWantsNewMusic } from "@/lib/studio-music-intent";
-import { quoteLiveCustomerProduction } from "@/lib/studio-live-customer-quote";
+import { productPreview, commercialPackage, productMusic } from "@/lib/studio-product-commercial";
+import { contributionMargin, INTRO_PLANS } from "@/lib/studio-intro-pricing-economics";
 import type { LiveShot } from "@/lib/studio-live-shot-plan";
 import { buildViduImageToVideoRequestBody } from "@/lib/vidu-image-to-video-request";
 import { fitPlateToSourceRatio } from "./chat-preset-plate";
@@ -19,16 +19,24 @@ async function loadPhoto(owner: string, id: string) {
   return photo;
 }
 
-// Mirror the worker's cumulative guard before a project or HC reservation exists.
-// Music has its own ledger. Never use a certification ceiling for public orders.
-export function assertProductBudget() {
-  const visualUsd = 4 * (LIVE_IMAGE_EDIT_MAX_USD + OPENAI_VISION_BASE_USD)
-    + 24 * VIDU_CREDIT_USD * VIDU_Q3_TURBO_1080_CREDITS_PER_SECOND;
-  if (!(visualUsd <= LIVE_PRODUCTION_MAXIMUM_USD)) throw new Error("BUDGET_EXCEEDED");
+// One storyboard and final montage. Four plate jobs, four motion starts,
+// at least four polls and two assembly steps. Additional polls are metered separately.
+function productCost(music: boolean) {
+  const editUsd = 4 * LIVE_IMAGE_EDIT_MAX_USD;
+  const visionUsd = 4 * OPENAI_VISION_BASE_USD;
+  const motionUsd = 24 * VIDU_CREDIT_USD * VIDU_Q3_TURBO_1080_CREDITS_PER_SECOND;
+  const visualUsd = editUsd + visionUsd + motionUsd;
+  const musicUsd = music ? estimatedMusicUsd(24) : 0;
+  const localQcUsd = localQcProductionCost(4).usd;
+  const montageUsd = (2 + 3) * PRODUCTION_INFRA_USD_PER_MINUTE;
+  const orchestrationUsd = 14 * ORCHESTRATION_USD_PER_STEP;
+  const totalUsd = Math.round((visualUsd + musicUsd + localQcUsd + montageUsd + orchestrationUsd) * 10000) / 10000;
+  if (!Number.isFinite(totalUsd) || totalUsd <= 0) throw new Error("PRICE_REQUIRED");
+  return { editUsd, visionUsd, motionUsd, visualUsd, musicUsd, voiceUsd: 0, localQcUsd, montageUsd, orchestrationUsd, totalUsd };
 }
 
-export function productPlan(owner: string, messages: string[], shots: LiveShot[], env = process.env) {
-  const music = liveProductionWantsNewMusic(messages);
+export function productPlan(owner: string, messages: string[], shots: LiveShot[]) {
+  const music = productMusic(messages);
   const bindings = shots.map((s, i) => {
     if (s.id !== "bound-product-" + (i + 1) || s.seconds !== 6 || !s.productSourceHash ||
         s.productReferenceIds?.length !== 1 || !s.productReferenceIds[0] || !s.prompt ||
@@ -40,17 +48,24 @@ export function productPlan(owner: string, messages: string[], shots: LiveShot[]
   if (shots.length !== 4 || new Set(bindings.map(b => b[1])).size !== 4 ||
       new Set(bindings.map(b => b[2])).size !== 4) throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
   // A resumed job may already have plates and motion URLs. Price the original order.
-  const quote = quoteLiveCustomerProduction(shots.map(s => ({ seconds: s.seconds, plateEdit: true })), { music }, env);
-  if (!quote.priced || quote.totalHc <= 0) throw new Error("PRICE_REQUIRED");
-  const hash = "products-" + createHash("sha256").update(JSON.stringify([owner, messages, bindings, music, quote.lines])).digest("hex");
-  return { hash, quote, shots, music, title: "Product commercial · 24s", catalogPriced: true, sfxCues: [] };
+  const quote = commercialPackage(music);
+  const cost = productCost(music);
+  const studio = INTRO_PLANS.studio;
+  const { marginPercent } = contributionMargin({
+    grossEur: studio.yearlyEur, months: 12, hcGrant: studio.monthlyHc * 12,
+    discount: studio.discount, storageGb: studio.storageGb, hcPerClip: quote.totalHc, cogsUsd: cost.totalUsd,
+  });
+  if (!(marginPercent >= 30)) throw new Error("PRICE_REQUIRED");
+  const hash = "products-" + createHash("sha256").update(JSON.stringify([owner, messages, bindings, music, quote.lines, cost])).digest("hex");
+  return { hash, quote, cost, shots, music, title: "Product commercial · 24s", catalogPriced: true, sfxCues: [] };
 }
 
 export async function quoteProducts(owner: string, messages: string[], references: ProposalReference[], en: boolean,
-  load: Load = loadPhoto, env = process.env) {
+  load: Load = loadPhoto) {
   const preview = productPreview(buildCustomerProposal({ messages, references, locale: en ? "en" : "nl" }), messages, references, en);
-  if (!preview || preview.parts.includes("voice_over") ||
-      /\b(lip[ -]?sync|dialoog|dialogue|spreekt|voice[ -]?over|presentator|presenter|personages?|characters?|sfx|geluidseffecten|4k)\b/i.test(messages.join(" "))) {
+  const requested = messages.join(" ").replace(/\b(?:geen|zonder|no|without)\s+(?:voice[ -]?over|lip[ -]?sync|dialoog|dialogue|personages?|characters?)\b/gi, "");
+  if (!preview ||
+      /\b(lip[ -]?sync|dialoog|dialogue|spreekt|voice[ -]?over|narrat(?:ion|or)|verteller|inspreken|ingesproken|eva|presentator|presenter|personages?|characters?|sfx|geluidseffecten|4k)\b/i.test(requested)) {
     throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
   }
   const shots: LiveShot[] = [];
@@ -63,7 +78,7 @@ export async function quoteProducts(owner: string, messages: string[], reference
       plateEdit: true, motionMode: "img2video",
       prompt: scene.camera + ". " + scene.gaze + " Only the exact supplied product. Preserve real-world scale and proportions. No people, dialogue or added lettering." });
   }
-  return productPlan(owner, messages, shots, env);
+  return productPlan(owner, messages, shots);
 }
 
 export async function productPlateReference(owner: string, shot: LiveShot, load: Load = loadPhoto) {

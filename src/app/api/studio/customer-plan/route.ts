@@ -1,4 +1,4 @@
-import { assertProductBudget, quoteProducts } from "@/server/studio/product-commercial-handoff";
+import { quoteProducts } from "@/server/studio/product-commercial-handoff";
 import { productCommercialRequest, productPreview } from "@/lib/studio-product-commercial";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
   const messages = Array.isArray(body?.messages) ? body.messages.filter((item: unknown): item is string => typeof item === "string" && item.trim().length > 0) : [];
   const locale = body?.locale === "en" ? "en" : "nl";
   const raw = Array.isArray(body?.references) ? (body.references as RawRef[]) : [];
-  const bindProducts = !body?.presetId && !body?.conceptId && !body?.ownedMontage && productCommercialRequest(messages, raw);
+  const bindProducts = !body?.presetId && !body?.conceptId && (!body?.ownedMontage || raw.every(r => r?.kind === "image")) && productCommercialRequest(messages, raw);
   const parsed = raw.map(r => asReference(r, bindProducts)).filter((item): item is ProposalReference => item != null);
   const accepted: ProposalReference[] = [];
   let rejected: ProposalReference[] = [];
@@ -112,16 +112,16 @@ export async function POST(request: Request) {
     : "Alleen een voorstel. Controleer de vier privéfoto’s, de gekozen opties en de beschikbaarheid van de worker.";
   if (preview && ownerId && !(user instanceof NextResponse) && user.isActive && body?.quoteForPublicChat === true && isHcCentralAdapterReady()) {
     try {
-      assertProductBudget();
       await assertLiveReleaseCompatible({ customerPaidQueue: true, productScenes: true });
       productQuote = await quoteProducts(ownerId, thread, accepted, locale === "en");
       proposal.totalKnown = proposal.confirmable = true;
       proposal.totalHc = productQuote.quote.totalHc;
+      proposal.costs = productQuote.quote.lines.map(({ id, action, hc }) => ({
+        id, action, hc, status: "priced", proposalHc: null, executed: false,
+      }));
       productBlock = null;
     } catch (error) {
-      if (error instanceof Error && error.message === "BUDGET_EXCEEDED") {
-        productBlock = locale === "en" ? "The four scenes exceed the production budget. No order has been placed." : "De vier scènes overschrijden het productiebudget. Er is niets besteld.";
-      } else if (error instanceof Error && error.message === "PRICE_REQUIRED") {
+      if (error instanceof Error && error.message === "PRICE_REQUIRED") {
         productBlock = locale === "en" ? "A production step has no HC price." : "Een productiestap heeft nog geen HC-prijs.";
       }
     }
@@ -195,7 +195,7 @@ export async function POST(request: Request) {
       : intent.perfumeCommercial && proposal.questions.length > 0
         ? (locale === "en" ? "A required product or character reference is missing." : "De benodigde product- of personagereferentie ontbreekt nog.")
         : null);
-  if (ownerId && body?.quoteForPublicChat === true && body?.ownedMontage === true && raw.length === accepted.length) {
+  if (!productRequest && ownerId && body?.quoteForPublicChat === true && body?.ownedMontage === true && raw.length === accepted.length) {
     const montage = chatOwnedMontageRequest(thread, accepted);
     const capability = getStudioCapability("montage_local");
     if (montage && capability?.availability === "available" && capabilityHc(capability) === 0) {
@@ -408,7 +408,7 @@ export async function POST(request: Request) {
   if (preview) {
     chatTurn.readyForProposal = true;
     chatTurn.kind = "ready";
-    chatTurn.reply = preview.summary;
+    chatTurn.reply = [preview.summary, ...preview.scenes].join("\n");
     conversation.summary = preview.summary;
     conversation.cards = [];
     conversation.qc = [];

@@ -18,7 +18,7 @@ import {
   type StudioAssetRole,
 } from "@/lib/studio-2-library";
 import { customerProjectCard, customerProjectStatus } from "@/lib/studio-2-customer-status";
-import { appendCustomerThread, customerChatDestination, customerThreadStorageKey, parseCustomerThread, STUDIO_CUSTOMER_THREAD_KEY } from "@/lib/studio-2-customer-intent";
+import { productCommercialRequest, appendCustomerThread, customerChatDestination, customerThreadStorageKey, parseCustomerThread, STUDIO_CUSTOMER_THREAD_KEY } from "@/lib/studio-2-customer-intent";
 import { composeCustomerMessage, draftKey, emptyDraft, formatClock, parseDraft, recordedSpeechDrift, STUDIO_FEED_SCROLL_KEY, STUDIO_SELECTION_KEY, undoProductionDraft, type CustomerDraft } from "@/lib/studio-2-customer-draft";
 import { applyTurnToDraft, interpretationRoute, planCustomerTurn } from "@/lib/studio-2-customer-ai";
 import { isEventSoundInstruction } from "@/lib/studio-event-sfx";
@@ -779,6 +779,9 @@ export default function StudioHomePage() {
   }
 
   const chatText = selection ? draft.prompt : prompt;
+  const productBrief = !selection && productCommercialRequest([chatText], [
+    ...picks.map(pick => pick.item), ...attachments.filter(file => file.role === "product").map(() => ({ kind: "image" })),
+  ]);
   const manualFields = NOTE_FIELDS.filter((field) => selection || field.when === "always");
 
   return (
@@ -822,7 +825,7 @@ export default function StudioHomePage() {
             : `Het bevestigde maximum blijft gelden. Huidige keuze: ${resolveRegenFreedom({ mode: regenMode }).maxAttemptsPerScene} betaalde pogingen per scène.`}
         </p>
       </fieldset>
-      <fieldset className="s2-muted" style={{ border: 0, padding: 0, margin: "0 0 16px" }}>
+      {!productBrief ? <fieldset className="s2-muted" style={{ border: 0, padding: 0, margin: "0 0 16px" }}>
         <legend>{en ? "Commercial close" : "Commerciële afsluiting"}</legend>
         <p>
           {en
@@ -920,7 +923,7 @@ export default function StudioHomePage() {
             ? `End card, logo and house style: ${commercialSettings.customEndCard ? "your own" : "HomeCheff series"}. Signed in as ${ownerEmail ?? "guest"}.`
             : `Eindkaart, logo en huisstijl: ${commercialSettings.customEndCard ? "eigen keuze" : "HomeCheff-serie"}. Ingelogd als ${ownerEmail ?? "gast"}.`}
         </p>
-      </fieldset>
+      </fieldset> : null}
       </details>
       ) : null}
       {selectedMusic && !selection ? <p>{musicCardPrompt(selectedMusic, en ? "en" : "nl")}</p> : null}

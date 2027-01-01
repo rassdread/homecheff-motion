@@ -1,4 +1,4 @@
-import { assertProductBudget, productPlan, productPlateReference, productPlate, productMotionBody } from "./product-commercial-handoff";
+import { productPlan, productPlateReference, productPlate, productMotionBody } from "./product-commercial-handoff";
 /**
  * Live customer production through the same Studio route a customer confirms.
  * One poll advances at most one provider step. Owner productions register cost and do not debit HC.
@@ -938,7 +938,6 @@ export async function advanceLiveProduction(input: {
   const isProduct = input.quoteHash.startsWith("products-") || stored?.quoteHash.startsWith("products-") || !!input.productOrder;
   let products: ReturnType<typeof productPlan> | undefined;
   if (isProduct) {
-    assertProductBudget();
     const shots = input.productOrder?.shots ?? stored?.shots;
     if (!input.confirmed || !shots || (input.projectId && (!stored || input.productOrder)) ||
         fase575PaidTestAllowed(input.email) || fase573fPaidTestAllowed(input.email)) throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
@@ -1016,7 +1015,7 @@ export async function advanceLiveProduction(input: {
   if (gate.chargeHc && input.approvedMaxHc !== undefined && (!input.projectId || input.requireExactPrice)) {
     const affiliate = plan.shots.some((shot) => shot.id.startsWith("affiliate-"));
     const sfx = plan.sfxCues?.length ?? 0;
-    const quote = quoteLiveCustomerProduction(plan.shots, {
+    const quote = products?.quote ?? quoteLiveCustomerProduction(plan.shots, {
       sfx: affiliate ? Math.min(1, sfx) : sfx,
       music: liveProductionWantsNewMusic(input.messages),
     });
@@ -1153,7 +1152,8 @@ export async function advanceLiveProduction(input: {
       ...(products ? { approvedMaxHc: products.quote.totalHc } : {}),
       shots: plan.shots,
       sfxCues: plan.sfxCues,
-      musicIntent: liveProductionWantsNewMusic(input.messages) ? "GENERATE_NEW_MUSIC" : musicWishFromMessages(input.messages),
+      musicIntent: products ? (products.music ? "GENERATE_NEW_MUSIC" : "REMOVE_MUSIC")
+        : liveProductionWantsNewMusic(input.messages) ? "GENERATE_NEW_MUSIC" : musicWishFromMessages(input.messages),
       seriesIdentity: identity,
       cursor: 0,
       providers: [],
@@ -1209,6 +1209,8 @@ export async function advanceLiveProduction(input: {
     state.shots = applyApprovedAffiliatePlates(state.shots, plates);
     await saveState(project.id, state);
   }
+  if (products && state.chargeHc && state.hcReservationId && !state.hcSettled &&
+      state.hcReserved !== products.quote.totalHc) return quoteChanged();
   const deliveredLive = state.status === "awaiting_final_approval" || state.status === "completed";
   if (state.chargeHc && state.hcSettled && !deliveredLive) {
     state.hcSettled = false;
@@ -1220,7 +1222,7 @@ export async function advanceLiveProduction(input: {
   if (state.chargeHc && !state.hcReservationId && !state.hcSettled) {
     const affiliateSfx = state.shots.some((shot) => shot.id.startsWith("affiliate-"));
     const reusedSfx = Boolean(state.sfxCues?.some((cue) => cue.url) || state.sfxStemUrl);
-    const quote = quoteLiveCustomerProduction(state.shots, {
+    const quote = products?.quote ?? quoteLiveCustomerProduction(state.shots, {
       sfx: reusedSfx ? 0 : affiliateSfx ? Math.min(1, state.sfxCues?.length ?? 0) : (state.sfxCues?.length ?? 0),
       music: Boolean(state.standaloneMusicUrl) ? false : state.musicIntent === "GENERATE_NEW_MUSIC",
     });
@@ -1629,7 +1631,7 @@ export async function advanceLiveProduction(input: {
       }).filter((item) => !/handover|street-view|praxis-location-overview/i.test(item.name ?? ""));
       if (shot.characters.length && !plateRefs.length) throw new Error("REFERENCE_REQUIRED");
       const spentUsd = productionSpentUsd(input.email, state);
-      const plateBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: LIVE_IMAGE_EDIT_MAX_USD, budgetUsd: productionBudgetUsd(input.email, state) });
+      const plateBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: LIVE_IMAGE_EDIT_MAX_USD, budgetUsd: (products?.cost.visualUsd ?? productionBudgetUsd(input.email, state)) });
       if (!plateBudget.allowed) {
         state.status = "needs_review";
         state.error = plateBudget.reason;
@@ -1680,7 +1682,7 @@ export async function advanceLiveProduction(input: {
         contradictory: [],
         staleFiles: [],
         rightsOk: true,
-        budgetRemainingUsd: spentUsd == null ? 0 : Math.max(0, productionBudgetUsd(input.email, state) - spentUsd),
+        budgetRemainingUsd: spentUsd == null ? 0 : Math.max(0, (products?.cost.visualUsd ?? productionBudgetUsd(input.email, state)) - spentUsd),
         estimatedUsd: LIVE_IMAGE_EDIT_MAX_USD,
         consentOk: true,
         streetViewIds: streetViewIds(),
@@ -1753,7 +1755,7 @@ export async function advanceLiveProduction(input: {
       await recordQcCost({ userId: input.userId, projectId: project.id, images: 1, jobId: `${project.id}:${shot.id}:qc` });
       if (paidLiveGenerationAllowed("vision")) {
         const spentUsd = productionSpentUsd(input.email, state);
-        const visionBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: 0.012, budgetUsd: productionBudgetUsd(input.email, state) });
+        const visionBudget = budgetAllows({ spentUsd, reservedUsd: 0, nextUsd: OPENAI_VISION_BASE_USD, budgetUsd: (products?.cost.visualUsd ?? productionBudgetUsd(input.email, state)) });
         if (!visionBudget.allowed) {
           state.status = "needs_review";
           state.error = visionBudget.reason;
@@ -2111,7 +2113,7 @@ export async function advanceLiveProduction(input: {
         spentUsd: productionSpentUsd(input.email, state),
         reservedUsd: 0,
         nextUsd: motionUsd,
-        budgetUsd: productionBudgetUsd(input.email, state),
+        budgetUsd: (products?.cost.visualUsd ?? productionBudgetUsd(input.email, state)),
       });
       if (!motionBudget.allowed) {
         state.status = "needs_review";

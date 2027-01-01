@@ -757,7 +757,8 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   const standalone = path.join(dir, "standalone.mp4");
   let standaloneMusicUrl = state.standaloneMusicUrl;
   const musicSource = state.music?.source ?? "tiktok_cml";
-  const musicIntent = state.musicIntent ?? (liveProductionWantsNewMusic(state.messages ?? []) ? "GENERATE_NEW_MUSIC" : musicWishFromMessages(state.messages ?? []));
+  // A product order pays for one music generation, only after storyboard approval.
+  const musicIntent = previewKind === "storyboard" && state.quoteHash.startsWith("products-") ? "REMOVE_MUSIC" : state.musicIntent ?? (liveProductionWantsNewMusic(state.messages ?? []) ? "GENERATE_NEW_MUSIC" : musicWishFromMessages(state.messages ?? []));
   const reuse = musicReuseDecision({
     intent: musicIntent,
     previousFingerprint: state.musicFingerprint ?? null,

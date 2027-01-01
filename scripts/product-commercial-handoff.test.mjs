@@ -55,6 +55,7 @@ test("private product order survives persistence, approval and four worker paylo
   stub("server/studio/live-release-gate", { assertLiveReleaseCompatible: async () => {} });
   stub("server/studio/live-series-store", { loadOrSeedSeriesLibrary: async () => ({ identity: { characters: [] }, seriesId: "test" }) });
   stub("server/studio/live-customer-hc", { reserveLiveCustomerHc: async ({ totalHc }) => {
+    assert.equal(totalHc, order.quote.totalHc);
     reservations++;
     return { reservationId: "mock", hcReserved: totalHc };
   }, extendLiveCustomerHc: async () => {} });
@@ -74,14 +75,10 @@ test("private product order survives persistence, approval and four worker paylo
   }, viduReachableMedia: async path => "https://fixture.invalid/" + path });
   stub("server/video-providers/vidu-credits", { getViduCreditBalance: async () => ({ ok: true, credits: 5000 }) });
   stub("server/video-providers/vidu-config", { assertViduRealCallsEnabled: () => {}, assertViduApiKeyPresent: () => {}, viduBaseUrl: () => "https://fixture.invalid" });
-  const budget = "lib/studio-certification-573b";
-  const real = load(local(budget));
-  let limit = real.LIVE_PRODUCTION_MAXIMUM_USD;
-  stub(budget, { ...real, get LIVE_PRODUCTION_MAXIMUM_USD() { return limit; }, liveProductionBudgetUsd: () => limit });
-  const { quoteProducts, assertProductBudget, productPlateReference, productPlan } = load(local("server/studio/product-commercial-handoff"));
-  assert.throws(assertProductBudget, /BUDGET_EXCEEDED/);
+  const { quoteProducts, productPlateReference, productPlan } = load(local("server/studio/product-commercial-handoff"));
   const order = await quoteProducts(owner, messages, [...references].reverse(), false);
-  assert.throws(() => productPlan(owner, messages, order.shots, {}), /PRICE_REQUIRED/);
+  assert.equal(order.quote.totalHc, 674);
+  assert.equal(productPlan(owner, [...messages, "Zonder muziek"], order.shots).quote.totalHc, 659);
   const changed = structuredClone(order.shots);
   changed[0].prompt += "changed";
   assert.notEqual(productPlan(owner, messages, changed).hash, order.hash);
@@ -90,18 +87,32 @@ test("private product order survives persistence, approval and four worker paylo
   const { advanceLiveProduction } = load(local("server/studio/customer-live-production"));
   const request = { userId: owner, email: "fixture@example.invalid", role: "customer", messages, confirmed: true, quoteHash: order.hash };
   const submit = { ...request, productOrder: order, approvedMaxHc: order.quote.totalHc, requireExactPrice: true };
-  await assert.rejects(advanceLiveProduction(submit), /BUDGET_EXCEEDED/);
-  assert.equal(project, undefined);
-  // Only the isolated, entirely in-memory worker fixture has budget for all four scenes.
-  limit = 5;
+  assert.equal(order.cost.visualUsd, 2.608);
+  assert.equal(order.cost.totalUsd, 2.6994);
+  assert.equal(order.cost.musicUsd, 0.06);
+  assert.equal(load(local("lib/studio-certification-573b")).liveProductionBudgetUsd(), 2.5);
   await assert.rejects(advanceLiveProduction({ ...submit, confirmed: false }), /SOURCE_HANDOFF/);
   await assert.rejects(advanceLiveProduction({ ...submit, approvedMaxHc: 1 }), /QUOTE_CHANGED/);
   const plan = load(local("app/api/studio/customer-plan/route")).POST;
   const production = load(local("app/api/studio/customer-production/route")).POST;
   const call = async (fn, body) => (await fn(new Request("http://fixture.invalid", { method: "POST", body: JSON.stringify(body) }))).json();
-  const proposal = await call(plan, { messages, references: [...references].reverse(), quoteForPublicChat: true });
+  const planBody = { messages, references: [...references].reverse(), quoteForPublicChat: true, ownedMontage: true };
+  const proposal = await call(plan, planBody);
+  const custom = await call(plan, { ...planBody, messages: [...messages, "Product 1 · Macro", "Zonder muziek"] });
+  assert.equal(custom.livePriceHc, 659);
+  assert.equal(custom.proposal.shots[0].camera, "close_up");
+  assert.equal(custom.proposal.shots[0].productImageId, references[0].id);
+  assert.deepEqual(custom.proposal.shots.slice(1), proposal.proposal.shots.slice(1));
+  assert.equal(custom.proposal.productMusic, false);
+  assert.notEqual(custom.productQuoteHash, order.hash);
+  assert.equal((await call(plan, { ...planBody, messages: [...messages, "Zonder muziek", "Nieuwe muziek"] })).livePriceHc, 674);
+  const voice = await call(plan, { ...planBody, messages: [...messages, "Voice-over van EVA"] });
+  assert.equal(voice.livePriceHc, null);
+  assert.doesNotMatch(voice.proposal.summary, /voice|eva/i);
+  assert.equal(voice.proposal.costs.some(line => line.action === "voice_generation"), false);
   assert.equal(proposal.productQuoteHash, order.hash);
   assert.equal(proposal.livePriceHc, order.quote.totalHc);
+  assert.equal(proposal.proposal.costs.reduce((sum, line) => sum + line.hc, 0), proposal.livePriceHc);
   assert.equal(proposal.runPlan.commercialBlocked, false);
   const body = { messages, live: true, chatOrder: true, confirmed: true, approvedMaxHc: proposal.livePriceHc,
     quoteHash: proposal.productQuoteHash, references: proposal.proposal.referencesReceived };

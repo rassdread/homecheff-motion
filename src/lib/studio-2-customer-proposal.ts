@@ -69,6 +69,7 @@ export type CustomerBasicAction =
   | { kind: "music_generation"; prompt: string; durationSeconds: number; instrumental: boolean; hc: number };
 
 export type CustomerProposal = {
+  productMusic?: boolean;
   requestText: string;
   workflow: CustomerWorkflow;
   deliverable: CustomerIntent["deliverable"];

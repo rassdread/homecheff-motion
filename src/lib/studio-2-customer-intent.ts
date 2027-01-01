@@ -575,3 +575,13 @@ export function customerChatDestination(prompt: string, hasMedia: boolean): Chat
 export function threadText(messages: string[]): string {
   return messages.map((message) => message.trim()).filter(Boolean).join("\n");
 }
+
+export function productCommercialRequest(messages: string[], refs: unknown[]) {
+  const text = messages.join("\n");
+  if (!/product|webshop/i.test(text)) return false;
+  const intent = readCustomerIntent(text);
+  return intent.deliverable === "video" && intent.workflow === "new_video" && intent.seconds === 24 &&
+    /commercial|promotie|reclame|zakelijk|presentatie|presentation|promo|advert/i.test(text) &&
+    (refs.filter(r => r && typeof r === "object" && "kind" in r && r.kind === "image").length === 4 ||
+      /\b(vier|four|4)\b.{0,45}product/i.test(text));
+}
