@@ -5,6 +5,7 @@ import { readCustomerIntent } from "@/lib/studio-2-customer-intent";
 import { planGenericLiveShots } from "@/lib/studio-live-generic-plan";
 import { studioProductionDownloadName } from "@/lib/studio-production-download-name";
 import { studioLibraryThumbUrl } from "@/lib/studio-library-thumb";
+import { readFileSync } from "node:fs";
 import { quoteStudioPresetRecipe } from "@/lib/studio-preset-recipe";
 import { selectPresetSoundtrack } from "@/lib/studio-preset-soundtrack";
 
@@ -39,6 +40,8 @@ test("sound choices change HC without adding ambience to music-only or silent or
   try {
     assert.equal(quoteStudioPresetRecipe("skateboard_trick", ["Geluid: Muziek"])?.totalHc, 87);
     assert.equal(quoteStudioPresetRecipe("skateboard_trick", ["Geluid: Beide"])?.totalHc, 98);
+    assert.match(readFileSync(new URL("../app/api/studio/customer-plan/route.ts", import.meta.url), "utf8"), /livePriceHc = estimated\.totalHc/);
+    assert.match(readFileSync(new URL("../app/studio/app/proposal/page.tsx", import.meta.url), "utf8"), /proposal\?\.totalKnown \? proposal\.totalHc/);
     assert.equal(quoteStudioPresetRecipe("skateboard_trick", ["Geluid: Geen muziek en geen geluid"])?.ambience, null);
     assert.equal(quoteStudioPresetRecipe("skateboard_trick", ["Camera: Wijd actiebeeld", "Geluid: Muziek"])?.totalHc, 87);
     assert.notEqual(

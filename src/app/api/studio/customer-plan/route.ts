@@ -205,6 +205,7 @@ export async function POST(request: Request) {
     if (preset.orderable && estimated) {
       proposal.totalKnown = true;
       proposal.totalHc = estimated.totalHc;
+      livePriceHc = estimated.totalHc;
       proposal.summary = presetOrderSummary({
         ...preset,
         checkoutHc: estimated.totalHc,

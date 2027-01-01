@@ -55,6 +55,7 @@ import { customerLibraryMediaUrl } from "@/lib/studio-media-classification";
 import { presetChoiceSummary, readPresetChoiceAnswers, readPresetChoices, studioPresetRecipe, unmatchedPresetChoice } from "@/lib/studio-preset-recipe";
 import { presetActionReliabilityNote, selectedPresetAction } from "@/lib/studio-preset-actions";
 import { readPresetChatId } from "@/lib/studio-preset-chat-handoff";
+import { studioLibraryThumbUrl } from "@/lib/studio-library-thumb";
 
 const MIX_LABELS: Record<string, string> = {
   "complete-v4": "Versie 4, volledige montage",
@@ -1733,13 +1734,13 @@ export default function CustomerProposalPage() {
                       <div className="s2-picks">
                         {refs.map((item) => (
                           <div key={`${item.assetId}-${item.role}`}>
-                            {item.previewUrl && item.kind !== "audio" ? <img src={item.previewUrl} alt="" style={{ width: 72, height: 72, objectFit: "contain", borderRadius: 8 }} /> : null}
+                            {item.previewUrl && item.kind !== "audio" ? <img src={studioLibraryThumbUrl(item.previewUrl) ?? item.previewUrl} alt="" style={{ width: 72, height: 72, objectFit: "contain", borderRadius: 8 }} /> : null}
                             <span>{item.fileName} · {item.state}</span>
                           </div>
                         ))}
                       </div>
                     ) : null}
-                    <p>{en ? "Price" : "Prijs"}: {plan.livePriceHc ?? plan.preset.checkoutHc ?? "—"} HC</p>
+                    <p>{en ? "Price" : "Prijs"}: {proposal?.totalKnown ? proposal.totalHc : (plan.livePriceHc ?? plan.preset.checkoutHc ?? "—")} HC</p>
                     <p className="s2-muted">{en
                       ? "Your video, your creativity. After production you can adjust available texts, music and edit settings at no extra HC. You only pay extra HC for new AI generation."
                       : "Jouw video, jouw creativiteit. Pas na productie kosteloos teksten, muziek en beschikbare montage-instellingen aan. Je betaalt alleen extra HC voor nieuwe AI-generatie."}</p>
