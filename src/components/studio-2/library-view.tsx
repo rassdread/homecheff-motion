@@ -50,7 +50,7 @@ function Thumb({ item }: { item: LibraryItem }) {
     }
     // Private previews intentionally keep their existing authenticated URL.
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={item.previewUrl} alt="" loading="lazy" decoding="async" />;
+    return <img src={item.previewUrl} alt="" loading="lazy" decoding="async" className={item.kind === "character" ? "s2-character-thumb" : undefined} />;
   }
   return <span>{item.kind === "video" ? "▶" : item.kind === "audio" ? "♪" : item.name.slice(0, 1)}</span>;
 }

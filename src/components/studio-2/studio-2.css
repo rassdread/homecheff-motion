@@ -418,6 +418,7 @@
 .s2-order-summary { display: grid; gap: 6px; margin: 12px 0; padding: 12px 14px; border: 1px solid var(--green, #006d52); border-radius: 14px; background: var(--green-soft, #e5f4ef); }
 .s2-ref-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 0 100%; }
 .s2-thumb > img, .s2-thumb > video { display: block; width: 100%; height: 100%; object-fit: contain; background: #eef3f0; }
+.s2-thumb > img.s2-character-thumb { object-fit: cover; object-position: top center; }
 .s2-chat-add { display: grid; gap: 8px; }
 .s2-chat-media-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .s2-chat-media-list li { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--line, #ddd); border-radius: 12px; }
