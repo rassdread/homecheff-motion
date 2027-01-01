@@ -26,7 +26,7 @@ export function studioPresetProposal(id: unknown, env = process.env) {
     preset.requiredInputs.includes("person") &&
     seconds && seconds >= 1 && seconds <= 16,
   );
-  const complete = recipeReady && checkoutHc != null && soundtrack != null;
+  const complete = recipeReady && soundtrack != null;
   const blocker = !preset
     ? id === "business-series-guest" ? "guest_price_and_rights" as const : "business_recipe" as const
     : BLOCKED_PRESET_IDS.has(id) || preset.reliability === "experimental"
@@ -44,7 +44,7 @@ export function studioPresetProposal(id: unknown, env = process.env) {
     optionalUploads: card.optionalUploads,
     catalogHc: activePresetHc(id, env),
     checkoutHc: recipeReady ? checkoutHc : null,
-    orderable: recipeReady && checkoutHc != null,
+    orderable: recipeReady,
     comingSoon: !recipeReady,
     delivery: !recipeReady ? "coming_soon" as const : complete ? "complete" as const : "silent" as const,
     soundtrack: complete ? soundtrack : null,

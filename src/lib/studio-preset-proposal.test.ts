@@ -21,6 +21,10 @@ test("prepared presets keep their recipe, and only reliable one-photo presets ar
     assert.equal(goal?.delivery, "complete");
     assert.equal(plans.filter((plan) => plan?.delivery === "complete").length, 65);
     assert.equal(plans.filter((plan) => plan?.delivery === "silent").length, 0);
+    const introOff = process.env.STUDIO_INTRO_PRICING_V567C;
+    delete process.env.STUDIO_INTRO_PRICING_V567C;
+    assert.equal(studioPresetProposal("goal_celebration")?.delivery, "complete");
+    process.env.STUDIO_INTRO_PRICING_V567C = introOff;
     assert.match(presetMotionPrompt("goal_celebration") ?? "", /football stadium|football pitch/);
     assert.match(presetMotionPrompt("goal_celebration") ?? "", /PRESET STORYBOARD/);
     assert.equal(studioPresetIsComingSoon("score_goal"), true);
