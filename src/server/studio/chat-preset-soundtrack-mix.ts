@@ -22,26 +22,34 @@ function extFor(contentType: string, fallback: string): string {
 export async function mixPresetSoundtrackOntoVideo(input: {
   video: Buffer;
   durationSeconds: number;
-  soundtrack: PresetSoundtrack;
+  soundtrack: PresetSoundtrack | null;
+  ambience?: Buffer | null;
 }): Promise<Buffer> {
   const dir = await mkdtemp(join(tmpdir(), "studio-preset-mix-"));
   try {
     const videoPath = join(dir, "clip.mp4");
     await writeFile(videoPath, input.video);
-    const music = await resolveFreeMusicAsset({ trackId: input.soundtrack.musicTrackId, kind: "master" });
-    if (!music.ok) throw new Error("PRESET_SOUNDTRACK_UNAVAILABLE");
-    const musicPath = join(dir, `music.${extFor(music.contentType, "mp3")}`);
-    await writeFile(musicPath, music.body);
+    let musicPath: string | null = null;
+    if (input.soundtrack) {
+      const music = await resolveFreeMusicAsset({ trackId: input.soundtrack.musicTrackId, kind: "master" });
+      if (!music.ok) throw new Error("PRESET_SOUNDTRACK_UNAVAILABLE");
+      musicPath = join(dir, `music.${extFor(music.contentType, "mp3")}`);
+      await writeFile(musicPath, music.body);
+    }
     let soundPath: string | null = null;
-    if (input.soundtrack.ambientTrackId) {
+    if (input.ambience?.length) {
+      soundPath = join(dir, "ambience.mp3");
+      await writeFile(soundPath, input.ambience);
+    } else if (input.soundtrack?.ambientTrackId) {
       const ambient = await resolveFreeMusicAsset({ trackId: input.soundtrack.ambientTrackId, kind: "master" });
       if (!ambient.ok) throw new Error("PRESET_SOUNDTRACK_UNAVAILABLE");
       soundPath = join(dir, `ambient.${extFor(ambient.contentType, "mp3")}`);
       await writeFile(soundPath, ambient.body);
     }
+    if (!musicPath && !soundPath) throw new Error("PRESET_SOUNDTRACK_UNAVAILABLE");
     const discreteSfxPaths: string[] = [];
     const discreteSfx: NonNullable<StudioAudioMixPlan["discreteSfx"]> = [];
-    for (const [index, cue] of input.soundtrack.sfx.entries()) {
+    for (const [index, cue] of (input.soundtrack?.sfx ?? []).entries()) {
       const source = join(process.cwd(), "public/studio/sfx/cinematic", cue.file);
       const dest = join(dir, `sfx-${index}.wav`);
       await writeFile(dest, await readFile(source));
@@ -61,15 +69,15 @@ export async function mixPresetSoundtrackOntoVideo(input: {
       duckingMode: "none",
       voiceVolume: 1,
       musicVolume: 0.18,
-      soundVolume: 0.22,
+      soundVolume: input.ambience?.length ? 0.62 : 0.22,
       musicFadeInSeconds: 0.35,
       musicFadeOutSeconds: 0.55,
       musicHardCut: false,
       voiceAudioUrl: null,
       musicAudioUrl: musicPath,
       soundAudioUrl: soundPath,
-      musicAssetName: input.soundtrack.musicTrackId,
-      soundAssetName: input.soundtrack.ambientTrackId,
+      musicAssetName: input.soundtrack?.musicTrackId ?? null,
+      soundAssetName: input.ambience?.length ? "generated-ambience" : input.soundtrack?.ambientTrackId ?? null,
       sceneSegments: [],
       mixReady: true,
       discreteSfx,

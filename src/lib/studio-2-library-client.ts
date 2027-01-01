@@ -32,7 +32,20 @@ type AssetRow = {
   height: number | null;
   usageCount: number;
   category: string;
+  createdAt?: string;
+  updatedAt?: string;
 };
+
+function datedSubtitle(parts: Array<string | undefined>): string | undefined {
+  const text = parts.filter(Boolean).join(" · ");
+  return text || undefined;
+}
+
+function shortDate(value: unknown): string | undefined {
+  if (typeof value !== "string" || !value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.toLocaleDateString("nl-NL");
+}
 
 const EMPTY_COUNTS: Record<LibraryCategoryId, number> = {
   personages: 0,
@@ -85,7 +98,7 @@ function fromAsset(row: AssetRow): LibraryItem | null {
     width: row.width,
     height: row.height,
     usageCount: row.usageCount,
-    subtitle: row.category || undefined,
+    subtitle: datedSubtitle([row.category || undefined, shortDate(row.updatedAt || row.createdAt)]),
   };
 }
 
@@ -96,7 +109,7 @@ export async function loadLibraryCatalog(): Promise<LibraryCatalog> {
     readJson("/api/studio/worlds"),
     readJson("/api/studio/props"),
     readJson("/api/studio/library/brand-kits"),
-    readJson("/api/studio/library/assets?limit=40"),
+    readJson("/api/studio/library/assets?limit=200"),
     readJson("/api/studio/library/favorites"),
     readJson("/api/studio/library/collections"),
     readJson("/api/studio/library/prompt-presets"),
@@ -117,6 +130,7 @@ export async function loadLibraryCatalog(): Promise<LibraryCatalog> {
       name: asText(row.name) || "Personage",
       previewUrl: asText(row.referenceImageUrl),
       categoryId: "personages",
+      subtitle: datedSubtitle([asText(row.role) || "Personage", shortDate(row.updatedAt)]),
     }));
   }
   for (const row of rows(locations.body?.locations)) {
@@ -232,7 +246,7 @@ export async function searchLibrary(query: string, items: LibraryItem[]): Promis
   const local = items.filter((item) => item.kind !== "image" && item.kind !== "video" && item.kind !== "audio" && (
     item.name.toLowerCase().includes(q) || (item.subtitle ?? "").toLowerCase().includes(q)
   ));
-  const remote = await readJson(`/api/studio/library/search?q=${encodeURIComponent(query)}&limit=40`);
+  const remote = await readJson(`/api/studio/library/search?q=${encodeURIComponent(query)}&limit=200`);
   const remoteItems = (Array.isArray(remote.body?.assets) ? remote.body.assets : [])
     .map((row) => fromAsset(row as AssetRow))
     .filter((row): row is LibraryItem => Boolean(row));

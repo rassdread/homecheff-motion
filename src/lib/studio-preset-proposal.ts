@@ -1,13 +1,14 @@
 import { getMotionActionPreset, isMotionActionPresetId } from "@/lib/motion-action-presets";
-import { motionPresetStoryboardPromptBlock, resolveMotionPresetStoryboard } from "@/lib/motion-preset-storyboards";
+import { resolveMotionPresetStoryboard } from "@/lib/motion-preset-storyboards";
 import { studioPresetCards } from "@/lib/studio-preset-catalog";
-import { activePresetHc, quoteCompletePresetHc } from "@/lib/studio-production-price-catalog";
+import { activePresetHc } from "@/lib/studio-production-price-catalog";
 import { readCustomerIntent } from "@/lib/studio-2-customer-intent";
 import { selectPresetSoundtrack, type PresetSoundtrack } from "@/lib/studio-preset-soundtrack";
+import { presetRecipeMotionPrompt, quoteStudioPresetRecipe, studioPresetRecipe } from "@/lib/studio-preset-recipe";
 import type { ProposalReference } from "@/lib/studio-2-customer-proposal";
 
 const BLOCKED_PRESET_IDS = new Set(["score_goal", "free_kick", "business-product-ad", "business-location", "business-series-guest"]);
-const EXTRA_LAYERS = ["characters", "voice", "speak", "voice_over", "dialogue", "subtitles", "onscreen_text", "logo", "website", "episode_reuse", "replace_scene", "outfit", "group_end", "entrance"] as const;
+const EXTRA_LAYERS = ["characters", "voice", "speak", "voice_over", "dialogue", "subtitles", "onscreen_text", "logo", "website", "episode_reuse", "replace_scene", "group_end", "entrance"] as const;
 
 /** Catalog pricing alone does not certify a renderer for a preset's complete recipe. */
 export function studioPresetProposal(id: unknown, env = process.env) {
@@ -17,14 +18,16 @@ export function studioPresetProposal(id: unknown, env = process.env) {
   const preset = isMotionActionPresetId(id) ? getMotionActionPreset(id) : null;
   const storyboard = preset ? resolveMotionPresetStoryboard(preset.id) : null;
   const seconds = preset?.recommendedDurationSeconds ?? null;
-  const checkoutHc = seconds ? quoteCompletePresetHc(env) : null;
+  const quoted = seconds ? quoteStudioPresetRecipe(id, [], env) : null;
+  const checkoutHc = quoted?.totalHc ?? null;
   const soundtrack = recipeSoundtrack(id);
   const recipeReady = Boolean(
     preset &&
     !BLOCKED_PRESET_IDS.has(id) &&
     preset.reliability !== "experimental" &&
     preset.requiredInputs.includes("person") &&
-    seconds && seconds >= 1 && seconds <= 16,
+    seconds && seconds >= 1 && seconds <= 16 &&
+    quoted,
   );
   const complete = recipeReady && soundtrack != null;
   const blocker = !preset
@@ -55,6 +58,7 @@ export function studioPresetProposal(id: unknown, env = process.env) {
     beats: storyboard?.scenes ?? [],
     ending: storyboard?.ending ?? null,
     prompt: preset && storyboard ? presetMotionPrompt(preset.id) : null,
+    recipe: studioPresetRecipe(id),
   };
 }
 
@@ -69,23 +73,15 @@ export function studioPresetIsComingSoon(id: string): boolean {
 }
 
 export function presetMotionPrompt(presetId: string): string | null {
-  if (!isMotionActionPresetId(presetId)) return null;
-  const preset = getMotionActionPreset(presetId);
-  if (!preset) return null;
-  return [
-    preset.promptTemplate.trim(),
-    `Environment: ${preset.sceneSettings.environment}.`,
-    preset.sceneSettings.backgroundPrompt.trim(),
-    motionPresetStoryboardPromptBlock(preset.id),
-    preset.negativePrompt.trim(),
-    "Keep the person from the start photo recognizable. No added speech, logos or on-screen text.",
-  ].filter(Boolean).join("\n");
+  const recipe = studioPresetRecipe(presetId);
+  return recipe ? presetRecipeMotionPrompt(recipe, recipe.defaults) : null;
 }
 
 export function presetStartImage(references: Array<Pick<ProposalReference, "kind" | "id" | "role" | "segment">>): ProposalReference | null {
-  const images = references.filter((item) => item.kind === "image" && (!item.role || item.role === "start" || item.role === "reference") && (item.segment == null || item.segment === 1));
-  if (images.length !== 1) return null;
-  const image = images[0]!;
+  const images = references.filter((item) => item.kind === "image" && item.role !== "outfit" && item.role !== "product" && (item.segment == null || item.segment === 1));
+  const starts = images.filter((item) => !item.role || item.role === "start");
+  const image = starts.length === 1 ? starts[0] : starts.length === 0 && images.length === 1 ? images[0] : null;
+  if (!image) return null;
   return { kind: "image", id: image.id, role: image.role === "start" ? "start" : "reference", segment: 1 };
 }
 
@@ -129,8 +125,8 @@ export function presetOrderSummary(preset: StudioPresetProposal, en: boolean): s
   const price = preset.checkoutHc;
   if (preset.delivery === "complete") {
     return en
-      ? `${preset.title}: one complete ${preset.seconds}-second 1080p video from your photo, using this preset's prompt, setting, planned action, catalog music${preset.soundtrack?.ambientTrackId ? ", matching ambience" : ""} and Studio effects.${price != null ? ` ${price} HC.` : ""} Speech and lip-sync are not included. Extra reference photos stay private and are not mixed into this shot.`
-      : `${preset.title}: één complete video van ${preset.seconds} seconden in 1080p van jouw foto, met de prompt, omgeving, geplande actie, catalogusmuziek${preset.soundtrack?.ambientTrackId ? ", passende omgevingsklank" : ""} en Studio-effecten van deze preset.${price != null ? ` ${price} HC.` : ""} Spraak en lipsync zitten er niet in. Extra referentiefoto's blijven privé en gaan niet mee in dit shot.`;
+      ? `${preset.title}: one complete ${preset.seconds}-second 1080p video. Studio first prepares a scene still with fitting clothing and setting, then animates the action and adds catalog music${preset.recipe?.generatedAmbience ? " and matching ambience" : ""}.${price != null ? ` ${price} HC.` : ""} Speech and lip-sync are not included. Extra clothing or location references are used in the still preparation.`
+      : `${preset.title}: één complete video van ${preset.seconds} seconden in 1080p. Studio bereidt eerst een scènebeeld voor met passende kleding en omgeving, animeert daarna de actie en voegt catalogusmuziek${preset.recipe?.generatedAmbience ? " en passend omgevingsgeluid" : ""} toe.${price != null ? ` ${price} HC.` : ""} Spraak en lipsync zitten er niet in. Extra kleding- of locatiereferenties gaan mee in de beeldvoorbereiding.`;
   }
   return en
     ? `${preset.title}: one silent ${preset.seconds}-second 1080p video from your photo, using this preset's prompt, setting and planned action.${price != null ? ` ${price} HC.` : ""} Extra reference photos stay private and are not mixed into this shot.`

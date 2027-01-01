@@ -6,7 +6,9 @@ import { promisify } from "node:util";
 import type { Prisma, StudioGenerationJob } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { LIVE_PRODUCTION_CAPABILITY } from "@/lib/studio-live-queue";
-import { activeActionHc, quoteCompletePresetHc, quoteMotionProjectHc } from "@/lib/studio-production-price-catalog";
+import { activeActionHc, quoteMotionProjectHc } from "@/lib/studio-production-price-catalog";
+import { generateElevenLabsSfx } from "@/lib/elevenlabs-music-sfx";
+import { preparePresetScenePlate } from "@/server/studio/chat-preset-plate";
 import { q3Turbo1080Quote } from "@/lib/studio-2-vidu-quote";
 import { resolveFfmpegBinaries } from "@/lib/ffmpeg/resolve-app-ffmpeg";
 import { paidLiveGenerationAllowed } from "@/lib/studio-live-paid-gate";
@@ -48,8 +50,10 @@ export async function readChatPhotoMotion(ownerId: string, id: string) {
   const row = await prisma.studioGenerationJob.findFirst({ where: { ownerId, id, providerAdapter: CHAT_PHOTO_MOTION_ADAPTER } });
   if (!row) return null;
   const complete = row.status === "succeeded";
+  const meta = (row.metadataJson ?? {}) as { phase?: string };
   return {
     ok: true, status: complete ? "completed" : row.status === "failed" ? "failed" : "animating",
+    phase: complete ? "ready" : row.status === "failed" ? "failed" : meta.phase ?? (row.providerJobId ? "video" : "received"),
     projectId: row.id,
     videoUrl: complete ? motionMediaUrl(row.id) : null,
     hcReserved: row.creditsReserved, hcConsumed: row.creditsCharged, code: row.errorCode || null,
@@ -87,7 +91,48 @@ async function checkMotionVideo(bytes: Buffer, quote: ChatPhotoMotionQuote, rati
 }
 
 type Output = Awaited<ReturnType<typeof checkMotionVideo>> & { url: string };
-type Checkpoint = { submitStarted?: boolean; output?: Output; ratio?: number; terminalError?: string };
+type Checkpoint = {
+  submitStarted?: boolean;
+  output?: Output;
+  ratio?: number;
+  terminalError?: string;
+  phase?: "received" | "prepare" | "video" | "audio" | "montage" | "ready";
+  plateUrl?: string;
+  plateHash?: string;
+};
+
+async function padMotionDuration(bytes: Buffer, durationSeconds: number): Promise<Buffer> {
+  const bins = await resolveFfmpegBinaries();
+  const dir = await mkdtemp(join(tmpdir(), "studio-motion-pad-"));
+  try {
+    const input = join(dir, "in.mp4");
+    const output = join(dir, "out.mp4");
+    await writeFile(input, bytes);
+    await exec(bins.ffmpegPath, ["-y", "-i", input, "-vf", `tpad=stop_mode=clone:stop_duration=${durationSeconds}`, "-t", String(durationSeconds), "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", output], { timeout: 30_000 });
+    const { readFile } = await import("node:fs/promises");
+    return await readFile(output);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+function expectedPresetHc(quote: ChatPhotoMotionQuote): number | null {
+  if (!quote.presetId) return quoteMotionProjectHc({ resolution: "1080p", durationSeconds: quote.durationSeconds });
+  const motion = activeActionHc("motion_render_8s_1080p_turbo");
+  if (motion == null) return null;
+  let total = motion;
+  if (quote.preparePlate) {
+    const plate = activeActionHc("image_generation");
+    if (plate == null) return null;
+    total += plate;
+  }
+  if (quote.ambiencePrompt) {
+    const sfx = activeActionHc("sfx_generation");
+    if (sfx == null) return null;
+    total += sfx;
+  }
+  return total;
+}
 
 const motionServices = {
   db: prisma,
@@ -127,13 +172,24 @@ export async function runChatPhotoMotionJob(job: StudioGenerationJob, services =
   const provider = services.provider();
   if (!job.providerJobId) {
     if (state.submitStarted) return fail("VIDU_SUBMISSION_UNCONFIRMED");
-    const expectedHc = quote.presetId
-      ? quoteCompletePresetHc()
-      : quoteMotionProjectHc({ resolution: "1080p", durationSeconds: quote.durationSeconds });
+    const expectedHc = expectedPresetHc(quote);
     if (expectedHc !== quote.priceHc) return fail("QUOTE_CHANGED");
     const source = await services.photo(ownerId, quote.imageId).catch(() => null);
     if (!source || quote.sourceHash !== source.sourceHash) return fail("MOTION_PHOTO_CHANGED");
-    const jpeg = await source.image.rotate().jpeg({ quality: 90 }).toBuffer().catch(() => null);
+    await save({}, { ...state, phase: quote.preparePlate ? "prepare" : "video" });
+    let jpeg = await source.image.rotate().jpeg({ quality: 90 }).toBuffer().catch(() => null);
+    if (quote.preparePlate && quote.platePrompt) {
+      const plate = await preparePresetScenePlate({
+        ownerId, imageId: quote.imageId, prompt: quote.platePrompt, extraImageIds: quote.extraImageIds,
+      }).catch(() => null);
+      if (!plate) return fail("PRESET_PLATE_UNAVAILABLE");
+      const storedPlate = await services.upload({
+        pathname: `production/${ownerId}/${id}/plate.jpg`, body: plate, contentType: "image/jpeg",
+        addRandomSuffix: false, allowOverwrite: true, context: { uploadTarget: "studio-chat-motion", provider: "vercel_blob" },
+      });
+      jpeg = plate;
+      await save({}, { ...state, phase: "video", plateUrl: storedPlate.url });
+    }
     if (!jpeg || jpeg.length >= 10 * 1024 * 1024) return fail("MOTION_PHOTO_REQUIRED");
     const balance = await services.balance({ bypassCache: true });
     if (!balance.ok || balance.credits == null || balance.credits < q3Turbo1080Quote(quote.durationSeconds).credits) return fail("MOTION_CAPACITY_UNAVAILABLE");
@@ -166,13 +222,24 @@ export async function runChatPhotoMotionJob(job: StudioGenerationJob, services =
     if (!result.outputVideoUrl || !state.ratio) return fail("MOTION_RESULT_UNREADABLE");
     const remote = new URL(result.outputVideoUrl);
     if (remote.protocol !== "https:" || remote.port || remote.username || remote.password) return fail("MOTION_RESULT_UNREADABLE");
-    const bytes = await boundedMedia(await fetch(remote, { redirect: "error", signal: AbortSignal.timeout(45_000) }), 80 * 1024 * 1024);
-    const measured = await services.inspect(bytes, quote, state.ratio).catch(() => null);
-    if (!measured) return fail("MOTION_RESULT_UNREADABLE");
+    let bytes = await boundedMedia(await fetch(remote, { redirect: "error", signal: AbortSignal.timeout(45_000) }), 80 * 1024 * 1024);
+    let measured = await services.inspect(bytes, quote, state.ratio).catch(() => null);
+    if (!measured) {
+      const padded = await padMotionDuration(bytes, quote.durationSeconds).catch(() => null);
+      measured = padded ? await services.inspect(padded, quote, state.ratio).catch(() => null) : null;
+      if (!padded || !measured) return fail("MOTION_RESULT_UNREADABLE");
+      bytes = padded;
+    }
     let deliver = bytes;
     let finished = measured;
-    if (quote.soundtrack) {
-      const mixed = await services.mix({ video: bytes, durationSeconds: quote.durationSeconds, soundtrack: quote.soundtrack }).catch(() => null);
+    if (quote.soundtrack || quote.ambiencePrompt) {
+      await save({}, { ...state, phase: "audio" });
+      const ambience = quote.ambiencePrompt
+        ? await generateElevenLabsSfx({ prompt: quote.ambiencePrompt, durationSeconds: quote.durationSeconds }).then((row) => row.audioBuffer).catch(() => null)
+        : null;
+      if (quote.ambiencePrompt && !ambience) return fail("PRESET_SOUNDTRACK_UNAVAILABLE");
+      await save({}, { ...state, phase: "montage" });
+      const mixed = await services.mix({ video: bytes, durationSeconds: quote.durationSeconds, soundtrack: quote.soundtrack ?? null, ambience }).catch(() => null);
       if (!mixed) return fail("PRESET_SOUNDTRACK_UNAVAILABLE");
       const mixedMeasured = await services.inspect(mixed, quote, state.ratio, true).catch(() => null);
       if (!mixedMeasured) return fail("MOTION_RESULT_UNREADABLE");
@@ -197,17 +264,22 @@ export async function runChatPhotoMotionJob(job: StudioGenerationJob, services =
     if (completed.count !== 1) throw new Error("JOB_CLAIM_LOST");
     await tx.animationProject.create({
       data: {
-        id, ownerId, status: "completed", title: "Fotoanimatie", projectType: "instant_premium",
+        id, ownerId, status: "completed", title: quote.title || (quote.presetId ? "Presetvideo" : "Fotoanimatie"), projectType: "instant_premium",
         instantOutputDurationSeconds: quote.durationSeconds,
-        studioHandoffJson: { customerPhotoMotion: true, importedMasterUrl: output.url },
+        studioHandoffJson: {
+          customerPhotoMotion: true, importedMasterUrl: output.url, presetId: quote.presetId ?? null,
+          sourceAssetId: quote.imageId, plateUrl: state.plateUrl ?? null, soundtrack: quote.soundtrack ?? null,
+          ambiencePrompt: quote.ambiencePrompt ?? null,
+        },
         renderVersions: { create: {
           renderVersionNumber: 1, kind: "initial", status: "completed", isDefault: true,
           sourceImageSetId: id, finalVideoUrl: motionMediaUrl(id), cleanVideoUrl: motionMediaUrl(id),
-          promptSnapshot: { quoteHash: quote.hash },
-          storyboardSnapshot: { sourceAssetId: quote.imageId },
+          promptSnapshot: { quoteHash: quote.hash, presetId: quote.presetId ?? null },
+          storyboardSnapshot: { sourceAssetId: quote.imageId, plateUrl: state.plateUrl ?? null, extraImageIds: quote.extraImageIds ?? [] },
           settingsSnapshot: {
             importedMasterUrl: output.url, fullUrl: output.url, standaloneUrl: output.url,
             width: output.width, height: output.height, durationSeconds: output.duration,
+            sourceAssetId: quote.imageId, plateUrl: state.plateUrl ?? null,
           },
           completedAt: new Date(),
         } },

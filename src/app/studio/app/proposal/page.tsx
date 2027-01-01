@@ -81,7 +81,7 @@ const MIX_LABELS: Record<string, string> = {
 type PlanResponse = {
   livePriceHc?: number | null;
   photoMotionQuote?: { hash: string; reference: { kind: "image"; id: string; role?: string; segment?: number } } | null;
-  preset?: { id: string; title: string; orderable: boolean; comingSoon: boolean; checkoutHc: number | null } | null;
+  preset?: { id: string; title: string; orderable: boolean; comingSoon: boolean; checkoutHc: number | null; recipe?: { questions: Array<{ id: string; nl: string; en: string; choices: Array<{ id: string; nl: string; en: string }> }> } | null } | null;
   executionUnavailable?: string | null;
   localMontage?: OwnedMontageRequest | null;
   ok: boolean;
@@ -238,6 +238,15 @@ function readPicks(): LibraryPick[] {
   return picksCache;
 }
 
+function photoMotionPhaseLabel(phase: string | undefined, en: boolean): string {
+  if (phase === "prepare") return en ? "Preparing the scene picture." : "Beeldvoorbereiding.";
+  if (phase === "video") return en ? "Generating the video." : "Video genereren.";
+  if (phase === "audio") return en ? "Adding audio." : "Audio toevoegen.";
+  if (phase === "montage") return en ? "Finishing the edit." : "Eindmontage.";
+  if (phase === "ready") return en ? "Ready." : "Gereed.";
+  return en ? "Order received." : "Bestelling ontvangen.";
+}
+
 function costLine(line: ProposalCost, en: boolean): string {
   if (line.action === "image_edit") {
     return en ? "Picture edit. No approved customer price yet." : "Beeldbewerking. Nog geen goedgekeurde klantprijs.";
@@ -246,7 +255,10 @@ function costLine(line: ProposalCost, en: boolean): string {
   if (line.status === "local") return en ? "Local edit on the timeline. 0 HC." : "Lokale bewerking op de tijdlijn. 0 HC.";
   if (line.action === "voice_generation") return en ? `Spoken voice-over. ${line.hc ?? 0} HC, not reserved.` : `Ingesproken voice-over. ${line.hc ?? 0} HC, nog niet gereserveerd.`;
   if (line.action === "motion_render_5s_720p_turbo") return en ? `New motion, planned at the existing catalog rate. ${line.hc ?? 0} HC, not reserved.` : `Nieuwe beweging, gepland tegen het bestaande catalogustarief. ${line.hc ?? 0} HC, nog niet gereserveerd.`;
-  if (line.action === "image_generation") return en ? `New picture. ${line.hc ?? 0} HC, not reserved.` : `Nieuw beeld. ${line.hc ?? 0} HC, nog niet gereserveerd.`;
+  if (line.action === "image_generation") return en ? `Scene picture preparation. ${line.hc ?? 0} HC, not reserved.` : `Beeldvoorbereiding van de scène. ${line.hc ?? 0} HC, nog niet gereserveerd.`;
+  if (line.action === "motion_render_8s_1080p_turbo") return en ? `Complete 8-second 1080p video. ${line.hc ?? 0} HC, not reserved.` : `Complete video van 8 seconden in 1080p. ${line.hc ?? 0} HC, nog niet gereserveerd.`;
+  if (line.action === "sfx_generation") return en ? `Matching ambience. ${line.hc ?? 0} HC, not reserved.` : `Passend omgevingsgeluid. ${line.hc ?? 0} HC, nog niet gereserveerd.`;
+  if (line.action === "montage_local") return en ? "Final edit. 0 HC." : "Eindmontage. 0 HC.";
   if (line.action === "vidu_q3_turbo_1080p_5s") {
     if (line.status === "priced") return en ? `New 1080p motion. ${line.hc ?? 0} HC, not reserved.` : `Nieuwe 1080p-beweging. ${line.hc ?? 0} HC, nog niet gereserveerd.`;
     return en ? "New 1080p motion. No live customer price yet. The 80 HC rate is only for 5 seconds at 720p." : "Nieuwe 1080p-beweging. Nog geen live klantprijs. De 80 HC hoort bij 5 seconden 720p.";
@@ -256,7 +268,7 @@ function costLine(line: ProposalCost, en: boolean): string {
     return en ? "Lip-sync for one visible face. No live customer price yet." : "Lipsync voor één zichtbaar gezicht. Nog geen live klantprijs.";
   }
   if (line.action === "voice_clone") return en ? `Voice clone, only after you ask for it. Existing catalog ${line.hc ?? 0} HC, not reserved.` : `Stem klonen, alleen omdat je daar expliciet om vroeg. Bestaand catalogustarief ${line.hc ?? 0} HC, nog niet gereserveerd.`;
-  return `${line.action}. ${line.hc ?? 0} HC.`;
+  return en ? `Production step. ${line.hc ?? 0} HC.` : `Productiestap. ${line.hc ?? 0} HC.`;
 }
 
 type StoredSelection = {
@@ -830,7 +842,7 @@ export default function CustomerProposalPage() {
           ...(presetId ? { presetId } : {}),
           references: [
             ...picks.map((pick) => ({ kind: pick.item.kind, id: pick.item.id, name: pick.item.name })),
-            ...readyMedia.map((item) => ({ kind: item.kind, id: item.assetId, name: item.fileName })),
+            ...readyMedia.map((item) => ({ kind: item.kind, id: item.assetId, name: item.fileName, role: item.role })),
           ],
           approvedMaxHc: fromPublicChat || !savedConcept ? plan?.livePriceHc : undefined,
           title: fromPublicChat ? null : editedStoryboard?.title ?? savedConcept?.storyboard?.title ?? plan?.musicStoryboard?.title ?? null,
@@ -857,7 +869,7 @@ export default function CustomerProposalPage() {
         if (body.videoUrl) break;
         await new Promise((resolve) => setTimeout(resolve, 3000));
         const poll = await fetch(`/api/studio/customer-production?projectId=${encodeURIComponent(projectId)}`, { cache: "no-store" });
-        const next = (await poll.json()) as { ok?: boolean; status?: string; videoUrl?: string | null; code?: string };
+        const next = (await poll.json()) as { ok?: boolean; status?: string; phase?: string; videoUrl?: string | null; code?: string };
         if (next.status === "awaiting_first_approval" || next.status === "awaiting_final_approval" || next.status === "needs_review") {
           setSimulationNote(next.status === "needs_review"
             ? (en ? "Production needs a review before it can continue." : "De productie vraagt eerst een beoordeling voordat hij verder kan.")
@@ -883,7 +895,7 @@ export default function CustomerProposalPage() {
           setSimulating(false);
           return;
         }
-        setSimulationNote(en ? "Production is running." : "De productie loopt.");
+        setSimulationNote(photoMotionPhaseLabel(next.phase, en));
       }
       setSimulationNote(en ? "Production is still running. Open the project to follow it." : "De productie loopt nog. Open het project om verder te kijken.");
       setSimulating(false);
@@ -1804,6 +1816,22 @@ export default function CustomerProposalPage() {
                 <li key={question}>{question}</li>
               ))}
             </ul>
+          ) : null}
+          {plan?.preset?.recipe?.questions?.length ? (
+            <section className="s2-stack" aria-label={en ? "Personalise this preset" : "Personaliseer deze preset"}>
+              <p>{en ? "Choose only what matters for this preset, or let Studio decide." : "Kies alleen wat voor deze preset telt, of laat Studio kiezen."}</p>
+              {plan.preset.recipe.questions.map((question) => (
+                <div key={question.id} className="s2-chips">
+                  <strong>{en ? question.en : question.nl}</strong>
+                  {question.choices.map((choice) => (
+                    <button key={choice.id} type="button" className="s2-quiet" onClick={() => {
+                      setConfirmed(false);
+                      writeThread([...messages, `${en ? question.en : question.nl}: ${en ? choice.en : choice.nl}`]);
+                    }}>{en ? choice.en : choice.nl}</button>
+                  ))}
+                </div>
+              ))}
+            </section>
           ) : null}
           {!plan?.localMontage ? <><ul>
             {proposal.costs.map((line) => (

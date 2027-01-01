@@ -44,7 +44,10 @@ export function writeHomePicks(picks: LibraryPick[]) {
 }
 
 function Thumb({ item }: { item: LibraryItem }) {
-  if (item.previewUrl && item.kind !== "video" && item.kind !== "audio") {
+  if (item.previewUrl && item.kind !== "audio") {
+    if (item.kind === "video") {
+      return <video src={item.previewUrl} muted playsInline preload="metadata" />;
+    }
     // Private previews intentionally keep their existing authenticated URL.
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={item.previewUrl} alt="" loading="lazy" decoding="async" />;
@@ -359,7 +362,7 @@ export function LibraryPicker({
           {items.slice(0, 40).map((item) => (
             <button key={item.key} type="button" className="s2-card s2-pick" aria-pressed={selectedIds?.includes(item.id)} onClick={() => onUse(item)}>
               <div className="s2-vis s2-thumb"><Thumb item={item} /></div>
-              <div className="s2-cap"><strong>{item.name}</strong></div>
+              <div className="s2-cap"><strong>{item.name}</strong>{item.subtitle ? <span className="s2-muted">{item.subtitle}</span> : null}</div>
             </button>
           ))}
         </div>

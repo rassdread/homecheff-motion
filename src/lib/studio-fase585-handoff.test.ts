@@ -43,7 +43,8 @@ test("preset opens an isolated conversation with selected private media and its 
     assert.equal(storage.getItem(STUDIO_SELECTION_KEY), null);
     assert.equal(storage.getItem(STUDIO_HOME_PICKS_KEY), null);
     assert.equal(parseCustomerThread(storage.getItem(customerThreadStorageKey(null, oldSession)))[0]?.text, "Old chat");
-    assert.match(parseCustomerThread(storage.getItem(customerThreadStorageKey(null)))[0]?.text ?? "", /doelpuntviering.*bijgevoegde foto/);
+    assert.match(parseCustomerThread(storage.getItem(customerThreadStorageKey(null)))[0]?.text ?? "", /doelpuntviering[\s\S]*bijgevoegde foto/);
+    assert.match(parseCustomerThread(storage.getItem(customerThreadStorageKey(null)))[0]?.text ?? "", /Viering: Armen wijd/);
     const cards = readChatMedia(storage, studioChatSessionKey("hc-studio-chat-media"));
     assert.deepEqual(cards.map(({ assetId, previewUrl, role }) => [assetId, previewUrl, role]), [
       ["photo1", "/api/studio/library/media/photo1", undefined],

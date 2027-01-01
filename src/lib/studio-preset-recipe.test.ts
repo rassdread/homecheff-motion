@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { studioPresetCards } from "@/lib/studio-preset-catalog";
+import { studioPresetProposal } from "@/lib/studio-preset-proposal";
+import { quoteStudioPresetRecipe, readPresetChoices, studioPresetRecipe } from "@/lib/studio-preset-recipe";
+
+test("all 65 active presets share one executable recipe contract", () => {
+  const intro = process.env.STUDIO_INTRO_PRICING_V567C;
+  process.env.STUDIO_INTRO_PRICING_V567C = "on";
+  try {
+    const active = studioPresetCards().filter((card) => studioPresetProposal(card.id)?.orderable);
+    assert.equal(active.length, 65);
+    for (const card of active) {
+      const recipe = studioPresetRecipe(card.id);
+      const quote = quoteStudioPresetRecipe(card.id);
+      assert.ok(recipe, card.id);
+      assert.equal(recipe?.seconds, 8);
+      assert.equal(recipe?.preparePlate, true);
+      assert.ok((recipe?.questions.length ?? 0) >= 3);
+      assert.ok(recipe?.questions.every((question) => question.choices.some((choice) => choice.id === "studio")));
+      assert.equal(quote?.totalHc, studioPresetProposal(card.id)?.checkoutHc);
+      assert.ok((quote?.totalHc ?? 0) >= 79);
+      assert.equal(quote?.lines.some((line) => line.action === "image_generation"), true);
+    }
+    const goal = studioPresetRecipe("goal_celebration");
+    assert.equal(goal?.title, "Doelpunt vieren");
+    assert.ok(goal?.questions.some((question) => question.id === "celebration"));
+    assert.match(goal?.generatedAmbience?.prompt ?? "", /crowd/i);
+    const choices = readPresetChoices(goal!, ["Viering: Knieslide", "Geluid: Beide", "Camera: Laat Studio kiezen"]);
+    assert.equal(choices.celebration, "slide");
+    assert.equal(choices.sound, "both");
+    assert.equal(choices.camera, "follow");
+    assert.equal(quoteStudioPresetRecipe("goal_celebration", ["Geluid: Muziek"])?.totalHc, 87);
+  } finally {
+    if (intro === undefined) delete process.env.STUDIO_INTRO_PRICING_V567C;
+    else process.env.STUDIO_INTRO_PRICING_V567C = intro;
+  }
+});

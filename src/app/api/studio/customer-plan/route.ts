@@ -17,6 +17,7 @@ import { chatExecutionUnavailable, legacyChatExecution } from "@/lib/studio-chat
 import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
 import { chatPhotoReference, quoteChatPhotoMotion } from "@/server/studio/chat-photo-motion-quote";
 import { presetFollowUpBlocked, presetOrderSummary, presetOrderUnavailable, presetStartImage, studioPresetProposal } from "@/lib/studio-preset-proposal";
+import { quoteStudioPresetRecipe } from "@/lib/studio-preset-recipe";
 import { chatOwnedMontageRequest, planOwnedMontage, type OwnedMontageRequest } from "@/lib/studio-owned-montage";
 import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
 import { matchOwnedEpisodeLibrary } from "@/server/studio/customer-library-match";
@@ -208,17 +209,20 @@ export async function POST(request: Request) {
           throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
         }
         await assertLiveReleaseCompatible({ chatPhotoMotionQueue: true });
-        const quote = await quoteChatPhotoMotion({ ownerId, messages, reference, locale, presetId });
+        const quote = await quoteChatPhotoMotion({ ownerId, messages, reference, locale, presetId, references: accepted });
+        const quoted = quoteStudioPresetRecipe(presetId, thread);
         livePriceHc = quote.priceHc;
         photoMotionQuote = { hash: quote.hash, reference };
         proposal.totalKnown = true;
         proposal.totalHc = quote.priceHc;
+        proposal.seconds = preset?.seconds ?? proposal.seconds;
+        proposal.summary = preset ? presetOrderSummary({ ...preset, checkoutHc: quote.priceHc, recipe: quoted?.recipe ? { ...quoted.recipe, generatedAmbience: quoted.ambience } : preset.recipe }, locale === "en") : proposal.summary;
+        proposal.scenes = preset?.beats.map((beat) => `${beat.title}: ${beat.motion}`) ?? proposal.scenes;
         proposal.questions = [];
         proposal.referencePlan = null;
-        proposal.costs = [
-          { id: "preset-motion", action: "motion_render_5s_1080p_turbo", status: "priced", hc: quote.priceHc, proposalHc: null, executed: false },
-          { id: "preset-montage", action: "montage_local", status: "priced", hc: 0, proposalHc: null, executed: false },
-        ];
+        proposal.costs = (quoted?.lines ?? []).map((line) => ({
+          id: line.id, action: line.action, status: "priced" as const, hc: line.hc, proposalHc: null, executed: false,
+        }));
         publicQuoteUnavailable = null;
       } else if (proposal.basicAction?.kind === "image_to_video") {
         const reference = raw.length === 1 && accepted.length === 1 && merged.length === 1 ? chatPhotoReference(raw[0]) : null;

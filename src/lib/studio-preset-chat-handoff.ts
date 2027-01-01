@@ -5,6 +5,7 @@ import { startFreshProductionSession, studioChatSessionKey } from "@/lib/studio-
 import { writeChatMedia, type ChatMediaCard } from "@/lib/studio-chat-media";
 import { customerLibraryMediaUrl } from "@/lib/studio-media-classification";
 import type { StudioPresetCard } from "@/lib/studio-preset-catalog";
+import { presetDefaultMessage, studioPresetRecipe } from "@/lib/studio-preset-recipe";
 
 export type PresetUpload = { field: string; assetId: string; fileName: string };
 export type PresetChatAsset = { id: string; title: string; mimeType: string | null; durationSeconds?: number | null };
@@ -32,6 +33,7 @@ export function presetChatHandoff(input: {
   uploads: PresetUpload[];
   assets: PresetChatAsset[];
   en: boolean;
+  personalize?: boolean;
 }): { presetId: string; message: string; media: ChatMediaCard[] } | null {
   const { preset, en } = input;
   const assets = new Map(input.assets.map((asset) => [asset.id, asset]));
@@ -59,7 +61,12 @@ export function presetChatHandoff(input: {
       : `Ik wil een video maken met de preset ${preset.title}. ${preset.description}.`;
   const title = input.title.trim() !== preset.title ? input.title.trim() : "";
   const business = input.businessName.trim();
-  const message = [idea, title ? `${en ? "Title" : "Titel"}: ${title}` : "", business ? `${en ? "Business" : "Bedrijf"}: ${business}` : ""].filter(Boolean).join("\n");
+  const recipe = studioPresetRecipe(preset.id);
+  const defaults = recipe && !input.personalize ? presetDefaultMessage(recipe, en) : "";
+  const ask = recipe && input.personalize
+    ? (en ? "Ask me the short personalisation questions for this preset before the final price." : "Stel eerst de korte personalisatievragen van deze preset, vóór de definitieve prijs.")
+    : "";
+  const message = [idea, defaults, ask, title ? `${en ? "Title" : "Titel"}: ${title}` : "", business ? `${en ? "Business" : "Bedrijf"}: ${business}` : ""].filter(Boolean).join("\n");
   return { presetId: preset.id, message, media };
 }
 

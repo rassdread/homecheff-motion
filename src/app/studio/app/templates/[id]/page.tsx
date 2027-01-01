@@ -46,6 +46,7 @@ function PresetTemplate({ id }: { id: string }) {
   const presetPlan = studioPresetProposal(id);
   const comingSoon = studioPresetIsComingSoon(id);
   const [balance, setBalance] = useState<number | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
   useEffect(() => {
     void fetch("/api/me/hc-wallet", { cache: "no-store" })
@@ -80,7 +81,7 @@ function PresetTemplate({ id }: { id: string }) {
     const errors: string[] = [];
     for (const file of selected) {
       try {
-        const asset = await uploadStudioLibraryMedia(file, () => undefined, en);
+        const asset = await uploadStudioLibraryMedia(file, (percentage) => setUploadProgress(Math.round(percentage)), en);
         const item = { field, assetId: asset.id, fileName: file.name };
         setUploads((current) => current.some((row) => row.assetId === item.assetId && row.field === field) ? current : [...current, item]);
       } catch {
@@ -88,10 +89,11 @@ function PresetTemplate({ id }: { id: string }) {
       }
     }
     setPendingUploads((current) => current - 1);
+    setUploadProgress(null);
     setNote(errors.length ? `${en ? "Could not save" : "Opslaan is niet gelukt voor"}: ${errors.join(", ")}.` : en ? "Files saved." : "Bestanden opgeslagen.");
   }
 
-  async function continueInChat() {
+  async function continueInChat(personalize = false) {
     if (!preset || continuing || pendingUploads) return;
     setContinuing(true);
     try {
@@ -103,7 +105,7 @@ function PresetTemplate({ id }: { id: string }) {
         const { asset } = await response.json() as { asset?: PresetChatAsset & { ownerId?: string } };
         return asset?.id === assetId && asset.ownerId === user.id ? asset : null;
       }));
-      const handoff = presetChatHandoff({ preset, title, businessName, uploads, assets: assets.filter((asset) => asset !== null), en });
+      const handoff = presetChatHandoff({ preset, title, businessName, uploads, assets: assets.filter((asset) => asset !== null), en, personalize });
       if (!handoff) throw new Error(en ? "A selected file is no longer available or does not match the field. Remove or replace it to continue." : "Een geselecteerd bestand is niet meer beschikbaar of past niet bij het veld. Verwijder of vervang het om verder te gaan.");
       bindStudioOwnerId(user.id);
       router.push(startPresetChat(handoff));
@@ -125,6 +127,17 @@ function PresetTemplate({ id }: { id: string }) {
         <button type="button" className="s2-quiet" disabled={continuing} onClick={() => setPicking(field)}>
           {en ? `Choose from library: ${field}` : `Kies uit bibliotheek: ${field}`}
         </button>
+        {uploads.filter((item) => item.field === field).map((item) => (
+          <p key={`${item.field}:${item.assetId}`} className="s2-muted">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/api/studio/library/media/${encodeURIComponent(item.assetId)}`} alt="" width={72} height={72} style={{ objectFit: "contain", background: "#eef6ef" }} />
+            {item.fileName}{" "}
+            <button type="button" className="s2-quiet" disabled={continuing} onClick={() => {
+              setUploads((current) => current.filter((row) => row.assetId !== item.assetId || row.field !== item.field));
+              setFiles((current) => current.filter((name) => name !== item.fileName));
+            }}>{en ? "Remove" : "Verwijderen"}</button>
+          </p>
+        ))}
       </div>
     );
   }
@@ -157,10 +170,14 @@ function PresetTemplate({ id }: { id: string }) {
         <summary>Optionele uploads</summary>
         {preset.optionalUploads.length === 0 ? <p>Geen optionele upload.</p> : preset.optionalUploads.map(uploadField)}
       </details>
+      {uploadProgress != null ? <p role="status">{en ? `Uploading ${uploadProgress}%` : `Uploaden ${uploadProgress}%`}</p> : null}
       {uploads.length || files.length ? (
         <ul>
           {uploads.map((item) => (
-            <li key={`${item.field}:${item.assetId}`}>{item.field}: {item.fileName} <button type="button" className="s2-quiet" disabled={continuing} onClick={() => {
+            <li key={`${item.field}:${item.assetId}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/api/studio/library/media/${encodeURIComponent(item.assetId)}`} alt="" width={72} height={72} style={{ objectFit: "contain", background: "#eef6ef" }} />
+              {item.field}: {item.fileName} <button type="button" className="s2-quiet" disabled={continuing} onClick={() => {
               setUploads((current) => current.filter((row) => row.assetId !== item.assetId || row.field !== item.field));
               setFiles((current) => current.filter((name) => name !== item.fileName));
             }}>Verwijderen</button></li>
@@ -178,7 +195,8 @@ function PresetTemplate({ id }: { id: string }) {
       <p className="s2-muted">Lokale tekst, volgorde en bestaande muziek zijn inbegrepen. Nieuwe AI-onderdelen kosten HC. Productie start pas na een zichtbare kostenbevestiging in de chat.</p>
       <div className="s2-actions">
         <button className="s2-quiet" type="button" disabled={pendingUploads > 0 || continuing} onClick={() => { window.localStorage.setItem(storageKey, JSON.stringify({ title, businessName, files, uploads })); setSaved(true); }}>Opslaan</button>
-        <button className="s2-primary" type="button" disabled={pendingUploads > 0 || continuing} onClick={() => void continueInChat()}>{en ? "Continue in Studio chat" : "Verder in de Studio-chat"}</button>
+        <button className="s2-primary" type="button" disabled={pendingUploads > 0 || continuing || comingSoon} onClick={() => void continueInChat(false)}>{en ? "Make with defaults" : "Direct maken"}</button>
+        <button className="s2-quiet" type="button" disabled={pendingUploads > 0 || continuing || comingSoon} onClick={() => void continueInChat(true)}>{en ? "Personalise in chat" : "Personaliseren in de chat"}</button>
       </div>
       {saved ? <p>Template is lokaal opgeslagen en kan opnieuw worden geopend.</p> : null}
       {note ? <p role="status">{note}</p> : null}

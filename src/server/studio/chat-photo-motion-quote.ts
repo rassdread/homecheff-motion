@@ -2,9 +2,10 @@ import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { downloadStudioMedia, isPrivateBlobConfigured, isPrivateBlobUrl } from "@/lib/vercel-blob-config";
 import { buildCustomerProposal, type ProposalReference } from "@/lib/studio-2-customer-proposal";
-import { quoteCompletePresetHc, quoteMotionProjectHc } from "@/lib/studio-production-price-catalog";
+import { quoteMotionProjectHc } from "@/lib/studio-production-price-catalog";
 import { detectMotionActionPresetFromMessage } from "@/lib/motion-action-presets";
-import { presetFollowUpBlocked, presetMotionPrompt, studioPresetProposal } from "@/lib/studio-preset-proposal";
+import { presetFollowUpBlocked, studioPresetProposal } from "@/lib/studio-preset-proposal";
+import { presetFreeText, presetPlatePrompt, presetRecipeMotionPrompt, quoteStudioPresetRecipe } from "@/lib/studio-preset-recipe";
 import type { PresetSoundtrack } from "@/lib/studio-preset-soundtrack";
 import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
 
@@ -69,6 +70,11 @@ export type ChatPhotoMotionQuote = {
   hash: string;
   presetId?: string;
   soundtrack?: PresetSoundtrack | null;
+  preparePlate?: boolean;
+  platePrompt?: string;
+  extraImageIds?: string[];
+  ambiencePrompt?: string | null;
+  title?: string;
 };
 
 export function chatPhotoReference(raw: unknown): ProposalReference | null {
@@ -86,10 +92,11 @@ export async function quoteChatPhotoMotion(input: {
   reference: ProposalReference;
   locale: "nl" | "en";
   presetId?: string | null;
+  references?: ProposalReference[];
 }): Promise<ChatPhotoMotionQuote> {
   const { ownerId, messages, reference, locale } = input;
   const presetId = typeof input.presetId === "string" ? input.presetId.trim() : "";
-  if (presetId) return quoteChatPresetMotion({ ownerId, messages, reference, locale, presetId });
+  if (presetId) return quoteChatPresetMotion({ ownerId, messages, reference, locale, presetId, references: input.references ?? [reference] });
   if (messages.some((message) => detectMotionActionPresetFromMessage(message))) throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
   const proposal = buildCustomerProposal({ messages, references: [reference], locale });
   const action = proposal.basicAction;
@@ -114,19 +121,39 @@ async function quoteChatPresetMotion(input: {
   reference: ProposalReference;
   locale: "nl" | "en";
   presetId: string;
+  references: ProposalReference[];
 }): Promise<ChatPhotoMotionQuote> {
   const preset = studioPresetProposal(input.presetId);
-  const recipe = presetMotionPrompt(input.presetId);
-  if (!preset?.orderable || !recipe || !preset.seconds || preset.checkoutHc == null) throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
+  const quoted = quoteStudioPresetRecipe(input.presetId, input.messages);
+  const recipe = quoted?.recipe;
+  const promptBody = recipe && quoted ? presetRecipeMotionPrompt(recipe, quoted.choices) : null;
+  if (!preset?.orderable || !recipe || !promptBody || !preset.seconds || preset.checkoutHc == null || !quoted) throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
   if (presetFollowUpBlocked(input.messages, input.locale)) throw new Error("EXACT_OUTPUT_UNAVAILABLE");
-  const prompt = [recipe, ...input.messages.map((message) => message.trim()).filter(Boolean)].join("\n");
+  const prompt = [promptBody, ...presetFreeText(recipe, input.messages)].join("\n");
   if (input.messages.join("\n").length > 15_000 || prompt.length > 20_000) throw new Error("EXACT_OUTPUT_UNAVAILABLE");
-  const priceHc = quoteCompletePresetHc();
-  if (!priceHc || priceHc !== preset.checkoutHc) throw new Error("PRICE_REQUIRED");
+  const priceHc = quoted.totalHc;
+  if (!priceHc) throw new Error("PRICE_REQUIRED");
   const source = await privateChatPhoto(input.ownerId, input.reference.id);
-  const soundtrack = preset.delivery === "complete" ? preset.soundtrack : null;
-  if (preset.delivery === "complete" && !soundtrack) throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
-  const contract = { imageId: input.reference.id, sourceHash: source.sourceHash, prompt, durationSeconds: preset.seconds, priceHc, presetId: preset.id, soundtrack };
+  const extraImageIds = input.references
+    .filter((item) => item.kind === "image" && item.id !== input.reference.id && (item.role === "outfit" || item.role === "product" || item.role === "reference"))
+    .map((item) => item.id);
+  for (const id of extraImageIds) await privateChatPhoto(input.ownerId, id);
+  const soundtrack = quoted.soundtrack;
+  if (preset.delivery === "complete" && !soundtrack && !quoted.ambience) throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
+  const contract = {
+    imageId: input.reference.id,
+    sourceHash: source.sourceHash,
+    prompt,
+    durationSeconds: preset.seconds,
+    priceHc,
+    presetId: preset.id,
+    soundtrack,
+    preparePlate: recipe.preparePlate,
+    platePrompt: presetPlatePrompt(recipe, quoted.choices),
+    extraImageIds,
+    ambiencePrompt: quoted.ambience?.prompt ?? null,
+    title: recipe.title,
+  };
   const hash = createHash("sha256").update(JSON.stringify(["chat-photo-motion-v1", input.ownerId, contract])).digest("hex");
-  return { imageId: contract.imageId, sourceHash: contract.sourceHash, prompt, durationSeconds: preset.seconds, priceHc, hash, presetId: preset.id, soundtrack };
+  return { ...contract, hash };
 }

@@ -174,7 +174,15 @@ export async function POST(request: Request) {
           const reference = chatPhotoReference(order.reference);
           if (!reference || order.consent !== true || !isHcCentralAdapterReady()) return failure(new Error("MOTION_CONFIRMATION_REQUIRED"));
           await assertLiveReleaseCompatible({ chatPhotoMotionQueue: true });
-          const quote = await quoteChatPhotoMotion({ ownerId: user.id, messages, reference, locale: order.locale === "en" ? "en" : "nl", presetId: typeof body.presetId === "string" ? body.presetId : null });
+          const quote = await quoteChatPhotoMotion({
+            ownerId: user.id, messages, reference, locale: order.locale === "en" ? "en" : "nl",
+            presetId: typeof body.presetId === "string" ? body.presetId : null,
+            references: Array.isArray(body.references) ? body.references.flatMap((item) => {
+              if (!item || typeof item !== "object") return [];
+              const row = item as { kind?: unknown; id?: unknown; role?: unknown };
+              return row.kind === "image" && typeof row.id === "string" ? [{ kind: "image" as const, id: row.id, role: typeof row.role === "string" ? row.role as "outfit" | "product" | "reference" | "start" : undefined }] : [];
+            }) : [reference],
+          });
           if (quote.hash !== body.quoteHash || quote.priceHc !== approvedMaxHc) return failure(new Error("QUOTE_CHANGED"));
           return NextResponse.json(await enqueueChatPhotoMotion(user.id, quote), { status: 202 });
         } catch (error) {

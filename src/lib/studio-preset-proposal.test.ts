@@ -16,10 +16,10 @@ test("prepared presets keep their recipe, and only reliable one-photo presets ar
     ]);
     const goal = studioPresetProposal("goal_celebration");
     assert.equal(goal?.seconds, 8);
-    assert.equal(goal?.checkoutHc, 79);
+    assert.equal(goal?.checkoutHc, 98);
     const introOffCheckout = process.env.STUDIO_INTRO_PRICING_V567C;
     delete process.env.STUDIO_INTRO_PRICING_V567C;
-    assert.equal(studioPresetProposal("goal_celebration")?.checkoutHc, 99);
+    assert.equal(studioPresetProposal("goal_celebration")?.checkoutHc, 122);
     process.env.STUDIO_INTRO_PRICING_V567C = introOffCheckout;
     assert.equal(goal?.catalogHc, 264);
     assert.equal(goal?.delivery, "complete");
@@ -30,7 +30,8 @@ test("prepared presets keep their recipe, and only reliable one-photo presets ar
     assert.equal(studioPresetProposal("goal_celebration")?.delivery, "complete");
     process.env.STUDIO_INTRO_PRICING_V567C = introOff;
     assert.match(presetMotionPrompt("goal_celebration") ?? "", /football stadium|football pitch/);
-    assert.match(presetMotionPrompt("goal_celebration") ?? "", /PRESET STORYBOARD/);
+    assert.match(presetMotionPrompt("goal_celebration") ?? "", /Duration exactly 8 seconds/);
+    assert.match(presetMotionPrompt("goal_celebration") ?? "", /matching sport kit/);
     assert.equal(studioPresetIsComingSoon("score_goal"), true);
     assert.equal(studioPresetIsComingSoon("goal_celebration"), false);
     assert.equal(presetFollowUpBlocked(["Ik wil een video van een doelpuntviering in een voetbalstadion, met de persoon op mijn bijgevoegde foto."]), null);
