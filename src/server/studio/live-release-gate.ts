@@ -9,7 +9,7 @@ import { fetchWorkerVideoHealth } from "@/lib/video-worker-client";
 import { assessReleaseCompatibility, STUDIO_RELEASE_CONTRACT } from "@/lib/studio-release-compatibility";
 import { activeActionHc } from "@/lib/studio-production-price-catalog";
 
-export async function assertLiveReleaseCompatible(options?: { localMontageQueue?: boolean; customerPaidQueue?: boolean; chatPhotoMotionQueue?: boolean }): Promise<void> {
+export async function assertLiveReleaseCompatible(options?: { productScenes?: boolean; localMontageQueue?: boolean; customerPaidQueue?: boolean; chatPhotoMotionQueue?: boolean }): Promise<void> {
   if (!isVideoRenderWorkerMode()) {
     if (options?.customerPaidQueue || options?.chatPhotoMotionQueue) throw new Error("WORKER_CONTRACT_MISSING");
     if (options?.localMontageQueue && (process.env.VERCEL || process.env.LIVE_PRODUCTION_POLLER === "0")) {
@@ -31,6 +31,9 @@ export async function assertLiveReleaseCompatible(options?: { localMontageQueue?
     frontendCatalog1080pHc: activeActionHc("motion_render_5s_1080p_turbo"),
     workerCatalog1080pHc: worker?.catalog1080pHc ?? null,
   });
+  if (options?.productScenes && (!/^[a-f0-9]{40}$/i.test(frontend.commitSha ?? "") || frontend.commitSha !== worker?.sourceCommitSha)) {
+    throw new Error("WORKER_CONTRACT_MISSING");
+  }
   if (!verdict.ok) {
     throw new Error(verdict.code);
   }

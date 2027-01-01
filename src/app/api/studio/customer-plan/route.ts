@@ -1,3 +1,5 @@
+import { assertProductBudget, quoteProducts } from "@/server/studio/product-commercial-handoff";
+import { productCommercialRequest, productPreview } from "@/lib/studio-product-commercial";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { buildChatPriceInsight } from "@/lib/studio-chat-price-insight";
@@ -40,14 +42,15 @@ const KINDS = new Set(["character", "image", "video", "audio", "location", "bran
 const MEDIA_ROLES = ["edit", "reference", "product", "outfit", "start", "middle", "end"] as const;
 type RawRef = { kind?: unknown; id?: unknown; name?: unknown; role?: unknown; segment?: unknown; variantId?: unknown };
 
-function asReference(ref: RawRef): ProposalReference | null {
+function asReference(ref: RawRef, bindProducts: boolean): ProposalReference | null {
   if (!ref || typeof ref !== "object") return null;
   const kind = typeof ref.kind === "string" ? ref.kind : "";
   const id = typeof ref.id === "string" ? ref.id.trim() : "";
   if (!KINDS.has(kind) || !id) return null;
   const role = MEDIA_ROLES.find((value) => value === ref.role);
   const frame = role === "start" || role === "middle" || role === "end";
-  const segment = frame && typeof ref.segment === "number" && Number.isInteger(ref.segment) && ref.segment >= 1 && ref.segment <= 99 ? ref.segment : frame ? 1 : undefined;
+  const product = bindProducts && kind === "image" && (role === "product" || role === "reference" || ref.role == null);
+  const segment = (frame || product) && typeof ref.segment === "number" && Number.isInteger(ref.segment) && ref.segment >= 1 && ref.segment <= 99 ? ref.segment : frame ? 1 : undefined;
   const variantId = kind === "character" && typeof ref.variantId === "string" ? ref.variantId : undefined;
   return { kind: kind as ProposalReference["kind"], id, name: typeof ref.name === "string" ? ref.name : undefined, role, segment, variantId };
 }
@@ -57,7 +60,8 @@ export async function POST(request: Request) {
   const messages = Array.isArray(body?.messages) ? body.messages.filter((item: unknown): item is string => typeof item === "string" && item.trim().length > 0) : [];
   const locale = body?.locale === "en" ? "en" : "nl";
   const raw = Array.isArray(body?.references) ? (body.references as RawRef[]) : [];
-  const parsed = raw.map(asReference).filter((item): item is ProposalReference => item != null);
+  const bindProducts = !body?.presetId && !body?.conceptId && !body?.ownedMontage && productCommercialRequest(messages, raw);
+  const parsed = raw.map(r => asReference(r, bindProducts)).filter((item): item is ProposalReference => item != null);
   const accepted: ProposalReference[] = [];
   let rejected: ProposalReference[] = [];
   let loginRequired = false;
@@ -89,14 +93,44 @@ export async function POST(request: Request) {
     ? body.cast.filter((item: { name?: unknown; kind?: unknown }) => item && typeof item.name === "string" && (item.kind === "woman" || item.kind === "man" || item.kind === "mascot"))
     : undefined;
   const music = intent.parts.includes("remove_music") ? null : parseSelectedMusic(body?.music ? JSON.stringify(body.music) : null);
-  const proposal = buildCustomerProposal({
+  const productRequest = bindProducts && !brief;
+  const initial = buildCustomerProposal({
     messages: thread,
-    references: merged,
+    references: productRequest ? accepted : merged,
     locale,
     memory: parseCustomerMemory(body?.memory ? JSON.stringify(body.memory) : null),
     cast,
     musicSeconds: music ? clipSeconds(music) : null,
   });
+  const preview = productRequest && raw.length === accepted.length && !music &&
+    raw.every((r, i) => (r.role == null || r.role === accepted[i]?.role) && (r.segment == null || r.segment === accepted[i]?.segment))
+    ? productPreview(initial, thread, accepted, locale === "en") : null;
+  const proposal = preview ?? initial;
+  let productQuote: Awaited<ReturnType<typeof quoteProducts>> | null = null;
+  let productBlock = !productRequest ? null : locale === "en"
+    ? "Preview only. Check the four private images, requested options and worker availability."
+    : "Alleen een voorstel. Controleer de vier privéfoto’s, de gekozen opties en de beschikbaarheid van de worker.";
+  if (preview && ownerId && !(user instanceof NextResponse) && user.isActive && body?.quoteForPublicChat === true && isHcCentralAdapterReady()) {
+    try {
+      assertProductBudget();
+      await assertLiveReleaseCompatible({ customerPaidQueue: true, productScenes: true });
+      productQuote = await quoteProducts(ownerId, thread, accepted, locale === "en");
+      proposal.totalKnown = proposal.confirmable = true;
+      proposal.totalHc = productQuote.quote.totalHc;
+      productBlock = null;
+    } catch (error) {
+      if (error instanceof Error && error.message === "BUDGET_EXCEEDED") {
+        productBlock = locale === "en" ? "The four scenes exceed the production budget. No order has been placed." : "De vier scènes overschrijden het productiebudget. Er is niets besteld.";
+      } else if (error instanceof Error && error.message === "PRICE_REQUIRED") {
+        productBlock = locale === "en" ? "A production step has no HC price." : "Een productiestap heeft nog geen HC-prijs.";
+      }
+    }
+  }
+  if (productBlock) {
+    proposal.confirmable = proposal.totalKnown = false;
+    proposal.basicAction = null;
+    proposal.questions = [productBlock];
+  }
   const basicScope = proposal.deliverable === "music" || proposal.singleScene;
   const musicStoryboard = music && !basicScope
     ? planMusicStoryboard({
@@ -148,11 +182,11 @@ export async function POST(request: Request) {
     }
   }
   let insight = buildChatPriceInsight({ proposal, availableHc });
-  let livePriceHc: number | null = null;
+  let livePriceHc: number | null = productQuote?.quote.totalHc ?? null;
   let photoMotionQuote: { hash: string; reference: ProposalReference } | null = null;
   let localMontage: OwnedMontageRequest | null = null;
   const compoundEdit = intent.workflow === "edit_video" && intent.keepExistingPicture && intent.parts.includes("voice_over");
-  let publicQuoteUnavailable = proposal.deliverable === "music" && !proposal.basicAction
+  let publicQuoteUnavailable = productRequest ? productBlock : (proposal.deliverable === "music" && !proposal.basicAction
     ? (proposal.questions[0] ?? (locale === "en" ? "This one-shot request needs more than a single image-to-video action." : "Deze opdracht vraagt meer dan één image-to-video-actie."))
     : compoundEdit
     ? (locale === "en" ? "This combined timeline edit is available as a proposal only. The public production button cannot run it." : "Deze gecombineerde tijdlijnbewerking is alleen beschikbaar als voorstel. De publieke productieknop kan haar niet uitvoeren.")
@@ -160,7 +194,7 @@ export async function POST(request: Request) {
       ? (locale === "en" ? "The public production button cannot lock the original bottle as a reference. Catalog rates are shown for planning only." : "De publieke productieknop kan de originele flacon niet als vaste referentie gebruiken. De catalogusprijzen zijn alleen bedoeld voor het voorstel.")
       : intent.perfumeCommercial && proposal.questions.length > 0
         ? (locale === "en" ? "A required product or character reference is missing." : "De benodigde product- of personagereferentie ontbreekt nog.")
-        : null;
+        : null);
   if (ownerId && body?.quoteForPublicChat === true && body?.ownedMontage === true && raw.length === accepted.length) {
     const montage = chatOwnedMontageRequest(thread, accepted);
     const capability = getStudioCapability("montage_local");
@@ -217,7 +251,7 @@ export async function POST(request: Request) {
     }
     if (proposal.interpretation) proposal.interpretation = { ...proposal.interpretation, summary: proposal.summary };
   }
-  if (ownerId && body?.quoteForPublicChat === true && thread.length > 0 && !publicQuoteUnavailable && !localMontage) {
+  if (!productRequest && ownerId && body?.quoteForPublicChat === true && thread.length > 0 && !publicQuoteUnavailable && !localMontage) {
     try {
       if (presetId) {
         const followUp = preset ? presetFollowUpBlocked(thread, locale) : null;
@@ -322,7 +356,7 @@ export async function POST(request: Request) {
     message: thread.at(-1) ?? "",
     present: { messages: thread, library: merged },
   });
-  const universal = basicScope
+  const universal = productRequest ? { ...universalPlan, capability: null, hc: livePriceHc, executionAvailable: !!productQuote, requiresApproval: true, missing: proposal.questions, replyNl: [proposal.summary, productBlock].filter(Boolean).join(" ") } : basicScope
     ? { ...universalPlan, capability: getStudioCapability(proposal.deliverable === "music" ? "music_generation" : "motion_render"), missing: proposal.questions, hc: proposal.basicAction?.hc ?? null, requiresApproval: true, ...(!proposal.basicAction || publicQuoteUnavailable ? { executionAvailable: false as const } : {}), replyNl: [proposal.summary, publicQuoteUnavailable].filter(Boolean).join(" ") }
     : compoundEdit || intent.perfumeCommercial
     ? { ...universalPlan, capability: null, missing: [], hc: insight.totalHc, requiresApproval: true, ...(publicQuoteUnavailable ? { executionAvailable: false as const } : {}), replyNl: [proposal.summary, publicQuoteUnavailable].filter(Boolean).join(" ") }
@@ -347,7 +381,7 @@ export async function POST(request: Request) {
   if (/(rasta)/i.test(requestText) && /(realist|fotorealist|mens)/i.test(requestText) && convertedPortrait("Rasta")) {
     proposal.questions.push("RASTA Realistisch staat al in de bibliotheek. Toon dat bestaande portret eerst. Er start geen nieuwe generatie.");
   }
-  if (/\beva\b/i.test(requestText) && !memoryNames.some((name) => /\beva\b/i.test(name))) {
+  if (!productRequest && /\beva\b/i.test(requestText) && !memoryNames.some((name) => /\beva\b/i.test(name))) {
     proposal.questions.push("Eva staat nog niet als personage in de bibliotheek. Ik stel eerst een stem en, als zij in beeld komt, een referentie voor. Er start nog geen betaalde generatie.");
   }
   const filmBudgets = isAffiliateFilmBrief(requestText)
@@ -371,7 +405,15 @@ export async function POST(request: Request) {
     presetId: presetId || null,
     hasPhoto: accepted.some((item) => item.kind === "image" || item.kind === "character"),
   });
-  if (!chatTurn.readyForProposal) {
+  if (preview) {
+    chatTurn.readyForProposal = true;
+    chatTurn.kind = "ready";
+    chatTurn.reply = preview.summary;
+    conversation.summary = preview.summary;
+    conversation.cards = [];
+    conversation.qc = [];
+    conversation.followUpQuestion = productBlock ?? "";
+  } else if (!chatTurn.readyForProposal) {
     conversation.summary = chatTurn.reply;
     conversation.cards = [];
     conversation.qc = [];
@@ -392,11 +434,12 @@ export async function POST(request: Request) {
     message: findIdentityGroup(memory?.characters ?? [], latestMessage) ? latestMessage : `${variantHistory}\n${latestMessage}`.trim(),
     characters: memory?.characters ?? [],
   });
-  if (variantTurn.replyNl && !(intent.perfumeCommercial && intent.parts.includes("remove_music"))) proposal.questions.push(variantTurn.replyNl);
-  if (publicQuoteUnavailable && body?.quoteForPublicChat === true) proposal.questions.push(publicQuoteUnavailable);
+  if (!productRequest && variantTurn.replyNl && !(intent.perfumeCommercial && intent.parts.includes("remove_music"))) proposal.questions.push(variantTurn.replyNl);
+  if (!productRequest && publicQuoteUnavailable && body?.quoteForPublicChat === true) proposal.questions.push(publicQuoteUnavailable);
   return NextResponse.json({
     ok: true,
     proposal,
+    ...(productQuote ? { productQuoteHash: productQuote.hash } : {}),
     insight,
     conversation,
     director,

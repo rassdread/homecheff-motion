@@ -53,3 +53,51 @@ test("sound choices change HC without adding ambience to music-only or silent or
     else process.env.STUDIO_INTRO_PRICING_V567C = intro;
   }
 });
+
+import { buildCustomerProposal, type ProposalReference } from "./studio-2-customer-proposal";
+import { planCustomerRun } from "./studio-2-customer-production";
+import { productCommercialRequest, productPreview } from "./studio-product-commercial";
+import { buildChatPriceInsight } from "./studio-chat-price-insight";
+import { legacyChatExecution } from "./studio-chat-execution";
+
+const photos = ["Sneaker", "Burger", "Parfum", "Vaas"].map((name, i) => ({
+  kind: "image" as const, id: "asset-" + (i + 1), name: name + ".jpg", role: "product" as const,
+  segment: i + 1, ownerId: "customer-a", mimeType: "image/jpeg", backingStore: "blob_manifest",
+}));
+const generic = "Maak een zakelijke commercial van 24 seconden met vier gekoppelde productfoto’s en vier verschillende presentatietechnieken.";
+
+for (const brief of [FOUR_PRODUCT_BRIEF, generic]) {
+  test("product photos stay bound in preview and cannot enter an unbound order: " + brief.slice(0, 25), () => {
+    const messages = [brief];
+    const references = [...photos].reverse();
+    const proposal = productPreview(buildCustomerProposal({ messages, references }), messages, references, false);
+    assert.ok(proposal);
+    assert.deepEqual(proposal.shots.map(s => s.seconds), [6, 6, 6, 6]);
+    assert.deepEqual(proposal.shots.map(s => s.productImageId), photos.map(r => r.id));
+    assert.deepEqual(proposal.referencesReceived.map(r => r.segment), [1, 2, 3, 4]);
+    [/dynamische/i, /macro/i, /luxe/i, /ambacht/i].forEach((pattern, i) => assert.match(proposal.shots[i]!.gaze, pattern));
+    assert.ok(proposal.shots.every(s => !s.speech && s.lipsync === "none"));
+    assert.equal(proposal.aspect, "9:16");
+    const insight = buildChatPriceInsight({ proposal });
+    assert.equal(insight.resolution, "1080p");
+    assert.equal(insight.totalHc, null);
+    assert.equal(insight.lipsyncNeeded, 0);
+    const plan = planCustomerRun({ proposal, messages });
+    assert.deepEqual(plan.shots.map(s => s.sources), photos.map(r => [r.id]));
+    assert.ok(plan.shots.every(s => !s.characters.length && !s.speaker));
+    assert.ok(plan.commercialBlocked);
+    assert.equal(plan.payloads.length, 0);
+    assert.equal(legacyChatExecution(messages, references).blocked, "SOURCE_HANDOFF_UNAVAILABLE");
+    assert.equal(productCommercialRequest(messages, []), true);
+  });
+}
+
+test("unassigned photos use selection order, duplicate or invalid bindings fail closed", () => {
+  const messages = [generic];
+  const preview = (references: ProposalReference[]) => productPreview(buildCustomerProposal({ messages, references }), messages, references, false);
+  assert.deepEqual(preview(photos.map(r => ({ ...r, segment: undefined })))?.referencesReceived.map(r => r.segment), [1,2,3,4]);
+  for (const patch of [{ segment: 2 }, { segment: 5 }, { id: photos[2]!.id }, { role: "outfit" as const }]) {
+    assert.equal(preview([{ ...photos[0]!, ...patch }, ...photos.slice(1)]), null);
+  }
+  assert.equal(preview(photos.slice(1)), null);
+});

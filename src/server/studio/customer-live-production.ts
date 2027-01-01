@@ -1,3 +1,4 @@
+import { assertProductBudget, productPlan, productPlateReference, productPlate, productMotionBody } from "./product-commercial-handoff";
 /**
  * Live customer production through the same Studio route a customer confirms.
  * One poll advances at most one provider step. Owner productions register cost and do not debit HC.
@@ -923,6 +924,7 @@ export async function advanceLiveProduction(input: {
   requireExactPrice?: boolean;
   projectId?: string | null;
   title?: string | null;
+  productOrder?: ReturnType<typeof productPlan>;
   stopBeforeMotion?: boolean;
   regenFreedom?: Partial<RegenFreedomSettings> | null;
   selectedCharacterIds?: string[];
@@ -932,6 +934,20 @@ export async function advanceLiveProduction(input: {
   const storedForSelection = input.projectId
     ? await prisma.animationProject.findFirst({ where: { id: input.projectId, ownerId: input.userId } })
     : null;
+  const stored = readState(storedForSelection?.studioHandoffJson);
+  const isProduct = input.quoteHash.startsWith("products-") || stored?.quoteHash.startsWith("products-") || !!input.productOrder;
+  let products: ReturnType<typeof productPlan> | undefined;
+  if (isProduct) {
+    assertProductBudget();
+    const shots = input.productOrder?.shots ?? stored?.shots;
+    if (!input.confirmed || !shots || (input.projectId && (!stored || input.productOrder)) ||
+        fase575PaidTestAllowed(input.email) || fase573fPaidTestAllowed(input.email)) throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
+    products = productPlan(input.userId, input.messages, shots);
+    if (products.hash !== input.quoteHash || (stored && (stored.quoteHash !== products.hash ||
+        JSON.stringify(stored.messages) !== JSON.stringify(input.messages) ||
+        (stored.musicIntent === "GENERATE_NEW_MUSIC") !== products.music || stored.sfxCues?.length)) ||
+        (stored?.approvedMaxHc ?? input.approvedMaxHc) !== products.quote.totalHc) throw new Error("QUOTE_CHANGED");
+  }
   const selectedCharacterIds = input.selectedCharacterIds?.length
     ? input.selectedCharacterIds
     : readState(storedForSelection?.studioHandoffJson)?.selectedCharacterIds ?? [];
@@ -970,7 +986,7 @@ export async function advanceLiveProduction(input: {
     : reuseSeries
       ? identity.characters.map((character) => ({ id: character.id, name: character.name }))
       : undefined;
-  const plan = planLiveShots({
+  const plan: ReturnType<typeof planLiveShots> = products ?? planLiveShots({
     messages: input.messages,
     title: input.title,
     characters: seriesCharacters,
@@ -988,7 +1004,7 @@ export async function advanceLiveProduction(input: {
     plan.shots = [fase575CheffOpeningShot({ originalName: original.name, realisticName: realistic.name })];
     plan.title = "HomeCheff: The Transformation — CHEFF-opening";
   }
-  const expected = hashQuote(JSON.stringify({ messages: input.messages, title: plan.title, shots: plan.shots.map((shot) => ({ id: shot.id, prompt: shot.prompt, speech: shot.speech, speaker: shot.speaker, characters: shot.characters, locationId: shot.locationId })) }));
+  const expected = products?.hash ?? hashQuote(JSON.stringify({ messages: input.messages, title: plan.title, shots: plan.shots.map((shot) => ({ id: shot.id, prompt: shot.prompt, speech: shot.speech, speaker: shot.speaker, characters: shot.characters, locationId: shot.locationId })) }));
   if (input.quoteHash && input.quoteHash !== expected && input.quoteHash !== "live") {
     // The proposal quote stays authoritative when present. A live start still needs confirmation.
   }
@@ -1021,6 +1037,11 @@ export async function advanceLiveProduction(input: {
     return { ok: false as const, status: 404, code: "PROJECT_NOT_FOUND", reason: "Dit project is niet beschikbaar in je account. Er is niets besteld.", providerCalls: 0, hcReserved: 0, hcConsumed: 0 };
   }
   let state = project ? readState(project.studioHandoffJson) : null;
+  if (products && project) {
+    if (!state || state.quoteHash !== expected || productPlan(input.userId, input.messages, state.shots).hash !== expected ||
+        state.approvedMaxHc !== products.quote.totalHc) return quoteChanged();
+    if (input.productOrder) return progress(project.id, state, 0);
+  }
   const finishedForFollowUp = state?.status === "completed" || state?.status === "awaiting_final_approval";
   if (finishedForFollowUp && project && state && state.quoteHash === expected) {
     const delivered = await captureDeliveredLiveHc(input.userId, project.id, state);
@@ -1106,13 +1127,14 @@ export async function advanceLiveProduction(input: {
   if (!project) {
     project = await prisma.animationProject.create({
       data: {
+        ...(products ? { id: products.hash } : {}),
         ownerId: input.userId,
         title: plan.title,
         status: "generating",
         projectType: "instant_premium",
         userPrompt: "creative-preset:customer-live",
         bundleKey: `live-${expected}`,
-        bundleName: "HomeCheff comedy",
+        bundleName: products ? plan.title : "HomeCheff comedy",
         aspectRatio: "9:16",
       },
     });
@@ -1128,6 +1150,7 @@ export async function advanceLiveProduction(input: {
       hcConsumed: 0,
       customerQuoteHc: fase575PaidTestAllowed(input.email) ? fase575ShieldedQuote(plan.shots).totalHc : fase573fPaidTestAllowed(input.email) ? fase573fShieldedQuote(plan.shots).totalHc : undefined,
       customerQuoteNote: fase575PaidTestAllowed(input.email) ? fase575ShieldedQuote(plan.shots).note : fase573fPaidTestAllowed(input.email) ? fase573fShieldedQuote(plan.shots).note : undefined,
+      ...(products ? { approvedMaxHc: products.quote.totalHc } : {}),
       shots: plan.shots,
       sfxCues: plan.sfxCues,
       musicIntent: liveProductionWantsNewMusic(input.messages) ? "GENERATE_NEW_MUSIC" : musicWishFromMessages(input.messages),
@@ -1166,6 +1189,7 @@ export async function advanceLiveProduction(input: {
     await saveState(project.id, state);
   }
   if (!state) throw new Error("LIVE_STATE_MISSING");
+  if (products && input.productOrder) return progress(project.id, state, 0);
   if (state.shots.some((shot) => shot.id.startsWith("affiliate-"))) {
     state.shots = state.shots.map((shot) => {
       const planned = plan.shots.find((item) => item.id === shot.id);
@@ -1192,6 +1216,7 @@ export async function advanceLiveProduction(input: {
     state.hcReserved = 0;
     await saveState(project.id, state);
   }
+  if (products && state.chargeHc && !state.hcReservationId && !state.hcSettled && state.shots.some(s => s.plateUrl || s.motionUrl)) return quoteChanged();
   if (state.chargeHc && !state.hcReservationId && !state.hcSettled) {
     const affiliateSfx = state.shots.some((shot) => shot.id.startsWith("affiliate-"));
     const reusedSfx = Boolean(state.sfxCues?.some((cue) => cue.url) || state.sfxStemUrl);
@@ -1508,7 +1533,7 @@ export async function advanceLiveProduction(input: {
     while (state.cursor < state.shots.length) {
       const current = state.shots[state.cursor];
       if (!current) break;
-      const pictureReady = shotPictureReady(current);
+      const pictureReady = products && !mayStartMotionForCustomer(state) ? current.plateApproved === true : shotPictureReady(current);
       const speechReady = !current.speech || Boolean(current.speechUrl);
       if (current.plateUrl && speechReady && pictureReady) {
         state.cursor += 1;
@@ -1552,7 +1577,7 @@ export async function advanceLiveProduction(input: {
       });
       if (shot.characters.length && requiredIds.some((id) => !id)) throw new Error("REFERENCE_MISSING");
       const nextLocation = shot.locationId ?? locationForShot(shot);
-      const locationRef = findOwnedLocationReference({
+      const locationRef = products ? null : findOwnedLocationReference({
         ownerId: input.userId,
         refs: library,
         locationId: nextLocation,
@@ -1583,10 +1608,10 @@ export async function advanceLiveProduction(input: {
         : continuityPick.reason === "approved-same-character"
           ? continuityPick.plateUrl
           : null;
-      const continuity = continuitySource
+      const continuity = !products && continuitySource
         ? [{ id: "continuity", name: "continuity", bytes: isLiveLocalMediaUrl(continuitySource) ? (await readLiveLocalMedia(continuitySource)).bytes : await download(continuitySource), contentType: "image/jpeg" }]
         : [];
-      const refs = [...canonicalRefs, ...locationRefs];
+      const refs = products ? [await productPlateReference(input.userId, shot)] : [...canonicalRefs, ...locationRefs];
       const locationFindings = locationQc({
         locationId: nextLocation,
         prompt: shot.prompt,
@@ -1596,7 +1621,7 @@ export async function advanceLiveProduction(input: {
       if (locationFindings.some((finding) => finding.verdict === "fail" && finding.id === "LOCATION_REFERENCE_ISOLATION_VERIFIED")) {
         throw new Error("LOCATION_REFERENCE_LEAK");
       }
-      const plateRefs = orderPlateReferences({
+      const plateRefs = products ? refs : orderPlateReferences({
         canonical: canonicalRefs,
         continuity,
         location: locationRefs,
@@ -1642,7 +1667,7 @@ export async function advanceLiveProduction(input: {
           id: item.name ?? item.id ?? "ref",
           ownerId: input.userId,
           fileName: item.name ?? "ref",
-          roles: ["identity"],
+          roles: products ? ["product"] : ["identity"],
           localOnly: /street-view|praxis-location-overview/i.test(item.name ?? ""),
           rejected: /handover/i.test(item.name ?? ""),
           approved: !/handover/i.test(item.name ?? ""),
@@ -1669,9 +1694,9 @@ export async function advanceLiveProduction(input: {
           characters: shot.characters,
           clothing: [],
           location: nextLocation,
-          products: [],
+          products: products ? shot.productReferenceIds! : [],
           referenceIds: plateRefs.map((item) => item.name ?? "ref"),
-          referenceVersions: plateRefs.map(() => "1"),
+          referenceVersions: plateRefs.map(() => shot.productSourceHash ?? "1"),
           model: resolveLiveImageEditModel(),
           settings: { size: "1024x1536" },
         },
@@ -1683,13 +1708,13 @@ export async function advanceLiveProduction(input: {
         ids: requiredIds,
         customerInstruction: state.messages.join("\n"),
       }));
-      const plate = await makePlate({ prompt: `${shot.prompt} ${lockPrompt}`, refs: plateRefs });
-      const bytes = fase575PaidTestAllowed(input.email) ? await neutralizeCheffClothingLocally(plate.bytes) : plate.bytes;
+      const plate = await makePlate({ prompt: products ? shot.prompt : `${shot.prompt} ${lockPrompt}`, refs: plateRefs });
+      const bytes = products ? await productPlate(plate.bytes) : fase575PaidTestAllowed(input.email) ? await neutralizeCheffClothingLocally(plate.bytes) : plate.bytes;
       const uploaded = await persistLiveProductionBytes({
         ownerId: input.userId,
-        pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-plate.png`,
+        pathname: `studio/${input.userId}/live/${project.id}/${shot.id}-plate.${products ? "jpg" : "png"}`,
         body: bytes,
-        contentType: "image/png",
+        contentType: products ? "image/jpeg" : "image/png",
         addRandomSuffix: true,
         allowOverwrite: false,
         context: { uploadTarget: "live-production-plate", provider: "vercel_blob" },
@@ -2095,7 +2120,9 @@ export async function advanceLiveProduction(input: {
         return progress(project.id, state, 0);
       }
       await assertViduBudget(shot.seconds * VIDU_Q3_TURBO_1080_CREDITS_PER_SECOND);
-      const started = shot.motionMode === "start_end"
+      const started = products
+        ? await vidu("POST", "/ent/v2/img2video", productMotionBody(shot, await viduReachableMedia(shot.plateUrl, "image")))
+        : shot.motionMode === "start_end"
         ? await vidu("POST", "/ent/v2/start-end2video", buildViduStartEndRequestBody({
           model: "viduq3-turbo",
           startImageUrl: await viduReachableMedia(shot.plateUrl, "image"),

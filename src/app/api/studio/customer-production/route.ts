@@ -1,3 +1,6 @@
+import { assertProductBudget, quoteProducts } from "@/server/studio/product-commercial-handoff";
+import type { ProposalReference } from "@/lib/studio-2-customer-proposal";
+import { productCommercialRequest } from "@/lib/studio-product-commercial";
 import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/server/auth/permissions";
 import { assertLocalTestDatabase } from "@/server/studio/customer-local-revision";
@@ -130,6 +133,7 @@ export async function POST(request: Request) {
     photoMotion?: unknown;
     presetId?: unknown;
     references?: unknown;
+    locale?: unknown;
   } | null;
   if (typeof body?.retryMontageJobId === "string" && body.retryMontageJobId.trim()) {
     try {
@@ -164,8 +168,32 @@ export async function POST(request: Request) {
       return failure(new Error("PRICE_REQUIRED"));
     }
     const messages = Array.isArray(body.messages) ? body.messages.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : [];
+    let productOrder: Awaited<ReturnType<typeof quoteProducts>> | undefined;
     let selectedCharacterIds: string[] = [];
-    if (body.chatOrder === true) {
+    const refs = Array.isArray(body.references) ? body.references : [];
+    if ((typeof body.quoteHash === "string" && body.quoteHash.startsWith("products-")) ||
+        (!body.presetId && productCommercialRequest(messages, refs))) {
+      if (body.confirmed !== true) return failure(new Error("CONFIRMATION_REQUIRED"));
+      if (body.chatOrder !== true || body.projectId || body.presetId || body.photoMotion || refs.length !== 4 ||
+          !isHcCentralAdapterReady() || typeof body.quoteHash !== "string" || !body.quoteHash.startsWith("products-")) {
+        return failure(new Error("SOURCE_HANDOFF_UNAVAILABLE"));
+      }
+      try {
+        const products: ProposalReference[] = [];
+        for (const raw of refs) {
+          const r = raw as Partial<ProposalReference>;
+          if (r?.kind !== "image" || typeof r.id !== "string" || r.role !== "product" || !Number.isInteger(r.segment) ||
+              !(await customerOwnsLibraryReference(user.id, { kind: "image", id: r.id }))) throw new Error("SOURCE_HANDOFF_UNAVAILABLE");
+          products.push({ kind: "image", id: r.id, name: typeof r.name === "string" ? r.name : undefined, role: r.role, segment: r.segment });
+        }
+        assertProductBudget();
+        await assertLiveReleaseCompatible({ customerPaidQueue: true, productScenes: true });
+        productOrder = await quoteProducts(user.id, messages, products, body.locale === "en");
+        if (body.quoteHash !== productOrder.hash || approvedMaxHc !== productOrder.quote.totalHc) return failure(new Error("QUOTE_CHANGED"));
+      } catch {
+        return failure(new Error("SOURCE_HANDOFF_UNAVAILABLE"));
+      }
+    } else if (body.chatOrder === true) {
       if (body.confirmed !== true) return failure(new Error("CONFIRMATION_REQUIRED"));
       if (typeof approvedMaxHc !== "number" || !messages.length) return failure(new Error("PRICE_REQUIRED"));
       if (body.photoMotion != null) {
@@ -241,6 +269,7 @@ export async function POST(request: Request) {
       projectId: typeof body.projectId === "string" ? body.projectId : null,
       title: body.chatOrder === true ? null : typeof body.title === "string" ? body.title : null,
       selectedCharacterIds,
+      productOrder,
       stopBeforeMotion: true,
       regenFreedom: resolveRegenFreedom({
         mode: body.regenMode === "smart_repair" || body.regenMode === "auto_repair" || body.regenMode === "extended_qc" || body.regenMode === "review_myself"
@@ -254,7 +283,7 @@ export async function POST(request: Request) {
         email: user.email,
         role: user.role,
         projectId: started.projectId,
-        quoteHash: (started.live && "quoteHash" in started.live && typeof started.live.quoteHash === "string" ? started.live.quoteHash : liveQuoteHash(messages, body.chatOrder !== true && typeof body.title === "string" ? body.title : null)),
+        quoteHash: productOrder?.hash ?? (started.live && "quoteHash" in started.live && typeof started.live.quoteHash === "string" ? started.live.quoteHash : liveQuoteHash(messages, body.chatOrder !== true && typeof body.title === "string" ? body.title : null)),
         phase: started.status === "animating" ? "animation" : "preproduction",
         messages,
         title: body.chatOrder === true ? null : typeof body.title === "string" ? body.title : null,

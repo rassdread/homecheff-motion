@@ -1,3 +1,4 @@
+import { productCommercialRequest } from "./studio-product-commercial";
 import { readCustomerIntent } from "@/lib/studio-2-customer-intent";
 import { quoteLiveCustomerProduction } from "@/lib/studio-live-customer-quote";
 import { planLiveShots } from "@/lib/studio-live-shot-plan";
@@ -29,6 +30,7 @@ export function legacyChatExecution(
 ) {
   const intent = readCustomerIntent(messages.join("\n"));
   const refs = Array.isArray(references) ? references : [];
+  if (productCommercialRequest(messages, refs)) return { blocked: "SOURCE_HANDOFF_UNAVAILABLE" } as const;
   const referenceCount = Array.isArray(references) ? references.length : references;
   if (intent.deliverable !== "video" || intent.workflow !== "new_video") return { blocked: "DELIVERABLE_UNAVAILABLE" } as const;
   if (!/\b(?:video|film|filmpje|commercial|reclame|muziekvideo|music video|verhaal|story|clip|animatie|animation|sc[eè]ne|shot|aflevering|episode)\b/i.test(messages.join("\n"))) {

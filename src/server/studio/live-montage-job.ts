@@ -487,7 +487,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     await stageFile(shot.speechUrl, audio);
     if (bins.ffprobeExists) shot.speechSeconds = await probeSeconds(bins.ffprobePath, audio);
   }
-  const planned = planLiveShots({ messages: state.messages, title: state.title });
+  const planned = state.quoteHash.startsWith("products-") ? state : planLiveShots({ messages: state.messages, title: state.title });
   const sameBoard = planned.shots.length === state.shots.length && planned.shots.every((shot, index) => shot.id === state.shots[index]?.id);
   const plannedSeconds = new Map(planned.shots.map((shot) => [shot.id, shot.seconds]));
   const restored = state.shots.map((shot) => ({ ...shot, seconds: options?.preserveExactSeconds ? shot.seconds : sameBoard ? (plannedSeconds.get(shot.id) ?? shot.seconds) : shot.seconds }));
@@ -622,7 +622,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
     await run(bins.ffmpegPath, ["-y", "-i", concat, "-c", "copy", spoken]);
   }
   const plannedCues = ((options?.reuseOnly ? state.sfxCues : state.sfxCues?.length ? state.sfxCues : undefined)
-    ?? planLiveShots({ messages: state.messages, title: state.title }).sfxCues ?? []).map((cue) => ({
+    ?? (state.quoteHash.startsWith("products-") ? [] : planLiveShots({ messages: state.messages, title: state.title }).sfxCues) ?? []).map((cue) => ({
     ...cue,
     volume: state.ownedMontage || cue.family === "whoosh" || cue.family === "footstep" ? cue.volume : Math.max(cue.volume, cue.family === "chew" ? 2.4 : cue.family === "reggae_drumfill" ? 0.72 : /zak|bag|ritsel/i.test(cue.label) ? 3.2 : cue.pitch === "low" ? 0.74 : 0.78),
   }));
@@ -1541,7 +1541,7 @@ export async function finishLiveMontage(input: { userId: string; projectId: stri
     finalApproval: null,
     savedForLater: false,
     shots: revision || state.ownedMontage ? files.shots : adaptLiveShotDurations((() => {
-      const planned = planLiveShots({ messages: state.messages, title: state.title });
+      const planned = state.quoteHash.startsWith("products-") ? state : planLiveShots({ messages: state.messages, title: state.title });
       const sameBoard = planned.shots.length === state.shots.length && planned.shots.every((shot, index) => shot.id === state.shots[index]?.id);
       return state.shots.map((shot) => {
         const match = planned.shots.find((item) => item.id === shot.id);

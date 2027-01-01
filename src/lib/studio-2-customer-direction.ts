@@ -16,6 +16,7 @@ export type SpokenLine = {
 };
 
 export type DirectionShot = {
+  productImageId?: string;
   id: string;
   title: string;
   seconds: number;

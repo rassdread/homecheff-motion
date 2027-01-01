@@ -43,6 +43,7 @@ export type LiveShot = {
   forbiddenEnvironmentElements?: string[];
   characterReferenceIds?: string[];
   productReferenceIds?: string[];
+  productSourceHash?: string;
   continuityGroup?: string;
   transitionType?: "cut" | "match_cut" | "none";
   returnToLocationId?: string | null;

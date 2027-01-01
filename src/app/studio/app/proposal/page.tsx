@@ -87,6 +87,7 @@ const MIX_LABELS: Record<string, string> = {
 
 type PlanResponse = {
   livePriceHc?: number | null;
+  productQuoteHash?: string;
   photoMotionQuote?: { hash: string; reference: { kind: "image" | "character"; id: string; role?: string; segment?: number } } | null;
   preset?: { id: string; title: string; orderable: boolean; comingSoon: boolean; checkoutHc: number | null; seconds?: number | null; recipe?: { questions: Array<{ id: string; nl: string; en: string; choices: Array<{ id: string; nl: string; en: string }> }> } | null } | null;
   chatTurn?: { kind: string; reply: string; readyForProposal: boolean } | null;
@@ -861,12 +862,13 @@ export default function CustomerProposalPage() {
           confirmed: true,
           chatOrder,
           messages: chatOrder ? current : messages.length ? messages : [savedConcept?.request || editedStoryboard?.title || "O DENNENBOOM"],
-          quoteHash: photoMotion?.hash ?? "live",
+          quoteHash: plan?.productQuoteHash ?? photoMotion?.hash ?? "live",
+          ...(plan?.productQuoteHash ? { locale } : {}),
           ...(photoMotion ? { photoMotion: { reference: photoMotion.reference, locale, consent: true } } : {}),
           ...(presetId ? { presetId } : {}),
-          references: [
+          references: plan?.productQuoteHash ? plan.proposal.referencesReceived : [
             ...picks.map((pick) => ({ kind: pick.item.kind, id: pick.item.id, name: pick.item.name })),
-            ...readyMedia.map((item) => ({ kind: item.kind, id: item.assetId, name: item.fileName, role: item.role })),
+            ...readyMedia.map((item) => ({ kind: item.kind, id: item.assetId, name: item.fileName, role: item.role, segment: item.segment })),
           ],
           approvedMaxHc: fromPublicChat || !savedConcept ? plan?.livePriceHc : undefined,
           title: fromPublicChat ? null : editedStoryboard?.title ?? savedConcept?.storyboard?.title ?? plan?.musicStoryboard?.title ?? null,
@@ -1951,7 +1953,7 @@ export default function CustomerProposalPage() {
               {proposal.referencesReceived.map((ref, index) => (
                 <li key={`${ref.id}:${ref.role ?? ""}:${index}`}>
                   <strong>{ref.name || ref.kind}</strong>
-                  {ref.segment ? <span> · {en ? "Scene" : "Scène"} {ref.segment} · {ref.role === "start" ? (en ? "start frame" : "startbeeld") : ref.role === "middle" ? (en ? "intermediate frame" : "tussenbeeld") : (en ? "end frame" : "eindbeeld")}</span> : null}
+                  {ref.segment ? <span> · {en ? "Scene" : "Scène"} {ref.segment} · {ref.kind === "image" && (!ref.role || ref.role === "product" || ref.role === "reference") ? "product" : ref.role === "start" ? (en ? "start frame" : "startbeeld") : ref.role === "middle" ? (en ? "intermediate frame" : "tussenbeeld") : (en ? "end frame" : "eindbeeld")}</span> : null}
                   {ref.role === "edit" ? <span> · {en ? "Video to edit" : "Te bewerken video"}</span> : null}
                 </li>
               ))}
