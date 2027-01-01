@@ -150,7 +150,7 @@ export async function POST(request: Request) {
   let photoMotionQuote: { hash: string; reference: ProposalReference } | null = null;
   let localMontage: OwnedMontageRequest | null = null;
   const compoundEdit = intent.workflow === "edit_video" && intent.keepExistingPicture && intent.parts.includes("voice_over");
-  let publicQuoteUnavailable = basicScope && !proposal.basicAction
+  let publicQuoteUnavailable = proposal.deliverable === "music" && !proposal.basicAction
     ? (proposal.questions[0] ?? (locale === "en" ? "This one-shot request needs more than a single image-to-video action." : "Deze opdracht vraagt meer dan één image-to-video-actie."))
     : compoundEdit
     ? (locale === "en" ? "This combined timeline edit is available as a proposal only. The public production button cannot run it." : "Deze gecombineerde tijdlijnbewerking is alleen beschikbaar als voorstel. De publieke productieknop kan haar niet uitvoeren.")
@@ -231,17 +231,47 @@ export async function POST(request: Request) {
         if (quote.priceHc !== proposal.totalHc) throw new Error("PRICE_REQUIRED");
         livePriceHc = quote.priceHc;
         photoMotionQuote = { hash: quote.hash, reference };
+      } else if (proposal.basicAction?.kind === "music_generation") {
+        if (music || brief || user instanceof NextResponse || !user.isActive || isolatedWallet || availableHc == null || !isHcCentralAdapterReady() || rejected.length) {
+          throw new Error("DELIVERABLE_UNAVAILABLE");
+        }
+        livePriceHc = proposal.basicAction.hc;
+        proposal.totalKnown = true;
+        proposal.totalHc = proposal.basicAction.hc;
+        publicQuoteUnavailable = null;
       } else {
-        const execution = legacyChatExecution(thread, raw.length + library.length + Number(Boolean(music)));
+        const libraryCharacters = ownerId
+          ? await prisma.studioCharacter.findMany({ where: { ownerId }, select: { id: true, name: true }, take: 48 })
+          : [];
+        const selectedCharacters = [...accepted, ...library]
+          .filter((item) => item.kind === "character")
+          .map((item) => libraryCharacters.find((row) => row.id === item.id) ?? (item.name ? { id: item.id, name: item.name } : null))
+          .filter((item): item is { id: string; name: string } => Boolean(item));
+        const execution = legacyChatExecution(
+          thread,
+          [...accepted, ...library, ...(music ? [{ kind: "audio", id: "selected-music" }] : [])],
+          null,
+          selectedCharacters,
+        );
         if (execution.blocked) {
           publicQuoteUnavailable = chatExecutionUnavailable(execution.blocked, locale === "en");
+        } else if (user instanceof NextResponse || !user.isActive || isolatedWallet || availableHc == null || !isHcCentralAdapterReady() || rejected.length) {
+          publicQuoteUnavailable = chatExecutionUnavailable("PRICE_REQUIRED", locale === "en");
         } else {
           await assertLiveReleaseCompatible({ customerPaidQueue: true });
-          if (proposal.totalKnown && proposal.totalHc === execution.quote.totalHc) {
-            livePriceHc = execution.quote.totalHc;
-          } else {
-            publicQuoteUnavailable = chatExecutionUnavailable("PRICE_REQUIRED", locale === "en");
-          }
+          livePriceHc = execution.quote.totalHc;
+          proposal.totalKnown = true;
+          proposal.totalHc = execution.quote.totalHc;
+          proposal.costs = execution.quote.lines.map((line) => ({
+            id: line.id,
+            action: line.action,
+            status: line.reused ? "reuse" as const : "priced" as const,
+            hc: line.hc,
+            proposalHc: null,
+            executed: false,
+          }));
+          proposal.questions = proposal.questions.filter((question) => !/catalogusprijs|catalog price|prijs/i.test(question));
+          publicQuoteUnavailable = null;
         }
       }
     } catch (error) {

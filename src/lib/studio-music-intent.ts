@@ -179,6 +179,16 @@ export function musicWishFromMessages(messages: string[]): MusicIntent {
   return "KEEP_EXISTING_MUSIC";
 }
 
+/** Commercials and music videos keep a continuous generated bed unless music is excluded. */
+export function liveProductionWantsNewMusic(messages: string[]): boolean {
+  const wish = musicWishFromMessages(messages);
+  if (wish === "REMOVE_MUSIC") return false;
+  if (wish === "GENERATE_NEW_MUSIC") return true;
+  const text = messages.join("\n");
+  if (/\b(?:zonder|geen|without|no)\s+(?:achtergrond[- ]?|background\s+)?(?:muziek|music|soundtrack)\b/i.test(text)) return false;
+  return /\b(?:commercial|reclame(?:video|film)?|muziekvideo|music video|muziekclip)\b/i.test(text);
+}
+
 export function productionMusicPrompt(messages: string[], selectedTitle?: string | null): string {
   const musicTurn = messages.flatMap((message) => message.split(/\n+/)).reverse().find((text) =>
     classifyMusicIntent(text) != null || requestsElectronicMusic(text) || requestsFittingMusic(text));

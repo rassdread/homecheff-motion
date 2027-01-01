@@ -28,7 +28,7 @@ import { enterPaidActor } from "@/lib/studio-paid-actor";
 import { whooshFfmpegFilter, whooshSampleFilter, whooshSampleName } from "@/lib/studio-live-whoosh";
 import { footstepFfmpegFilter, footstepSampleFilter, footstepSampleName, shoeFromCueLabel } from "@/lib/studio-live-footstep";
 import { musicRightsFor } from "@/lib/studio-music-rights";
-import { musicReuseDecision, musicWishFromMessages, productionMusicPrompt, type MusicIntent } from "@/lib/studio-music-intent";
+import { liveProductionWantsNewMusic, musicReuseDecision, musicWishFromMessages, productionMusicPrompt, type MusicIntent } from "@/lib/studio-music-intent";
 import { fase511MusicAllows, estimatedMusicUsd, readFase511MusicLedger } from "@/lib/studio-fase511-music-budget";
 import { musicExtendFilter, planStandaloneMusicExtension } from "@/lib/studio-live-music-extend";
 import { parseSilenceDetect, unexpectedSilences } from "@/lib/studio-live-silence";
@@ -92,6 +92,7 @@ export type LiveProductionState = {
   quoteHash: string;
   title: string;
   messages: string[];
+  selectedCharacterIds?: string[];
   mode: "owner" | "customer";
   chargeHc: false | true;
   hcReserved: number;
@@ -756,7 +757,7 @@ export async function assembleLiveMontage(state: LiveProductionState, dir: strin
   const standalone = path.join(dir, "standalone.mp4");
   let standaloneMusicUrl = state.standaloneMusicUrl;
   const musicSource = state.music?.source ?? "tiktok_cml";
-  const musicIntent = state.musicIntent ?? musicWishFromMessages(state.messages ?? []);
+  const musicIntent = state.musicIntent ?? (liveProductionWantsNewMusic(state.messages ?? []) ? "GENERATE_NEW_MUSIC" : musicWishFromMessages(state.messages ?? []));
   const reuse = musicReuseDecision({
     intent: musicIntent,
     previousFingerprint: state.musicFingerprint ?? null,

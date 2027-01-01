@@ -1,28 +1,79 @@
 import { readCustomerIntent } from "@/lib/studio-2-customer-intent";
 import { quoteLiveCustomerProduction } from "@/lib/studio-live-customer-quote";
 import { planLiveShots } from "@/lib/studio-live-shot-plan";
-import { musicWishFromMessages } from "@/lib/studio-music-intent";
+import { liveProductionWantsNewMusic } from "@/lib/studio-music-intent";
 
-/** The current legacy queue can accept a video brief, not arbitrary source or edit layers. */
-export function legacyChatExecution(messages: string[], referenceCount = 0, title?: string | null) {
+export type ChatExecutionReference = {
+  kind: string;
+  id: string;
+  name?: string;
+};
+
+export type ChatExecutionCharacter = { id: string; name: string };
+
+const LIVE_LIBRARY_KINDS = new Set(["character", "location", "prop", "brand"]);
+const MAX_LIVE_SHOT_SECONDS = 16;
+const MAX_LIVE_SHOTS = 16;
+const MAX_LIVE_PRODUCTION_SECONDS = MAX_LIVE_SHOTS * MAX_LIVE_SHOT_SECONDS;
+
+function plannedSeconds(shots: Array<{ seconds: number }>): number {
+  return shots.reduce((sum, shot) => sum + shot.seconds, 0);
+}
+
+/** Public chat can order the existing live production chain when the renderer can honour the brief. */
+export function legacyChatExecution(
+  messages: string[],
+  references: ChatExecutionReference[] | number = 0,
+  title?: string | null,
+  characters: ChatExecutionCharacter[] = [],
+) {
   const intent = readCustomerIntent(messages.join("\n"));
+  const refs = Array.isArray(references) ? references : [];
+  const referenceCount = Array.isArray(references) ? references.length : references;
   if (intent.deliverable !== "video" || intent.workflow !== "new_video") return { blocked: "DELIVERABLE_UNAVAILABLE" } as const;
-  if (referenceCount || intent.needsExistingMedia || intent.imageToVideo || intent.creativeFocus === "sport") {
+  if (!/\b(?:video|film|filmpje|commercial|reclame|muziekvideo|music video|verhaal|story|clip|animatie|animation|sc[eè]ne|shot|aflevering|episode)\b/i.test(messages.join("\n"))) {
+    return { blocked: "DELIVERABLE_UNAVAILABLE" } as const;
+  }
+  if (intent.needsExistingMedia || intent.creativeFocus === "sport") {
     return { blocked: "SOURCE_HANDOFF_UNAVAILABLE" } as const;
   }
-  // The legacy exporter adds its own branded finish, and can time-stretch or append
-  // material. Don't sell that result when the customer has excluded those changes.
-  if (intent.seconds != null || intent.aspect === "16:9" || intent.exclusions.some((item) =>
-    item === "cuts" || item === "onscreen_text" || item === "branding" || item === "subtitles")) {
+  if (intent.imageToVideo && refs.every((item) => item.kind !== "character" && item.kind !== "prop" && item.kind !== "location")) {
+    return { blocked: "SOURCE_HANDOFF_UNAVAILABLE" } as const;
+  }
+  if (!Array.isArray(references) && referenceCount) {
+    return { blocked: "SOURCE_HANDOFF_UNAVAILABLE" } as const;
+  }
+  if (refs.some((item) => !LIVE_LIBRARY_KINDS.has(item.kind))) {
+    return { blocked: "SOURCE_HANDOFF_UNAVAILABLE" } as const;
+  }
+  if (intent.aspect === "16:9") {
     return { blocked: "EXACT_OUTPUT_UNAVAILABLE" } as const;
   }
-  const plan = planLiveShots({ messages, title });
+  if (intent.exclusions.some((item) => item === "branding" || item === "onscreen_text")) {
+    return { blocked: "EXACT_OUTPUT_UNAVAILABLE" } as const;
+  }
+  const selectedCharacters = [
+    ...characters,
+    ...refs.filter((item) => item.kind === "character" && item.name).map((item) => ({ id: item.id, name: item.name! })),
+  ].filter((item, index, all) => all.findIndex((row) => row.id === item.id) === index);
+  const plan = planLiveShots({ messages, title, characters: selectedCharacters.length ? selectedCharacters : undefined });
+  const totalSeconds = plannedSeconds(plan.shots);
+  if (intent.seconds != null && (intent.seconds < 2 || intent.seconds > MAX_LIVE_PRODUCTION_SECONDS)) {
+    return { blocked: "EXACT_OUTPUT_UNAVAILABLE" } as const;
+  }
+  if ((intent.singleScene || intent.exclusions.includes("cuts")) && (intent.seconds ?? totalSeconds) > MAX_LIVE_SHOT_SECONDS) {
+    return { blocked: "EXACT_OUTPUT_UNAVAILABLE" } as const;
+  }
+  if (intent.seconds != null && Math.abs(totalSeconds - intent.seconds) > 1) {
+    return { blocked: "EXACT_OUTPUT_UNAVAILABLE" } as const;
+  }
   if (intent.exclusions.includes("speech") && plan.shots.some((shot) => shot.speech || shot.speechTurns?.length || shot.lipsync) ||
-      intent.exclusions.includes("characters") && plan.shots.some((shot) => shot.characters.length)) {
+      intent.exclusions.includes("characters") && plan.shots.some((shot) => shot.characters.length) ||
+      intent.exclusions.includes("subtitles") && plan.shots.some((shot) => shot.speech || shot.subtitle)) {
     return { blocked: "EXACT_OUTPUT_UNAVAILABLE" } as const;
   }
   const sfx = plan.sfxCues?.length ?? 0;
-  const music = musicWishFromMessages(messages) === "GENERATE_NEW_MUSIC";
+  const music = liveProductionWantsNewMusic(messages);
   if (intent.exclusions.includes("music") && music || intent.exclusions.includes("sound_effects") && sfx) {
     return { blocked: "EXACT_OUTPUT_UNAVAILABLE" } as const;
   }

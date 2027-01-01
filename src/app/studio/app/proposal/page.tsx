@@ -794,6 +794,29 @@ export default function CustomerProposalPage() {
     try {
       const chatOrder = fromPublicChat || !savedConcept;
       const photoMotion = plan?.photoMotionQuote;
+      const musicAction = plan?.proposal?.basicAction?.kind === "music_generation" ? plan.proposal.basicAction : null;
+      if (musicAction && typeof plan?.livePriceHc === "number") {
+        const music = await fetch("/api/studio/audio-library/generate-music", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            prompt: musicAction.prompt,
+            durationSeconds: musicAction.durationSeconds,
+            instrumental: musicAction.instrumental,
+            confirmed: true,
+            clientMutationId: `chat-music:${planKey}:${musicAction.hc}`,
+          }),
+        });
+        const musicBody = (await music.json()) as { ok?: boolean; error?: string; code?: string; asset?: { audioUrl?: string } };
+        if (!music.ok || musicBody.ok === false) {
+          setSimulationNote(musicBody.error || musicBody.code || (en ? "The music track could not be ordered. Nothing was charged." : "De muziektrack kon niet worden besteld. Er is niets afgeschreven."));
+          setSimulating(false);
+          return;
+        }
+        setSimulationNote(en ? "The music track is ready in your private library." : "De muziektrack staat in je privébibliotheek.");
+        setSimulating(false);
+        return;
+      }
       const started = await fetch("/api/studio/customer-production", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -805,6 +828,10 @@ export default function CustomerProposalPage() {
           quoteHash: photoMotion?.hash ?? "live",
           ...(photoMotion ? { photoMotion: { reference: photoMotion.reference, locale, consent: true } } : {}),
           ...(presetId ? { presetId } : {}),
+          references: [
+            ...picks.map((pick) => ({ kind: pick.item.kind, id: pick.item.id, name: pick.item.name })),
+            ...readyMedia.map((item) => ({ kind: item.kind, id: item.assetId, name: item.fileName })),
+          ],
           approvedMaxHc: fromPublicChat || !savedConcept ? plan?.livePriceHc : undefined,
           title: fromPublicChat ? null : editedStoryboard?.title ?? savedConcept?.storyboard?.title ?? plan?.musicStoryboard?.title ?? null,
           projectId: fromPublicChat ? undefined : conceptProjectId || new URLSearchParams(window.location.search).get("projectId") || undefined,
@@ -1235,7 +1262,7 @@ export default function CustomerProposalPage() {
     typeof plan?.availableHc === "number" && plan.availableHc >= proposal.totalHc &&
     !proposal.questions.length && !proposal.referencePlan?.missing.length &&
     (plan.photoMotionQuote ? chatMedia.every((item) => item.progress === 100)
-      : !proposal.referencesReceived.length && !picks.length && !chatMedia.length) &&
+      : chatMedia.every((item) => item.progress === 100)) &&
     (!presetId || plan.preset?.orderable === true) &&
     !plan.rejected.length && !selection &&
     !chatBusy && !chatSaveError,

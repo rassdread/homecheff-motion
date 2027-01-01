@@ -23,6 +23,7 @@ type JobMeta = {
   role: string;
   messages: string[];
   title: string | null;
+  selectedCharacterIds?: string[];
 };
 
 function metaOf(raw: unknown): JobMeta | null {
@@ -37,6 +38,7 @@ function metaOf(raw: unknown): JobMeta | null {
     role: row.role ?? "customer",
     messages: Array.isArray(row.messages) ? row.messages.filter((item): item is string => typeof item === "string") : [],
     title: row.title ?? null,
+    selectedCharacterIds: Array.isArray(row.selectedCharacterIds) ? row.selectedCharacterIds.filter((item): item is string => typeof item === "string") : [],
   };
 }
 
@@ -49,6 +51,7 @@ export async function enqueueLiveProduction(input: {
   phase: "preproduction" | "animation";
   messages: string[];
   title: string | null;
+  selectedCharacterIds?: string[];
 }): Promise<{ jobId: string; reused: boolean }> {
   const idempotencyKey = liveJobKey(input.projectId, input.phase, input.quoteHash);
   const existing = await prisma.studioGenerationJob.findUnique({
@@ -72,6 +75,7 @@ export async function enqueueLiveProduction(input: {
     role: input.role,
     messages: input.messages,
     title: input.title,
+    selectedCharacterIds: input.selectedCharacterIds ?? [],
   };
   if (existing) {
     await prisma.studioGenerationJob.update({
@@ -210,6 +214,7 @@ export async function processLiveProductionQueue(limit = 1, localOnly = process.
         confirmed: true,
         projectId: meta.projectId,
         title: meta.title,
+        selectedCharacterIds: meta.selectedCharacterIds,
       });
       advanced += 1;
       await recordOrchestrationCost({ userId: job.ownerId, projectId: meta.projectId, steps: 1, jobId: `${job.id}:${job.attempt}` });

@@ -17,8 +17,31 @@ import { perfumeCommercialShots } from "@/lib/studio-2-customer-direction";
 
 export type GenericPlanCharacter = { id: string; name: string };
 
+const MAX_LIVE_SHOTS = 16;
+const MAX_SHOT_SECONDS = 16;
+const PREFERRED_SHOT_SECONDS = 8;
+
 function clampSeconds(value: number): number {
-  return Math.min(16, Math.max(2, Math.round(value)));
+  return Math.min(MAX_SHOT_SECONDS, Math.max(2, Math.round(value)));
+}
+
+function splitSeconds(total: number, count: number): number[] {
+  const shots = Math.max(1, count);
+  const capped = Math.min(Math.max(2, Math.round(total)), shots * MAX_SHOT_SECONDS);
+  const base = Math.floor(capped / shots);
+  let remainder = capped - base * shots;
+  return Array.from({ length: shots }, () => {
+    const value = base + (remainder > 0 ? 1 : 0);
+    if (remainder > 0) remainder -= 1;
+    return clampSeconds(value);
+  });
+}
+
+function plannedProductionSeconds(text: string, seconds: number | null): number | null {
+  if (seconds != null && Number.isFinite(seconds)) return Math.round(seconds);
+  if (/\b(?:commercial|reclame(?:video|film)?|muziekvideo|music video|muziekclip)\b/i.test(text)) return 15;
+  if (/\b(?:verhaal|story|kortfilm)\b/i.test(text)) return 30;
+  return null;
 }
 
 function parseDialogueLine(line: string): { speaker: string | null; speech: string | null } {
@@ -31,9 +54,14 @@ function parseDialogueLine(line: string): { speaker: string | null; speech: stri
 }
 
 function requestedSceneCount(text: string): number | null {
-  if (/\bdrie\b.*\bsc[eè]nes\b|\b3\b.*\bsc[eè]nes\b/i.test(text)) return 3;
-  if (/\btwee\b.*\bsc[eè]nes\b|\b2\b.*\bsc[eè]nes\b/i.test(text)) return 2;
-  return null;
+  const words: Record<string, number> = {
+    twee: 2, two: 2, drie: 3, three: 3, vier: 4, four: 4, vijf: 5, five: 5,
+    zes: 6, six: 6, zeven: 7, seven: 7, acht: 8, eight: 8,
+  };
+  const match = text.match(/\b(\d+|twee|drie|vier|vijf|zes|zeven|acht|two|three|four|five|six|seven|eight)\b.{0,40}\bsc[eè]nes?\b/i);
+  if (!match) return null;
+  const count = words[match[1]!.toLowerCase()] ?? Number(match[1]);
+  return Number.isInteger(count) && count >= 2 && count <= MAX_LIVE_SHOTS ? count : null;
 }
 
 function commercialSceneLines(text: string, characters: GenericPlanCharacter[], count: number): string[] {
@@ -48,6 +76,9 @@ function commercialSceneLines(text: string, characters: GenericPlanCharacter[], 
       ? "Eindkaart op een effen achtergrond. Teken geen logo en geen merktekst. Het officiële HomeCheff-logo komt later als grafische laag."
       : `${lead ?? "Het personage"} sluit de commercial af.`,
   ];
+  while (lines.length < count) {
+    lines.push(`${lead ?? "Het personage"} zet dezelfde commercial herkenbaar voort.`);
+  }
   return lines.slice(0, count);
 }
 
@@ -86,16 +117,28 @@ export function planGenericLiveShots(input: {
   }
   const lines = text.split(/\n+/).map((line) => line.trim()).filter(Boolean);
   const spoken = lines.filter((line) => /:/.test(line) || line.length > 12);
+  const dialogue = lines.filter((line) => /:/.test(line));
   const sceneCount = requestedSceneCount(text);
+  const targetSeconds = plannedProductionSeconds(text, intent.seconds);
+  const singleScene = intent.singleScene || intent.exclusions.includes("cuts");
+  const durationScenes = targetSeconds && !singleScene
+    ? Math.min(MAX_LIVE_SHOTS, Math.max(sceneCount ?? 0, Math.ceil(targetSeconds / PREFERRED_SHOT_SECONDS), targetSeconds > 8 ? 2 : 1))
+    : sceneCount;
   const source = sceneCount && sceneCount > 1
     ? commercialSceneLines(text, known, sceneCount)
-    : spoken.length >= 2
-      ? spoken
-      : [text];
+    : durationScenes && durationScenes > 1
+      ? (dialogue.length >= 2 ? dialogue : commercialSceneLines(text, known, durationScenes))
+      : spoken.length >= 2
+        ? spoken
+        : [text];
   const clothingInstruction = parseCustomerClothingInstruction(text);
   const lockedOutfitIds = new Map<string, string>();
-  const shots = source.slice(0, 12).map((line, index) => {
+  const shots = source.slice(0, MAX_LIVE_SHOTS).map((line, index) => {
     const parsed = parseDialogueLine(line);
+    if (intent.exclusions.includes("speech")) {
+      parsed.speech = null;
+      parsed.speaker = null;
+    }
     if (parsed.speech) parsed.speech = normalizeHomeCheffSpelling(parsed.speech);
     if (parsed.speech && spokenTextForbidden(parsed.speech)) throw new Error("FORBIDDEN_SPOKEN_WORD");
     const endCard = /eindkaart|effen achtergrond/i.test(line);
@@ -166,12 +209,20 @@ export function planGenericLiveShots(input: {
       ].filter(Boolean).join(" "),
     } satisfies LiveShot;
   });
+  const directed = applyLockedObjectPrompts(
+    applyLiveConversationDirection(shots, known.map((character) => character.name)),
+    inferLockedObjects(text),
+  );
+  const timed = targetSeconds
+    ? directed.map((shot, index, all) => {
+      const slice = splitSeconds(targetSeconds, all.length)[index] ?? shot.seconds;
+      const spokenNeed = shot.speech ? Math.max(3, Math.ceil(shot.speech.length / 14)) : 0;
+      return { ...shot, seconds: clampSeconds(Math.max(slice, spokenNeed)) };
+    })
+    : directed;
   return {
     title: (input.title || text).slice(0, 80),
-    shots: applyLockedObjectPrompts(
-      applyLiveConversationDirection(shots, known.map((character) => character.name)),
-      inferLockedObjects(text),
-    ),
+    shots: timed,
   };
 }
 

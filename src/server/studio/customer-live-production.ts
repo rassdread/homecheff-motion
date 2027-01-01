@@ -37,7 +37,7 @@ import { buildViduStartEndRequestBody } from "@/lib/vidu-start-end-request";
 import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
 import { mayStartMotionForCustomer } from "@/lib/studio-live-approval";
 import { outdoorLeakLocation, visualQcBlocksApproval } from "@/lib/studio-live-visual-qc";
-import { carryStandaloneMusic, musicFingerprint, musicWishFromMessages } from "@/lib/studio-music-intent";
+import { carryStandaloneMusic, liveProductionWantsNewMusic, musicFingerprint, musicWishFromMessages } from "@/lib/studio-music-intent";
 import { planLocalFirstRepair, planTargetedRepair, repairBudgetExceeded } from "@/lib/studio-live-repair";
 import { paidRepairAllowed, reserveRepairHc, resolveRegenFreedom, type RegenFreedomSettings } from "@/lib/studio-regen-freedom";
 import { loadOrSeedSeriesLibrary } from "@/server/studio/live-series-store";
@@ -925,9 +925,16 @@ export async function advanceLiveProduction(input: {
   title?: string | null;
   stopBeforeMotion?: boolean;
   regenFreedom?: Partial<RegenFreedomSettings> | null;
+  selectedCharacterIds?: string[];
 }) {
   enterPaidActor(input.email);
   const message = input.messages.join("\n");
+  const storedForSelection = input.projectId
+    ? await prisma.animationProject.findFirst({ where: { id: input.projectId, ownerId: input.userId } })
+    : null;
+  const selectedCharacterIds = input.selectedCharacterIds?.length
+    ? input.selectedCharacterIds
+    : readState(storedForSelection?.studioHandoffJson)?.selectedCharacterIds ?? [];
   const libraryForSeries = await loadLibraryReferences(input.userId, input.email);
   const storedSeries = await loadOrSeedSeriesLibrary({ ownerId: input.userId, email: input.email });
   const identity = storedSeries.identity.characters.length
@@ -949,10 +956,14 @@ export async function advanceLiveProduction(input: {
       })),
     });
   const reuseSeries = seriesAppliesToEpisode({ stored: storedSeries, title: input.title, messages: input.messages }) || wantsSameCharacters(message) || wantsSameFinish(message) || isHomeCheffOwnerEmail(input.email);
-  const namedFromLibrary = namedLibraryCharacters(
-    message,
-    libraryForSeries.filter((ref) => ref.kind === "character").map((ref) => ({ id: ref.id, name: ref.name })),
-  );
+  const libraryCharacters = libraryForSeries.filter((ref) => ref.kind === "character").map((ref) => ({ id: ref.id, name: ref.name }));
+  const selectedFromChat = selectedCharacterIds
+    .map((id) => libraryCharacters.find((character) => character.id === id))
+    .filter((character): character is { id: string; name: string } => Boolean(character));
+  const namedFromLibrary = [
+    ...selectedFromChat,
+    ...namedLibraryCharacters(message, libraryCharacters),
+  ].filter((character, index, all) => all.findIndex((item) => item.id === character.id) === index);
   const namedVariantRequested = namedFromLibrary.some((character) => /realistisch|realistic|variant/i.test(character.name));
   const seriesCharacters = namedFromLibrary.length
     ? namedFromLibrary
@@ -991,7 +1002,7 @@ export async function advanceLiveProduction(input: {
     const sfx = plan.sfxCues?.length ?? 0;
     const quote = quoteLiveCustomerProduction(plan.shots, {
       sfx: affiliate ? Math.min(1, sfx) : sfx,
-      music: musicWishFromMessages(input.messages) === "GENERATE_NEW_MUSIC",
+      music: liveProductionWantsNewMusic(input.messages),
     });
     if (!liveQuoteWithinApprovedMax(quote, input.approvedMaxHc) ||
       (input.requireExactPrice && quote.totalHc !== input.approvedMaxHc)) return quoteChanged();
@@ -1059,7 +1070,7 @@ export async function advanceLiveProduction(input: {
         nextFingerprint: musicFingerprint({
           ownerId: input.userId,
           projectId: project?.id ?? previous.quoteHash,
-          intent: musicWishFromMessages(input.messages),
+          intent: liveProductionWantsNewMusic(input.messages) ? "GENERATE_NEW_MUSIC" : musicWishFromMessages(input.messages),
           source: previous.music?.source ?? "ai_generated",
           style: previous.music?.title ?? "",
           genre: previous.music?.source ?? "",
@@ -1076,7 +1087,7 @@ export async function advanceLiveProduction(input: {
         ownerId: input.userId,
         projectId: project?.id ?? "",
       }),
-      musicIntent: musicWishFromMessages(input.messages),
+      musicIntent: liveProductionWantsNewMusic(input.messages) ? "GENERATE_NEW_MUSIC" : musicWishFromMessages(input.messages),
       musicFingerprint: previous.musicFingerprint,
       ownerId: input.userId,
       projectId: project?.id,
@@ -1110,6 +1121,7 @@ export async function advanceLiveProduction(input: {
       quoteHash: expected,
       title: plan.title,
       messages: input.messages,
+      selectedCharacterIds,
       mode: gate.mode,
       chargeHc: gate.chargeHc,
       hcReserved: 0,
@@ -1118,6 +1130,7 @@ export async function advanceLiveProduction(input: {
       customerQuoteNote: fase575PaidTestAllowed(input.email) ? fase575ShieldedQuote(plan.shots).note : fase573fPaidTestAllowed(input.email) ? fase573fShieldedQuote(plan.shots).note : undefined,
       shots: plan.shots,
       sfxCues: plan.sfxCues,
+      musicIntent: liveProductionWantsNewMusic(input.messages) ? "GENERATE_NEW_MUSIC" : musicWishFromMessages(input.messages),
       seriesIdentity: identity,
       cursor: 0,
       providers: [],
@@ -1131,6 +1144,7 @@ export async function advanceLiveProduction(input: {
       quoteHash: expected,
       title: plan.title,
       messages: input.messages,
+      selectedCharacterIds,
       mode: gate.mode,
       chargeHc: gate.chargeHc,
       hcReserved: 0,
@@ -1139,6 +1153,7 @@ export async function advanceLiveProduction(input: {
       customerQuoteNote: fase575PaidTestAllowed(input.email) ? fase575ShieldedQuote(plan.shots).note : fase573fPaidTestAllowed(input.email) ? fase573fShieldedQuote(plan.shots).note : undefined,
       shots: plan.shots,
       sfxCues: plan.sfxCues,
+      musicIntent: liveProductionWantsNewMusic(input.messages) ? "GENERATE_NEW_MUSIC" : musicWishFromMessages(input.messages),
       seriesIdentity: identity,
       cursor: 0,
       providers: [],
@@ -2491,6 +2506,7 @@ export async function applyCustomerApproval(input: {
       phase: "animation",
       messages: next.messages,
       title: next.title,
+      selectedCharacterIds: next.selectedCharacterIds,
     });
     return { ok: true as const, live: next, status: next.status, motionStarted: true };
   }

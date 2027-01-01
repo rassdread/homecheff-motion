@@ -25,6 +25,9 @@ import { assertLiveReleaseCompatible } from "@/server/studio/live-release-gate";
 import { chatPhotoReference, quoteChatPhotoMotion } from "@/server/studio/chat-photo-motion-quote";
 import { enqueueChatPhotoMotion, readChatPhotoMotion } from "@/server/studio/chat-photo-motion-job";
 import { isHcCentralAdapterReady } from "@/server/studio-account/hc-central-adapter";
+import { customerOwnsLibraryReference } from "@/server/studio-library/library-selection-guard";
+import { matchOwnedEpisodeLibrary } from "@/server/studio/customer-library-match";
+import type { ChatExecutionReference } from "@/lib/studio-chat-execution";
 
 export const maxDuration = 300;
 
@@ -126,6 +129,7 @@ export async function POST(request: Request) {
     chatOrder?: unknown;
     photoMotion?: unknown;
     presetId?: unknown;
+    references?: unknown;
   } | null;
   if (typeof body?.retryMontageJobId === "string" && body.retryMontageJobId.trim()) {
     try {
@@ -160,6 +164,7 @@ export async function POST(request: Request) {
       return failure(new Error("PRICE_REQUIRED"));
     }
     const messages = Array.isArray(body.messages) ? body.messages.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : [];
+    let selectedCharacterIds: string[] = [];
     if (body.chatOrder === true) {
       if (body.confirmed !== true) return failure(new Error("CONFIRMATION_REQUIRED"));
       if (typeof approvedMaxHc !== "number" || !messages.length) return failure(new Error("PRICE_REQUIRED"));
@@ -178,7 +183,29 @@ export async function POST(request: Request) {
             ? code : "MOTION_ORDER_UNAVAILABLE"));
         }
       }
-      const execution = legacyChatExecution(messages);
+      const rawReferences = Array.isArray(body.references) ? body.references : [];
+      const accepted: ChatExecutionReference[] = [];
+      for (const item of rawReferences) {
+        if (!item || typeof item !== "object") continue;
+        const row = item as { kind?: unknown; id?: unknown; name?: unknown };
+        if (typeof row.kind !== "string" || typeof row.id !== "string") continue;
+        if (!(await customerOwnsLibraryReference(user.id, { kind: row.kind as never, id: row.id }))) {
+          return failure(new Error("SOURCE_HANDOFF_UNAVAILABLE"));
+        }
+        accepted.push({ kind: row.kind, id: row.id, name: typeof row.name === "string" ? row.name : undefined });
+      }
+      const matched = await matchOwnedEpisodeLibrary(user.id, messages.join("\n"));
+      const libraryCharacters = await prisma.studioCharacter.findMany({
+        where: { ownerId: user.id },
+        select: { id: true, name: true },
+        take: 48,
+      });
+      const selectedCharacters = [...accepted, ...matched]
+        .filter((item) => item.kind === "character")
+        .map((item) => libraryCharacters.find((row) => row.id === item.id) ?? (item.name ? { id: item.id, name: item.name } : null))
+        .filter((item): item is { id: string; name: string } => Boolean(item));
+      if (!isHcCentralAdapterReady()) return failure(new Error("PRICE_REQUIRED"));
+      const execution = legacyChatExecution(messages, [...accepted, ...matched], null, selectedCharacters);
       if (execution.blocked) return failure(new Error(execution.blocked));
       if (execution.quote.totalHc !== approvedMaxHc) return failure(new Error("QUOTE_CHANGED"));
       try {
@@ -186,6 +213,7 @@ export async function POST(request: Request) {
       } catch (error) {
         return failure(error);
       }
+      selectedCharacterIds = selectedCharacters.map((item) => item.id);
     }
     if (isolatedCertificationPaidAllowed(user.email)) {
       await ensureIsolatedCertificationWallet({ userId: user.id, email: user.email });
@@ -201,6 +229,7 @@ export async function POST(request: Request) {
       requireExactPrice: body.chatOrder === true,
       projectId: typeof body.projectId === "string" ? body.projectId : null,
       title: body.chatOrder === true ? null : typeof body.title === "string" ? body.title : null,
+      selectedCharacterIds,
       stopBeforeMotion: true,
       regenFreedom: resolveRegenFreedom({
         mode: body.regenMode === "smart_repair" || body.regenMode === "auto_repair" || body.regenMode === "extended_qc" || body.regenMode === "review_myself"
@@ -218,6 +247,7 @@ export async function POST(request: Request) {
         phase: started.status === "animating" ? "animation" : "preproduction",
         messages,
         title: body.chatOrder === true ? null : typeof body.title === "string" ? body.title : null,
+        selectedCharacterIds,
       });
     }
     return NextResponse.json({ ...started, queued: true, browserPollingRequired: false }, { status: started.ok ? 200 : started.status });
