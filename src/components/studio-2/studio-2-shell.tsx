@@ -93,6 +93,12 @@ export function Studio2Shell({ children }: { children: React.ReactNode }) {
     };
   }, [pathname, balanceAttempt, locale]);
 
+  useEffect(() => {
+    const refresh = () => setBalanceAttempt((value) => value + 1);
+    window.addEventListener("hc-studio-wallet", refresh);
+    return () => window.removeEventListener("hc-studio-wallet", refresh);
+  }, []);
+
   function openEcosystem(event: React.MouseEvent<HTMLButtonElement>) {
     ecosystemOpener.current = event.currentTarget;
     setEcosystemOpen(true);

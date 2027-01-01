@@ -8,6 +8,7 @@ import {
   type LibraryCategoryId,
   type LibraryItem,
 } from "@/lib/studio-2-library";
+import { customerCharacterMediaUrl } from "@/lib/studio-media-classification";
 
 export type LibraryCollection = { id: string; name: string; assetIds: string[] };
 
@@ -128,9 +129,9 @@ export async function loadLibraryCatalog(): Promise<LibraryCatalog> {
       kind: "character",
       id: asText(row.id),
       name: asText(row.name) || "Personage",
-      previewUrl: asText(row.referenceImageUrl),
+      previewUrl: asText(row.id) ? customerCharacterMediaUrl({ characterId: asText(row.id), kind: "portrait" }) : asText(row.referenceImageUrl),
       categoryId: "personages",
-      subtitle: datedSubtitle([asText(row.role) || "Personage", shortDate(row.updatedAt)]),
+      subtitle: datedSubtitle([asText(row.role) || "Personage", asText(row.name).includes("Realistisch") ? "Realistische uitvoering" : "", shortDate(row.updatedAt)]),
     }));
   }
   for (const row of rows(locations.body?.locations)) {

@@ -47,6 +47,13 @@ export function planStudioChatTurn(input: {
   if (/^(hey|hallo|hoi|hi|hello|goedemorgen|goedemiddag|goedenavond|yo)\b/.test(text) && text.length < 40) {
     return { kind: "greeting", readyForProposal: false, reply: en ? "Hello! What would you like to make today?" : "Hallo! Wat zou je vandaag willen maken?" };
   }
+  if (preset && /personaliseer|personalisatievragen|personalisation questions|personalise/.test(text) && input.hasPhoto) {
+    return {
+      kind: "personalization",
+      readyForProposal: true,
+      reply: en ? "Choose the options for this preset below. Your photo stays attached." : "Kies hieronder de opties voor deze preset. Je foto blijft gekoppeld.",
+    };
+  }
   if (/wat kost|hoeveel hc|prijs|kosten|abonnement|credit/.test(text)) {
     return {
       kind: "price",
@@ -63,7 +70,7 @@ export function planStudioChatTurn(input: {
       reply: en ? "I keep this proposal. Confirm the visible HC price to start production." : "Ik houd dit voorstel aan. Bevestig de zichtbare HC-prijs om de productie te starten.",
     };
   }
-  if (/^(viering|celebration|kleding|clothing|locatie|venue|camera|geluid|sound)\s*:/.test(text)) {
+  if (/^(viering|celebration|actie|action|beweging|kleding|clothing|locatie|venue|omgeving|setting|camera|geluid|sound)\s*:/.test(text)) {
     if (/eigen shirt|own shirt|shirtreferentie/.test(text)) {
       return { kind: "personalization", readyForProposal: Boolean(input.hasPhoto), reply: en ? "Add a photo of your shirt." : "Voeg een foto van jouw shirt toe." };
     }

@@ -180,7 +180,10 @@ export async function POST(request: Request) {
             references: Array.isArray(body.references) ? body.references.flatMap((item) => {
               if (!item || typeof item !== "object") return [];
               const row = item as { kind?: unknown; id?: unknown; role?: unknown };
-              return row.kind === "image" && typeof row.id === "string" ? [{ kind: "image" as const, id: row.id, role: typeof row.role === "string" ? row.role as "outfit" | "product" | "reference" | "start" : undefined }] : [];
+              if ((row.kind === "image" || row.kind === "character") && typeof row.id === "string") {
+                return [{ kind: row.kind, id: row.id, role: typeof row.role === "string" ? row.role as "outfit" | "product" | "reference" | "start" : undefined }];
+              }
+              return [];
             }) : [reference],
           });
           if (quote.hash !== body.quoteHash || quote.priceHc !== approvedMaxHc) return failure(new Error("QUOTE_CHANGED"));

@@ -3,12 +3,12 @@ import { STUDIO_SELECTION_KEY } from "@/lib/studio-2-customer-draft";
 import { STUDIO_FILM_CONCEPT_KEY } from "@/lib/studio-film-concept";
 import { startFreshProductionSession, studioChatSessionKey } from "@/lib/studio-chat-production-draft";
 import { writeChatMedia, type ChatMediaCard } from "@/lib/studio-chat-media";
-import { customerLibraryMediaUrl } from "@/lib/studio-media-classification";
+import { customerCharacterMediaUrl, customerLibraryMediaUrl } from "@/lib/studio-media-classification";
 import type { StudioPresetCard } from "@/lib/studio-preset-catalog";
 import { presetDefaultMessage, studioPresetRecipe } from "@/lib/studio-preset-recipe";
 
-export type PresetUpload = { field: string; assetId: string; fileName: string };
-export type PresetChatAsset = { id: string; title: string; mimeType: string | null; durationSeconds?: number | null };
+export type PresetUpload = { field: string; assetId: string; fileName: string; kind?: "image" | "video" | "audio" | "character" };
+export type PresetChatAsset = { id: string; title: string; mimeType: string | null; durationSeconds?: number | null; kind?: "image" | "video" | "audio" | "character" };
 const PRESET_CHAT_KEY = "hc-studio-chat-preset";
 
 export function readPresetChatId(): string | null {
@@ -40,19 +40,22 @@ export function presetChatHandoff(input: {
   const media: ChatMediaCard[] = [];
   for (const upload of input.uploads) {
     const asset = assets.get(upload.assetId);
-    const mimeType = asset?.mimeType ?? null;
-    const kind = mimeType?.split("/")[0];
-    if (!asset || (kind !== "image" && kind !== "video" && kind !== "audio") || !presetUploadFieldKinds(upload.field).includes(kind)) return null;
+    const mimeType = asset?.mimeType ?? (asset?.kind === "character" ? "image/png" : null);
+    const kind = asset?.kind === "character" ? "character" : mimeType?.split("/")[0];
+    if (!asset || (kind !== "image" && kind !== "video" && kind !== "audio" && kind !== "character")) return null;
+    if (kind !== "character" && !presetUploadFieldKinds(upload.field).includes(kind)) return null;
+    if (kind === "character" && !/foto|personage/i.test(upload.field)) return null;
     if (media.some((item) => item.assetId === asset.id)) continue;
     const role = /kleding/i.test(upload.field) ? "outfit" : /product/i.test(upload.field) ? "product"
       : /stadion|locatie|achtergrond/i.test(upload.field) ? "reference" : undefined;
     media.push({
       assetId: asset.id, kind, mimeType, role, fileName: upload.fileName || asset.title,
       durationSeconds: asset.durationSeconds ?? null,
-      previewUrl: customerLibraryMediaUrl(asset.id), progress: 100, state: "ready",
+      previewUrl: kind === "character" ? customerCharacterMediaUrl({ characterId: asset.id, kind: "portrait" }) : customerLibraryMediaUrl(asset.id),
+      progress: 100, state: "ready",
     });
   }
-  const hasPhoto = media.some((item) => item.kind === "image" && !item.role);
+  const hasPhoto = media.some((item) => (item.kind === "image" || item.kind === "character") && !item.role);
   const idea = preset.id === "goal_celebration"
     ? en
       ? `I want a goal celebration video in a football stadium${hasPhoto ? " featuring the person in my attached photo" : ""}.`

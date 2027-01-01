@@ -12,6 +12,7 @@ test("photo references reject URLs and roles the single-shot renderer cannot ful
   assert.equal(chatPhotoReference({ kind: "image", id: "photo", role: "product" }), null);
   assert.equal(chatPhotoReference({ kind: "image", id: "photo", role: "start", segment: 2 }), null);
   assert.equal(chatPhotoReference({ kind: "image", id: "photo", role: "start", segment: 1 })?.id, "photo");
+  assert.equal(chatPhotoReference({ kind: "character", id: "char1", role: "reference", segment: 1 })?.id, "char1");
 });
 
 test("preset and multi-layer requests cannot enter the single-photo executor", async () => {

@@ -112,9 +112,15 @@ function PresetTemplate({ id }: { id: string }) {
       if (!user?.isActive) throw new Error(en ? "Sign in to continue in Studio chat." : "Log in om verder te gaan in de Studio-chat.");
       const assets = await Promise.all([...new Set(uploads.map((item) => item.assetId))].map(async (assetId) => {
         const response = await fetch(`/api/studio/library/assets/${encodeURIComponent(assetId)}`, { cache: "no-store" });
-        if (!response.ok) return null;
-        const { asset } = await response.json() as { asset?: PresetChatAsset & { ownerId?: string } };
-        return asset?.id === assetId && asset.ownerId === user.id ? asset : null;
+        if (response.ok) {
+          const { asset } = await response.json() as { asset?: PresetChatAsset & { ownerId?: string } };
+          return asset?.id === assetId && asset.ownerId === user.id ? asset : null;
+        }
+        const character = await fetch(`/api/studio/characters/${encodeURIComponent(assetId)}`, { cache: "no-store" });
+        if (!character.ok) return null;
+        const body = await character.json() as { character?: { id?: string; name?: string }; id?: string; name?: string };
+        const row = body.character ?? body;
+        return row.id === assetId ? { id: assetId, title: row.name || assetId, mimeType: "image/png", kind: "character" as const } : null;
       }));
       const handoff = presetChatHandoff({ preset, title, businessName, uploads, assets: assets.filter((asset) => asset !== null), en, personalize });
       if (!handoff) throw new Error(en ? "A selected file is no longer available or does not match the field. Remove or replace it to continue." : "Een geselecteerd bestand is niet meer beschikbaar of past niet bij het veld. Verwijder of vervang het om verder te gaan.");
@@ -141,7 +147,7 @@ function PresetTemplate({ id }: { id: string }) {
         {uploads.filter((item) => item.field === field).map((item) => (
           <p key={`${item.field}:${item.assetId}`} className="s2-muted">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`/api/studio/library/media/${encodeURIComponent(item.assetId)}`} alt="" width={72} height={72} style={{ objectFit: "contain", background: "#eef6ef" }} />
+            <img src={item.kind === "character" ? `/api/studio/characters/${encodeURIComponent(item.assetId)}/media?kind=portrait` : `/api/studio/library/media/${encodeURIComponent(item.assetId)}`} alt="" width={72} height={72} style={{ objectFit: "contain", background: "#eef6ef" }} />
             {item.fileName}{" "}
             <button type="button" className="s2-quiet" disabled={continuing} onClick={() => {
               setUploads((current) => current.filter((row) => row.assetId !== item.assetId || row.field !== item.field));
@@ -205,12 +211,10 @@ function PresetTemplate({ id }: { id: string }) {
           }}
           onClose={() => setPicking(null)}
           onUse={(item) => {
-            const mediaId = item.kind === "character"
-              ? item.previewUrl?.match(/\/api\/studio\/library\/media\/([^/?]+)/)?.[1] ?? item.id
-              : item.id;
+            const mediaId = item.id;
             setUploads((current) => current.some((row) => row.field === picking && row.assetId === mediaId)
               ? current.filter((row) => row.field !== picking || row.assetId !== mediaId)
-              : [...current, { field: picking, assetId: mediaId, fileName: item.name }]);
+              : [...current, { field: picking, assetId: mediaId, fileName: item.name, kind: item.kind === "character" ? "character" : undefined }]);
           }}
         />
       ) : null}

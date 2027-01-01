@@ -8,6 +8,13 @@ import type { MotionActionPresetId } from "@/types/motion-action-presets";
 import { resolveMotionPresetStoryboard } from "@/lib/motion-preset-storyboards";
 import { activeActionHc, quoteCompletePresetHc } from "@/lib/studio-production-price-catalog";
 import { selectPresetSoundtrack, type PresetSoundtrack } from "@/lib/studio-preset-soundtrack";
+import {
+  presetActionPlatePrompt,
+  presetActionPrompt,
+  presetActionQuestionId,
+  presetActionsFor,
+  selectedPresetAction,
+} from "@/lib/studio-preset-actions";
 
 export type PresetChoice = { id: string; nl: string; en: string; prompt: string };
 
@@ -69,16 +76,22 @@ const SOUND_DANCE = question("sound", "Geluid", "Sound", [
   choice("both", "Muziek en zaalgeluid", "Music and room tone", "dance music with light room ambience"),
 ]);
 
-function sportQuestions(celebration: boolean): PresetQuestion[] {
+function actionQuestion(presetId: string): PresetQuestion | null {
+  const actions = presetActionsFor(presetId);
+  const id = presetActionQuestionId(presetId);
+  if (!id || !actions.length) return null;
+  return question(
+    id,
+    id === "celebration" ? "Viering" : "Actie",
+    id === "celebration" ? "Celebration" : "Action",
+    actions.map((item) => choice(item.id, item.nl, item.en, item.path)),
+  );
+}
+
+function sportQuestions(presetId: string): PresetQuestion[] {
+  const action = actionQuestion(presetId);
   return [
-    ...(celebration ? [question("celebration", "Viering", "Celebration", [
-      choice("arms", "Armen wijd", "Arms wide", "arms wide victory celebration"),
-      choice("slide", "Knieslide", "Knee slide", "knee slide celebration"),
-      choice("flip", "Salto", "Flip", "controlled celebration flip"),
-      choice("arabian", "Arabier-salto", "Arabian flip", "arabian flip celebration"),
-      choice("jump", "Sprongviering", "Jump celebration", "jumping celebration"),
-      choice("dance", "Dansje", "Dance", "short victory dance"),
-    ])] : []),
+    ...(action ? [action] : []),
     question("clothing", "Kleding", "Clothing", [
       choice("kit", "Passend tenue", "Matching kit", "matching sport kit and sport shoes"),
       choice("colors", "Teamkleuren", "Team colours", "sport kit in clear team colours"),
@@ -96,9 +109,11 @@ function sportQuestions(celebration: boolean): PresetQuestion[] {
 }
 
 function questionsFor(category: string, id: string): PresetQuestion[] {
-  if (category === "sports") return sportQuestions(id === "goal_celebration" || id === "championship_celebration");
+  if (category === "sports") return sportQuestions(id);
   if (category === "dance") {
+    const action = actionQuestion(id);
     return [
+      ...(action ? [action] : []),
       question("clothing", "Kleding", "Clothing", [
         choice("stage", "Podiumkleding", "Stage outfit", "stage-ready dance outfit"),
         choice("casual", "Eigen kleding behouden", "Keep own clothes", "keep the clothing from the source photo"),
@@ -130,7 +145,9 @@ function questionsFor(category: string, id: string): PresetQuestion[] {
     ];
   }
   if (category === "adventure") {
+    const action = actionQuestion(id);
     return [
+      ...(action ? [action] : []),
       question("venue", "Omgeving", "Setting", [
         choice("recipe", "Omgeving van de preset", "Preset setting", "the preset environment"),
         choice("own", "Eigen locatiereferentie", "Own location reference", "use the customer's location reference"),
@@ -143,7 +160,9 @@ function questionsFor(category: string, id: string): PresetQuestion[] {
       ]),
     ];
   }
+  const action = actionQuestion(id);
   return [
+    ...(action ? [action] : []),
     question("venue", "Omgeving", "Setting", [
       choice("recipe", "Omgeving van de preset", "Preset setting", "the preset environment"),
     ]),
@@ -222,8 +241,9 @@ export function readPresetChoices(recipe: PresetRecipe, messages: string[]): Rec
 export function presetFreeText(recipe: PresetRecipe, messages: string[]): string[] {
   return messages.map((message) => message.trim()).filter((message) => {
     if (!message) return false;
-    if (/personalisatievragen|personalisation questions/i.test(message)) return false;
+    if (/personalisatievragen|personalisation questions|personaliseer|personalise/i.test(message)) return false;
     if (/^ik wil een video|^i want /i.test(message)) return false;
+    if (/doelpuntviering|goal celebration video/i.test(message)) return false;
     return !recipe.questions.some((item) => new RegExp(`^(?:${item.nl}|${item.en}|${item.id})\\s*:`, "i").test(message));
   });
 }
@@ -244,11 +264,13 @@ export function presetPlatePrompt(recipe: PresetRecipe, choices: Record<string, 
     : picked
       ? `${en ? picked.en : picked.nl}. ${picked.prompt}`
       : (en ? recipe.clothingEn : recipe.clothingNl);
+  const action = selectedPresetAction(recipe.id, choices);
   return [
     `Prepare one photoreal start frame for ${recipe.title}.`,
     "Keep the same recognizable person, face, age and body.",
     `Clothing: ${clothing}.`,
     `Environment: ${recipe.environment}.`,
+    action ? presetActionPlatePrompt(action) : "",
     presetChoicePrompt(recipe, choices),
     picked?.id === "own" && !keepOwnClothes ? "Use the attached clothing reference for the kit, colours and visible logos." : "",
     "Natural transition from the original photo into this scene. No extra people in front.",
@@ -259,8 +281,9 @@ export function presetRecipeMotionPrompt(recipe: PresetRecipe, choices: Record<s
   const preset = getMotionActionPreset(recipe.id);
   const storyboard = resolveMotionPresetStoryboard(recipe.id);
   if (!preset || !storyboard) return null;
+  const action = selectedPresetAction(recipe.id, choices);
   return [
-    preset.promptTemplate.trim(),
+    action ? presetActionPrompt(action) : preset.promptTemplate.trim(),
     `Environment: ${preset.sceneSettings.environment}.`,
     preset.sceneSettings.backgroundPrompt.trim(),
     presetChoicePrompt(recipe, choices),
@@ -268,6 +291,13 @@ export function presetRecipeMotionPrompt(recipe: PresetRecipe, choices: Record<s
     "Keep the prepared start frame and the person recognizable. No added speech, logos or on-screen text.",
     preset.negativePrompt.trim(),
   ].filter(Boolean).join("\n");
+}
+
+export function presetChoiceSummary(recipe: PresetRecipe, choices: Record<string, string>, en: boolean): string {
+  return recipe.questions.map((item) => {
+    const picked = item.choices.find((choiceItem) => choiceItem.id === (choices[item.id] ?? recipe.defaults[item.id])) ?? item.choices[0]!;
+    return `${en ? item.en : item.nl}: ${en ? picked.en : picked.nl}`;
+  }).join(" · ");
 }
 
 export function quoteStudioPresetRecipe(id: string, messages: string[] = [], env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env) {

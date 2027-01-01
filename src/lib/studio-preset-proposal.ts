@@ -81,8 +81,10 @@ export function presetStartImage(references: Array<Pick<ProposalReference, "kind
   const images = references.filter((item) => item.kind === "image" && item.role !== "outfit" && item.role !== "product" && (item.segment == null || item.segment === 1));
   const starts = images.filter((item) => !item.role || item.role === "start");
   const image = starts.length === 1 ? starts[0] : starts.length === 0 && images.length === 1 ? images[0] : null;
-  if (!image) return null;
-  return { kind: "image", id: image.id, role: image.role === "start" ? "start" : "reference", segment: 1 };
+  if (image) return { kind: "image", id: image.id, role: image.role === "start" ? "start" : "reference", segment: 1 };
+  const characters = references.filter((item) => item.kind === "character");
+  if (characters.length === 1) return { kind: "character", id: characters[0]!.id, role: "reference", segment: 1 };
+  return null;
 }
 
 export function presetFollowUpBlocked(messages: string[], locale: "nl" | "en" = "nl"): string | null {
@@ -126,7 +128,7 @@ export function presetOrderSummary(preset: StudioPresetProposal, en: boolean): s
   if (preset.delivery === "complete") {
     return en
       ? `${preset.title}: one complete ${preset.seconds}-second 1080p video. Studio first prepares a scene still with fitting clothing and setting, then animates the action and adds catalog music${preset.recipe?.generatedAmbience ? " and matching ambience" : ""}.${price != null ? ` ${price} HC.` : ""} Speech and lip-sync are not included. Extra clothing or location references are used in the still preparation.`
-      : `${preset.title}: één complete video van ${preset.seconds} seconden in 1080p. Studio bereidt eerst een scènebeeld voor met passende kleding en omgeving, animeert daarna de actie en voegt catalogusmuziek${preset.recipe?.generatedAmbience ? " en passend omgevingsgeluid" : ""} toe.${price != null ? ` ${price} HC.` : ""} Spraak en lipsync zitten er niet in. Extra kleding- of locatiereferenties gaan mee in de beeldvoorbereiding.`;
+      : `${preset.title}: één complete video van ${preset.seconds} seconden in 1080p. Studio bereidt eerst een scènebeeld voor met passende kleding en omgeving, animeert daarna de gekozen actie en voegt catalogusmuziek${preset.recipe?.generatedAmbience ? " en passend omgevingsgeluid" : ""} toe.${price != null ? ` ${price} HC.` : ""} Spraak en lipsync zitten er niet in. Extra kleding- of locatiereferenties gaan mee in de beeldvoorbereiding.`;
   }
   return en
     ? `${preset.title}: one silent ${preset.seconds}-second 1080p video from your photo, using this preset's prompt, setting and planned action.${price != null ? ` ${price} HC.` : ""} Extra reference photos stay private and are not mixed into this shot.`

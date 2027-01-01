@@ -411,6 +411,7 @@
 .s2-chat-variants button { display: grid; flex: 0 0 min(136px, 70%); gap: 6px; align-content: start; text-align: left; }
 .s2-chat-variants img { width: 100%; height: 110px; object-fit: contain; }
 .s2-chat-variants [aria-pressed="true"], .s2-pick[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -2px; }
+.s2-chips .s2-quiet[aria-pressed="true"] { background: var(--green-soft, #eef6ef); border-color: var(--green, #1f7a4d); color: var(--green, #1f7a4d); font-weight: 650; }
 .s2-thumb > img, .s2-thumb > video { display: block; width: 100%; height: 100%; object-fit: contain; background: #eef3f0; }
 .s2-chat-add { display: grid; gap: 8px; }
 .s2-chat-media-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }

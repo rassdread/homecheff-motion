@@ -8,6 +8,8 @@ import { presetFollowUpBlocked, studioPresetProposal } from "@/lib/studio-preset
 import { presetFreeText, presetPlatePrompt, presetRecipeMotionPrompt, quoteStudioPresetRecipe } from "@/lib/studio-preset-recipe";
 import type { PresetSoundtrack } from "@/lib/studio-preset-soundtrack";
 import { getLibraryAssetForOwner } from "@/server/studio-library/library-asset-service";
+import { prisma } from "@/lib/prisma";
+import { storedImageDataUrl } from "@/server/studio/studio-character-media-data";
 
 const IMAGE_LIMIT = 10 * 1024 * 1024 - 1;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -35,21 +37,7 @@ export async function boundedMedia(response: Response, limit: number): Promise<B
   }
 }
 
-export async function privateChatPhoto(ownerId: string, imageId: string) {
-  if (!isPrivateBlobConfigured()) throw new Error("MOTION_PHOTO_REQUIRED");
-  const asset = await getLibraryAssetForOwner(imageId, ownerId);
-  const raw = asset?.downloadUrl || asset?.previewUrl;
-  if (!asset || asset.family !== "image" || !IMAGE_TYPES.has(asset.mimeType) ||
-      asset.backingStore !== "blob_manifest" || !raw || !isPrivateBlobUrl(raw)) {
-    throw new Error("MOTION_PHOTO_REQUIRED");
-  }
-  const url = new URL(raw);
-  if (url.protocol !== "https:" || url.port || url.username || url.password ||
-      !url.hostname.endsWith(".private.blob.vercel-storage.com") ||
-      ![`/studio/${ownerId}/`, `/production/${ownerId}/`].some((prefix) => url.pathname.startsWith(prefix))) {
-    throw new Error("MOTION_PHOTO_REQUIRED");
-  }
-  const file = await boundedMedia(await downloadStudioMedia(url.href, 15_000), IMAGE_LIMIT);
+async function photoFromBuffer(file: Buffer) {
   const image = sharp(file, { limitInputPixels: 40_000_000 });
   const info = await image.metadata();
   if (!info.width || !info.height || !IMAGE_TYPES.has(`image/${info.format}`) || (info.pages ?? 1) !== 1) {
@@ -58,7 +46,39 @@ export async function privateChatPhoto(ownerId: string, imageId: string) {
   const rotated = (info.orientation ?? 1) >= 5;
   const ratio = rotated ? info.height / info.width : info.width / info.height;
   if (ratio <= 0.25 || ratio >= 4) throw new Error("EXACT_OUTPUT_UNAVAILABLE");
-  return { asset, image, ratio, sourceHash: createHash("sha256").update(file).digest("hex") };
+  return { image, ratio, sourceHash: createHash("sha256").update(file).digest("hex") };
+}
+
+async function privateCharacterPortrait(ownerId: string, characterId: string) {
+  const row = await prisma.studioCharacter.findFirst({
+    where: { id: characterId, ownerId },
+    select: { id: true, referenceImageUrl: true },
+  });
+  if (!row?.referenceImageUrl) throw new Error("MOTION_PHOTO_REQUIRED");
+  const dataUrl = await storedImageDataUrl(ownerId, row.referenceImageUrl);
+  const encoded = dataUrl?.match(/^data:image\/[a-zA-Z0-9.+-]+;base64,(.+)$/)?.[1];
+  if (!encoded) throw new Error("MOTION_PHOTO_REQUIRED");
+  const file = Buffer.from(encoded, "base64");
+  if (!file.length || file.length > IMAGE_LIMIT) throw new Error("MOTION_PHOTO_REQUIRED");
+  return { asset: { id: row.id }, ...(await photoFromBuffer(file)) };
+}
+
+export async function privateChatPhoto(ownerId: string, imageId: string) {
+  if (!isPrivateBlobConfigured()) throw new Error("MOTION_PHOTO_REQUIRED");
+  const asset = await getLibraryAssetForOwner(imageId, ownerId);
+  const raw = asset?.downloadUrl || asset?.previewUrl;
+  if (asset && asset.family === "image" && IMAGE_TYPES.has(asset.mimeType) &&
+      asset.backingStore === "blob_manifest" && raw && isPrivateBlobUrl(raw)) {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || url.port || url.username || url.password ||
+        !url.hostname.endsWith(".private.blob.vercel-storage.com") ||
+        ![`/studio/${ownerId}/`, `/production/${ownerId}/`].some((prefix) => url.pathname.startsWith(prefix))) {
+      throw new Error("MOTION_PHOTO_REQUIRED");
+    }
+    const file = await boundedMedia(await downloadStudioMedia(url.href, 15_000), IMAGE_LIMIT);
+    return { asset, ...(await photoFromBuffer(file)) };
+  }
+  return privateCharacterPortrait(ownerId, imageId);
 }
 
 export type ChatPhotoMotionQuote = {
@@ -80,7 +100,7 @@ export type ChatPhotoMotionQuote = {
 export function chatPhotoReference(raw: unknown): ProposalReference | null {
   if (!raw || typeof raw !== "object") return null;
   const { id, kind, role, segment } = raw as Partial<ProposalReference>;
-  if (kind !== "image" || typeof id !== "string" || !/^[\w-]{1,120}$/.test(id) ||
+  if ((kind !== "image" && kind !== "character") || typeof id !== "string" || !/^[\w-]{1,120}$/.test(id) ||
       (role != null && role !== "reference" && role !== "start") || (segment != null && segment !== 1)) return null;
   return { kind, id, role, segment };
 }

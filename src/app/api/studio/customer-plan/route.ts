@@ -354,7 +354,7 @@ export async function POST(request: Request) {
     messages: thread,
     locale,
     presetId: presetId || null,
-    hasPhoto: accepted.some((item) => item.kind === "image"),
+    hasPhoto: accepted.some((item) => item.kind === "image" || item.kind === "character"),
   });
   if (!chatTurn.readyForProposal) {
     conversation.summary = chatTurn.reply;

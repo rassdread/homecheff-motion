@@ -64,12 +64,14 @@ export async function mixPresetSoundtrackOntoVideo(input: {
       });
     }
     const mixedPath = join(dir, "mix.m4a");
+    const hasMusic = Boolean(musicPath);
+    const hasAmbience = Boolean(input.ambience?.length);
     const plan: StudioAudioMixPlan = {
       totalDurationSeconds: input.durationSeconds,
-      duckingMode: "none",
+      duckingMode: hasMusic && hasAmbience ? "ambient_reduce" : "none",
       voiceVolume: 1,
-      musicVolume: 0.18,
-      soundVolume: input.ambience?.length ? 0.62 : 0.22,
+      musicVolume: hasMusic ? (hasAmbience ? 0.52 : 0.62) : 0,
+      soundVolume: hasAmbience ? (hasMusic ? 0.38 : 0.62) : 0.22,
       musicFadeInSeconds: 0.35,
       musicFadeOutSeconds: 0.55,
       musicHardCut: false,

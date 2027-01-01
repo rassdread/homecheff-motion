@@ -10,6 +10,11 @@ test("greetings and incomplete orders stay conversational", () => {
   assert.equal(planStudioChatTurn({ messages: ["Viering: Arabier-salto"], hasPhoto: true, presetId: "goal_celebration" }).reply, "Leuk! Ik neem de arabier-salto mee. Welk tenue wil je dragen?");
   assert.equal(planStudioChatTurn({ messages: ["Kleding: Eigen shirtreferentie"], presetId: "goal_celebration" }).reply, "Voeg een foto van jouw shirt toe.");
   assert.equal(planStudioChatTurn({ messages: ["Wat kost een fotoanimatie?"] }).kind, "price");
+  assert.equal(planStudioChatTurn({
+    messages: ["Stel eerst de korte personalisatievragen van deze preset, vóór de definitieve prijs."],
+    hasPhoto: true,
+    presetId: "goal_celebration",
+  }).reply, "Kies hieronder de opties voor deze preset. Je foto blijft gekoppeld.");
 });
 
 test("failed delivery copy mentions that no HC was charged", () => {
