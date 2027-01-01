@@ -120,7 +120,7 @@
 .s2-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
 .s2-card { border: 1px solid var(--line); background: var(--surface); border-radius: 16px; overflow: hidden; text-decoration: none; display: block; }
 .s2-vis { height: 168px; background: var(--green-soft); }
-.s2-vis video, .s2-vis img { width: 100%; height: 100%; object-fit: contain; display: block; background: #eef3f0; }
+.s2-vis video, .s2-vis img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; display: block; background: #eef3f0; }
 .s2-cap { padding: 8px 10px 12px; }
 .s2-drop {
   border: 1px dashed var(--line); background: var(--surface); border-radius: 16px;
@@ -417,8 +417,9 @@
 }
 .s2-order-summary { display: grid; gap: 6px; margin: 12px 0; padding: 12px 14px; border: 1px solid var(--green, #006d52); border-radius: 14px; background: var(--green-soft, #e5f4ef); }
 .s2-ref-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 0 100%; }
-.s2-thumb > img, .s2-thumb > video { display: block; width: 100%; height: 100%; object-fit: contain; background: #eef3f0; }
-.s2-thumb > img.s2-character-thumb { object-fit: cover; object-position: top center; }
+.s2-thumb > img, .s2-thumb > video { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; background: #eef3f0; }
+.s2-thumb:has(> img.s2-character-thumb) { height: 168px; }
+.s2-thumb > img.s2-character-thumb { object-fit: contain; object-position: center center; background: #1a1f1c; }
 .s2-chat-add { display: grid; gap: 8px; }
 .s2-chat-media-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .s2-chat-media-list li { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--line, #ddd); border-radius: 12px; }
