@@ -24,6 +24,7 @@ import {
 
 test("live catalog stays unchanged while intro pricing is inactive", () => {
   assert.equal(introPricingIsActive({}), false);
+  assert.equal(introPricingIsActive({ NEXT_PUBLIC_STUDIO_INTRO_PRICING_V567C: "on" }), true);
   assert.equal(liveActionCatalogUnchanged(), true);
   assert.equal(STUDIO_NL_HC_ACTION_TARGETS.image_generation, 12);
   assert.equal(STUDIO_NL_HC_ACTION_TARGETS.motion_render_5s_720p_turbo, 80);

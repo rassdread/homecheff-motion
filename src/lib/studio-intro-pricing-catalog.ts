@@ -8,8 +8,13 @@ import { STUDIO_NL_HC_ACTION_TARGETS, STUDIO_NL_TARGET_CATALOG } from "@/lib/stu
 import { STUDIO_HC_PACK_CATALOG } from "@/lib/studio-hc-pack-catalog";
 
 export const INTRO_PRICING_FLAG = "STUDIO_INTRO_PRICING_V567C";
+export const INTRO_PRICING_PUBLIC_FLAG = "NEXT_PUBLIC_STUDIO_INTRO_PRICING_V567C";
 
 export const INTRO_PRICING_ACTIVE = false;
+
+function introFlagOn(value: string | undefined): boolean {
+  return value === "on" || value === "1";
+}
 
 /** Proposed 5.67B rates. Monthly 30% holds. Annual full video use does not. */
 export const STUDIO_PROPOSED_INTRO_HC = {
@@ -163,7 +168,10 @@ export const STUDIO_INTRO_PRESET_HC: Record<string, number> = {
 };
 
 export function introPricingIsActive(env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): boolean {
-  return env[INTRO_PRICING_FLAG] === "on" || env[INTRO_PRICING_FLAG] === "1";
+  if (introFlagOn(env[INTRO_PRICING_FLAG]) || introFlagOn(env[INTRO_PRICING_PUBLIC_FLAG])) return true;
+  // Client bundles only inline a static NEXT_PUBLIC read. Keep the server flag authoritative.
+  if (env === process.env) return introFlagOn(process.env.NEXT_PUBLIC_STUDIO_INTRO_PRICING_V567C);
+  return false;
 }
 
 export function liveActionCatalogUnchanged(): boolean {
