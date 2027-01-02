@@ -319,7 +319,6 @@ function Editor({ id, version }: { id: string; version: string }) {
                 onClick={() => void send(false)}>Bereken kosten</button> : null}
               {!accepted && quote?.hc === 0 ? <button className="s2-primary" type="button" disabled={busy}
                 onClick={() => void send(true)}>Opnieuw renderen · 0 HC</button> : null}
-              <Link className="s2-quiet" href={`/studio/app?edit=${encodeURIComponent(id)}`}>Andere wijziging bespreken in AI Director</Link>
             </div>
           </footer>
         </div>

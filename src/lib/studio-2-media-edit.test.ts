@@ -3,7 +3,7 @@ import test from "node:test";
 import { overlayActiveAt } from "@/lib/photo-video/text-overlay";
 import { customerTextLook, ffmpegTextPaint, fitDisplayedMedia, fontPixels, measureCustomerText } from "@/lib/studio-2-text-measure";
 import {
-  timedLayers, layerColor,
+  timedLayers, layerColor, closingArtwork,
   cropRectFrom,
   drawtextChain,
   editIntentFromPrompt,
@@ -103,20 +103,34 @@ test("a customer crop is not forced to a center square", () => {
   assert.equal(clean.includes("drawtext"), false);
 });
 
-test("a private edit keeps its typography and reserves the final two seconds inside the trim", () => {
+test("a private edit keeps its typography and appends two seconds after the trim", () => {
   const edit = parseMediaEdit({ trimStart: .4, trimEnd: 7.5, layers: [
     { id: "a", kind: "text", text: "First", start: .7, end: 2.4, align: "left", color: "#ff2222", size: 7, shadow: true },
     { id: "b", kind: "text", text: "Second", start: 3.1, end: 7, align: "right", color: "#22ffff", shadow: false },
     { id: "c", kind: "text", text: "Follow us", endCard: "studio", cardSeconds: 2, color: "red:box=1" },
   ] });
   const layers = timedLayers(edit.layers, .4, 7.5);
-  assert.deepEqual(layers.map(l => [l.start, l.end]), [[.7, 2.4], [3.1, 5.5], [5.5, 7.5]]);
+  assert.deepEqual(layers.map(l => [l.start, l.end]), [[.7, 2.4], [3.1, 7], [7.5, 9.5]]);
   assert.equal(layerColor(layers[2], "social"), "#ffffff");
   assert.equal(layers[0].align, "left");
   assert.equal(layers[1].shadow, false);
   const filters = drawtextChain({ layers, trimStart: .4, trimEnd: 7.5, fontPath: "/tmp/test.ttf", clean: false });
   assert.match(filters, /fontcolor=0xff2222/);
   assert.match(filters, /fontcolor=0x22ffff/);
-  assert.match(filters, /0x12A870.*5.100/);
+  assert.match(closingArtwork(layers[2], 720, 1280), /Follow us/);
   assert.doesNotMatch(filters, /red:box/);
+});
+
+test("knieslide keeps the last frame and skips empty automatic blocks", async () => {
+  const { applyOwnLines } = await import("@/lib/studio-2-direction");
+  const edit = parseMediaEdit({ trimStart: .9, trimEnd: 8, layers: [
+    { kind:"text", text:"Tekst", locked:true },
+    { kind:"text", text:"Bekijk meer", endCard:"studio", cardSeconds:3 },
+  ] });
+  const result = applyOwnLines({ edit, duration:8, lines:["Tekst", "Vier je doelpunt", "", "Maak je eigen video"] });
+  const placed = timedLayers(result.layers, .9, 8);
+  assert.deepEqual(placed.map(l => l.text), ["Vier je doelpunt", "Maak je eigen video", "Bekijk meer"]);
+  assert.ok(placed[0].start >= .9 && placed[1].end <= 8);
+  assert.deepEqual([placed[2].start, placed[2].end], [8, 11]);
+  assert.equal(timedLayers(edit.layers, .9, 8).length, 1);
 });

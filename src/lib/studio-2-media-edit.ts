@@ -17,6 +17,7 @@ export type StudioEditLayer = {
   color?: string;
   align?: "left" | "center" | "right";
   shadow?: boolean;
+  cta?: boolean;
   endCard?: "solid" | "studio";
   cardSeconds?: number;
   locked?: boolean;
@@ -153,6 +154,7 @@ export function parseMediaEdit(value: unknown): StudioMediaEdit {
         color: typeof layer.color === "string" && /^#[0-9a-f]{6}$/i.test(layer.color) ? layer.color : undefined,
         align: layer.align === "left" || layer.align === "right" ? layer.align : "center",
         shadow: typeof layer.shadow === "boolean" ? layer.shadow : undefined,
+        cta: layer.cta === true,
         endCard: layer.endCard === "studio" || layer.endCard === "solid" ? layer.endCard : undefined,
         cardSeconds: num(layer.cardSeconds, 2, 0.5, 15),
         locked: layer.locked === true,
@@ -221,12 +223,42 @@ function subjectsFrom(value: unknown): StudioSubject[] {
   });
 }
 
+export function hasCaption(text: string) {
+  return !!text.trim() && !/^(tekst|text|ondertitel|subtitle)$/i.test(text.trim());
+}
+
 export function timedLayers(layers: StudioEditLayer[], start: number, end: number) {
-  const card = layers.find(layer => layer.endCard);
-  if (!card) return layers;
-  const cut = Math.max(start, end - (card.cardSeconds ?? 2));
-  return [...layers.filter(layer => !layer.endCard && layer.start < cut).map(layer => ({ ...layer, end: Math.min(layer.end, cut) })),
-    { ...card, start: cut, end }];
+  const card = layers.find(layer => layer.endCard && hasCaption(layer.text));
+  const visible = layers.filter(layer => !layer.endCard && hasCaption(layer.text) && layer.end > start && layer.start < end)
+    .map(layer => ({ ...layer, start: Math.max(start, layer.start), end: Math.min(layer.end, end) }));
+  if (card) visible.push({ ...card, start: end, end: end + (card.cardSeconds ?? 3) });
+  return visible;
+}
+
+// Reuse the Beach Party closing layout without embedding private footage or audio.
+export function closingArtwork(layer: StudioEditLayer, width: number, height: number) {
+  const studio = layer.endCard === "studio";
+  const en = layer.language === "en";
+  const fr = layer.language === "fr";
+  const escape = (line: string) => line.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const h = Math.round(720 * height / width);
+  const scale = Math.min(1, h / 860);
+  const lines = measureCustomerText({ text: layer.text, size: 7, frameW: 360, frameH: 640, maxWidth: .78 }).lines;
+  const font = Math.min(60, 990 / Math.max(1, ...lines.map(line => line.length)));
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 720 ${h}">
+    <defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#10372b"/><stop offset="1" stop-color="#071f15"/></linearGradient></defs>
+    <rect width="100%" height="100%" fill="${studio ? "url(#bg)" : "#142033"}"/>
+    <g transform="translate(360 ${h/2}) scale(${scale})" font-family="DejaVu Sans,Arial,sans-serif" font-weight="bold" text-anchor="middle" fill="#fffbed">
+    ${studio ? `<path stroke="#ffda54" stroke-width="5" d="M-66 -360h35"/><path stroke="#7cf9ce" stroke-width="5" d="M-18 -360h36"/><path stroke="#ff8887" stroke-width="5" d="M31 -360h35"/>
+    <text y="-275" font-size="38">${en ? "Enjoyed watching?" : fr ? "Ça vous a plu ?" : "Leuk om te zien?"}</text>
+    <text y="-60" font-size="44">${en ? "Transform your own." : fr ? "Transformez les vôtres." : "Maak je eigen video."}</text>
+    <text y="38" font-size="30"><tspan fill="#91ebaf">${en ? "Music" : fr ? "Musique" : "Muziek"}</tspan><tspan fill="#7cf9ce"> · Voice-over · </tspan><tspan fill="#ff9090">Video editing</tspan></text>
+    <path d="M-265 115h530" stroke="#396659" stroke-width="2"/>
+    <text y="225" font-size="50">HomeCheff Studio</text>
+    <rect x="-223" y="278" rx="40" width="446" height="80" fill="#7cf9ce"/>
+    <text y="330" fill="#08291e" font-size="32">studio.homecheff.eu</text>` : ""}
+    ${lines.map((line, i) => `<text fill="${studio ? "#ffdf63" : "#ffffff"}" font-size="${font}" y="${(studio ? -155 : 0) + (i-(lines.length-1)/2)*font*1.1}">${escape(line)}</text>`).join("")}
+    </g></svg>`;
 }
 
 export function layerColor(layer: StudioEditLayer, style: string) {
@@ -330,15 +362,12 @@ export function drawtextChain(input: {
 
   const parts = [formatFilter(format)];
   for (const layer of timedLayers(input.layers, input.trimStart, input.trimEnd)) {
-    const style = layer.kind === "text" && !layer.endCard ? input.textStyle ?? "" : "";
+    if (layer.endCard) continue;
+    const style = layer.kind === "text" ? input.textStyle ?? "" : "";
     const paint = ffmpegTextPaint(style, input.backgroundLuma ?? 40);
     const color = layerColor(layer, style);
     if (color && /^#[0-9a-f]{6}$/i.test(color)) paint.fontcolor = color.replace("#", "0x");
     if (layer.shadow != null) paint.shadow = layer.shadow ? ":shadowcolor=black@0.8:shadowx=2:shadowy=2" : "";
-    if (layer.endCard) {
-      const bg = layer.endCard === "studio" ? "0x12A870" : "0x142033";
-      parts.push(`drawbox=x=0:y=0:w=iw:h=ih:color=${bg}:t=fill:enable='gte(t,${(layer.start - input.trimStart).toFixed(3)})'`);
-    }
     const text = layer.text.trim();
     const window = layerOnOutput(layer, input.trimStart, input.trimEnd);
     if (!text || !window) continue;

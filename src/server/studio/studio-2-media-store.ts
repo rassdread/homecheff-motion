@@ -19,7 +19,7 @@ import { duckExpression, SUBJECT_PAD, subjectsFromDetections, visionSampleTimes,
 import {
   cropRectFrom,
   drawtextChain,
-  timedLayers,
+  timedLayers, closingArtwork,
   findExportByKey,
   outputWindow,
   parseMediaEdit,
@@ -760,7 +760,9 @@ async function finishCustomerExport(input: {
     const fileName = `${sha256Hex(Buffer.from(`${fresh.id}:${input.exportKey}`))}-${input.clean ? "clean" : "edit"}.mp4`;
     const target = path.join(dir, fileName);
     const textFiles = new Map<string, string>();
-    const studioCard = !input.clean && timedLayers(edit.layers, window.start, window.end).find(layer => layer.endCard === "studio");
+    const closing = input.clean ? undefined : timedLayers(edit.layers, window.start, window.end).find(layer => layer.endCard);
+    const extra = closing ? closing.end - closing.start : 0;
+    const total = window.seconds + extra;
     const chain = drawtextChain({
       textFile: line => {
         const file = path.join(path.dirname(target), `line-${textFiles.size}.txt`);
@@ -783,7 +785,14 @@ async function finishCustomerExport(input: {
     if (voice) args.push("-i", voice);
     if (music) args.push("-i", music);
     if (logo && edit.logo) args.push("-loop", "1", "-framerate", "1", "-t", window.seconds.toFixed(3), "-i", logo);
-    if (studioCard) args.push("-i", path.join(process.cwd(), "public/studio/official-series-outro/studio-card.png"));
+    if (closing) {
+      const { frameForFormat } = await import("@/lib/studio-2-text-measure");
+      const frame = frameForFormat(edit.format, fresh.width ?? probe?.width ?? 1280, fresh.height ?? probe?.height ?? 720);
+      const file = path.join(dir, "closing.png");
+      const sharp = (await import("sharp")).default;
+      await sharp(Buffer.from(closingArtwork(closing, frame.w, frame.h))).png().toFile(file);
+      args.push("-i", file);
+    }
     const hasSourceAudio = probe?.hasAudio ?? media.hasAudio === true;
     const parts = [
       `[0:v]trim=start=${window.start.toFixed(3)}:end=${window.end.toFixed(3)},setpts=PTS-STARTPTS,${chain}[vout]`,
@@ -823,12 +832,15 @@ async function finishCustomerExport(input: {
       );
     }
     let output = logo && edit.logo ? "[vlogo]" : "[vout]";
-    if (studioCard) {
-      const { frameForFormat } = await import("@/lib/studio-2-text-measure");
-      const frame = frameForFormat(edit.format, fresh.width ?? probe?.width ?? 1280, fresh.height ?? probe?.height ?? 720);
-      parts.push(`[${index + (logo && edit.logo ? 1 : 0)}:v]scale=${frame.w}:${frame.h},crop=iw:ih*0.277:0:ih-oh[card]`,
-        `${output}[card]overlay=0:H-h:enable='gte(t,${(studioCard.start - window.start).toFixed(3)})'[closing]`);
+    if (closing) {
+      // Only pad after the trimmed picture. No earlier frames or audio are replaced.
+      parts.push(`${output}fps=30,tpad=stop_mode=clone:stop_duration=${(extra + .1).toFixed(3)}[extended]`,
+        `[extended][${index + (logo && edit.logo ? 1 : 0)}:v]overlay=0:0:enable='gte(t,${window.seconds.toFixed(3)})'[closing]`);
       output = "[closing]";
+      if (labels.length) {
+        parts.push(`${labels[0]}apad=whole_dur=${total.toFixed(3)}[padded]`);
+        labels[0] = "[padded]";
+      }
     }
     if (labels.length > 1) {
       parts.push(`${labels.join("")}amix=inputs=${labels.length}:duration=first:dropout_transition=0[aout]`);
@@ -837,7 +849,7 @@ async function finishCustomerExport(input: {
     if (labels.length === 1) args.push("-map", labels[0]!, "-c:a", "aac");
     else if (labels.length > 1) args.push("-map", "[aout]", "-c:a", "aac");
     else args.push("-an");
-    args.push("-t", window.seconds.toFixed(3), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", target);
+    args.push("-t", total.toFixed(3), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", target);
     const ran = await runTool(bins.ffmpegPath, args, 120000);
     if (ran.code !== 0) throw new Error(ran.stderr.slice(-400) || "ffmpeg");
     const bytes = await readFile(target);

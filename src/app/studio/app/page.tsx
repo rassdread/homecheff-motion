@@ -1735,6 +1735,9 @@ export default function StudioHomePage() {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={chosen.posterUrl || card.previewUrl || ""} alt="" loading="lazy" />
                 </>
+              ) : chosen.videoUrl ? (
+                <video muted playsInline preload="metadata" src={chosen.videoUrl + "#t=0.15"} style={{width:"100%",height:"100%",objectFit:"cover"}}
+                  onLoadedMetadata={({currentTarget:v}) => { if (Number.isFinite(v.duration)) v.currentTime = Math.min(.15,v.duration/2); }} />
               ) : (
                 <div className="s2-muted" style={{ display: "grid", height: "100%", placeItems: "center" }}>{en ? "No preview" : "Geen voorbeeld"}</div>
               )}

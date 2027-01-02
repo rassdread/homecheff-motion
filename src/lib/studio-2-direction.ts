@@ -7,7 +7,7 @@
 import { resolveSafeAreaSpec } from "@/lib/homecheff-presentation-foundation";
 import { duckingMusicMultiplier } from "@/lib/studio-audio-mix-timeline";
 import {
-  emptyMediaEdit,
+  emptyMediaEdit, hasCaption,
   type StudioEditLayer,
   type StudioMediaEdit,
 } from "@/lib/studio-2-media-edit";
@@ -231,17 +231,20 @@ export function applyOwnLines(input: {
 }): StudioMediaEdit {
   const frameW = input.frameW ?? 1280;
   const frameH = input.frameH ?? 720;
-  const kept = input.edit.layers.filter((layer) => layer.kind === "subtitle" || layer.locked);
+  const kept = input.edit.layers.filter(layer => hasCaption(layer.text) && (layer.kind === "subtitle" || layer.cta || layer.endCard || (layer.locked && input.lines.some(text => text.trim() === layer.text))));
   const lockedText = new Set(kept.filter((layer) => layer.kind === "text").map((layer) => layer.text));
   const requested: string[] = [];
   const seen = new Set<string>(lockedText);
   for (const line of input.lines) {
     const text = line.trim();
-    if (!text || seen.has(text)) continue;
+    if (!hasCaption(text) || seen.has(text)) continue;
     seen.add(text);
     requested.push(text);
   }
-  const timed = timeCustomerLines(input.duration, requested, { shots: input.shots, instruction: input.instruction });
+  const offset = input.edit.trimStart;
+  const limit = input.edit.trimEnd ?? input.duration;
+  const shots = input.shots?.map(s => ({ start: Math.max(0, s.start - offset), end: Math.min(limit, s.end) - offset })).filter(s => s.end > s.start);
+  const timed = timeCustomerLines(limit - offset, requested, { shots, instruction: input.instruction });
   const occupied = [...(input.blocked ?? []), ...input.edit.subjects];
   for (const layer of kept) occupied.push(layerRegion(layer, frameW, frameH));
   if (input.edit.logo) {
@@ -256,10 +259,12 @@ export function applyOwnLines(input: {
     });
   }
   let blockedSomewhere = false;
-  const created: StudioEditLayer[] = timed.map((line, index) => {
+  let serial = 0;
+  const created: StudioEditLayer[] = timed.map(line => {
+    do { serial++; } while (kept.some(l => l.id === `auto-${serial}`));
     const previous = input.edit.layers.find((layer) => layer.kind === "text" && !layer.locked && layer.text === line.text);
-    const start = previous?.start ?? line.start;
-    const end = previous?.end ?? Math.max(line.start + 0.4, line.end);
+    const start = previous && previous.start >= offset && previous.start < limit ? previous.start : line.start + offset;
+    const end = Math.min(limit, previous && previous.end > start ? previous.end : Math.max(start + .2, line.end + offset));
     const place = chooseTextPosition({
       start,
       end,
@@ -271,7 +276,8 @@ export function applyOwnLines(input: {
     if (!place.clear) blockedSomewhere = true;
     occupied.push({ ...place.box, start, end });
     return {
-      id: `auto-${index + 1}`,
+      ...previous,
+      id: `auto-${serial}`,
       kind: "text",
       text: line.text,
       x: place.x,
@@ -288,7 +294,7 @@ export function applyOwnLines(input: {
     placement: "auto",
     timingBasis: timed[0]?.basis ?? "duration_and_reading_time",
     placementNote: blockedSomewhere ? "Er is geen volledig vrije plek. De tekst staat waar ze het minst bedekt." : "",
-    layers: [...kept, ...created],
+    layers: [...kept, ...created].slice(0, 8),
   };
 }
 
@@ -345,6 +351,11 @@ export function subjectsFromDetections(samples: DetectionSample[], duration: num
       const top = Math.max(0, y - SUBJECT_PAD);
       const rightEdge = Math.min(1, right + SUBJECT_PAD);
       const bottomEdge = Math.min(1, bottom + SUBJECT_PAD);
+      if (current.label === "person") {
+        // Give the upper part of each person extra weight when no free position remains.
+        subjects.push({ x: left, y: top, w: rightEdge - left, h: (bottomEdge - top) * .36,
+          start: index ? current.time : 0, end: Math.max(current.time + .2, end) });
+      }
       subjects.push({
         x: left,
         y: top,

@@ -11,7 +11,7 @@ import { customerLibraryMediaUrl } from "@/lib/studio-media-classification";
 import { containedAnchor, CUSTOMER_TEXT_LOOKS, customerTextLook, fontPixels, frameForFormat, measureCustomerText } from "@/lib/studio-2-text-measure";
 import {
   emptyMediaEdit,
-  layerVisibleAt, layerColor, timedLayers,
+  layerVisibleAt, layerColor, timedLayers, closingArtwork, hasCaption,
   parseMediaEdit,
   type StudioEditExport,
   type StudioEditLayer,
@@ -158,6 +158,56 @@ export function MediaEditor({ assetId }: { assetId: string }) {
   }, [mediaUrl, recipe?.exportStatus]);
 
   const duration = recipe?.durationSeconds ?? videoMetadata?.duration ?? 0;
+  const cut = edit.trimEnd ?? duration;
+  const clip = Math.max(.1, cut - edit.trimStart);
+  const card = edit.layers.find(l => l.endCard && hasCaption(l.text));
+  const extra = card ? card.cardSeconds ?? 3 : 0;
+  const total = clip + extra;
+  const [tail, setTail] = useState(false);
+  useEffect(() => {
+    if (!tail || !extra || plain) return;
+    const start = performance.now();
+    let id: number;
+    function tick(now: number) {
+      const elapsed = (now - start) / 1000;
+      setTime(cut + Math.min(extra - .001, elapsed));
+      if (elapsed < extra) id = requestAnimationFrame(tick);
+      else setTail(false);
+    }
+    id = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(id);
+  }, [tail, extra, cut, plain]);
+
+  function seek(t: number) {
+    setPlain(false);
+    setTail(false);
+    const video = videoRef.current;
+    video?.pause();
+    if (video && t < cut) video.currentTime = Math.max(0, t);
+    setTime(t);
+  }
+
+  function dragBlock(event: React.PointerEvent<HTMLButtonElement>, layer: StudioEditLayer) {
+    const node = event.currentTarget;
+    const width = node.parentElement!.getBoundingClientRect().width;
+    const edge = (event.target as HTMLElement).dataset.edge;
+    const origin = event.clientX;
+    const a = Math.max(0, layer.start - edit.trimStart);
+    const b = Math.min(clip, layer.end - edit.trimStart);
+    if (b <= a) return;
+    node.setPointerCapture(event.pointerId);
+    node.onpointermove = e => {
+      const delta = Math.round((e.clientX - origin) / width * total * 10) / 10;
+      const shift = Math.max(-a, Math.min(clip - b, delta));
+      const from = edge === "left" ? Math.max(0, Math.min(b - .2, a + delta)) : edge ? a : a + shift;
+      const to = edge === "right" ? Math.min(clip, Math.max(a + .2, b + delta)) : edge ? b : b + shift;
+      const start = edit.trimStart + from, end = edit.trimStart + to;
+      updateLayer(layer.id, { start, end });
+      seek(edge === "right" ? end - .05 : start + .05);
+    };
+    node.onlostpointercapture = () => { node.onpointermove = null; };
+  }
+
   const visible = useMemo(
     () => (plain ? [] : timedLayers(edit.layers, edit.trimStart, edit.trimEnd ?? duration).filter(layer => layerVisibleAt(layer, time))),
     [edit.layers, edit.trimStart, edit.trimEnd, duration, plain, time]
@@ -188,12 +238,8 @@ export function MediaEditor({ assetId }: { assetId: string }) {
 
   function focusLayer(layer: StudioEditLayer) {
     setSelected(layer.id);
-    const video = videoRef.current;
-    if (!video) return;
-    video.pause();
-    const end = edit.trimEnd ?? duration;
-    const start = layer.endCard ? Math.max(edit.trimStart, end - (layer.cardSeconds ?? 2)) : layer.start;
-    video.currentTime = Math.min(end - 0.02, start + 0.05);
+    setPanel(layer.kind === "subtitle" ? "subtitle" : "text");
+    seek(layer.endCard ? cut : Math.min(cut - .02, Math.max(edit.trimStart, layer.start) + .05));
   }
 
   function adjustManually(instruction = "") {
@@ -228,8 +274,8 @@ export function MediaEditor({ assetId }: { assetId: string }) {
     const layer: StudioEditLayer = {
       id: layerId(),
       kind,
-      endCard: card ? "solid" : undefined, cardSeconds: card ? 2 : undefined, locked: card,
-      text: cta ? (edit.overlayLanguage === "en" ? "Follow us for more episodes!" : edit.overlayLanguage === "fr" ? "Suivez-nous pour plus d’épisodes !" : DEFAULT_SERIES_FOLLOW_CTA) : kind === "subtitle" ? "Ondertitel" : "Tekst",
+      cta, language: edit.overlayLanguage, endCard: card ? "studio" : undefined, cardSeconds: card ? 3 : undefined, locked: cta,
+      text: card ? (edit.overlayLanguage === "en" ? "Create AI videos" : edit.overlayLanguage === "fr" ? "Créez des vidéos IA" : "Maak AI-video’s") : cta ? (edit.overlayLanguage === "en" ? "Follow us for more episodes!" : edit.overlayLanguage === "fr" ? "Suivez-nous pour plus d’épisodes !" : DEFAULT_SERIES_FOLLOW_CTA) : "",
       x: 0.5,
       y: cta ? 0.5 : kind === "subtitle" ? 0.82 : 0.22,
       start,
@@ -286,7 +332,7 @@ export function MediaEditor({ assetId }: { assetId: string }) {
   }
 
   function shownText(source = edit): string {
-    const stored = source.layers.filter((layer) => layer.kind === "text").map((layer) => layer.text).join("\n");
+    const stored = source.layers.filter(layer => layer.kind === "text" && !layer.cta && !layer.endCard && hasCaption(layer.text)).map((layer) => layer.text).join("\n");
     if (linesDirty) return ownLines;
     return stored;
   }
@@ -335,7 +381,7 @@ export function MediaEditor({ assetId }: { assetId: string }) {
       shots: recipe?.shots,
     });
     setEdit(next);
-    const placed = next.layers.find(layer => layer.kind === "text" && !layer.endCard);
+    const placed = next.layers.find(layer => layer.kind === "text" && !layer.endCard && !layer.cta);
     if (placed) focusLayer(placed);
     setOwnLines(next.layers.filter((layer) => layer.kind === "text").map((layer) => layer.text).join("\n"));
     setLinesDirty(false);
@@ -419,6 +465,8 @@ export function MediaEditor({ assetId }: { assetId: string }) {
       </div>
       {!plain && edit.musicAssetId ? <audio ref={soundtrack} preload="metadata" src={customerLibraryMediaUrl(edit.musicAssetId)}
         onLoadedMetadata={() => { if (videoRef.current) syncPreview(videoRef.current); }} /> : null}
+      <div className={image ? "s2-stack" : "s2-cut"}>
+      <div className="s2-monitor">
       <div className="s2-media-stage">
         <div className="s2-media-canvas" ref={stageRef} style={{ aspectRatio: `${frame.w} / ${frame.h}`, ["--s2-ar" as string]: String(frame.w / frame.h) }}>
         {image ? (
@@ -438,11 +486,16 @@ export function MediaEditor({ assetId }: { assetId: string }) {
                 setVideoMetadata({ duration, width: videoWidth, height: videoHeight });
               }
             }}
-            onPlay={event => syncPreview(event.currentTarget)}
+            onPlay={event => { setTail(false); syncPreview(event.currentTarget); }}
+            onEnded={() => { if (!plain && extra) setTail(true); }}
             onSeeked={event => syncPreview(event.currentTarget)}
             onPause={() => soundtrack.current?.pause()}
             onTimeUpdate={({ currentTarget }) => {
-              if (!plain && edit.trimEnd != null && currentTarget.currentTime >= edit.trimEnd) currentTarget.pause();
+              if (!plain && !currentTarget.paused && currentTarget.currentTime >= cut) {
+                currentTarget.pause();
+                if (extra) setTail(true);
+              }
+              if (tail || (currentTarget.paused && time >= cut && extra && currentTarget.currentTime < cut)) return;
               setTime(currentTarget.currentTime);
             }}
           />
@@ -457,12 +510,9 @@ export function MediaEditor({ assetId }: { assetId: string }) {
             {english ? "No text" : "Geen tekst"}
           </div>
         )) : null}
-        {visible.filter(l => l.endCard).map(l => <div key={l.id} aria-hidden style={{ position: "absolute", inset: 0, pointerEvents: "none",
-          background: l.endCard === "studio" ? "#12a870" : "#142033" }}>
-          {l.endCard === "studio" ? <div style={{ position: "absolute", inset: 0, clipPath: "inset(72.3% 0 0)",
-            background: "url(/studio/official-series-outro/studio-card.png) center / 100% 100% no-repeat" }} /> : null}
-        </div>)}
-        {visible.map((layer) => {
+        {visible.filter(l => l.endCard).map(l => <div key={l.id} aria-hidden style={{position:"absolute", inset:0, pointerEvents:"none",
+          background: `center / contain no-repeat url("data:image/svg+xml,${encodeURIComponent(closingArtwork(l, frame.w, frame.h))}")`}} />)}
+        {visible.filter(l => !l.endCard).map((layer) => {
           const measured = measureCustomerText({ text: layer.text, size: layer.size, frameW: frame.w, frameH: frame.h, maxWidth: layer.kind === "subtitle" ? 0.84 : 0.62 });
           const style = layer.kind === "text" && !layer.endCard ? edit.textStyle : "";
           const look = customerTextLook(style, edit.backgroundLuma ?? 40);
@@ -490,7 +540,7 @@ export function MediaEditor({ assetId }: { assetId: string }) {
             onPointerDown={() => {
               const bounds = stageRef.current?.getBoundingClientRect();
               if (!bounds) return;
-              setSelected(layer.id);
+              setSelected(layer.id); setPanel(layer.kind === "subtitle" ? "subtitle" : "text");
               const move = (next: PointerEvent) => {
                 const x = Math.min(1, Math.max(0, (next.clientX - bounds.left) / bounds.width));
                 const y = Math.min(1, Math.max(0, (next.clientY - bounds.top) / bounds.height));
@@ -514,15 +564,32 @@ export function MediaEditor({ assetId }: { assetId: string }) {
         })}
         </div>
       </div>
-      {!image ? (
-        <p className="s2-muted" data-testid="editor-clock">
-          {time.toFixed(1)}s / {duration.toFixed(1)}s
-        </p>
-      ) : null}
+      {!image && <div className="s2-tracks">
+        <div data-testid="editor-clock">
+          <button type="button" onClick={() => { seek(edit.trimStart); void videoRef.current?.play(); }}>▶ Start</button>
+          <input aria-label="Afspeelpositie" type="range" min={0} max={total} step={.01}
+            value={Math.max(0, time-edit.trimStart)} onChange={e => seek(edit.trimStart + Math.min(total-.001, Number(e.target.value)))} />
+          {Math.max(0,time-edit.trimStart).toFixed(1)} / {total.toFixed(1)}s
+        </div>
+        <div><button style={{width:clip/total*100+"%"}} onClick={() => {setPanel("trim"); seek(edit.trimStart);}}>Video · {clip.toFixed(1)}s</button></div>
+        {edit.layers.filter(l => !l.endCard && !l.cta).map(l =>
+          <div key={l.id}><button className="s2-block" aria-pressed={selected === l.id} onClick={() => focusLayer(l)}
+            style={{marginLeft:Math.min(95,Math.max(0,l.start-edit.trimStart)/total*100)+"%",width:Math.max(0,Math.min(l.end,cut)-Math.max(l.start,edit.trimStart))/total*100+"%"}}
+            onPointerDown={e => {focusLayer(l);dragBlock(e,l);}}>
+            <span data-edge="left">‹</span><b>{l.text || "…"}</b><span data-edge="right">›</span>
+          </button></div>)}
+        <div><button style={{width:clip/total*100+"%"}} onClick={() => setPanel("audio")}>Audio</button></div>
+        {edit.layers.filter(l => l.endCard || l.cta).map(l => <div key={l.id}>
+          <button aria-pressed={selected === l.id} onClick={() => focusLayer(l)}
+            style={{marginLeft:(l.endCard ? clip : Math.max(0,l.start-edit.trimStart))/total*100+"%", width:(l.endCard ? extra : Math.max(0,Math.min(cut,l.end)-Math.max(l.start,edit.trimStart)))/total*100+"%"}}>CTA</button>
+        </div>)}
+      </div>}
+      </div>
+      <div className="s2-stack">
       <div className="s2-actions" role="tablist">
         {image ? <button type="button" className="s2-quiet" onClick={() => setPanel("crop")}>Uitsnede</button> : null}
         {!image ? <button type="button" className="s2-quiet" onClick={() => setPanel("trim")}>Bewerken</button> : null}
-        <button type="button" className="s2-quiet" onClick={() => setPanel("text")}>Tekst</button>
+        <button type="button" className="s2-quiet" onClick={() => {setSelected(null); setPanel("text");}}>Tekst</button>
         {!image ? <button type="button" className="s2-quiet" onClick={() => setPanel("subtitle")}>Ondertiteling</button> : null}
         {!image ? <button type="button" className="s2-quiet" onClick={() => setPanel("audio")}>Audio</button> : null}
         <button type="button" className="s2-quiet" onClick={() => setPanel("logo")}>Elementen</button>
@@ -530,10 +597,10 @@ export function MediaEditor({ assetId }: { assetId: string }) {
       {panel === "trim" && !image ? (
         <div className="s2-stack">
           <label className="s2-field">Begin
-            <input type="range" min={0} max={duration || 1} step={0.1} value={edit.trimStart} onChange={(event) => setEdit({ ...edit, trimStart: Number(event.target.value) })} />
+            <input type="range" min={0} max={Math.max(0,cut-.4)} step={0.1} value={edit.trimStart} onChange={event => {const trimStart = Number(event.target.value); setEdit({...edit,trimStart});seek(trimStart);}} />
           </label>
           <label className="s2-field">Einde
-            <input type="range" min={0} max={duration || 1} step={0.1} value={edit.trimEnd ?? duration} onChange={(event) => setEdit({ ...edit, trimEnd: Number(event.target.value) })} />
+            <input type="range" min={edit.trimStart+.4} max={duration || 1} step={0.1} value={cut} onChange={event => {const trimEnd = Number(event.target.value); setEdit({...edit,trimEnd});seek(trimEnd-.04);}} />
           </label>
           <p className="s2-muted">{edit.trimStart.toFixed(1)}s tot {(edit.trimEnd ?? duration).toFixed(1)}s</p>
         </div>
@@ -541,7 +608,7 @@ export function MediaEditor({ assetId }: { assetId: string }) {
       {panel === "text" || panel === "subtitle" || panel === "logo" ? (
         <div className="s2-stack">
           {panel === "text" ? (
-            <div className="s2-stack">
+            <details key={selected ?? "new"} open={!selected || linesDirty}><summary>Teksten plaatsen en regie</summary><div className="s2-stack">
               <label className="s2-field">{english ? "My texts" : "Mijn teksten"}
                 <textarea value={shownText()} onChange={(event) => { setLinesDirty(true); setOwnLines(event.target.value); }} />
               </label>
@@ -588,7 +655,7 @@ export function MediaEditor({ assetId }: { assetId: string }) {
                 </div>
               </details>
               <label className="s2-field">Tekst in beeld
-                <select value={edit.overlayLanguage} onChange={(event) => setEdit({ ...edit, overlayLanguage: event.target.value })}>
+                <select value={edit.overlayLanguage} onChange={event => {const language = event.target.value; setEdit({...edit, overlayLanguage:language, layers:edit.layers.map(l => l.endCard ? {...l, language} : l)});}}>
                   <option value="nl">Nederlands</option>
                   <option value="en">Engels</option>
                   <option value="fr">Frans</option>
@@ -598,12 +665,12 @@ export function MediaEditor({ assetId }: { assetId: string }) {
                 <input placeholder="Bijv. linksboven of tweede tekst groter" value={command} onChange={(event) => setCommand(event.target.value)} />
               </label>
               <button type="button" className="s2-quiet" disabled={!command.trim()} onClick={() => adjustManually(command.trim())}>Opdracht toepassen</button>
-            </div>
+            </div></details>
           ) : null}
           {panel === "text" && !image ? <button type="button" className="s2-quiet"
-            disabled={!duration || edit.layers.length >= 8} onClick={() => addLayer("text", true)}>CTA op eindbeeld toevoegen</button> : null}
+            disabled={!duration || edit.layers.length >= 8} onClick={() => addLayer("text", true)}>CTA over bestaande beelden</button> : null}
           {panel === "text" && !image && !edit.layers.some(l => l.endCard) ? <button type="button" className="s2-quiet"
-            disabled={!duration || edit.layers.length >= 8} onClick={() => addLayer("text", true, true)}>Apart CTA-eindscherm toevoegen</button> : null}
+            disabled={!duration || edit.layers.length >= 8} onClick={() => addLayer("text", true, true)}>CTA-eindscherm toevoegen (+3s)</button> : null}
           {panel !== "logo" ? (
             <button type="button" className="s2-primary" data-testid={panel === "subtitle" ? "editor-add-subtitle" : "editor-add-text"} onClick={() => addLayer(panel === "subtitle" ? "subtitle" : "text")}>
               {panel === "subtitle" ? "Ondertitel toevoegen" : "Tekst toevoegen"}
@@ -617,10 +684,11 @@ export function MediaEditor({ assetId }: { assetId: string }) {
             </label>
           )}
           <div id="editor-manual-layers" />
-          {edit.layers.filter((layer) => (panel === "subtitle" ? layer.kind === "subtitle" : layer.kind === "text")).map((layer) => (
+          {edit.layers.filter(layer => layer.kind === panel && (image || layer.id === selected)).map((layer) => (
             <div key={layer.id} className="s2-stack">
               <button type="button" className="s2-quiet" onClick={() => focusLayer(layer)}>{layer.endCard ? "Eindscherm bekijken" : "Tekst bekijken"}</button>
               <input maxLength={180} onFocus={() => focusLayer(layer)} value={layer.text} aria-label="Tekst" onChange={(event) => updateLayer(layer.id, { text: event.target.value })} />
+              {!layer.endCard && <>
               <label className="s2-field">Lettergrootte<input type="range" min={1} max={8} step={0.25} value={layer.size} onChange={e => updateLayer(layer.id, { size: Number(e.target.value) })} /></label>
               <label className="s2-field">Kleur<input type="color" value={layerColor(layer, edit.textStyle) ?? customerTextLook(edit.textStyle, edit.backgroundLuma ?? 40).color}
                 onChange={e => updateLayer(layer.id, { color: e.target.value })} /></label>
@@ -629,17 +697,18 @@ export function MediaEditor({ assetId }: { assetId: string }) {
               <label className="s2-field">Uitlijning<select value={layer.align ?? "center"} onChange={e => updateLayer(layer.id, { align: e.target.value as StudioEditLayer["align"] })}>
                 <option value="left">Links</option><option value="center">Midden</option><option value="right">Rechts</option></select></label>
               <label className="s2-field">Schaduw<input type="checkbox" checked={layer.shadow ?? (customerTextLook(layer.endCard ? "" : edit.textStyle, edit.backgroundLuma ?? 40).shadow !== "none")} onChange={e => updateLayer(layer.id, { shadow: e.target.checked })} /></label>
+              </>}
               {layer.endCard ? <>
                 <label className="s2-field">Eindscherm<select value={layer.endCard} onChange={e => updateLayer(layer.id, { endCard: e.target.value === "studio" ? "studio" : "solid" })}>
                   <option value="solid">Effen</option><option value="studio">HomeCheff Studio · groen</option></select></label>
-                <label className="s2-field">Laatste seconden binnen de video<input type="number" step={0.1} min={0.5} max={15} value={layer.cardSeconds ?? 2}
+                <label className="s2-field">Extra seconden<input type="number" step={0.1} min={0.5} max={15} value={layer.cardSeconds ?? 2}
                   onChange={e => updateLayer(layer.id, { cardSeconds: Math.min(15, Math.max(0.5, Number(e.target.value))) })} /></label>
               </> : <>
               <label className="s2-field">Van
-                <input type="number" step={0.1} value={layer.start} onChange={(event) => updateLayer(layer.id, { start: Number(event.target.value) })} />
+                <input type="number" step={0.1} min={0} max={clip} value={Number((layer.start - edit.trimStart).toFixed(2))} onChange={event => {const start = edit.trimStart + Number(event.target.value); updateLayer(layer.id, { start }); seek(start+.02);}} />
               </label>
               <label className="s2-field">Tot
-                <input type="number" step={0.1} value={layer.end} onChange={(event) => updateLayer(layer.id, { end: Number(event.target.value) })} />
+                <input type="number" step={0.1} min={0} max={clip} value={Number((layer.end - edit.trimStart).toFixed(2))} onChange={event => {const end = edit.trimStart + Number(event.target.value); updateLayer(layer.id, { end }); seek(end-.02);}} />
               </label>
               </>}
               <button type="button" className="s2-quiet" onClick={() => setEdit({ ...edit, layers: edit.layers.filter((item) => item.id !== layer.id) })}>Verwijder</button>
@@ -709,6 +778,7 @@ export function MediaEditor({ assetId }: { assetId: string }) {
           {cropUrl ? <div role="img" aria-label="Uitsnede" className="s2-preview" style={{ height: 180, background: `center / contain no-repeat url(${cropUrl})` }} /> : null}
         </div>
       ) : null}
+      </div></div>
       <div className="s2-actions">
         {!image ? <button type="button" className="s2-primary" data-testid="editor-export" disabled={recipe.exportStatus === "rendering"} onClick={() => void exportVideo(false)}>Exporteren</button> : null}
         {!image ? <button type="button" className="s2-quiet" data-testid="editor-clean" disabled={recipe.exportStatus === "rendering"} onClick={() => void exportVideo(true)}>Zonder tekst</button> : null}
