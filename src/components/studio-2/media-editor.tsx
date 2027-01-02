@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { DEFAULT_SERIES_FOLLOW_CTA, SERIES_FOLLOW_CTA_SECONDS } from "@/lib/studio-series-follow-cta";
 import { useLocale } from "@/i18n/client";
 import { loadLibraryCatalog } from "@/lib/studio-2-library-client";
 import { StudioAccessNotice } from "@/components/studio-2/studio-access-notice";
@@ -54,6 +55,7 @@ function layerId() {
 
 export function MediaEditor({ assetId }: { assetId: string }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const soundtrack = useRef<HTMLAudioElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [edit, setEdit] = useState<StudioMediaEdit>(emptyMediaEdit());
@@ -160,6 +162,22 @@ export function MediaEditor({ assetId }: { assetId: string }) {
     [edit.layers, plain, time]
   );
 
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.volume = plain ? 1 : edit.originalVolume;
+    if (soundtrack.current) soundtrack.current.volume = edit.musicVolume;
+  }, [plain, edit.originalVolume, edit.musicVolume, edit.musicAssetId, access]);
+
+  function syncPreview(video: HTMLVideoElement) {
+    if (plain || video.paused) return;
+    if (video.currentTime < edit.trimStart || video.currentTime >= (edit.trimEnd ?? video.duration)) {
+      video.currentTime = edit.trimStart;
+    }
+    const audio = soundtrack.current;
+    if (!audio) return;
+    audio.currentTime = Math.max(0, video.currentTime - edit.trimStart);
+    void audio.play().catch(() => setNotice("Muziekvoorbeeld niet beschikbaar."));
+  }
+
   function updateLayer(id: string, patch: Partial<StudioEditLayer>) {
     setEdit((current) => ({
       ...current,
@@ -167,19 +185,21 @@ export function MediaEditor({ assetId }: { assetId: string }) {
     }));
   }
 
-  function addLayer(kind: "text" | "subtitle") {
-    const start = Number(videoRef.current?.currentTime.toFixed(1) ?? 0);
+  function addLayer(kind: "text" | "subtitle", cta = false) {
+    const end = edit.trimEnd ?? duration;
+    const start = cta ? Math.max(edit.trimStart, end - SERIES_FOLLOW_CTA_SECONDS) : Number(videoRef.current?.currentTime.toFixed(1) ?? 0);
     const layer: StudioEditLayer = {
       id: layerId(),
       kind,
-      text: kind === "subtitle" ? "Ondertitel" : "Tekst",
+      text: cta ? DEFAULT_SERIES_FOLLOW_CTA : kind === "subtitle" ? "Ondertitel" : "Tekst",
       x: 0.5,
-      y: kind === "subtitle" ? 0.82 : 0.22,
+      y: cta ? 0.5 : kind === "subtitle" ? 0.82 : 0.22,
       start,
-      end: Math.min(duration || start + 3, start + 3),
+      end: cta ? end : Math.min(duration || start + 3, start + 3),
       size: kind === "subtitle" ? 3 : 4,
     };
     setEdit((current) => ({ ...current, layers: [...current.layers, layer].slice(0, 8) }));
+    if (cta && videoRef.current) videoRef.current.currentTime = start;
     setSelected(layer.id);
     setPanel(kind === "subtitle" ? "subtitle" : "text");
   }
@@ -355,6 +375,8 @@ export function MediaEditor({ assetId }: { assetId: string }) {
         <strong>{recipe.title}</strong>
         <span data-testid="editor-save-state">{saveState}</span>
       </div>
+      {!plain && edit.musicAssetId ? <audio ref={soundtrack} preload="metadata" src={customerLibraryMediaUrl(edit.musicAssetId)}
+        onLoadedMetadata={() => { if (videoRef.current) syncPreview(videoRef.current); }} /> : null}
       <div className="s2-media-stage">
         <div className="s2-media-canvas" ref={stageRef} style={{ aspectRatio: `${frame.w} / ${frame.h}`, ["--s2-ar" as string]: String(frame.w / frame.h) }}>
         {image ? (
@@ -374,7 +396,13 @@ export function MediaEditor({ assetId }: { assetId: string }) {
                 setVideoMetadata({ duration, width: videoWidth, height: videoHeight });
               }
             }}
-            onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
+            onPlay={event => syncPreview(event.currentTarget)}
+            onSeeked={event => syncPreview(event.currentTarget)}
+            onPause={() => soundtrack.current?.pause()}
+            onTimeUpdate={({ currentTarget }) => {
+              if (!plain && edit.trimEnd != null && currentTarget.currentTime >= edit.trimEnd) currentTarget.pause();
+              setTime(currentTarget.currentTime);
+            }}
           />
         )}
         {showSafe ? <div className="s2-safe" style={{ inset: `${safeMargin() * 100}%` }} /> : null}
@@ -518,6 +546,8 @@ export function MediaEditor({ assetId }: { assetId: string }) {
               <button type="button" className="s2-quiet" onClick={() => setEdit((current) => applyEditCommand(current, command, duration))}>Opdracht toepassen</button>
             </div>
           ) : null}
+          {panel === "text" && !image ? <button type="button" className="s2-quiet"
+            disabled={!duration || edit.layers.length >= 8} onClick={() => addLayer("text", true)}>CTA op eindbeeld toevoegen</button> : null}
           {panel !== "logo" ? (
             <button type="button" className="s2-primary" data-testid={panel === "subtitle" ? "editor-add-subtitle" : "editor-add-text"} onClick={() => addLayer(panel === "subtitle" ? "subtitle" : "text")}>
               {panel === "subtitle" ? "Ondertitel toevoegen" : "Tekst toevoegen"}

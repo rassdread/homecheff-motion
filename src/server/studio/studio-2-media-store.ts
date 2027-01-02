@@ -710,6 +710,7 @@ async function finishCustomerExport(input: {
     const voice = input.clean ? null : await editorLayerSource(input.ownerId, edit.voiceAssetId, "audio", dir, "voice");
     const music = input.clean ? null : await editorLayerSource(input.ownerId, edit.musicAssetId, "audio", dir, "music");
     const logo = input.clean ? null : await editorLayerSource(input.ownerId, edit.logo?.assetId ?? null, "image", dir, "logo");
+    if (!input.clean && ((edit.musicAssetId && !music) || (edit.voiceAssetId && !voice) || (edit.logo && !logo))) throw new Error("missing");
     const fileName = `${sha256Hex(Buffer.from(`${fresh.id}:${input.exportKey}`))}-${input.clean ? "clean" : "edit"}.mp4`;
     const target = path.join(dir, fileName);
     const chain = drawtextChain({
@@ -728,7 +729,7 @@ async function finishCustomerExport(input: {
     if (voice) args.push("-i", voice);
     if (music) args.push("-i", music);
     if (logo && edit.logo) args.push("-loop", "1", "-framerate", "1", "-t", window.seconds.toFixed(3), "-i", logo);
-    const hasSourceAudio = typeof media.hasAudio === "boolean" ? media.hasAudio : (probe?.hasAudio ?? true);
+    const hasSourceAudio = probe?.hasAudio ?? media.hasAudio === true;
     const parts = [
       `[0:v]trim=start=${window.start.toFixed(3)}:end=${window.end.toFixed(3)},setpts=PTS-STARTPTS,${chain}[vout]`,
     ];
@@ -773,7 +774,7 @@ async function finishCustomerExport(input: {
     if (labels.length === 1) args.push("-map", labels[0]!, "-c:a", "aac");
     else if (labels.length > 1) args.push("-map", "[aout]", "-c:a", "aac");
     else args.push("-an");
-    args.push("-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", target);
+    args.push("-t", window.seconds.toFixed(3), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", target);
     const ran = await runTool(bins.ffmpegPath, args, 120000);
     if (ran.code !== 0) throw new Error(ran.stderr.slice(-400) || "ffmpeg");
     const bytes = await readFile(target);

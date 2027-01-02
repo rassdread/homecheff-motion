@@ -1,3 +1,5 @@
+import { requestLibraryExport } from "@/lib/video-worker-client";
+import { isVideoRenderWorkerMode } from "@/lib/video-render-mode";
 import { readFile } from "node:fs/promises";
 import { NextResponse } from "next/server";
 import { contentDispositionHeader } from "@/lib/content-disposition";
@@ -152,12 +154,21 @@ export async function POST(request: Request, context: Ctx) {
     return NextResponse.json(vision);
   }
   if (body.op === "export") {
-    const started = await startCustomerMediaExport({
+    const input = {
       ownerId: user.id,
       assetId,
       exportKey: typeof body.exportKey === "string" ? body.exportKey : "",
       clean: body.clean === true,
-    });
+    };
+    if (isVideoRenderWorkerMode()) {
+      try {
+        const result = await requestLibraryExport(input);
+        return NextResponse.json(result, { status: result.status === "ready" ? 200 : 202 });
+      } catch {
+        return NextResponse.json({ code: "export_failed", messageNl: "Export niet bevestigd. Controleer de voortgang." }, { status: 503 });
+      }
+    }
+    const started = await startCustomerMediaExport(input);
     if (!started.ok) return NextResponse.json({ code: "export_failed", messageNl: started.messageNl }, { status: started.status });
     return NextResponse.json(started, { status: started.status === "ready" ? 200 : 202 });
   }

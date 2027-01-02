@@ -447,3 +447,14 @@ export async function requestWorkerLanguageExportRender(
   }
   return body;
 }
+
+export async function requestLibraryExport(input: { ownerId: string; assetId: string; exportKey: string; clean: boolean }) {
+  const response = await fetch(workerBaseUrl() + "/jobs/library-export/process", {
+    method: "POST", headers: workerHeaders(), body: JSON.stringify(input),
+    signal: AbortSignal.timeout(20000), redirect: "error", cache: "no-store",
+  });
+  const result = await response.json();
+  if (!response.ok || result?.ok !== true || result.chargedHc !== 0 ||
+      !["ready", "rendering"].includes(result.status)) throw new Error("EXPORT_UNAVAILABLE");
+  return { ok: true, chargedHc: 0, status: result.status, reused: result.reused === true };
+}

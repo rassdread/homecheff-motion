@@ -155,3 +155,13 @@ export function planEditorTimeline(source: LiveProductionState, work: EditorWork
 export function studioEditorUrl(projectId: string, version: number) {
   return `/studio/app/projects/${encodeURIComponent(projectId)}/edit/${version}`;
 }
+
+// Earlier versions can belong to a different project in the same family.
+export function selectedProductionEditorUrl(active: string) {
+  if (!active.startsWith("/api/studio/creative-production/media?")) return null;
+  const query = new URLSearchParams(active.slice(active.indexOf("?") + 1));
+  const projectId = query.get("projectId") ?? "";
+  const version = Number(query.get("version"));
+  return /^[a-zA-Z0-9_-]{1,120}$/.test(projectId) && Number.isSafeInteger(version) && version > 0 && version <= 2147483647
+    ? studioEditorUrl(projectId, version) : null;
+}

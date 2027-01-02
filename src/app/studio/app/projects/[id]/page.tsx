@@ -1,5 +1,6 @@
 "use client";
 
+import { selectedProductionEditorUrl } from "@/lib/studio-production-editor";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -129,25 +130,6 @@ export default function ProjectPage() {
     window.location.href = `/studio/app/projects/${body.projectId ?? projectId}`;
   }
 
-  async function openInEditor(url: string) {
-    setMessage("Video openen in de editor. Dit start geen nieuwe beweging.");
-    const fileResponse = await fetch(url);
-    if (!fileResponse.ok) {
-      setMessage("De video kon niet worden geopend.");
-      return;
-    }
-    const blob = await fileResponse.blob();
-    const body = new FormData();
-    body.set("file", new File([blob], "studio-video.mp4", { type: blob.type || "video/mp4" }));
-    const saved = await fetch("/api/studio/library/media", { method: "POST", body });
-    const payload = (await saved.json().catch(() => null)) as { asset?: { id?: string }; messageNl?: string } | null;
-    if (!saved.ok || !payload?.asset?.id) {
-      setMessage(payload?.messageNl || "De editor is niet geopend.");
-      return;
-    }
-    window.location.assign(`/studio/app/library/media/${payload.asset.id}/edit`);
-  }
-
   async function quote(change: "name" | "music" | "volume") {
     const response = await fetch("/api/studio/creative-production", {
       method: "POST",
@@ -191,6 +173,7 @@ export default function ProjectPage() {
     window.location.href = `/studio/app/projects/${body.projectId}`;
   }
 
+  const editorUrl = selectedProductionEditorUrl(active);
   const versions = (detail?.family?.length
     ? detail.family.flatMap((row) => row.versions.map((version) => ({ ...version, id: `${row.projectId}-${version.id}` })))
     : [...(detail?.earlierVersions ?? []), ...(detail?.versions ?? [])]);
@@ -252,7 +235,7 @@ export default function ProjectPage() {
           </div>
           <div className="s2-actions">
             <button type="button" className="s2-primary" onClick={() => { const node = document.querySelector("video"); if (node instanceof HTMLVideoElement) void node.play(); }}>{say("Afspelen", "Play")}</button>
-            <button type="button" className="s2-primary" onClick={() => void openInEditor(active)}>{say("Opnieuw bewerken", "Edit again")}</button>
+            {editorUrl ? <Link className="s2-primary" href={editorUrl}>{say("Opnieuw bewerken", "Edit again")}</Link> : null}
             <a className="s2-quiet" download href={`${detail.assets?.full || detail.assets?.standalone || active}${((detail.assets?.full || detail.assets?.standalone || active).includes("?") ? "&" : "?")}download=1`}>{say("Downloaden", "Download")}</a>
             <button type="button" className="s2-quiet" onClick={() => { void navigator.clipboard.writeText(window.location.href); setMessage(say("Projectlink gekopieerd. Delen blijft een bewuste keuze.", "Project link copied. Sharing stays a conscious choice.")); }}>{say("Delen", "Share")}</button>
             <a className="s2-quiet" href="#versies">{say("Versies bekijken", "View versions")}</a>

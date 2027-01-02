@@ -299,6 +299,22 @@ app.post("/jobs/creative-timeline/process", requireWorkerAuth, async (req, res) 
   }
 });
 
+app.post("/jobs/library-export/process", requireWorkerAuth, async (req, res) => {
+  const { ownerId, assetId, exportKey, clean } = req.body ?? {};
+  if (![ownerId, assetId, exportKey].every(value => typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value)) ||
+      typeof clean !== "boolean" || !isPrivateBlobConfigured()) {
+    res.status(400).json({ ok: false });
+    return;
+  }
+  try {
+    const { startCustomerMediaExport } = await import("../src/server/studio/studio-2-media-store");
+    const result = await startCustomerMediaExport({ ownerId, assetId, exportKey, clean });
+    res.status(result.ok ? (result.status === "ready" ? 200 : 202) : result.status).json(result);
+  } catch {
+    res.status(503).json({ ok: false });
+  }
+});
+
 app.post("/jobs/chat-montage/process", requireWorkerAuth, async (req, res) => {
   const userId = String(req.body?.userId ?? "").trim();
   const videoAssetIds = Array.isArray(req.body?.videoAssetIds)

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defaultAudioLayers } from "./studio-audio-layers";
 import { OWNED_MONTAGE_FORMAT, liveMontageTimelineSnapshot, ownedMontageCaptionCues, ownedMontageSource } from "./studio-owned-montage";
-import { applyEditorCaptionChanges, parseEditorWork, planEditorTimeline, prepareEditorTimeline, studioEditorUrl } from "./studio-production-editor";
+import { selectedProductionEditorUrl, applyEditorCaptionChanges, parseEditorWork, planEditorTimeline, prepareEditorTimeline, studioEditorUrl } from "./studio-production-editor";
 import type { LiveProductionState, LiveShotState } from "@/server/studio/live-montage-job";
 import { editorHc, editorQuoteHash } from "@/server/studio/production-editor";
 import { privateVersionPlate } from "@/server/studio/owned-media";
@@ -98,4 +98,12 @@ test("source photo URLs cannot disclose a different owner's media or resolve out
   assert.equal(privateVersionPlate("owner", url), url);
   assert.equal(privateVersionPlate("other-owner", url), null);
   assert.equal(privateVersionPlate("owner", "https://example.public.blob.vercel-storage.com/studio/owner/still.png"), null);
+});
+
+test("edit again opens the selected family version directly, including full previews", () => {
+  const active = "/api/studio/creative-production/media?projectId=earlier&version=2";
+  assert.equal(selectedProductionEditorUrl(active + "&asset=full"), studioEditorUrl("earlier", 2));
+  assert.equal(selectedProductionEditorUrl(active), studioEditorUrl("earlier", 2));
+  for (const bad of ["", "https://example.org" + active, active + ".1", active.replace("earlier", "../")])
+    assert.equal(selectedProductionEditorUrl(bad), null);
 });

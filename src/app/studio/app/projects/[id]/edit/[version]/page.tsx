@@ -1,5 +1,7 @@
 "use client";
 
+import { uploadStudioLibraryMedia } from "@/lib/studio-chat-upload";
+import { STUDIO_LIBRARY_DIRECT_MP4_MAX_BYTES } from "@/lib/studio-library-upload-contract";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -22,6 +24,7 @@ export default function ProductionEditorPage() {
 
 function Editor({ id, version }: { id: string; version: string }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [copyStatus, setCopyStatus] = useState("");
   const [failure, setFailure] = useState("");
   const [category, setCategory] = useState<Category>("Beeld");
   const [draft, setDraft] = useState<Partial<Record<string, EditorChange>>>({});
@@ -82,6 +85,28 @@ function Editor({ id, version }: { id: string; version: string }) {
     } finally { setBusy(false); }
   }
 
+  async function editCopy(source: EditorView) {
+    if (busy) return;
+    setBusy(true);
+    setCopyStatus("Videokopie voorbereiden…");
+    try {
+      const response = await fetch(source.previewUrl, { cache: "no-store", signal: AbortSignal.timeout(90000) });
+      if (response.status !== 200 || !response.headers.get("content-type")?.startsWith("video/")) throw new Error();
+      if (Number(response.headers.get("content-length")) > STUDIO_LIBRARY_DIRECT_MP4_MAX_BYTES) {
+        await response.body?.cancel();
+        setCopyStatus("De video is groter dan de montagegrens van 64 MiB.");
+        return;
+      }
+      const blob = await response.blob();
+      if (!blob.size || blob.size > STUDIO_LIBRARY_DIRECT_MP4_MAX_BYTES) throw new Error();
+      const file = new File([blob], `Studio-${source.projectId}-v${source.version}.mp4`, { type: "video/mp4" });
+      const asset = await uploadStudioLibraryMedia(file, percent => setCopyStatus(`Videokopie opslaan… ${Math.round(percent)}%`));
+      window.location.assign(`/studio/app/library/media/${encodeURIComponent(asset.id)}/edit`);
+    } catch {
+      setCopyStatus("De videokopie kon niet worden geopend. Controleer je opslagruimte en probeer opnieuw.");
+    } finally { setBusy(false); }
+  }
+
   if (!project) return <main className="s2-home"><Link href="/studio/app#studio-feed">← Naar je video’s</Link>
     <p role={failure ? "alert" : "status"}>{failure || "Videoversie openen…"}</p></main>;
   const timeline = project.editable === "timeline";
@@ -108,12 +133,16 @@ function Editor({ id, version }: { id: string; version: string }) {
       <div className={styles.layout}>
         <section className={styles.preview} aria-label={`Videovoorbeeld van versie ${project.version}`}>
           <video controls playsInline preload="metadata" src={project.previewUrl} />
+          <button type="button" className="s2-primary" disabled={busy || changes.length > 0}
+            onClick={() => void editCopy(project)}>Kopie bewerken · 0 HC</button>
+          <p>Inkorten, tekst plaatsen en muziek mixen in de bibliotheek. De oorspronkelijke versie blijft bewaard.</p>
+          {copyStatus ? <p role="status">{copyStatus}</p> : null}
           <a className="s2-quiet" href={project.downloadUrl}>Download versie {project.version}</a>
         </section>
         <div className={styles.body}>
           {project.editable !== "timeline" ? <p className="s2-note">
             {captionEdit ? "Bij deze export kan Studio de afzonderlijk opgeslagen ondertitels aanpassen. De andere lagen zijn niet volledig bewaard."
-              : "Van deze versie zijn niet genoeg losse bronlagen bewaard om veilig opnieuw te monteren. Afspelen en downloaden blijven beschikbaar."}
+              : "Van deze versie zijn niet genoeg losse bronlagen bewaard om veilig opnieuw te monteren. Je kunt de voltooide video als kopie bewerken."}
           </p> : null}
           <nav className={styles.categories} aria-label="Onderdelen van de productie">
             {(["Beeld", "Tekst", "Geluid"] as const).map((label) => <button key={label} type="button"
