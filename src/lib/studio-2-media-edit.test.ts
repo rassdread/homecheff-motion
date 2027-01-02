@@ -134,3 +134,21 @@ test("knieslide keeps the last frame and skips empty automatic blocks", async ()
   assert.deepEqual([placed[2].start, placed[2].end], [8, 11]);
   assert.equal(timedLayers(edit.layers, .9, 8).length, 1);
 });
+
+test("knieslide instruction prepares only existing audio and keeps the CTA on the held picture", async () => {
+  const { montageInstruction } = await import("@/lib/studio-2-direction");
+  const prompt = "Kort mijn bestaande video in tot 7,1 seconden. Behoud het stadiongeluid. Toon Your photo. Your dream. en daarna Become the star. Laat het laatste juichende beeld vier seconden stilstaan. Voeg daarop een CTA toe met studio.homecheff.eu. Laat EVA aan het einde de boodschap uitspreken en laat beschikbare muziek doorlopen met een fade-out.";
+  const base = parseMediaEdit({ musicAssetId:"music", voiceAssetId:"recording" });
+  const plan = montageInstruction(base, prompt, 8, 3)!;
+  assert.equal(plan.trimEnd, 7.1);
+  assert.equal(plan.freezeSeconds, 4);
+  assert.equal(plan.voiceStart, 7.1);
+  assert.equal(plan.voiceAssetId,"recording");
+  assert.ok(plan.loopMusic && plan.duckMusic && plan.fadeOut === 1);
+  assert.deepEqual(timedLayers(plan.layers,0,11.1).map(l=>l.text),["Your photo. Your dream.","Become the star.","studio.homecheff.eu"]);
+  assert.deepEqual(plan.layers.slice(-1).map(l=>[l.start,l.end]),[[7.1,11.1]]);
+  assert.equal(montageInstruction(parseMediaEdit({}),prompt,8)?.voiceAssetId,null);
+  assert.equal(montageInstruction(base,prompt,6),null);
+  assert.equal(montageInstruction(base,prompt,8,5)?.freezeSeconds,5);
+  assert.equal(parseMediaEdit({freezeSeconds:100}).freezeSeconds,30);
+});

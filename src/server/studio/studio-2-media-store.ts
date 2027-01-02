@@ -579,17 +579,26 @@ async function writeMedia(asset: StudioLibraryAssetRow, patch: MediaBag): Promis
   return saved.count === 1;
 }
 
-export async function readCustomerMediaEdit(ownerId: string, assetId: string) {
+export async function readCustomerMediaEdit(ownerId: string, assetId: string, projectId?: string | null, version?: number) {
   const asset = await ownedEditorAsset(ownerId, assetId);
   if (!asset) return null;
   const media = mediaBag(asset.metadataJson);
+  let recipe = media.customerEdit;
+  if (projectId && version && Number.isInteger(version) && version > 0 && version <= 2147483647) {
+    const row = await prisma.projectRenderVersion.findFirst({
+      where: { projectId, project: { ownerId }, status: "completed", renderVersionNumber: version },
+      select: { settingsSnapshot: true },
+    });
+    const saved = row?.settingsSnapshot as { editSourceId?: string; editorPlan?: unknown } | null;
+    if (saved?.editSourceId === assetId && saved.editorPlan) recipe = saved.editorPlan;
+  }
   return {
     title: asset.title,
     mimeType: asset.mimeType,
     width: asset.width,
     height: asset.height,
     durationSeconds: asset.durationSeconds,
-    edit: parseMediaEdit(media.customerEdit),
+    edit: parseMediaEdit(recipe),
     exportStatus: typeof media.exportStatus === "string" ? media.exportStatus : "idle",
     exportMessage: typeof media.exportMessage === "string" ? media.exportMessage : "",
     exports: exportRows(media),
@@ -639,6 +648,17 @@ async function readableFont(): Promise<string> {
 
 async function editorLayerSource(ownerId: string, assetId: string | null, kind: "audio" | "image", dir: string, name: string): Promise<string | null> {
   if (!assetId) return null;
+  if (name === "music" && assetId.startsWith("cc0:")) {
+    const {listSelectableFreeMusicTracks} = await import("@/lib/free-music/registry");
+    const trackId = assetId.slice(4);
+    if (!listSelectableFreeMusicTracks(ownerId).some(t => t.trackId === trackId && t.licenseClass === "CC0" && !t.attributionRequired)) return null;
+    const {resolveFreeMusicAsset} = await import("@/lib/free-music/resolve-asset");
+    const file = await resolveFreeMusicAsset({trackId,kind:"master"});
+    if (!file.ok) return null;
+    const target = path.join(dir,"music-master");
+    await writeFile(target,file.body,{mode:0o600});
+    return target;
+  }
   const asset = await ownedEditorAsset(ownerId, assetId);
   if (!asset) return null;
   const allowed = kind === "audio"
@@ -663,7 +683,7 @@ async function exportOrigin(ownerId: string, value: unknown): Promise<ExportOrig
 }
 
 // Serialize version numbering on the owned project. Both views use the same private file.
-async function linkEditorVersion(ownerId: string, origin: ExportOrigin, asset: StudioLibraryAssetRow) {
+async function linkEditorVersion(ownerId: string, origin: ExportOrigin, asset: StudioLibraryAssetRow, sourceId: string, edit: ReturnType<typeof parseMediaEdit> | null) {
   const { projectId, version } = origin;
   await prisma.$transaction(async tx => {
     const locked = await tx.animationProject.updateMany({ where: { id: projectId, ownerId }, data: { updatedAt: new Date() } });
@@ -678,7 +698,7 @@ async function linkEditorVersion(ownerId: string, origin: ExportOrigin, asset: S
       projectId, renderVersionNumber: number, status: "completed", kind: "revision", completedAt: new Date(),
       createdFromRenderId: source.id, sourceImageSetId: source.sourceImageSetId, isDefault: false,
       versionNote: `Montage van versie ${version}`, promptSnapshot: {}, storyboardSnapshot: {},
-      settingsSnapshot: { editorAssetId: asset.id, width: asset.width, height: asset.height, durationSeconds: asset.durationSeconds },
+      settingsSnapshot: { ...(edit ? { editSourceId: sourceId, editorPlan: JSON.parse(JSON.stringify(edit)) } : {}), editorAssetId: asset.id, width: asset.width, height: asset.height, durationSeconds: asset.durationSeconds },
       finalVideoUrl,
     } });
     if (asset.origin === "derived" && !asset.projectId) {
@@ -742,7 +762,7 @@ async function finishCustomerExport(input: {
     const fresh = await ownedEditorAsset(input.ownerId, input.asset.id);
     if (!fresh) throw new Error("missing");
     const media = mediaBag(fresh.metadataJson);
-    const edit = parseMediaEdit(media.customerEdit);
+    const edit = parseMediaEdit(mediaBag(input.asset.metadataJson).customerEdit);
     dir = await mkdtemp(path.join(tmpdir(), "hc-library-export-"));
     const source = await stageEditorSource(fresh, dir, "source");
     const bins = await resolveFfmpegBinaries().catch(() => null);
@@ -760,9 +780,11 @@ async function finishCustomerExport(input: {
     const fileName = `${sha256Hex(Buffer.from(`${fresh.id}:${input.exportKey}`))}-${input.clean ? "clean" : "edit"}.mp4`;
     const target = path.join(dir, fileName);
     const textFiles = new Map<string, string>();
-    const closing = input.clean ? undefined : timedLayers(edit.layers, window.start, window.end).find(layer => layer.endCard);
+    const picture = window.seconds + edit.freezeSeconds;
+    const pictureEnd = window.end + edit.freezeSeconds;
+    const closing = input.clean ? undefined : timedLayers(edit.layers, window.start, pictureEnd).find(layer => layer.endCard);
     const extra = closing ? closing.end - closing.start : 0;
-    const total = window.seconds + extra;
+    const total = picture + extra;
     const chain = drawtextChain({
       textFile: line => {
         const file = path.join(path.dirname(target), `line-${textFiles.size}.txt`);
@@ -771,7 +793,7 @@ async function finishCustomerExport(input: {
       },
       layers: edit.layers,
       trimStart: window.start,
-      trimEnd: window.end,
+      trimEnd: pictureEnd,
       fontPath: font,
       clean: input.clean,
       frameW: fresh.width ?? probe?.width ?? 1280,
@@ -783,8 +805,8 @@ async function finishCustomerExport(input: {
     for (const [file, text] of textFiles) await writeFile(file, text, { mode: 0o600 });
     const args = ["-y", "-i", source];
     if (voice) args.push("-i", voice);
-    if (music) args.push("-i", music);
-    if (logo && edit.logo) args.push("-loop", "1", "-framerate", "1", "-t", window.seconds.toFixed(3), "-i", logo);
+    if (music) args.push(...(edit.loopMusic ? ["-stream_loop", "-1"] : []), "-i", music);
+    if (logo && edit.logo) args.push("-loop", "1", "-framerate", "1", "-t", picture.toFixed(3), "-i", logo);
     if (closing) {
       const { frameForFormat } = await import("@/lib/studio-2-text-measure");
       const frame = frameForFormat(edit.format, fresh.width ?? probe?.width ?? 1280, fresh.height ?? probe?.height ?? 720);
@@ -794,8 +816,9 @@ async function finishCustomerExport(input: {
       args.push("-i", file);
     }
     const hasSourceAudio = probe?.hasAudio ?? media.hasAudio === true;
+    const hold = edit.freezeSeconds ? `fps=30,tpad=stop_mode=clone:stop_duration=${(edit.freezeSeconds+.1).toFixed(3)},trim=duration=${picture.toFixed(3)},` : "";
     const parts = [
-      `[0:v]trim=start=${window.start.toFixed(3)}:end=${window.end.toFixed(3)},setpts=PTS-STARTPTS,${chain}[vout]`,
+      `[0:v]trim=start=${window.start.toFixed(3)}:end=${window.end.toFixed(3)},setpts=PTS-STARTPTS,${hold}${chain}[vout]`,
     ];
     const labels: string[] = [];
     let index = 1;
@@ -805,42 +828,44 @@ async function finishCustomerExport(input: {
       );
       labels.push("[a0]");
     }
+    const speech = edit.speech.map(item => ({ start: Math.max(0, item.start-window.start), end: Math.min(total, item.end-window.start) }));
     if (voice) {
       const delay = Math.round(Math.max(0, edit.voiceStart - window.start) * 1000);
+      const seconds = (await probeFile(voice, "audio", null)).durationSeconds;
+      if (!seconds || delay / 1000 + seconds > total + .05) throw new Error("voice_too_long");
+      speech.push({start: delay / 1000, end: delay / 1000 + seconds});
       parts.push(`[${index}:a]volume=${edit.voiceVolume.toFixed(3)},adelay=${delay}|${delay}[av]`);
       labels.push("[av]");
       index += 1;
     }
     if (music) {
-      const speech = edit.duckMusic
-        ? edit.speech.map((item) => ({
-            start: Math.max(0, item.start - window.start),
-            end: Math.min(window.seconds, item.end - window.start),
-          })).filter((item) => item.end - item.start >= 0.2)
-        : [];
-      parts.push(`[${index}:a]volume=${edit.duckMusic ? duckExpression(edit.musicVolume, speech) : edit.musicVolume.toFixed(3)}[am]`);
+      const gain = edit.duckMusic ? duckExpression(edit.musicVolume, speech) : edit.musicVolume.toFixed(3);
+      const length = edit.loopMusic ? total : Math.min(total, (await probeFile(music, "audio", null)).durationSeconds ?? total);
+      const fadeIn = Math.min(edit.fadeIn, length/2), fadeOut = Math.min(edit.fadeOut, length/2);
+      const fades = (fadeIn ? `,afade=t=in:d=${fadeIn}` : "") + (fadeOut ? `,afade=t=out:st=${length-fadeOut}:d=${fadeOut}` : "");
+      parts.push(`[${index}:a]atrim=duration=${total},asetpts=PTS-STARTPTS,volume=${gain}:eval=frame${fades}[am]`);
       labels.push("[am]");
       index += 1;
     }
     if (logo && edit.logo) {
       const size = Math.max(24, Math.round((fresh.width ?? probe?.width ?? 320) * edit.logo.scale));
       const start = Math.max(0, edit.logo.start - window.start);
-      const end = Math.min(window.seconds, edit.logo.end - window.start);
+      const end = Math.min(picture, edit.logo.end - window.start);
       parts.push(
         `[${index}:v]scale=${size}:${size}[lg]`,
-        `[vout][lg]overlay=x='main_w*${edit.logo.x.toFixed(3)}-overlay_w/2':y='main_h*${edit.logo.y.toFixed(3)}-overlay_h/2':enable='between(t\\,${start.toFixed(2)}\\,${end.toFixed(2)})':shortest=1[vlogo]`
+        `[vout][lg]overlay=x='main_w*${edit.logo.x.toFixed(3)}-overlay_w/2':y='main_h*${edit.logo.y.toFixed(3)}-overlay_h/2':enable='between(t\\,${start.toFixed(2)}\\,${end.toFixed(2)})':eof_action=repeat[vlogo]`
       );
     }
     let output = logo && edit.logo ? "[vlogo]" : "[vout]";
     if (closing) {
       // Only pad after the trimmed picture. No earlier frames or audio are replaced.
       parts.push(`${output}fps=30,tpad=stop_mode=clone:stop_duration=${(extra + .1).toFixed(3)}[extended]`,
-        `[extended][${index + (logo && edit.logo ? 1 : 0)}:v]overlay=0:0:enable='gte(t,${window.seconds.toFixed(3)})'[closing]`);
+        `[extended][${index + (logo && edit.logo ? 1 : 0)}:v]overlay=0:0:enable='gte(t,${picture.toFixed(3)})'[closing]`);
       output = "[closing]";
-      if (labels.length) {
-        parts.push(`${labels[0]}apad=whole_dur=${total.toFixed(3)}[padded]`);
-        labels[0] = "[padded]";
-      }
+    }
+    if (labels.length) {
+      parts.push(`${labels[0]}apad=whole_dur=${total.toFixed(3)}[padded]`);
+      labels[0] = "[padded]";
     }
     if (labels.length > 1) {
       parts.push(`${labels.join("")}amix=inputs=${labels.length}:duration=first:dropout_transition=0[aout]`);
@@ -863,7 +888,7 @@ async function finishCustomerExport(input: {
       mimeType: "video/mp4",
       kind: "video",
     });
-    if (input.origin) await linkEditorVersion(input.ownerId, input.origin, saved);
+    if (input.origin) await linkEditorVersion(input.ownerId, input.origin, saved, fresh.id, input.clean ? null : edit);
     const latest = await ownedEditorAsset(input.ownerId, fresh.id);
     if (!latest) return;
     const rows = exportRows(mediaBag(latest.metadataJson));
@@ -879,7 +904,7 @@ async function finishCustomerExport(input: {
     if (latest) await writeMedia(latest, {
       exportStatus: "failed",
       exportKey: input.exportKey,
-      exportMessage: error instanceof Error ? "De export is niet gelukt. Het origineel blijft staan." : "De export is niet gelukt.",
+      exportMessage: error instanceof Error && error.message === "voice_too_long" ? "Controleer je opname en verleng het eindbeeld tot de stem past." : error instanceof Error ? "De export is niet gelukt. Het origineel blijft staan." : "De export is niet gelukt.",
     }).catch(() => undefined);
   } finally {
     runningExports.delete(input.flight);

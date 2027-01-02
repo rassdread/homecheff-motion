@@ -430,6 +430,32 @@ function moveFirstText(layers: StudioEditLayer[], patch: { x?: number; y?: numbe
   ));
 }
 
+// Only prepare an edit of the open source. No generation or asset selection.
+export function montageInstruction(edit: StudioMediaEdit, command: string, duration: number, voiceSeconds=0) {
+  const trim = command.match(/\btot\s+(\d+(?:[.,]\d+)?)\s*seconden/i);
+  const hold = command.match(/\b(\d+(?:[.,]\d+)?|een|twee|drie|vier|vijf)\s+seconden\s+(?:stil\s*staan|stilzetten|vasthouden)/i);
+  if (!trim || !hold || !/laatste .*beeld/i.test(command)) return null;
+  const seconds = Number(trim[1].replace(",","."));
+  const freeze = Number(hold[1].replace(",",".")) || ["","een","twee","drie","vier","vijf"].indexOf(hold[1].toLowerCase());
+  if (seconds < .4 || seconds > duration || freeze <= 0 || freeze > 30 || voiceSeconds > 30) return null;
+  const captions = command.match(/\btoon\s+(.+?)\s+en daarna\s+(.+?)\s+laat\b/i);
+  const url = command.match(/\bCTA\b[^\n]*?\bmet\s+((?:[\w-]+\.)+[a-z]{2,}(?:\/[\w/-]+)?)/i);
+  if (!captions || !url || edit.layers.some(l=>l.locked || l.cta || l.endCard || l.kind==="subtitle")) return null;
+  const freezeSeconds = Math.max(freeze, Math.ceil(voiceSeconds*10)/10);
+  const plan = applyOwnLines({edit:{...edit, layers:[], trimStart:0, trimEnd:seconds}, duration:seconds, lines:[captions[1],captions[2]]});
+  if (plan.layers.length !== 2) return null;
+  plan.freezeSeconds = freezeSeconds;
+  plan.layers.push({id:"hold-cta",kind:"text",text:url[1],cta:true,locked:true,x:.5,y:.83,size:5,shadow:true,start:seconds,end:seconds+freezeSeconds});
+  if (/stadiongeluid|originele? geluid/i.test(command)) plan.originalVolume=1;
+  if (/muziek.*doorlopen/i.test(command)) plan.loopMusic=true;
+  if (/fade[- ]?out/i.test(command)) plan.fadeOut=1;
+  if (/voice-over|uitspreken|\beva\b/i.test(command)) {
+    plan.voiceStart=seconds;
+    plan.duckMusic=true;
+  }
+  return plan;
+}
+
 export function applyEditCommand(edit: StudioMediaEdit, command: string, duration: number): StudioMediaEdit {
   const value = command.toLocaleLowerCase("nl")
     .replace(/top left|links boven/g, "linksboven").replace(/top right|rechts boven/g, "rechtsboven")

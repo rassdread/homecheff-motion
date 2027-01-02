@@ -105,7 +105,7 @@ export async function readStudioEditor(ownerId: string, projectId: string, sourc
   const savedStyle = object(saved.styleEdit);
   return {
     projectId, title: text(saved.title) ?? source.title ?? "Productie", version: sourceVersion, activeVersion, versions: source.versions,
-    ...media, libraryAssetId: text(settings.editorAssetId) ?? undefined, editable: timeline ? "timeline" : captionSource ? "captions" : "view",
+    ...media, libraryAssetId: text(settings.editSourceId) ?? text(settings.editorAssetId) ?? undefined, editable: timeline ? "timeline" : captionSource ? "captions" : "view",
     scenes: shots.flatMap((raw, index) => {
       const shot = object(raw);
       const seconds = number(shot.seconds);

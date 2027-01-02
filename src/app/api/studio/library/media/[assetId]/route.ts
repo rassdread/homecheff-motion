@@ -38,7 +38,7 @@ export async function GET(request: Request, context: Ctx) {
   const user = await requireActiveUser();
   if (user instanceof NextResponse) return user;
   if (new URL(request.url).searchParams.get("edit") === "1") {
-    const recipe = await readCustomerMediaEdit(user.id, assetId);
+    const recipe = await readCustomerMediaEdit(user.id, assetId, url.searchParams.get("projectId"), Number(url.searchParams.get("version")));
     if (!recipe) return NextResponse.json({ error: "Not found.", code: "not_found" }, { status: 404 });
     return NextResponse.json(recipe);
   }

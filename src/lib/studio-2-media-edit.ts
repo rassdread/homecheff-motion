@@ -49,6 +49,10 @@ export type StudioMediaEdit = {
   version: 1;
   trimStart: number;
   trimEnd: number | null;
+  freezeSeconds: number;
+  loopMusic: boolean;
+  fadeIn: number;
+  fadeOut: number;
   originalVolume: number;
   musicAssetId: string | null;
   musicVolume: number;
@@ -88,6 +92,7 @@ export function emptyMediaEdit(): StudioMediaEdit {
     version: 1,
     trimStart: 0,
     trimEnd: null,
+    freezeSeconds: 0, loopMusic: false, fadeIn: 0, fadeOut: 0,
     originalVolume: 1,
     musicAssetId: null,
     musicVolume: 0.35,
@@ -129,6 +134,10 @@ export function parseMediaEdit(value: unknown): StudioMediaEdit {
     version: 1,
     trimStart: num(row.trimStart, 0, 0, 600),
     trimEnd: row.trimEnd == null || row.trimEnd === "" ? null : num(row.trimEnd, 0, 0, 600),
+    freezeSeconds: num(row.freezeSeconds, 0, 0, 30),
+    loopMusic: row.loopMusic === true,
+    fadeIn: num(row.fadeIn, 0, 0, 10),
+    fadeOut: num(row.fadeOut, 0, 0, 10),
     originalVolume: num(row.originalVolume, 1, 0, 1),
     musicAssetId: typeof row.musicAssetId === "string" && row.musicAssetId ? row.musicAssetId : null,
     musicVolume: num(row.musicVolume, 0.35, 0, 1),
@@ -380,7 +389,7 @@ export function drawtextChain(input: {
     );
     const size = fontPixels(layer.size, frame.w, frame.h);
     const start = window.start.toFixed(2);
-    const fade = `if(lt(t-${start}\\,0.25)\\,(t-${start})/0.25\\,1)`;
+    const fade = `min(1\\,min((t-${start})/0.25\\,(${window.end.toFixed(2)}-t)/0.25))`;
     const yBase = `(h*${anchor.y.toFixed(3)}-text_h/2)`;
     const yExpr = paint.animation === "slide"
       ? `'if(lt(t-${start}\\,0.25)\\,${yBase}+h*0.035*(1-(t-${start})/0.25)\\,${yBase})'`
