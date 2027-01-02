@@ -76,6 +76,14 @@ export function MediaEditor({ assetId }: { assetId: string }) {
   const [imageChoices, setImageChoices] = useState<Array<{ id: string; name: string }>>([]);
   const [ownLines, setOwnLines] = useState("");
   const [linesDirty, setLinesDirty] = useState(false);
+  const [speakers,setSpeakers] = useState<string[]>([]);
+  const [speaker,setSpeaker] = useState("");
+  const [script,setScript] = useState("");
+  const [language,setLanguage] = useState("nl");
+  const [voiceBusy,setVoiceBusy] = useState(false);
+  const [voiceMessage,setVoiceMessage] = useState("");
+  const [quote,setQuote] = useState<{hc:number;token:string;expires:number;key:string}|null>(null);
+  const [voiceLength,setVoiceLength] = useState<{id:string;seconds:number}|null>(null);
   const [command, setCommand] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [crop, setCrop] = useState({ left: 0, top: 0, width: 160, height: 160 });
@@ -107,6 +115,20 @@ export function MediaEditor({ assetId }: { assetId: string }) {
       const body = (await response.json()) as Recipe;
       if (gone) return;
       setRecipe(body);
+      if (body.mimeType.startsWith("video/")) {
+        const key=params.get("director");
+        if (key) {
+          const draft=JSON.parse(sessionStorage.getItem("studio-edit-"+key) || "null");
+          if (draft && draft.id===params.get("projectId") && draft.version===Number(params.get("version")) && typeof draft.text==="string") {
+            setCommand(draft.text);
+            setPanel("text");
+            setNotice("AI Director · Controleer je opdracht en kies Opdracht toepassen.");
+            sessionStorage.removeItem("studio-edit-"+key);
+          }
+        }
+        void fetch(mediaUrl,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({op:"voice-options"})})
+          .then(r=>r.ok?r.json():null).then(data=>{if(!gone && data?.speakers) setSpeakers(data.speakers);}).catch(()=>undefined);
+      }
       const loadedEdit = parseMediaEdit(body.edit);
       if (!loadedEdit.layers.length && english) loadedEdit.overlayLanguage = "en";
       savedEdit.current = JSON.stringify(loadedEdit);
@@ -167,12 +189,15 @@ export function MediaEditor({ assetId }: { assetId: string }) {
   const duration = recipe?.durationSeconds ?? videoMetadata?.duration ?? 0;
   const movingEnd = edit.trimEnd ?? duration;
   const cut = movingEnd + edit.freezeSeconds;
-  const recording = audioChoices.find(a => a.id === edit.voiceAssetId);
+  const voiceSeconds = voiceLength && voiceLength.id === edit.voiceAssetId ? voiceLength.seconds :
+    audioChoices.find(a=>a.id===edit.voiceAssetId)?.seconds ?? 0;
   const voiceOffset = Math.max(0, edit.voiceStart - edit.trimStart);
   const clip = Math.max(.1, cut - edit.trimStart);
   const card = edit.layers.find(l => l.endCard && hasCaption(l.text));
   const extra = card ? card.cardSeconds ?? 3 : 0;
   const total = clip + extra;
+  const musicEnd = Math.min(total,edit.musicEnd ?? total);
+  const voiceKey = JSON.stringify([assetId,speaker,language,script]);
   const extension = extra + edit.freezeSeconds;
   const [playing, setPlaying] = useState(false);
   const [tail, setTail] = useState(false);
@@ -264,13 +289,16 @@ export function MediaEditor({ assetId }: { assetId: string }) {
     }
     sync(voice, at - voiceOffset, edit.voiceVolume);
     if (music && music.duration) {
-      const length = edit.loopMusic ? total : Math.min(total, music.duration);
-      const level = Math.min(1, edit.fadeIn ? at / Math.min(edit.fadeIn,length/2) : 1,
-        edit.fadeOut ? (length-at) / Math.min(edit.fadeOut,length/2) : 1);
+      const position = at-edit.musicStart;
+      const span = musicEnd-edit.musicStart;
+      if (position < 0 || position >= span) { music.pause(); return; }
+      const length = edit.loopMusic ? span : Math.min(span, music.duration);
+      const level = Math.min(1, edit.fadeIn ? position / Math.min(edit.fadeIn,length/2) : 1,
+        edit.fadeOut ? (length-position) / Math.min(edit.fadeOut,length/2) : 1);
       const speech = speaking || edit.speech.some(s => s.start <= time && time < s.end);
-      sync(music, at, level * duckedMusicVolume(edit.musicVolume, edit.duckMusic && speech));
+      sync(music, position, level * duckedMusicVolume(edit.musicVolume, edit.duckMusic && speech));
     }
-  }, [edit, time, playing, tail, plain, total, voiceOffset]);
+  }, [edit, time, playing, tail, plain, musicEnd, voiceOffset]);
 
   function syncPreview(video: HTMLVideoElement) {
     if (plain || video.paused) return;
@@ -290,6 +318,42 @@ export function MediaEditor({ assetId }: { assetId: string }) {
     seek(layer.endCard ? cut : Math.min(cut - .02, Math.max(edit.trimStart, layer.start) + .05));
   }
 
+  async function orderVoice(confirmed:boolean) {
+    if (voiceBusy || !speakers.includes(speaker) || !script.trim() || (confirmed && quote?.key!==voiceKey)) return;
+    setVoiceBusy(true);
+    setVoiceMessage("");
+    try {
+      const response=await fetch(mediaUrl,{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({op:confirmed?"voice-order":"voice-quote",speaker,language,script,confirmed,
+          ...(confirmed && quote ? {hc:quote.hc,token:quote.token,expires:quote.expires} : {})})});
+      const data=await response.json();
+      if (!response.ok) {setVoiceMessage(data.messageNl || "Geen bevestiging ontvangen. Controleer je bibliotheek.");return;}
+      if (!confirmed) { setQuote({...data,key:voiceKey});return; }
+      if (!data.id) throw new Error();
+      const name=speaker+" · "+language+" · "+script.slice(0,32);
+      setAudioChoices(items=>[...items.filter(a=>a.id!==data.id),{id:data.id,name}]);
+      setEdit(current=>({...current,voiceAssetId:data.id,voiceLanguage:language,voiceChoice:speaker,duckMusic:true}));
+      setQuote(null);
+      setVoiceMessage("Opname toegevoegd. Controleer de timing voor export.");
+    } catch {setVoiceMessage("Niet bevestigd. Controleer eerst je bibliotheek.");}
+    finally {setVoiceBusy(false);}
+  }
+
+  function dragAudio(event:React.PointerEvent<HTMLButtonElement>,voice:boolean) {
+    const node=event.currentTarget, origin=event.clientX, width=node.parentElement!.getBoundingClientRect().width;
+    const start=voice?voiceOffset:edit.musicStart;
+    const length=voice?voiceSeconds:musicEnd-start;
+    node.setPointerCapture(event.pointerId);
+    node.onpointermove=e=>{
+      const at=Math.max(0,Math.min(total-.1,Math.round((start+(e.clientX-origin)/width*total)*10)/10));
+      setEdit(current=>voice ? {...current,voiceStart:edit.trimStart+at} :
+        {...current,musicStart:at,musicEnd:edit.musicEnd==null?null:Math.min(total,at+length)});
+      seek(edit.trimStart+at);
+    };
+    node.onlostpointercapture=()=>{node.onpointermove=null;};
+    setPanel("audio");
+  }
+
   function adjustManually(instruction = "") {
     let next = edit;
     if (linesDirty) {
@@ -302,12 +366,22 @@ export function MediaEditor({ assetId }: { assetId: string }) {
       return;
     }
     if (instruction && /laatste .*beeld|\beva\b|uitspreken/i.test(instruction)) {
-      const plan = montageInstruction(next,instruction,duration,recording?.seconds ?? 0);
+      const plan = montageInstruction(next,instruction,duration,voiceSeconds ?? 0);
       if (!plan) { setNotice("Opdracht niet toegepast. Controleer de duur, teksten en vaste lagen of stel de montage handmatig in."); return; }
       setEdit(plan);
       focusLayer(plan.layers[0]);
+      if (/\beva\b|voice-over|uitspreken/i.test(instruction)) {
+        const voice=speakers.find(name=>new RegExp("\\b"+name+"\\b","i").test(instruction)) ?? "";
+        const line=instruction.match(/(?:zeggen|inspreken|uitspreken|voice-over)\s*:\s*["“]([^"”]+)["”]/i)?.[1] ??
+          plan.layers.filter(l=>!l.cta).map(l=>l.text).join(" ");
+        setScript(line);
+        setLanguage(/engels|\byour\b|\bthe\b/i.test(instruction)?"en":"nl");
+        setSpeaker(voice);
+        setQuote(null);
+        setPanel("audio");
+      }
       setNotice([`Montagevoorstel · ${plan.trimEnd}s video + ${plan.freezeSeconds}s stilbeeld met CTA · 0 HC.`,
-        plan.voiceAssetId ? `Gekozen opname vanaf ${plan.voiceStart}s.` : "Kies zelf een bestaande opname bij Audio. Er wordt geen stem gegenereerd.",
+        plan.voiceAssetId ? `Gekozen opname vanaf ${plan.voiceStart}s.` : "Kies een opname of vraag de stemprijs op. Er is nog geen stem besteld.",
         plan.musicAssetId ? `Muziek met ${plan.fadeOut}s fade-out.` : "Nog geen muziek geselecteerd."].join(" "));
       return;
     }
@@ -346,6 +420,9 @@ export function MediaEditor({ assetId }: { assetId: string }) {
   }
 
   async function exportVideo(clean: boolean) {
+    if (!clean && (voiceBusy || (edit.voiceAssetId && voiceOffset+voiceSeconds>total+.05) || (edit.musicAssetId && musicEnd-edit.musicStart<.05))) {
+      setNotice("Controleer de audiotiming en verleng zo nodig het eindbeeld."); setPanel("audio"); return;
+    }
     if (linesDirty) { setNotice("Kies eerst Zelf aanpassen of Automatisch plaatsen om je teksten toe te passen."); return; }
     if (!exportKey.current || recipe?.exportStatus !== "rendering") {
       exportKey.current = `edit-${Date.now().toString(36)}${clean ? "c" : "v"}`;
@@ -521,7 +598,9 @@ export function MediaEditor({ assetId }: { assetId: string }) {
         <strong>{recipe.title}</strong>
         <span data-testid="editor-save-state">{saveState}</span>
       </div>
-      {!plain && edit.voiceAssetId && <audio ref={narration} preload="auto" src={customerLibraryMediaUrl(edit.voiceAssetId)} />}
+      {!plain && edit.voiceAssetId && <audio key={edit.voiceAssetId} ref={narration} preload="auto" onLoadedMetadata={e=>{
+        if(edit.voiceAssetId && Number.isFinite(e.currentTarget.duration)) setVoiceLength({id:edit.voiceAssetId,seconds:e.currentTarget.duration});
+      }} src={customerLibraryMediaUrl(edit.voiceAssetId)} />}
       {!plain && edit.musicAssetId ? <audio ref={soundtrack} loop={edit.loopMusic} preload="metadata" src={edit.musicAssetId.startsWith("cc0:") ? `/api/studio/free-music/asset/${encodeURIComponent(edit.musicAssetId.slice(4))}?kind=master` : customerLibraryMediaUrl(edit.musicAssetId)}
         onLoadedMetadata={() => { if (videoRef.current) syncPreview(videoRef.current); }} /> : null}
       <div className={image ? "s2-stack" : "s2-cut"}>
@@ -640,6 +719,10 @@ export function MediaEditor({ assetId }: { assetId: string }) {
             <span data-edge="left">‹</span><b>{l.text || "…"}</b><span data-edge="right">›</span>
           </button></div>)}
         <div><button style={{width:"100%"}} onClick={() => setPanel("audio")}>Audio</button></div>
+        {edit.voiceAssetId && <div><button className="s2-block" onPointerDown={e=>dragAudio(e,true)} onClick={()=>setPanel("audio")}
+          style={{marginLeft:100*voiceOffset/total+"%",width:100*Math.max(0,Math.min(total-voiceOffset,voiceSeconds))/total+"%"}}>Stem · {voiceSeconds.toFixed(1)}s</button></div>}
+        {edit.musicAssetId && <div><button className="s2-block" onPointerDown={e=>dragAudio(e,false)} onClick={()=>setPanel("audio")}
+          style={{marginLeft:100*edit.musicStart/total+"%",width:100*Math.max(0,musicEnd-edit.musicStart)/total+"%"}}>Muziek</button></div>}
         {edit.layers.filter(l => l.endCard || l.cta).map(l => <div key={l.id}>
           <button aria-pressed={selected === l.id} onClick={() => focusLayer(l)}
             style={{marginLeft:(l.endCard ? clip : Math.max(0,l.start-edit.trimStart))/total*100+"%", width:(l.endCard ? extra : Math.max(0,Math.min(cut,l.end)-Math.max(l.start,edit.trimStart)))/total*100+"%"}}>CTA</button>
@@ -678,6 +761,10 @@ export function MediaEditor({ assetId }: { assetId: string }) {
         <div className="s2-stack">
           {panel === "text" ? (
             <details key={selected ?? "new"} open={!selected || linesDirty}><summary>Teksten plaatsen en regie</summary><div className="s2-stack">
+              <label className="s2-field">Opdracht
+                <textarea placeholder="Bijv. linksboven of tweede tekst groter" value={command} onChange={(event) => setCommand(event.target.value)} />
+              </label>
+              <button type="button" className="s2-quiet" disabled={!command.trim()} onClick={() => adjustManually(command.trim())}>Opdracht toepassen</button>
               <label className="s2-field">{english ? "My texts" : "Mijn teksten"}
                 <textarea value={shownText()} onChange={(event) => { setLinesDirty(true); setOwnLines(event.target.value); }} />
               </label>
@@ -730,10 +817,6 @@ export function MediaEditor({ assetId }: { assetId: string }) {
                   <option value="fr">Frans</option>
                 </select>
               </label>
-              <label className="s2-field">Opdracht
-                <textarea placeholder="Bijv. linksboven of tweede tekst groter" value={command} onChange={(event) => setCommand(event.target.value)} />
-              </label>
-              <button type="button" className="s2-quiet" disabled={!command.trim()} onClick={() => adjustManually(command.trim())}>Opdracht toepassen</button>
             </div></details>
           ) : null}
           {panel === "text" && !image ? <button type="button" className="s2-quiet"
@@ -792,6 +875,18 @@ export function MediaEditor({ assetId }: { assetId: string }) {
           <label className="s2-field">Origineel geluid (gemengde bron)
             <input type="range" min={0} max={1} step={0.05} value={edit.originalVolume} onChange={(event) => setEdit({ ...edit, originalVolume: Number(event.target.value) })} />
           </label>
+          {speakers.length>0 && <fieldset className="s2-stack" disabled={voiceBusy}>
+            <legend>Nieuwe voice-over</legend>
+            <label className="s2-field">Stem<select value={speaker} onChange={e=>{setSpeaker(e.target.value);setQuote(null);}}>
+              <option value="">Kies een stem</option>{speakers.map(name=><option key={name}>{name}</option>)}</select></label>
+            <label className="s2-field">Taal<select value={language} onChange={e=>{setLanguage(e.target.value);setQuote(null);}}>
+              <option value="nl">Nederlands</option><option value="en">Engels</option><option value="fr">Frans</option>
+              <option value="de">Duits</option><option value="es">Spaans</option></select></label>
+            <label className="s2-field">Spreektekst<textarea maxLength={500} value={script} onChange={e=>{setScript(e.target.value);setQuote(null);}} /></label>
+            <button type="button" className="s2-quiet" disabled={!speaker || !script.trim()} onClick={()=>void orderVoice(false)}>Prijs opvragen</button>
+            {quote?.key===voiceKey && <button type="button" className="s2-primary" onClick={()=>void orderVoice(true)}>Bevestig en genereer · {quote.hc} HC</button>}
+            <span role="status">{voiceBusy?"Bezig…":voiceMessage}</span>
+          </fieldset>}
           <label className="s2-field">Voice-over uit eigen opnamen
             <select value={edit.voiceAssetId ?? ""} onChange={(event) => setEdit({ ...edit, voiceAssetId: event.target.value || null })}>
               <option value="">Geen</option>
@@ -801,9 +896,9 @@ export function MediaEditor({ assetId }: { assetId: string }) {
           {edit.voiceAssetId && <>
             <label className="s2-field">Start opname (seconden)<input type="number" min={0} max={total} step={.1} value={Number(voiceOffset.toFixed(2))}
               onChange={e=>setEdit({...edit,voiceStart:edit.trimStart+Math.min(total,Math.max(0,Number(e.target.value)))})} /></label>
-            {!!recording?.seconds && voiceOffset+recording.seconds > total+.05 &&
-              <button type="button" className="s2-quiet" disabled={voiceOffset+recording.seconds-total+edit.freezeSeconds>30}
-                onClick={()=>setEdit({...edit,freezeSeconds:Math.ceil((voiceOffset+Number(recording.seconds)-total+edit.freezeSeconds)*10)/10})}>Eindbeeld verlengen tot einde opname</button>}
+            {!!voiceSeconds && voiceOffset+voiceSeconds > total+.05 &&
+              <button type="button" className="s2-quiet" disabled={voiceOffset+voiceSeconds-total+edit.freezeSeconds>30}
+                onClick={()=>setEdit({...edit,freezeSeconds:Math.ceil((voiceOffset+Number(voiceSeconds)-total+edit.freezeSeconds)*10)/10})}>Eindbeeld verlengen tot einde opname</button>}
           </>}
           <label className="s2-field">Voice volume
             <input type="range" min={0} max={1} step={0.05} value={edit.voiceVolume} onChange={(event) => setEdit({ ...edit, voiceVolume: Number(event.target.value) })} />
@@ -819,6 +914,11 @@ export function MediaEditor({ assetId }: { assetId: string }) {
             <input type="range" min={0} max={1} step={0.05} value={edit.musicVolume} onChange={(event) => setEdit({ ...edit, musicVolume: Number(event.target.value) })} />
           </label>
           {edit.musicAssetId && <>
+            <label className="s2-field">Muziek vanaf (s)<input type="number" step={.1} min={0} max={musicEnd} value={edit.musicStart}
+              onChange={e=>setEdit({...edit,musicStart:Math.max(0,Math.min(musicEnd-.1,Number(e.target.value)))})}/></label>
+            <label className="s2-field">Muziek tot (s)<input type="number" step={.1} min={edit.musicStart} max={total} value={Number(musicEnd.toFixed(2))}
+              onChange={e=>setEdit({...edit,musicEnd:Number(e.target.value)>=total?null:Math.max(edit.musicStart+.1,Number(e.target.value))})}/></label>
+            <button type="button" className="s2-quiet" onClick={()=>setEdit({...edit,musicEnd:null,loopMusic:true})}>Doorlopen tot einde</button>
             <label className="s2-field">Muziek herhalen tot einde<input type="checkbox" checked={edit.loopMusic} onChange={e=>setEdit({...edit,loopMusic:e.target.checked})}/></label>
             {(["fadeIn","fadeOut"] as const).map(key=><label key={key} className="s2-field">{key==="fadeIn"?"Fade-in":"Fade-out"} muziek (s)
               <input type="number" min={0} max={10} step={.1} value={edit[key]} onChange={e=>setEdit({...edit,[key]:Math.min(10,Math.max(0,Number(e.target.value)))})}/></label>)}
@@ -826,7 +926,7 @@ export function MediaEditor({ assetId }: { assetId: string }) {
           <label className="s2-field">Muziek zachter tijdens de voice-over
             <input type="checkbox" checked={edit.duckMusic} onChange={(event) => setEdit({ ...edit, duckMusic: event.target.checked })} />
           </label>
-          <p className="s2-muted">Montage met eigen opnamen · 0 HC. Nieuwe stemmen zijn hier niet beschikbaar.</p>
+          <p className="s2-muted">Montage en hergebruik · 0 HC.</p>
         </div>
       ) : null}
       {panel === "crop" && image ? (

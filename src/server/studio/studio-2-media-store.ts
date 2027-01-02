@@ -254,6 +254,7 @@ async function existingUpload(ownerId: string, contentHash: string): Promise<Stu
 }
 
 export async function ingestCustomerMedia(input: {
+  generatedVoiceJob?: {id:string;hc:number};
   ownerId: string;
   fileName: string;
   bytes: Buffer;
@@ -317,10 +318,11 @@ export async function ingestCustomerMedia(input: {
     const height = probe.height;
     const asset = await upsertLibraryAsset({
       ownerId: input.ownerId,
-      family: familyFor(classified.media.kind),
+      family: input.generatedVoiceJob ? "voice" : familyFor(classified.media.kind),
+      ...(input.generatedVoiceJob ? {generationJobId:input.generatedVoiceJob.id,creditsSpent:input.generatedVoiceJob.hc} : {}),
       category: classified.media.kind,
       title: input.fileName.replace(/\.[a-z0-9]+$/i, "").slice(0, 120) || "Bestand",
-      origin: "uploaded",
+      origin: input.generatedVoiceJob ? "generated" : "uploaded",
       previewUrl,
       downloadUrl,
       storageKey,
@@ -839,11 +841,14 @@ async function finishCustomerExport(input: {
       index += 1;
     }
     if (music) {
-      const gain = edit.duckMusic ? duckExpression(edit.musicVolume, speech) : edit.musicVolume.toFixed(3);
-      const length = edit.loopMusic ? total : Math.min(total, (await probeFile(music, "audio", null)).durationSeconds ?? total);
+      const offset = edit.musicStart;
+      const span = Math.min(total,edit.musicEnd ?? total)-offset;
+      if (span < .05) throw new Error("music_window");
+      const gain = edit.duckMusic ? duckExpression(edit.musicVolume, speech.map(s=>({start:s.start-offset,end:s.end-offset}))) : edit.musicVolume.toFixed(3);
+      const length = edit.loopMusic ? span : Math.min(span, (await probeFile(music, "audio", null)).durationSeconds ?? total);
       const fadeIn = Math.min(edit.fadeIn, length/2), fadeOut = Math.min(edit.fadeOut, length/2);
       const fades = (fadeIn ? `,afade=t=in:d=${fadeIn}` : "") + (fadeOut ? `,afade=t=out:st=${length-fadeOut}:d=${fadeOut}` : "");
-      parts.push(`[${index}:a]atrim=duration=${total},asetpts=PTS-STARTPTS,volume=${gain}:eval=frame${fades}[am]`);
+      parts.push(`[${index}:a]atrim=duration=${span},asetpts=PTS-STARTPTS,volume=${gain}:eval=frame${fades},adelay=${Math.round(offset*1000)}:all=1[am]`);
       labels.push("[am]");
       index += 1;
     }

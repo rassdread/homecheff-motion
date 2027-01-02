@@ -93,6 +93,8 @@ function Editor({ id, version }: { id: string; version: string }) {
     try {
       const openCopy = (assetId: string) => {
         const query = new URLSearchParams({ projectId: source.projectId, version: String(source.version) });
+        const director = new URLSearchParams(window.location.search).get("director");
+        if (director) query.set("director",director);
         window.location.assign(`/studio/app/library/media/${encodeURIComponent(assetId)}/edit?${query}`);
       };
       if (source.libraryAssetId) return openCopy(source.libraryAssetId);

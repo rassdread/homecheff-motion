@@ -4,7 +4,7 @@
  */
 
 import { familyForGenerationCapability } from "@/lib/studio-library-types";
-import { upsertLibraryAsset } from "@/server/studio-library/library-asset-service";
+import { getLibraryAssetForOwner, upsertLibraryAsset } from "@/server/studio-library/library-asset-service";
 import { addLibraryAssetVersion } from "@/server/studio-library/library-asset-service";
 
 export async function registerLibraryAssetFromGeneration(input: {
@@ -25,6 +25,7 @@ export async function registerLibraryAssetFromGeneration(input: {
   try {
     const family = familyForGenerationCapability(input.capability);
     const sourceId = input.outputAssetId.trim() || input.generationJobId;
+    if (input.capability === "VOICE_TTS" && (await getLibraryAssetForOwner(sourceId,input.ownerId))?.mimeType?.startsWith("audio/")) return sourceId;
     const asset = await upsertLibraryAsset({
       ownerId: input.ownerId,
       projectId: input.projectId ?? null,

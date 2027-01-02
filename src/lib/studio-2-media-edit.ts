@@ -55,6 +55,8 @@ export type StudioMediaEdit = {
   fadeOut: number;
   originalVolume: number;
   musicAssetId: string | null;
+  musicStart: number;
+  musicEnd: number | null;
   musicVolume: number;
   voiceAssetId: string | null;
   voiceVolume: number;
@@ -95,6 +97,7 @@ export function emptyMediaEdit(): StudioMediaEdit {
     freezeSeconds: 0, loopMusic: false, fadeIn: 0, fadeOut: 0,
     originalVolume: 1,
     musicAssetId: null,
+    musicStart: 0, musicEnd: null,
     musicVolume: 0.35,
     voiceAssetId: null,
     voiceVolume: 1,
@@ -140,6 +143,8 @@ export function parseMediaEdit(value: unknown): StudioMediaEdit {
     fadeOut: num(row.fadeOut, 0, 0, 10),
     originalVolume: num(row.originalVolume, 1, 0, 1),
     musicAssetId: typeof row.musicAssetId === "string" && row.musicAssetId ? row.musicAssetId : null,
+    musicStart: num(row.musicStart,0,0,650),
+    musicEnd: row.musicEnd == null ? null : num(row.musicEnd,0,0,650),
     musicVolume: num(row.musicVolume, 0.35, 0, 1),
     voiceAssetId: typeof row.voiceAssetId === "string" && row.voiceAssetId ? row.voiceAssetId : null,
     voiceVolume: num(row.voiceVolume, 1, 0, 1),

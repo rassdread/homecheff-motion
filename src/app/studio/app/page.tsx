@@ -989,6 +989,12 @@ export default function StudioHomePage() {
             router.push(studioPresetProposalHref());
             return;
           }
+          if (selection?.versionNumber && /(?:laatste .*beeld|eindbeeld|stilzetten|stil\s*staan|\bmontage\b|\binkorten\b)/i.test(text)) {
+            const key = crypto.randomUUID();
+            window.sessionStorage.setItem("studio-edit-"+key, JSON.stringify({id:selection.id,version:selection.versionNumber,text}));
+            router.push(studioEditorUrl(selection.id,selection.versionNumber)+"?director="+key);
+            return;
+          }
           const active = selection && draft.prompt !== draft.appliedPrompt
             ? { ...applySharedEdit(draft, draft.prompt), appliedPrompt: draft.prompt }
             : draft;

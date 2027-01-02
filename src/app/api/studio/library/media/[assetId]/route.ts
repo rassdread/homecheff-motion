@@ -138,6 +138,10 @@ export async function POST(request: Request, context: Ctx) {
   } catch {
     return NextResponse.json({ code: "validation", messageNl: "De opdracht is ongeldig." }, { status: 400 });
   }
+  if (body.op === "voice-options" || body.op === "voice-quote" || body.op === "voice-order") {
+    const { editorVoice } = await import("@/server/studio/editor-voice");
+    return editorVoice(user, assetId, body);
+  }
   if (body.confirm === true || body.confirm === false) {
     const choice = await recordAnalysisChoice({ ownerId: user.id, assetId, confirm: body.confirm });
     if (!choice.ok) return NextResponse.json({ code: "not_found" }, { status: choice.status });
