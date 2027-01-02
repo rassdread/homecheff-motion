@@ -131,11 +131,12 @@ export function StudioProductionsBrowser({ view }: { view: ProductionsView }) {
           <article key={project.id} className="s2-card">
             <Link href={`/studio/app/projects/${card.hrefId}`}>
               <div className="s2-vis">
-                {card.previewKind === "image" && card.previewUrl ? (
+                {!playUrl && card.previewKind === "image" && card.previewUrl ? (
                   <div role="img" aria-label={project.title || "Project"} style={{ height: "100%", background: `center / cover no-repeat url(${card.previewUrl})` }} />
                 ) : null}
                 {playUrl ? (
-                  <video src={playUrl} muted playsInline preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                  <video src={`${playUrl}#t=0.15`} muted playsInline preload="metadata"
+                    onLoadedMetadata={({ currentTarget }) => { currentTarget.currentTime = Math.min(0.15, currentTarget.duration / 2); }} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                 ) : null}
               </div>
               <div className="s2-cap">
@@ -143,7 +144,7 @@ export function StudioProductionsBrowser({ view }: { view: ProductionsView }) {
                 <div className="s2-muted">{customerProjectStatus({ status: card.status, sceneDecision: card.sceneDecision, locale })}</div>
                 {project.episodeNumber ? <div className="s2-muted">{en ? "Episode" : "Aflevering"} {project.episodeNumber}</div> : null}
                 {project.versionNumber ? <div className="s2-muted">{en ? "Version" : "Versie"} {project.versionNumber}</div> : null}
-                {project.durationSeconds ? <div className="s2-muted">{project.durationSeconds}s</div> : null}
+                {project.durationSeconds ? <div className="s2-muted">{Number(project.durationSeconds.toFixed(1))}s</div> : null}
                 {project.updatedAt ? <div className="s2-muted">{project.updatedAt.slice(0, 10)}</div> : null}
                 {card.laterCount > 0 ? (
                   <div className="s2-muted">{card.laterCount === 1 ? (en ? "1 later version" : "1 latere versie") : `${card.laterCount} ${en ? "later versions" : "latere versies"}`}</div>

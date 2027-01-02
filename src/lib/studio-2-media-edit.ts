@@ -14,6 +14,11 @@ export type StudioEditLayer = {
   start: number;
   end: number;
   size: number;
+  color?: string;
+  align?: "left" | "center" | "right";
+  shadow?: boolean;
+  endCard?: "solid" | "studio";
+  cardSeconds?: number;
   locked?: boolean;
   language?: string;
 };
@@ -145,6 +150,11 @@ export function parseMediaEdit(value: unknown): StudioMediaEdit {
         start,
         end,
         size: num(layer.size, kind === "subtitle" ? 3 : 4, 1, 8),
+        color: typeof layer.color === "string" && /^#[0-9a-f]{6}$/i.test(layer.color) ? layer.color : undefined,
+        align: layer.align === "left" || layer.align === "right" ? layer.align : "center",
+        shadow: typeof layer.shadow === "boolean" ? layer.shadow : undefined,
+        endCard: layer.endCard === "studio" || layer.endCard === "solid" ? layer.endCard : undefined,
+        cardSeconds: num(layer.cardSeconds, 2, 0.5, 15),
         locked: layer.locked === true,
         language: typeof layer.language === "string" ? layer.language.slice(0, 12) : undefined,
       }];
@@ -209,6 +219,19 @@ function subjectsFrom(value: unknown): StudioSubject[] {
       end: Math.max(start + 0.2, num(row.end, start + 1, 0, 600)),
     }];
   });
+}
+
+export function timedLayers(layers: StudioEditLayer[], start: number, end: number) {
+  const card = layers.find(layer => layer.endCard);
+  if (!card) return layers;
+  const cut = Math.max(start, end - (card.cardSeconds ?? 2));
+  return [...layers.filter(layer => !layer.endCard && layer.start < cut).map(layer => ({ ...layer, end: Math.min(layer.end, cut) })),
+    { ...card, start: cut, end }];
+}
+
+export function layerColor(layer: StudioEditLayer, style: string) {
+  return layer.color ?? (layer.endCard ? "#ffffff" :
+    ({ social: "#ffda45", cta: "#4affaa", story: "#ffdfbd", quote: "#d6ebff" } as Record<string, string>)[style]);
 }
 
 export function layerVisibleAt(layer: Pick<StudioEditLayer, "start" | "end">, timeSeconds: number): boolean {
@@ -298,14 +321,24 @@ export function drawtextChain(input: {
   textStyle?: string;
   format?: string;
   backgroundLuma?: number | null;
+  textFile?: (line: string) => string;
 }): string {
   const format = input.format ?? "original";
   if (input.clean) return formatFilter(format);
   const font = escapeFilterPath(input.fontPath);
   const frame = frameForFormat(format, input.frameW ?? 1280, input.frameH ?? 720);
-  const paint = ffmpegTextPaint(input.textStyle ?? "", input.backgroundLuma ?? 40);
+
   const parts = [formatFilter(format)];
-  for (const layer of input.layers) {
+  for (const layer of timedLayers(input.layers, input.trimStart, input.trimEnd)) {
+    const style = layer.kind === "text" && !layer.endCard ? input.textStyle ?? "" : "";
+    const paint = ffmpegTextPaint(style, input.backgroundLuma ?? 40);
+    const color = layerColor(layer, style);
+    if (color && /^#[0-9a-f]{6}$/i.test(color)) paint.fontcolor = color.replace("#", "0x");
+    if (layer.shadow != null) paint.shadow = layer.shadow ? ":shadowcolor=black@0.8:shadowx=2:shadowy=2" : "";
+    if (layer.endCard) {
+      const bg = layer.endCard === "studio" ? "0x12A870" : "0x142033";
+      parts.push(`drawbox=x=0:y=0:w=iw:h=ih:color=${bg}:t=fill:enable='gte(t,${(layer.start - input.trimStart).toFixed(3)})'`);
+    }
     const text = layer.text.trim();
     const window = layerOnOutput(layer, input.trimStart, input.trimEnd);
     if (!text || !window) continue;
@@ -323,9 +356,16 @@ export function drawtextChain(input: {
     const yExpr = paint.animation === "slide"
       ? `'if(lt(t-${start}\\,0.25)\\,${yBase}+h*0.035*(1-(t-${start})/0.25)\\,${yBase})'`
       : yBase;
-    parts.push(
-      `drawtext=fontfile='${font}':text='${measured.lines.map((line) => escapeDrawtext(line)).join("\\n")}':fontsize=${size}:fontcolor=${paint.fontcolor}:borderw=${paint.borderw}:bordercolor=${paint.bordercolor}${paint.box}${paint.shadow}:alpha='${fade}':x=(w*${anchor.x.toFixed(3)}-text_w/2):y=${yExpr}:enable='between(t\\,${start}\\,${window.end.toFixed(2)})'`
-    );
+    const x = layer.align === "left" ? `w*${(anchor.x - measured.width / 2).toFixed(4)}`
+      : layer.align === "right" ? `w*${(anchor.x + measured.width / 2).toFixed(4)}-text_w` : `w*${anchor.x.toFixed(4)}-text_w/2`;
+    const lines = input.textFile ? measured.lines : [measured.lines.join("\n")];
+    lines.forEach((line, index) => {
+      const source = input.textFile ? `textfile='${escapeFilterPath(input.textFile(line))}':expansion=none` : `text='${escapeDrawtext(line)}'`;
+      const offset = (index - (lines.length - 1) / 2) * size * 1.25;
+      parts.push(
+        `drawtext=fontfile='${font}':${source}:fontsize=${size}:fontcolor=${paint.fontcolor}:borderw=${paint.borderw}:bordercolor=${paint.bordercolor}${paint.box}${paint.shadow}:alpha='${fade}':x=(${x}):y=${yExpr}+(${offset}):enable='between(t\\,${start}\\,${window.end.toFixed(2)})*lt(t\\,${window.end.toFixed(2)})'`
+      );
+    });
   }
   return parts.join(",");
 }

@@ -19,6 +19,7 @@ export type EditorWork = { sourceVersion: number; activeVersion: number; changes
 export type EditorQuote = { hash: string; hc: number; summary: string[] };
 export type EditorView = {
   projectId: string; title: string; version: number; activeVersion: number | null;
+  libraryAssetId?: string;
   versions: number[]; previewUrl: string; downloadUrl: string;
   editable: "timeline" | "captions" | "view";
   scenes: {

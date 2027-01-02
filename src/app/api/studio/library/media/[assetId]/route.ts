@@ -1,4 +1,4 @@
-import { requestLibraryExport } from "@/lib/video-worker-client";
+import { requestLibraryExport, requestLibraryVision } from "@/lib/video-worker-client";
 import { isVideoRenderWorkerMode } from "@/lib/video-render-mode";
 import { readFile } from "node:fs/promises";
 import { NextResponse } from "next/server";
@@ -149,6 +149,10 @@ export async function POST(request: Request, context: Ctx) {
     return NextResponse.json(saved);
   }
   if (body.op === "local-vision") {
+    if (isVideoRenderWorkerMode()) {
+      try { return NextResponse.json(await requestLibraryVision(user.id, assetId)); }
+      catch { return NextResponse.json({ code: "vision_unavailable" }, { status: 503 }); }
+    }
     const vision = await readLocalVision(user.id, assetId);
     if (!vision.ok) return NextResponse.json({ code: "not_found" }, { status: vision.status });
     return NextResponse.json(vision);
@@ -159,6 +163,7 @@ export async function POST(request: Request, context: Ctx) {
       assetId,
       exportKey: typeof body.exportKey === "string" ? body.exportKey : "",
       clean: body.clean === true,
+      origin: body.origin,
     };
     if (isVideoRenderWorkerMode()) {
       try {

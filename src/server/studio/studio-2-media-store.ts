@@ -9,6 +9,7 @@ import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promise
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
+import { studioProductionDownloadName } from "@/lib/studio-production-download-name";
 import type { Prisma } from "@prisma/client";
 import { localCreativeFixtureEnabled } from "@/lib/local-creative-fixture";
 import { prisma } from "@/lib/prisma";
@@ -18,6 +19,7 @@ import { duckExpression, SUBJECT_PAD, subjectsFromDetections, visionSampleTimes,
 import {
   cropRectFrom,
   drawtextChain,
+  timedLayers,
   findExportByKey,
   outputWindow,
   parseMediaEdit,
@@ -646,12 +648,55 @@ async function editorLayerSource(ownerId: string, assetId: string | null, kind: 
   return stageEditorSource(asset, dir, name);
 }
 
+type ExportOrigin = { projectId: string; version: number; title: string | null };
+
+async function exportOrigin(ownerId: string, value: unknown): Promise<ExportOrigin | null> {
+  if (!value || typeof value !== "object") return null;
+  const { projectId, version } = value as Partial<ExportOrigin>;
+  if (typeof projectId !== "string" || !/^[a-zA-Z0-9_-]{1,120}$/.test(projectId) ||
+      typeof version !== "number" || !Number.isInteger(version) || version < 1 || version > 2147483647) return null;
+  const row = await prisma.projectRenderVersion.findFirst({
+    where: { projectId, renderVersionNumber: version, status: "completed", finalVideoUrl: { not: null }, project: { ownerId } },
+    select: { project: { select: { title: true } } },
+  });
+  return row ? { projectId, version, title: row.project.title } : null;
+}
+
+// Serialize version numbering on the owned project. Both views use the same private file.
+async function linkEditorVersion(ownerId: string, origin: ExportOrigin, asset: StudioLibraryAssetRow) {
+  const { projectId, version } = origin;
+  await prisma.$transaction(async tx => {
+    const locked = await tx.animationProject.updateMany({ where: { id: projectId, ownerId }, data: { updatedAt: new Date() } });
+    if (locked.count !== 1) throw new Error("PROJECT_NOT_FOUND");
+    const source = await tx.projectRenderVersion.findFirst({ where: { projectId, renderVersionNumber: version, status: "completed" } });
+    const finalVideoUrl = `/api/studio/library/media/${asset.id}`;
+    if (!source || asset.ownerId !== ownerId || asset.family !== "video") throw new Error("SOURCE_MISSING");
+    if (await tx.projectRenderVersion.findFirst({ where: { projectId, finalVideoUrl } })) return;
+    const latest = await tx.projectRenderVersion.aggregate({ where: { projectId }, _max: { renderVersionNumber: true } });
+    const number = (latest._max.renderVersionNumber ?? version) + 1;
+    await tx.projectRenderVersion.create({ data: {
+      projectId, renderVersionNumber: number, status: "completed", kind: "revision", completedAt: new Date(),
+      createdFromRenderId: source.id, sourceImageSetId: source.sourceImageSetId, isDefault: false,
+      versionNote: `Montage van versie ${version}`, promptSnapshot: {}, storyboardSnapshot: {},
+      settingsSnapshot: { editorAssetId: asset.id, width: asset.width, height: asset.height, durationSeconds: asset.durationSeconds },
+      finalVideoUrl,
+    } });
+    if (asset.origin === "derived" && !asset.projectId) {
+      await tx.studioLibraryAsset.updateMany({ where: { id: asset.id, ownerId, projectId: null, deletedAt: null },
+        data: { title: studioProductionDownloadName({ title: origin.title, version: number, variant: "montage" }) } });
+    }
+  });
+}
+
 export async function startCustomerMediaExport(input: {
+  origin?: unknown;
   ownerId: string;
   assetId: string;
   exportKey: string;
   clean: boolean;
 }) {
+  const origin = await exportOrigin(input.ownerId, input.origin);
+  if (input.origin != null && !origin) return { ok: false as const, status: 404, messageNl: "De bronversie is niet beschikbaar." };
   const key = input.exportKey.trim().slice(0, 80);
   if (!/^[a-zA-Z0-9_-]{8,80}$/.test(key)) {
     return { ok: false as const, status: 400, messageNl: "De exportopdracht is ongeldig." };
@@ -677,11 +722,12 @@ export async function startCustomerMediaExport(input: {
     runningExports.delete(flight);
     throw error;
   }
-  void finishCustomerExport({ ownerId: input.ownerId, asset, exportKey: key, clean: input.clean, flight }).catch(() => undefined);
+  void finishCustomerExport({ origin, ownerId: input.ownerId, asset, exportKey: key, clean: input.clean, flight }).catch(() => undefined);
   return { ok: true as const, status: "rendering" as const, reused: false, chargedHc: 0 as const };
 }
 
 async function finishCustomerExport(input: {
+  origin: ExportOrigin | null;
   ownerId: string;
   asset: StudioLibraryAssetRow;
   exportKey: string;
@@ -713,7 +759,14 @@ async function finishCustomerExport(input: {
     if (!input.clean && ((edit.musicAssetId && !music) || (edit.voiceAssetId && !voice) || (edit.logo && !logo))) throw new Error("missing");
     const fileName = `${sha256Hex(Buffer.from(`${fresh.id}:${input.exportKey}`))}-${input.clean ? "clean" : "edit"}.mp4`;
     const target = path.join(dir, fileName);
+    const textFiles = new Map<string, string>();
+    const studioCard = !input.clean && timedLayers(edit.layers, window.start, window.end).find(layer => layer.endCard === "studio");
     const chain = drawtextChain({
+      textFile: line => {
+        const file = path.join(path.dirname(target), `line-${textFiles.size}.txt`);
+        textFiles.set(file, line);
+        return file;
+      },
       layers: edit.layers,
       trimStart: window.start,
       trimEnd: window.end,
@@ -725,10 +778,12 @@ async function finishCustomerExport(input: {
       format: edit.format,
       backgroundLuma: edit.backgroundLuma,
     });
+    for (const [file, text] of textFiles) await writeFile(file, text, { mode: 0o600 });
     const args = ["-y", "-i", source];
     if (voice) args.push("-i", voice);
     if (music) args.push("-i", music);
     if (logo && edit.logo) args.push("-loop", "1", "-framerate", "1", "-t", window.seconds.toFixed(3), "-i", logo);
+    if (studioCard) args.push("-i", path.join(process.cwd(), "public/studio/official-series-outro/studio-card.png"));
     const hasSourceAudio = probe?.hasAudio ?? media.hasAudio === true;
     const parts = [
       `[0:v]trim=start=${window.start.toFixed(3)}:end=${window.end.toFixed(3)},setpts=PTS-STARTPTS,${chain}[vout]`,
@@ -767,10 +822,18 @@ async function finishCustomerExport(input: {
         `[vout][lg]overlay=x='main_w*${edit.logo.x.toFixed(3)}-overlay_w/2':y='main_h*${edit.logo.y.toFixed(3)}-overlay_h/2':enable='between(t\\,${start.toFixed(2)}\\,${end.toFixed(2)})':shortest=1[vlogo]`
       );
     }
+    let output = logo && edit.logo ? "[vlogo]" : "[vout]";
+    if (studioCard) {
+      const { frameForFormat } = await import("@/lib/studio-2-text-measure");
+      const frame = frameForFormat(edit.format, fresh.width ?? probe?.width ?? 1280, fresh.height ?? probe?.height ?? 720);
+      parts.push(`[${index + (logo && edit.logo ? 1 : 0)}:v]scale=${frame.w}:${frame.h},crop=iw:ih*0.277:0:ih-oh[card]`,
+        `${output}[card]overlay=0:H-h:enable='gte(t,${(studioCard.start - window.start).toFixed(3)})'[closing]`);
+      output = "[closing]";
+    }
     if (labels.length > 1) {
       parts.push(`${labels.join("")}amix=inputs=${labels.length}:duration=first:dropout_transition=0[aout]`);
     }
-    args.push("-filter_complex", parts.join(";"), "-map", logo && edit.logo ? "[vlogo]" : "[vout]");
+    args.push("-filter_complex", parts.join(";"), "-map", output);
     if (labels.length === 1) args.push("-map", labels[0]!, "-c:a", "aac");
     else if (labels.length > 1) args.push("-map", "[aout]", "-c:a", "aac");
     else args.push("-an");
@@ -783,11 +846,12 @@ async function finishCustomerExport(input: {
       parent: fresh,
       bytes,
       fileName,
-      title: input.clean ? `${fresh.title} zonder tekst` : `${fresh.title} bewerkt`,
+      title: studioProductionDownloadName({ title: input.origin?.title || fresh.title.replace(/\.mp4$/i, ""), version: input.origin?.version ?? 1, variant: input.clean ? "zonder-tekst" : "montage" }),
       family: "video",
       mimeType: "video/mp4",
       kind: "video",
     });
+    if (input.origin) await linkEditorVersion(input.ownerId, input.origin, saved);
     const latest = await ownedEditorAsset(input.ownerId, fresh.id);
     if (!latest) return;
     const rows = exportRows(mediaBag(latest.metadataJson));

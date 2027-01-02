@@ -3,6 +3,7 @@ import test from "node:test";
 import { overlayActiveAt } from "@/lib/photo-video/text-overlay";
 import { customerTextLook, ffmpegTextPaint, fitDisplayedMedia, fontPixels, measureCustomerText } from "@/lib/studio-2-text-measure";
 import {
+  timedLayers, layerColor,
   cropRectFrom,
   drawtextChain,
   editIntentFromPrompt,
@@ -100,4 +101,22 @@ test("a customer crop is not forced to a center square", () => {
   assert.match(block, /shadowcolor/);
   const clean = drawtextChain({ layers: edit.layers, trimStart: 0, trimEnd: 16, fontPath: "/tmp/a.ttf", clean: true });
   assert.equal(clean.includes("drawtext"), false);
+});
+
+test("a private edit keeps its typography and reserves the final two seconds inside the trim", () => {
+  const edit = parseMediaEdit({ trimStart: .4, trimEnd: 7.5, layers: [
+    { id: "a", kind: "text", text: "First", start: .7, end: 2.4, align: "left", color: "#ff2222", size: 7, shadow: true },
+    { id: "b", kind: "text", text: "Second", start: 3.1, end: 7, align: "right", color: "#22ffff", shadow: false },
+    { id: "c", kind: "text", text: "Follow us", endCard: "studio", cardSeconds: 2, color: "red:box=1" },
+  ] });
+  const layers = timedLayers(edit.layers, .4, 7.5);
+  assert.deepEqual(layers.map(l => [l.start, l.end]), [[.7, 2.4], [3.1, 5.5], [5.5, 7.5]]);
+  assert.equal(layerColor(layers[2], "social"), "#ffffff");
+  assert.equal(layers[0].align, "left");
+  assert.equal(layers[1].shadow, false);
+  const filters = drawtextChain({ layers, trimStart: .4, trimEnd: 7.5, fontPath: "/tmp/test.ttf", clean: false });
+  assert.match(filters, /fontcolor=0xff2222/);
+  assert.match(filters, /fontcolor=0x22ffff/);
+  assert.match(filters, /0x12A870.*5.100/);
+  assert.doesNotMatch(filters, /red:box/);
 });

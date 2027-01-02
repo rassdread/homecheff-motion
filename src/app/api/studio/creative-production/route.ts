@@ -91,6 +91,7 @@ export async function GET(request: Request) {
       url: row.finalVideoUrl
         ? `/api/studio/creative-production/media?projectId=${encodeURIComponent(ownerProjectId)}&version=${row.renderVersionNumber}`
         : null,
+      editorCopy: row.finalVideoUrl?.startsWith("/api/studio/library/media/") ?? false,
       note: row.versionNote,
     });
     const rootId = project.sourceProjectId ?? project.id;
@@ -107,6 +108,7 @@ export async function GET(request: Request) {
       ? latestCompleted.settingsSnapshot as { durationSeconds?: number; width?: number; height?: number }
       : null;
     const handoffAssets = project.studioHandoffJson as { liveProduction?: { durationSeconds?: number }; durationSeconds?: number; creativeProduction?: { series?: unknown } } | null;
+    const libraryEdit = latestCompleted?.finalVideoUrl?.startsWith("/api/studio/library/media/");
     const latestVersionNumber = latestCompleted?.renderVersionNumber ?? null;
     return NextResponse.json({
       ok: true,
@@ -141,9 +143,9 @@ export async function GET(request: Request) {
       width: latestSnapshot?.width ?? null,
       height: latestSnapshot?.height ?? null,
       versionNumber: latestCompleted?.renderVersionNumber ?? null,
-      assets: libraryAssetLinks(project.id, latestCompleted?.renderVersionNumber ?? 1, project.studioHandoffJson, latestCompleted?.settingsSnapshot),
-      music: (project.studioHandoffJson as { music?: unknown } | null)?.music ?? null,
-      srtText: typeof (latestCompleted?.settingsSnapshot as { srtUrl?: string } | null)?.srtUrl === "string"
+      assets: libraryEdit ? null : libraryAssetLinks(project.id, latestCompleted?.renderVersionNumber ?? 1, project.studioHandoffJson, latestCompleted?.settingsSnapshot),
+      music: libraryEdit ? null : (project.studioHandoffJson as { music?: unknown } | null)?.music ?? null,
+      srtText: libraryEdit ? null : typeof (latestCompleted?.settingsSnapshot as { srtUrl?: string } | null)?.srtUrl === "string"
         ? ((project.studioHandoffJson as { liveProduction?: { srt?: string } } | null)?.liveProduction?.srt ?? null)
         : ((project.studioHandoffJson as { liveProduction?: { srt?: string } } | null)?.liveProduction?.srt ?? null),
     });
@@ -632,6 +634,18 @@ export async function mediaResponse(request: Request, projectId: string, version
   const state = project?.studioHandoffJson as { creativeProduction?: { versions?: Array<{ number: number; path: string; cleanPath?: string; creditPath?: string }> } } | null;
   const stored = state?.creativeProduction?.versions?.find((item) => item.number === version);
   const url = new URL(request.url);
+  const assetId = row?.finalVideoUrl?.match(/^\/api\/studio\/library\/media\/([a-zA-Z0-9_-]+)$/)?.[1];
+  if (assetId && row?.status === "completed" && project) {
+    if (url.searchParams.has("clean") || url.searchParams.has("poster")) return new NextResponse(null, { status: 404 });
+    const { GET } = await import("@/app/api/studio/library/media/[assetId]/route");
+    const headers = new Headers(request.headers);
+    headers.set("accept", "video/mp4");
+    const output = await GET(new Request(request.url, { headers }), { params: Promise.resolve({ assetId }) });
+    if (output.ok) output.headers.set("Content-Disposition", contentDispositionHeader(
+      url.searchParams.get("download") === "1" ? "attachment" : "inline",
+      studioProductionDownloadName({ title: project.title, version, variant: "montage" })));
+    return output;
+  }
   const clean = url.searchParams.get("clean") === "1";
   const credit = url.searchParams.get("credit") === "1";
   const filePath = clean ? stored?.cleanPath || null : credit ? stored?.creditPath || stored?.path : stored?.path;

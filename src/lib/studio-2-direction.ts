@@ -420,7 +420,10 @@ function moveFirstText(layers: StudioEditLayer[], patch: { x?: number; y?: numbe
 }
 
 export function applyEditCommand(edit: StudioMediaEdit, command: string, duration: number): StudioMediaEdit {
-  const value = command.toLocaleLowerCase("nl");
+  const value = command.toLocaleLowerCase("nl")
+    .replace(/top left|links boven/g, "linksboven").replace(/top right|rechts boven/g, "rechtsboven")
+    .replace(/second text (?:larger|bigger)/g, "tweede tekst groter").replace(/move right/g, "naar rechts")
+    .replace(/last three seconds/g, "laatste drie seconden");
   const next = { ...edit, layers: edit.layers.map((layer) => ({ ...layer })) };
   if (/engelse teksten/.test(value)) {
     next.overlayLanguage = "en";

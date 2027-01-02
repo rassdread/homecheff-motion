@@ -299,6 +299,21 @@ app.post("/jobs/creative-timeline/process", requireWorkerAuth, async (req, res) 
   }
 });
 
+app.post("/jobs/library-vision/process", requireWorkerAuth, async (req, res) => {
+  const { ownerId, assetId } = req.body ?? {};
+  if (![ownerId, assetId].every(value => typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value))) {
+    res.status(400).json({ ok: false });
+    return;
+  }
+  try {
+    const { readLocalVision } = await import("../src/server/studio/studio-2-media-store");
+    const result = await readLocalVision(ownerId, assetId);
+    res.status(result.ok ? 200 : result.status).json(result);
+  } catch {
+    res.status(503).json({ ok: false });
+  }
+});
+
 app.post("/jobs/library-export/process", requireWorkerAuth, async (req, res) => {
   const { ownerId, assetId, exportKey, clean } = req.body ?? {};
   if (![ownerId, assetId, exportKey].every(value => typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value)) ||
@@ -308,7 +323,7 @@ app.post("/jobs/library-export/process", requireWorkerAuth, async (req, res) => 
   }
   try {
     const { startCustomerMediaExport } = await import("../src/server/studio/studio-2-media-store");
-    const result = await startCustomerMediaExport({ ownerId, assetId, exportKey, clean });
+    const result = await startCustomerMediaExport({ ownerId, assetId, exportKey, clean, origin: req.body.origin });
     res.status(result.ok ? (result.status === "ready" ? 200 : 202) : result.status).json(result);
   } catch {
     res.status(503).json({ ok: false });

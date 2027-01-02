@@ -448,6 +448,16 @@ export async function requestWorkerLanguageExportRender(
   return body;
 }
 
+export async function requestLibraryVision(ownerId: string, assetId: string) {
+  const response = await fetch(workerBaseUrl() + "/jobs/library-vision/process", {
+    method: "POST", headers: workerHeaders(), body: JSON.stringify({ ownerId, assetId }),
+    signal: AbortSignal.timeout(90000), redirect: "error", cache: "no-store",
+  });
+  const result = await response.json();
+  if (!response.ok || result?.ok !== true || result.chargedHc !== 0) throw new Error("VISION_UNAVAILABLE");
+  return result;
+}
+
 export async function requestLibraryExport(input: { ownerId: string; assetId: string; exportKey: string; clean: boolean }) {
   const response = await fetch(workerBaseUrl() + "/jobs/library-export/process", {
     method: "POST", headers: workerHeaders(), body: JSON.stringify(input),

@@ -1,5 +1,6 @@
 "use client";
 
+import { studioProductionDownloadName } from "@/lib/studio-production-download-name";
 import { uploadStudioLibraryMedia } from "@/lib/studio-chat-upload";
 import { STUDIO_LIBRARY_DIRECT_MP4_MAX_BYTES } from "@/lib/studio-library-upload-contract";
 import Link from "next/link";
@@ -90,6 +91,11 @@ function Editor({ id, version }: { id: string; version: string }) {
     setBusy(true);
     setCopyStatus("Videokopie voorbereiden…");
     try {
+      const openCopy = (assetId: string) => {
+        const query = new URLSearchParams({ projectId: source.projectId, version: String(source.version) });
+        window.location.assign(`/studio/app/library/media/${encodeURIComponent(assetId)}/edit?${query}`);
+      };
+      if (source.libraryAssetId) return openCopy(source.libraryAssetId);
       const response = await fetch(source.previewUrl, { cache: "no-store", signal: AbortSignal.timeout(90000) });
       if (response.status !== 200 || !response.headers.get("content-type")?.startsWith("video/")) throw new Error();
       if (Number(response.headers.get("content-length")) > STUDIO_LIBRARY_DIRECT_MP4_MAX_BYTES) {
@@ -99,9 +105,9 @@ function Editor({ id, version }: { id: string; version: string }) {
       }
       const blob = await response.blob();
       if (!blob.size || blob.size > STUDIO_LIBRARY_DIRECT_MP4_MAX_BYTES) throw new Error();
-      const file = new File([blob], `Studio-${source.projectId}-v${source.version}.mp4`, { type: "video/mp4" });
+      const file = new File([blob], studioProductionDownloadName({ title: source.title, version: source.version }), { type: "video/mp4" });
       const asset = await uploadStudioLibraryMedia(file, percent => setCopyStatus(`Videokopie opslaan… ${Math.round(percent)}%`));
-      window.location.assign(`/studio/app/library/media/${encodeURIComponent(asset.id)}/edit`);
+      openCopy(asset.id);
     } catch {
       setCopyStatus("De videokopie kon niet worden geopend. Controleer je opslagruimte en probeer opnieuw.");
     } finally { setBusy(false); }

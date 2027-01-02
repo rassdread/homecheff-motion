@@ -10,7 +10,7 @@ import { customerProgressText } from "@/lib/studio-live-customer-progress";
 import { StudioSyncedPreview } from "@/components/studio-2/studio-synced-preview";
 import type { SelectedMusic } from "@/lib/studio-selected-music";
 
-type Version = { id: string; number: number; status: string; url: string | null; note: string | null; isDefault: boolean };
+type Version = { editorCopy?: boolean; id: string; number: number; status: string; url: string | null; note: string | null; isDefault: boolean };
 type FamilyProject = { projectId: string; title: string | null; status: string; versions: Version[] };
 type Detail = {
   title: string | null;
@@ -89,7 +89,9 @@ export default function ProjectPage() {
         const playable = [...(body.versions ?? [])].reverse().find((row) => row.isDefault && row.url)
           ?? [...(body.versions ?? [])].reverse().find((row) => row.url)
           ?? [...(body.earlierVersions ?? [])].reverse().find((row) => row.url);
-        if (body.assets?.full) setActive(body.assets.full);
+        const latest = body.versions?.at(-1);
+        if (latest?.editorCopy && latest.url) setActive(latest.url);
+        else if (body.assets?.full) setActive(body.assets.full);
         else if (playable?.url) setActive(playable.url);
         else if (body.assets?.standalone) setActive(body.assets.standalone);
       })
@@ -195,7 +197,7 @@ export default function ProjectPage() {
       {detail.durationSeconds || detail.versionNumber || detail.episodeNumber || detail.updatedAt ? (
         <p className="s2-muted">
           {detail.episodeNumber ? `${say("Aflevering", "Episode")} ${detail.episodeNumber}` : ""}
-          {detail.durationSeconds ? `${detail.episodeNumber ? " · " : ""}${detail.durationSeconds}s` : ""}
+          {detail.durationSeconds ? `${detail.episodeNumber ? " · " : ""}${Number(detail.durationSeconds.toFixed(1))}s` : ""}
           {detail.width && detail.height ? ` · ${detail.width}×${detail.height}` : ""}
           {detail.versionNumber ? ` · ${say("Versie", "Version")} ${detail.versionNumber}` : ""}
           {detail.updatedAt ? ` · ${new Date(detail.updatedAt).toLocaleString(en ? "en-GB" : "nl-NL")}` : ""}
@@ -236,7 +238,7 @@ export default function ProjectPage() {
           <div className="s2-actions">
             <button type="button" className="s2-primary" onClick={() => { const node = document.querySelector("video"); if (node instanceof HTMLVideoElement) void node.play(); }}>{say("Afspelen", "Play")}</button>
             {editorUrl ? <Link className="s2-primary" href={editorUrl}>{say("Opnieuw bewerken", "Edit again")}</Link> : null}
-            <a className="s2-quiet" download href={`${detail.assets?.full || detail.assets?.standalone || active}${((detail.assets?.full || detail.assets?.standalone || active).includes("?") ? "&" : "?")}download=1`}>{say("Downloaden", "Download")}</a>
+            <a className="s2-quiet" download href={`${active}${((active).includes("?") ? "&" : "?")}download=1`}>{say("Downloaden", "Download")}</a>
             <button type="button" className="s2-quiet" onClick={() => { void navigator.clipboard.writeText(window.location.href); setMessage(say("Projectlink gekopieerd. Delen blijft een bewuste keuze.", "Project link copied. Sharing stays a conscious choice.")); }}>{say("Delen", "Share")}</button>
             <a className="s2-quiet" href="#versies">{say("Versies bekijken", "View versions")}</a>
           </div>
